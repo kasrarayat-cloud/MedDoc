@@ -1,0 +1,1095 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "interventional-radiology",
+ "name": "Interventional radiology",
+ "types": [
+  {
+   "id": "interventional-radiology.follow_up_visit",
+   "name": "Interventional radiology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A known patient is seen again, in clinic or hospital, after a procedure or for surveillance of a condition interventional radiology treats.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is seen today, with the procedure and its date."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms, recovery, function and events since the last visit or procedure."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, with blood thinners, antiplatelets and diabetes medicines included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and reaction, contrast included."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Access site, tube or port site, pulses, wound and the treated area."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Results that bear on the decision, such as blood count, clotting, kidney and liver tests and tumor markers."
+    },
+    {
+     "title": "Imaging reviewed",
+     "as": "text",
+     "holds": "Each study by type and date, with what the doctor saw and the change since treatment."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "How the treated condition is doing and any late complication."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "For each problem: further treatment, medicines, imaging, tube changes and referrals."
+    },
+    {
+     "title": "Follow-up schedule",
+     "as": "table",
+     "columns": [
+      "What",
+      "When",
+      "Purpose"
+     ],
+     "holds": "Each planned visit, scan, laboratory test or tube change."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit, if stated."
+    }
+   ],
+   "ask": [
+    "The date of the procedure",
+    "Images the doctor personally reviewed",
+    "Blood thinner plan and stop date",
+    "When the next imaging or tube change is due",
+    "Total time spent, if used"
+   ],
+   "basis": "CIRSE Clinical Practice Manual; ACR-SIR IR clinical practice parameter; AMA office visit guidelines; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.image_guided_biopsy",
+   "name": "Image-guided biopsy report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A needle biopsy or aspiration of a mass, node, organ, bone or marrow was done under CT, ultrasound or fluoroscopy.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why the procedure was needed, relevant history, earlier imaging, bleeding risk with laboratory values and blood thinners, and allergies."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic; sedation drugs and doses, who gave and monitored it, and start and stop times."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, target and side, guidance, skin preparation, needle type and gauge, path, confirmation of the needle in the target, and any tract closure."
+    },
+    {
+     "title": "Samples",
+     "as": "table",
+     "columns": [
+      "Target",
+      "Needle",
+      "Passes or cores",
+      "Sent for"
+     ],
+     "holds": "Each target sampled, the needle used, the number of samples and where they went."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "The target's size and appearance, the on-site adequacy result, and the images after biopsy."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "text",
+     "holds": "Contrast agent and amount, fluoroscopy time and dose values."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "The patient's state and where the patient went."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Observation, care of the site, medicines including blood thinners, results to await, and follow-up."
+    }
+   ],
+   "ask": [
+    "The side and exact target",
+    "The number of passes and the needle gauge",
+    "Which guidance was used, and that images were saved",
+    "Whether the sample was adequate on site",
+    "Sedation start and stop times and who monitored the patient",
+    "Blood thinners held, and when",
+    "Radiation dose when CT or fluoroscopy was used"
+   ],
+   "basis": "SIR and ACR-SIR-SPR IR reporting parameters; Joint Commission operative report elements; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.central_venous_access",
+   "name": "Central venous access procedure report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A port, tunneled catheter, dialysis catheter, PICC or other central line was placed, exchanged or removed.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why the procedure was needed, relevant history, earlier imaging, bleeding risk with laboratory values and blood thinners, and allergies."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic; sedation drugs and doses, who gave and monitored it, and start and stop times."
+    },
+    {
+     "title": "Sterile technique",
+     "as": "text",
+     "holds": "Hand cleaning, skin preparation, gown, mask, gloves, full drape and sterile probe cover, as stated."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Vein and side, ultrasound check of the open vein, needle entry under live ultrasound with a saved image, wire, tunnel or pocket, closure, and testing and locking of the line."
+    },
+    {
+     "title": "Device",
+     "as": "table",
+     "columns": [
+      "Device",
+      "Maker or model",
+      "Size and lumens",
+      "Length",
+      "Lot number"
+     ],
+     "holds": "Each device placed or removed, with the identifying details given."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Vein patency, any narrowing or clot, the final tip position and how it was confirmed, and any lung or air finding."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "text",
+     "holds": "Contrast agent and amount, fluoroscopy time and dose values."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "The patient's state and where the patient went."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "When the line may be used, care and flushing, stitch removal, and when it should come out."
+    }
+   ],
+   "ask": [
+    "The vein and side",
+    "That the open vein was checked and an ultrasound image saved",
+    "The final tip position",
+    "Device maker, model and lot number",
+    "Full sterile barrier technique",
+    "Fluoroscopy time and radiation dose",
+    "Sedation start and stop times and who monitored the patient",
+    "Tunneled or not, and with a port or not"
+   ],
+   "basis": "SIR and ACR-SIR-SPR IR reporting parameters; CDC catheter infection guidance; Joint Commission operative report elements; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.paracentesis",
+   "name": "Paracentesis procedure report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Fluid was drained or sampled from the abdomen through a needle or small catheter; not from the chest.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why the procedure was needed, relevant history, earlier imaging, bleeding risk with laboratory values and blood thinners, and allergies."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Local anesthetic and amount, and any sedation."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, ultrasound check of the fluid and entry site, skin preparation, needle or catheter, side and quadrant, and removal."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Amount and place of fluid on ultrasound before and after."
+    },
+    {
+     "title": "Fluid removed",
+     "as": "text",
+     "holds": "The volume drained, its color and clarity, and the tests requested."
+    },
+    {
+     "title": "Albumin given",
+     "as": "text",
+     "holds": "Dose and time of albumin, if given."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "Vital signs and state of the patient, and where the patient went."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Observation, care of the site, medicines including blood thinners, results to await, and follow-up."
+    }
+   ],
+   "ask": [
+    "The volume removed",
+    "The side and quadrant of entry",
+    "That ultrasound guided the entry and an image was saved",
+    "Albumin dose for a large volume",
+    "Tests requested on the fluid",
+    "Diagnostic, therapeutic or both"
+   ],
+   "basis": "AASLD ascites guidance; SIR and ACR-SIR-SPR IR reporting parameters; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.new_patient_consultation",
+   "name": "Interventional radiology new patient consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen for the first time, in clinic or hospital, to decide on an image-guided treatment.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The question asked and the doctor who asked it."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The condition, its course, symptoms, earlier treatment and effect on daily life."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "Each past condition that matters to the decision."
+    },
+    {
+     "title": "Past surgeries and procedures",
+     "as": "list",
+     "holds": "Each past operation or procedure, with its date, and any trouble with sedation."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, with blood thinners, antiplatelets and diabetes medicines included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and reaction, contrast and latex included."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family history, smoking, alcohol, work and support at home."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "What the patient reports, by system."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "General state, airway, heart, lungs, abdomen, pulses and the area to be treated."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Results that bear on the decision, such as blood count, clotting, kidney and liver tests and tumor markers."
+    },
+    {
+     "title": "Imaging reviewed",
+     "as": "text",
+     "holds": "Each study by type and date, with what the doctor saw."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "ASA class, bleeding risk, kidney function, function score or liver class as stated."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "The diagnosis and whether an image-guided treatment suits the patient."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "The procedure offered, choices discussed, medicines to hold, tests needed first, sedation plan and follow-up."
+    },
+    {
+     "title": "Discussion with the patient",
+     "as": "text",
+     "holds": "Risks, benefits and other choices discussed, questions, and the patient's decision."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit, if stated."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation",
+    "Blood thinners, and when each is held",
+    "Contrast allergy and kidney function",
+    "Images the doctor personally reviewed",
+    "The other treatment choices discussed",
+    "Total time spent, if used"
+   ],
+   "basis": "CIRSE Clinical Practice Manual; ACR-SIR IR clinical practice parameter; SIR periprocedural bleeding risk guidance; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.dialysis_access",
+   "name": "Dialysis access angiogram and intervention report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A dialysis fistula or graft was imaged, opened with a balloon or stent, or cleared of clot.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "The access type, side, site and age, the problem on dialysis, earlier treatments, last dialysis and blood thinners."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic; sedation drugs and doses, who gave and monitored it, and start and stop times."
+    },
+    {
+     "title": "Exam of the access",
+     "as": "text",
+     "holds": "Pulse, thrill, swelling and skin before the procedure."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Each puncture with its direction, sheath, catheter positions, views obtained, clot removal, medicines and how bleeding was stopped."
+    },
+    {
+     "title": "Narrowings and treatment",
+     "as": "table",
+     "columns": [
+      "Segment",
+      "Before",
+      "Treatment",
+      "Device size",
+      "After"
+     ],
+     "holds": "Each narrowed segment, its degree before and after, and the balloon or stent used."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "The feeding artery, the connection, the outflow vein, the central veins, and flow at the end."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "text",
+     "holds": "Contrast agent and amount, fluoroscopy time and dose values."
+    },
+    {
+     "title": "Medications given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Time"
+     ],
+     "holds": "Blood thinner, clot medicine and others given during the procedure."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "Thrill or pulse at the end, hand circulation, and the patient's state."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Observation, care of the site, medicines including blood thinners, results to await, and follow-up."
+    }
+   ],
+   "ask": [
+    "Fistula or graft, with side and site",
+    "The degree of each narrowing before and after",
+    "Whether the central veins were imaged or treated",
+    "Balloon and stent sizes",
+    "The abnormal sign on dialysis that led to the study",
+    "Fluoroscopy time and radiation dose",
+    "Sedation start and stop times and who monitored the patient"
+   ],
+   "basis": "KDOQI 2019 vascular access guideline; SIR dialysis access standards; ACR-SIR-SPR IR reporting parameter; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.thoracentesis",
+   "name": "Thoracentesis procedure report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Fluid was drained or sampled from the space around the lung through a needle or small catheter; not from the abdomen.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why the procedure was needed, relevant history, earlier imaging, bleeding risk with laboratory values and blood thinners, and allergies."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Local anesthetic and amount, and any sedation."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, side, ultrasound check of the fluid and entry space, skin preparation, needle or catheter, and removal."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Amount and nature of the fluid on ultrasound before and after, and its color and clarity."
+    },
+    {
+     "title": "Fluid removed",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Volume",
+      "Appearance",
+      "Sent for"
+     ],
+     "holds": "The volume drained from each side, its look and the tests requested."
+    },
+    {
+     "title": "Reason for stopping",
+     "as": "text",
+     "holds": "Why drainage ended, such as no more fluid, cough or chest discomfort."
+    },
+    {
+     "title": "Imaging after the procedure",
+     "as": "text",
+     "holds": "The study done to look for air or remaining fluid, and its result."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "Breathing, oxygen level and state of the patient, and where the patient went."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Observation, care of the site, medicines including blood thinners, results to await, and follow-up."
+    }
+   ],
+   "ask": [
+    "The side",
+    "The volume removed",
+    "That ultrasound guided the entry and an image was saved",
+    "Imaging after the procedure and its result",
+    "Tests requested on the fluid",
+    "Why drainage was stopped"
+   ],
+   "basis": "British Thoracic Society pleural guidance; SIR and ACR-SIR-SPR IR reporting parameters; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.arteriogram_leg_treatment",
+   "name": "Arteriogram and leg artery treatment report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A catheter arteriogram was done, with or without opening a pelvic or leg artery by balloon, stent or atherectomy; no vessel blocked on purpose.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Symptoms with Rutherford or Fontaine class, wounds, earlier pressures and imaging, earlier treatment, kidney function and blood thinners."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic; sedation drugs and doses, who gave and monitored it, and start and stop times."
+    },
+    {
+     "title": "Access and closure",
+     "as": "text",
+     "holds": "Artery and side entered, ultrasound use with saved image, sheath size, and how bleeding was stopped."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Each vessel entered with the catheter in order, the views obtained, how the blockage was crossed and each treatment given."
+    },
+    {
+     "title": "Findings by vessel",
+     "as": "table",
+     "columns": [
+      "Vessel",
+      "Side",
+      "Narrowing or blockage",
+      "Length",
+      "Calcium"
+     ],
+     "holds": "One row for each artery imaged, from the aorta to the foot."
+    },
+    {
+     "title": "Treatment by vessel",
+     "as": "table",
+     "columns": [
+      "Vessel",
+      "Side",
+      "Treatment",
+      "Device and size",
+      "Remaining narrowing"
+     ],
+     "holds": "One row for each artery treated, with the devices used and the result."
+    },
+    {
+     "title": "Medications given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Time"
+     ],
+     "holds": "Blood thinner, vessel relaxing medicine and others given during the procedure."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "text",
+     "holds": "Contrast agent and amount, fluoroscopy time and dose values."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "Pulses or Doppler signals, access site and the patient's state."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Observation, care of the site, medicines including blood thinners, results to await, and follow-up."
+    }
+   ],
+   "ask": [
+    "The farthest vessel the catheter entered on each side",
+    "The degree and length of each blockage",
+    "Device type and size for each vessel",
+    "Remaining narrowing after treatment",
+    "Pulses before and after",
+    "Fluoroscopy time and radiation dose",
+    "Sedation start and stop times and who monitored the patient",
+    "Whether an earlier angiogram was available"
+   ],
+   "basis": "SVS reporting standards for leg artery treatment; CIRSE and ESVS guidance; ACR-SIR-SPR IR reporting parameter; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.embolization",
+   "name": "Embolization procedure report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A vessel was blocked on purpose to stop bleeding or treat a tumor, fibroids, the prostate or abnormal vessels.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why the procedure was needed, relevant history, earlier imaging, bleeding risk with laboratory values and blood thinners, and allergies."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic; sedation drugs and doses, who gave and monitored it, and start and stop times."
+    },
+    {
+     "title": "Access and closure",
+     "as": "text",
+     "holds": "Vessel and side entered, ultrasound use with saved image, sheath size, and how bleeding was stopped."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Each vessel entered with the catheter in order, the views obtained, the position for treatment and the end point reached."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Vessel anatomy and variants, the bleeding or target supply, and flow to nearby organs before treatment."
+    },
+    {
+     "title": "Treatment by vessel",
+     "as": "table",
+     "columns": [
+      "Vessel",
+      "Agent",
+      "Size",
+      "Amount",
+      "Result"
+     ],
+     "holds": "One row for each vessel treated: coils, particles, liquid, drug or radioactive beads, with amount and end point."
+    },
+    {
+     "title": "Medications given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Time"
+     ],
+     "holds": "Antibiotics, pain and nausea medicine, and others given during the procedure."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "text",
+     "holds": "Contrast agent and amount, fluoroscopy time and dose values."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "Vital signs, access site, circulation and where the patient went."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Observation, care of the site, medicines including blood thinners, results to await, and follow-up."
+    }
+   ],
+   "ask": [
+    "The reason: bleeding, tumor, or another vessel problem",
+    "Each vessel treated, with side",
+    "The agent, size and amount used",
+    "The end point reached",
+    "Whether an earlier angiogram was available",
+    "Fluoroscopy time and radiation dose",
+    "Sedation start and stop times and who monitored the patient"
+   ],
+   "basis": "SIR and CIRSE embolization standards; ACR-SIR-SPR IR reporting parameter; Joint Commission operative report elements; Medicare 2024 volume"
+  },
+  {
+   "id": "interventional-radiology.drainage_catheter",
+   "name": "Drainage catheter placement or exchange report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A drain meant to stay in was placed, checked, changed or removed in an abscess, other collection, kidney or bile duct.",
+   "sections": [
+    {
+     "title": "Diagnosis before the procedure",
+     "as": "text",
+     "holds": "The condition being treated or investigated."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis once the procedure was done, as the doctor states it."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with site and side, and each imaging guidance used."
+    },
+    {
+     "title": "Operators and assistants",
+     "as": "text",
+     "holds": "The operating doctor, any trainee or assistant, and the attending's presence as stated."
+    },
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why the procedure was needed, relevant history, earlier imaging, bleeding risk with laboratory values and blood thinners, and allergies."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "The consent discussion and who gave it, and the pause to confirm patient, procedure and site."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic; sedation drugs and doses, who gave and monitored it, and start and stop times."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, guidance, entry site and path, needle, wire, widening of the tract, catheter placement or exchange, and how it was secured."
+    },
+    {
+     "title": "Catheters",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Side",
+      "Type and size",
+      "New or exchanged",
+      "Drainage"
+     ],
+     "holds": "Each catheter with its place, French size, whether new, changed or removed, and how it drains."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "The collection or duct system before and after, contrast study results, any leak, stone, narrowing or fistula, and the final tip position."
+    },
+    {
+     "title": "Fluid removed",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Volume",
+      "Appearance",
+      "Sent for"
+     ],
+     "holds": "The amount drained from each site, its look and the tests requested."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "text",
+     "holds": "Contrast agent and amount, fluoroscopy time and dose values."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any complication and what was done for it, and the estimated blood loss, as the doctor states them."
+    },
+    {
+     "title": "Condition after the procedure",
+     "as": "text",
+     "holds": "Vital signs, signs of infection and where the patient went."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The result of the procedure in short numbered statements."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Bag or suction, flushing, output record, antibiotics, and when the next check, change or removal is due."
+    }
+   ],
+   "ask": [
+    "The site and side",
+    "New placement, exchange or removal",
+    "Catheter size and final position",
+    "The volume and look of the fluid",
+    "Tests requested on the fluid",
+    "When the next check or change is due",
+    "Fluoroscopy time and radiation dose",
+    "Sedation start and stop times and who monitored the patient"
+   ],
+   "basis": "SIR standards for abscess, urinary and biliary drainage; ACR-SIR-SPR IR reporting parameter; Medicare 2024 volume"
+  }
+ ]
+}

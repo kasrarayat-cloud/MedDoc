@@ -1,0 +1,1027 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "rheumatology",
+ "name": "Rheumatology",
+ "types": [
+  {
+   "id": "rheumatology.inflammatory_arthritis_follow_up",
+   "name": "Inflammatory arthritis follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning patient with rheumatoid, psoriatic or spinal inflammatory arthritis: joint counts, activity score, drug safety.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Arthritis history",
+     "as": "text",
+     "holds": "Diagnosis, year of onset, antibody status, joint damage, and disease outside the joints."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Pain, swelling, morning stiffness, flares, function, infections and side effects since the last visit."
+    },
+    {
+     "title": "Treatment history",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dates",
+      "Response",
+      "Reason stopped"
+     ],
+     "holds": "Arthritis drugs tried, past and present."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines, with steroid and arthritis drugs first."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, weight and others stated."
+    },
+    {
+     "title": "Joint exam",
+     "as": "table",
+     "columns": [
+      "Joint",
+      "Side",
+      "Tender",
+      "Swollen",
+      "Motion or deformity"
+     ],
+     "holds": "One row for each joint described."
+    },
+    {
+     "title": "General exam",
+     "as": "text",
+     "holds": "Skin, nails, eyes, lungs, tendon insertions, spine and other findings examined."
+    },
+    {
+     "title": "Disease activity and function",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Previous",
+      "Today"
+     ],
+     "holds": "Joint counts, patient and doctor global scores, activity index and functional score."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Current",
+      "Date"
+     ],
+     "holds": "Inflammation markers, blood count, liver and kidney tests and others stated."
+    },
+    {
+     "title": "Imaging reviewed",
+     "as": "text",
+     "holds": "X-ray, ultrasound or MRI findings with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Disease activity against the goal, drug changes with reasons, and each other problem."
+    },
+    {
+     "title": "Drug safety and prevention",
+     "as": "text",
+     "holds": "Lab monitoring, infection screening, vaccines, pregnancy planning, bone and heart risk as discussed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "Tender and swollen joint counts",
+    "The disease activity score and the tool used",
+    "A functional score",
+    "Length of morning stiffness",
+    "TB and hepatitis screening before a biologic",
+    "Steroid dose and the plan to lower it",
+    "Infections since the last visit",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ACR rheumatoid arthritis guideline and RISE quality measures; EULAR treat-to-target recommendations; BSR DMARD guideline 2025"
+  },
+  {
+   "id": "rheumatology.infusion_record",
+   "name": "Rheumatology infusion record",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A biologic or other drug was given by vein in the infusion room: dose, times, vital signs, reactions.",
+   "sections": [
+    {
+     "title": "Diagnosis and order",
+     "as": "text",
+     "holds": "Diagnosis treated, ordering doctor, drug ordered, weight used for the dose, and which dose in the series."
+    },
+    {
+     "title": "Check before infusion",
+     "as": "text",
+     "holds": "Infection, fever, surgery, pregnancy, new symptoms, last dose and earlier reactions."
+    },
+    {
+     "title": "Screening and labs",
+     "as": "text",
+     "holds": "TB, hepatitis and safety labs with dates."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Premedication",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug given before the infusion."
+    },
+    {
+     "title": "IV access",
+     "as": "text",
+     "holds": "Site, side, needle size and any trouble."
+    },
+    {
+     "title": "Drugs infused",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose given",
+      "Amount discarded",
+      "Lot and expiry",
+      "Start time",
+      "Stop time"
+     ],
+     "holds": "One row for each drug infused, with its dilution beside the dose if stated."
+    },
+    {
+     "title": "Vital signs and rate",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Rate",
+      "Blood pressure",
+      "Pulse",
+      "Temperature",
+      "Oxygen level"
+     ],
+     "holds": "Readings before, during and after."
+    },
+    {
+     "title": "Reaction or complication",
+     "as": "text",
+     "holds": "Any reaction, its timing, treatment and outcome."
+    },
+    {
+     "title": "Condition at discharge",
+     "as": "text",
+     "holds": "How the patient left, and time watched afterwards."
+    },
+    {
+     "title": "Supervision",
+     "as": "text",
+     "holds": "Who gave the drug and which doctor was present."
+    },
+    {
+     "title": "Next infusion",
+     "as": "text",
+     "holds": "Date due, labs before it, and instructions given."
+    }
+   ],
+   "ask": [
+    "Start and stop time of each drug",
+    "Dose given and amount discarded",
+    "Patient weight used for the dose",
+    "Lot number and expiry date",
+    "Infection check before the infusion",
+    "Date of TB and hepatitis screening",
+    "The supervising doctor"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; Medicare contractor drug and infusion documentation guidance; CMS discarded drug policy; ACR infusion safety statements"
+  },
+  {
+   "id": "rheumatology.new_patient",
+   "name": "New patient rheumatology visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first office visit to a rheumatologist for any problem: joint pain, gout, bone loss, a positive antibody test, suspected autoimmune disease.",
+   "sections": [
+    {
+     "title": "Referral and reason for visit",
+     "as": "text",
+     "holds": "Who referred the patient and the question asked."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, joints involved, pattern, stiffness, swelling, triggers, function and earlier treatment."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given, by system."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each past illness, operation and hospital stay that was named."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine, with pain relievers and steroids, and any change today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Conditions in relatives that bear on this problem, with the relative."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, drugs, work, home and support as stated."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, weight and others stated."
+    },
+    {
+     "title": "Joint exam",
+     "as": "table",
+     "columns": [
+      "Joint",
+      "Side",
+      "Tender",
+      "Swollen",
+      "Motion or deformity"
+     ],
+     "holds": "One row for each joint described."
+    },
+    {
+     "title": "General exam",
+     "as": "text",
+     "holds": "Skin, nails, scalp, eyes, mouth, glands, heart, lungs, muscle strength, nerves and spine as examined."
+    },
+    {
+     "title": "Laboratory and antibody results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Reference range"
+     ],
+     "holds": "Inflammation markers, antibodies, blood count, kidney, liver, urine and uric acid as stated."
+    },
+    {
+     "title": "Imaging reviewed",
+     "as": "text",
+     "holds": "Studies reviewed, with dates and findings."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Likely diagnosis and others considered, tests, treatment and referrals, by problem."
+    },
+    {
+     "title": "Patient education",
+     "as": "text",
+     "holds": "What was explained about the disease, drugs and their risks."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "Who referred the patient and why",
+    "Length of morning stiffness",
+    "Which joints, and whether swelling was seen",
+    "Rash, dry eyes, color change of fingers, mouth sores",
+    "Psoriasis or autoimmune disease in relatives",
+    "Response to steroids or earlier drugs",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; CMS evaluation and management guidance; ACR/EULAR classification criteria; PRSB outpatient letter standard"
+  },
+  {
+   "id": "rheumatology.joint_injection",
+   "name": "Joint aspiration and injection procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A needle was put in a joint, bursa or tendon sheath to draw fluid or give medicine, with or without ultrasound.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why it was done, with earlier treatment and response."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The joint problem treated, with side."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Risks discussed, consent, side check, allergies and blood thinners."
+    },
+    {
+     "title": "Operator and assistants",
+     "as": "text",
+     "holds": "Who did the procedure and who helped."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, numbing, approach, needle and guidance, with image storage."
+    },
+    {
+     "title": "Sites and medications",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Side",
+      "Fluid removed",
+      "Drug",
+      "Dose",
+      "Lot and expiry"
+     ],
+     "holds": "One row for each site treated."
+    },
+    {
+     "title": "Fluid description and tests",
+     "as": "text",
+     "holds": "Color, clarity and thickness of the fluid, and tests sent."
+    },
+    {
+     "title": "Ultrasound findings",
+     "as": "text",
+     "holds": "What was seen before and during, when ultrasound was used."
+    },
+    {
+     "title": "Blood loss and complications",
+     "as": "text",
+     "holds": "Blood loss and any complication."
+    },
+    {
+     "title": "Response and condition",
+     "as": "text",
+     "holds": "Pain and motion afterwards, and how the patient left."
+    },
+    {
+     "title": "Aftercare and plan",
+     "as": "list",
+     "holds": "Rest, warning signs, results to follow and next visit."
+    }
+   ],
+   "ask": [
+    "The side",
+    "The exact joint and approach",
+    "Drug, strength and amount",
+    "Lot number and expiry date",
+    "Amount and look of the fluid",
+    "Why ultrasound was needed, and that images were saved",
+    "Earlier treatment tried, and date of the last injection"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; Joint Commission operative report elements; AIUM documentation parameter; EULAR 2021 intra-articular therapy recommendations"
+  },
+  {
+   "id": "rheumatology.lupus_ctd_follow_up",
+   "name": "Lupus and connective tissue disease visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning patient with lupus, Sjogren disease, scleroderma, myositis or mixed connective tissue disease: organ review, antibodies, urine.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Disease history",
+     "as": "list",
+     "holds": "Diagnosis, date, organs involved, biopsy results, and antibodies found."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Flares, rash, mouth sores, joint pain, chest pain, breathing, swallowing, finger color change, tiredness, fever and infections."
+    },
+    {
+     "title": "Organ review",
+     "as": "table",
+     "columns": [
+      "Organ or system",
+      "Current status",
+      "Change"
+     ],
+     "holds": "Skin, joints, kidney, lung, heart, blood, nerves, muscle and gut as stated."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines, with steroid and immune drugs first."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, weight, oxygen level and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Skin, mouth, joints, heart, lungs, hands, muscle strength and swelling as examined."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Current",
+      "Date"
+     ],
+     "holds": "Blood count, kidney function, urine protein, urine sediment, complements, DNA antibody and muscle enzymes."
+    },
+    {
+     "title": "Other studies",
+     "as": "text",
+     "holds": "Heart, lung, kidney biopsy, nail fold and imaging results with dates."
+    },
+    {
+     "title": "Activity and damage",
+     "as": "text",
+     "holds": "The activity and damage measures used and their results."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Disease activity by organ, drug changes with reasons, and each other problem."
+    },
+    {
+     "title": "Drug safety and prevention",
+     "as": "text",
+     "holds": "Eye checks, lab monitoring, vaccines, sun protection, bone, heart risk and pregnancy planning."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "Urine protein result and date",
+    "Last eye exam on hydroxychloroquine",
+    "Hydroxychloroquine dose by weight",
+    "The activity score and the tool used",
+    "Pregnancy plans and birth control",
+    "Clotting antibodies",
+    "Vaccines"
+   ],
+   "basis": "EULAR lupus monitoring and 2023 treatment recommendations; ACR 2024 lupus nephritis guideline; BSR lupus guideline; rank within follow-up visits is judgment"
+  },
+  {
+   "id": "rheumatology.osteoporosis_visit",
+   "name": "Osteoporosis and bone health visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning office patient with osteoporosis, fractures or steroid bone loss, not the reading of the scan or the infusion itself.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Bone history",
+     "as": "text",
+     "holds": "How bone loss was found, earlier scans, and course since the last visit."
+    },
+    {
+     "title": "Fracture history",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Age or date",
+      "How it happened"
+     ],
+     "holds": "Each fracture that was named."
+    },
+    {
+     "title": "Risk factors",
+     "as": "list",
+     "holds": "Steroid use with dose and length, inflammatory disease, falls, relatives, tobacco, alcohol and early menopause."
+    },
+    {
+     "title": "Bone treatment history",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Started",
+      "Stopped",
+      "Last given",
+      "Next due"
+     ],
+     "holds": "Each bone drug taken, past and present."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines, calcium and vitamin D, with any change today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Height now and before, weight, blood pressure and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Spine, tenderness, gait, balance and other findings examined."
+    },
+    {
+     "title": "Bone density trend",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Date",
+      "Density",
+      "T-score or Z-score",
+      "Change"
+     ],
+     "holds": "Results by site and date as stated."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Calcium, vitamin D, kidney function, parathyroid hormone and other causes tested."
+    },
+    {
+     "title": "Fracture risk",
+     "as": "text",
+     "holds": "The risk estimate and the tool used, as stated."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Diagnosis, risk level, drug choice with its reason, length of treatment, and tests."
+    },
+    {
+     "title": "Counseling",
+     "as": "text",
+     "holds": "Drug benefits and risks, not missing doses, dental care, falls and exercise as discussed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Next dose, next scan, labs and return visit."
+    }
+   ],
+   "ask": [
+    "Each fracture, its site, age and cause",
+    "Steroid dose and length of use",
+    "Drug start date and years on treatment",
+    "Date of the last injection and the next due",
+    "Calcium and vitamin D level",
+    "Dental plans before bone drugs",
+    "Kidney function"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ACR 2022 steroid-induced osteoporosis guideline; Bone Health and Osteoporosis Foundation guide; UK NOGG guideline"
+  },
+  {
+   "id": "rheumatology.bone_density_dxa",
+   "name": "Bone density (DXA) report",
+   "kind": "report",
+   "coded": true,
+   "when": "A finished DXA bone density scan is read and reported.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the scan was done, with fracture, steroid and treatment history given."
+    },
+    {
+     "title": "Technique and quality",
+     "as": "text",
+     "holds": "Scanner, sites, side, positioning, and any vertebra or site left out with the reason."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier scans, dates, and whether the same scanner was used."
+    },
+    {
+     "title": "Bone density results",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Density",
+      "T-score",
+      "Z-score"
+     ],
+     "holds": "Each site measured: spine levels, total hip, femoral neck and forearm."
+    },
+    {
+     "title": "Change over time",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Previous date",
+      "Previous density",
+      "Current density",
+      "Change",
+      "Significant change"
+     ],
+     "holds": "Comparison by site, judged against the center's own precision."
+    },
+    {
+     "title": "Spine fracture imaging",
+     "as": "text",
+     "holds": "Vertebrae seen and any fracture, with grade, when this was done."
+    },
+    {
+     "title": "Fracture risk estimate",
+     "as": "text",
+     "holds": "The estimate, the tool and the risk factors entered."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Diagnosis category, fracture risk and change, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "text",
+     "holds": "Medical evaluation or treatment advice, and timing of the next scan."
+    }
+   ],
+   "ask": [
+    "The scanner make, and whether it is the same as before",
+    "Which hip or forearm side was scanned",
+    "Vertebrae left out and why",
+    "Least significant change of the center",
+    "Steroid use, for the risk estimate",
+    "Menopause status or age group for T- or Z-score"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ISCD 2023 adult official positions and DXA reporting update; IOF/ESCEO European guidance"
+  },
+  {
+   "id": "rheumatology.gout_follow_up",
+   "name": "Gout and crystal arthritis visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning patient with gout or another crystal arthritis: flares, uric acid level, urate-lowering treatment.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Gout history",
+     "as": "text",
+     "holds": "Onset, joints involved, how the diagnosis was made, stones and earlier treatment."
+    },
+    {
+     "title": "Flares since last visit",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Joint and side",
+      "Treatment",
+      "Length"
+     ],
+     "holds": "Each flare that was described."
+    },
+    {
+     "title": "Diet and risk factors",
+     "as": "text",
+     "holds": "Alcohol, sweet drinks, weight, kidney disease and medicines that raise uric acid."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines, with urate-lowering, flare and prevention drugs first."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, weight and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Joints with side, swelling, tophi and other findings examined."
+    },
+    {
+     "title": "Uric acid and drug dose trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Uric acid",
+      "Drug and dose",
+      "Creatinine or eGFR"
+     ],
+     "holds": "One row for each date that was stated."
+    },
+    {
+     "title": "Other results",
+     "as": "text",
+     "holds": "Joint fluid, imaging, liver tests, blood count and gene testing as stated."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Control against the uric acid goal, drug changes, flare plan, prevention and related problems."
+    },
+    {
+     "title": "Patient education",
+     "as": "text",
+     "holds": "Taking medicine through flares, diet, and what to do when a flare starts."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "Number of flares since the last visit",
+    "Uric acid level, date and target",
+    "Tophi, with site",
+    "How the diagnosis was proved: crystals or imaging",
+    "Kidney function",
+    "Flare prevention drug and stop date",
+    "Diuretic use"
+   ],
+   "basis": "ACR 2020 gout guideline; NICE NG219 gout guideline; EULAR gout recommendations; rank within follow-up visits is judgment"
+  },
+  {
+   "id": "rheumatology.musculoskeletal_ultrasound",
+   "name": "Musculoskeletal ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "A finished diagnostic ultrasound of joints, tendons or soft tissue is read and reported, without an injection.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done and the question asked."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier studies, or the other side, used for comparison."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Joint and side, complete or limited study, probe, Doppler, patient position and saved images."
+    },
+    {
+     "title": "Joint findings",
+     "as": "table",
+     "columns": [
+      "Joint",
+      "Side",
+      "Fluid",
+      "Synovial thickening",
+      "Doppler signal",
+      "Erosions"
+     ],
+     "holds": "One row for each joint scanned, with grades as stated."
+    },
+    {
+     "title": "Tendons and soft tissue",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Side",
+      "Finding",
+      "Measurement"
+     ],
+     "holds": "Tendons, insertions, bursae, ligaments, muscle and nerves examined."
+    },
+    {
+     "title": "Crystal and other findings",
+     "as": "text",
+     "holds": "Crystal deposits, masses, cysts or other findings stated."
+    },
+    {
+     "title": "Movement findings",
+     "as": "text",
+     "holds": "What was seen on movement or with pressure, when done."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "text",
+     "holds": "Further tests or treatment advised."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Whether the study was complete or limited",
+    "Each structure looked at",
+    "Power Doppler signal and its grade",
+    "Comparison with the other side or an earlier study",
+    "That images were saved"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; AIUM musculoskeletal ultrasound and documentation parameters; EULAR standardised ultrasound procedures; OMERACT synovitis scoring"
+  },
+  {
+   "id": "rheumatology.dmard_monitoring_schedule",
+   "name": "Arthritis drug dosing and monitoring schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A dated plan for arthritis or biologic drugs: doses, steroid lowering, infusion dates, blood tests and eye checks.",
+   "sections": [
+    {
+     "title": "Diagnosis and treatment goal",
+     "as": "text",
+     "holds": "Disease treated and the goal agreed."
+    },
+    {
+     "title": "Drug dosing schedule",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "Start date",
+      "Next due"
+     ],
+     "holds": "Each arthritis drug, injection or infusion, with planned increases."
+    },
+    {
+     "title": "Steroid taper schedule",
+     "as": "table",
+     "columns": [
+      "From date",
+      "To date",
+      "Daily dose"
+     ],
+     "holds": "Each step of the steroid plan, when used."
+    },
+    {
+     "title": "Baseline screening",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Checks before treatment: TB, hepatitis, blood count, liver, kidney and chest imaging."
+    },
+    {
+     "title": "Blood test schedule",
+     "as": "table",
+     "columns": [
+      "Test",
+      "How often",
+      "Next due",
+      "Checked by"
+     ],
+     "holds": "Safety tests by drug, and who reviews them."
+    },
+    {
+     "title": "Other monitoring",
+     "as": "table",
+     "columns": [
+      "Check",
+      "How often",
+      "Next due"
+     ],
+     "holds": "Eye exam, blood pressure, vaccines, bone density and disease activity review."
+    },
+    {
+     "title": "When to hold the drug and call",
+     "as": "list",
+     "holds": "Infection, surgery, pregnancy, test limits and symptoms that the doctor named."
+    }
+   ],
+   "ask": [
+    "The day of the week for weekly methotrexate",
+    "Start date of each drug",
+    "Baseline TB and hepatitis results",
+    "Who checks the blood tests",
+    "When to hold the drug",
+    "Date of the next eye exam on hydroxychloroquine"
+   ],
+   "basis": "BSR DMARD guideline 2025; NHS Specialist Pharmacy Service monitoring pages; ACR rheumatoid arthritis guideline; place in the ten is judgment"
+  }
+ ]
+}

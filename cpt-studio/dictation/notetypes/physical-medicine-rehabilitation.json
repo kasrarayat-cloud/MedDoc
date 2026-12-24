@@ -1,0 +1,1107 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "physical-medicine-rehabilitation",
+ "name": "Physical medicine and rehabilitation",
+ "types": [
+  {
+   "id": "physical-medicine-rehabilitation.rehab_progress_note",
+   "name": "Inpatient rehabilitation progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "Daily or near-daily physician visit to a patient already in the rehabilitation hospital or unit: medical and functional progress.",
+   "sections": [
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Events since the last visit, sleep, pain, mood, appetite, bowel, bladder and therapy tolerance."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Time or range"
+     ],
+     "holds": "Each vital sign said, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "General, heart, lungs, abdomen, limbs, skin, thinking and nervous system findings as said."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each strength grade said, by side."
+    },
+    {
+     "title": "Therapy progress",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Level of help now",
+      "Change",
+      "Barrier"
+     ],
+     "holds": "Progress reported by each therapy since the last visit."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Each result said, with its unit and date."
+    },
+    {
+     "title": "Imaging and other results",
+     "as": "text",
+     "holds": "Each study or record reviewed, with date."
+    },
+    {
+     "title": "Medication changes",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "Dose and how often",
+      "Reason"
+     ],
+     "holds": "Medicines started, stopped or changed."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per medical or rehabilitation problem, with status and what will be done."
+    },
+    {
+     "title": "Rehabilitation plan",
+     "as": "text",
+     "holds": "Changes to therapy, goals, equipment, precautions and why close physician oversight is still needed."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "Expected date, destination, help at home and barriers."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "Function today, not only medical status",
+    "How the patient tolerates therapy",
+    "Changes made to the therapy plan and why",
+    "Bowel, bladder and skin",
+    "Barriers to going home",
+    "Expected discharge date",
+    "Total time, when the visit is chosen by time"
+   ],
+   "basis": "42 CFR 412.622 physician supervision; CMS evaluation and management guide MLN006764; RCP/AoMRC record headings (UK); CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.follow_up_visit",
+   "name": "Physiatry follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to the physiatry office for pain, spine, joint, nerve, brain, spinal cord or function problems.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change in pain and function since the last visit, and response to therapy, medicines and procedures."
+    },
+    {
+     "title": "Functional status",
+     "as": "text",
+     "holds": "Walking, self care, work, sleep and equipment used, as said."
+    },
+    {
+     "title": "History updates",
+     "as": "text",
+     "holds": "Changes in medical history, allergies and social history as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign said, with its unit, including height, weight and body mass index when given."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Inspection, palpation, spine or joint tests, sensation, reflexes, tone and gait, by side."
+    },
+    {
+     "title": "Range of motion",
+     "as": "table",
+     "columns": [
+      "Joint and motion",
+      "Right active",
+      "Right passive",
+      "Left active",
+      "Left passive"
+     ],
+     "holds": "Joint motion in degrees by side, when measured."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each strength grade said, by side."
+    },
+    {
+     "title": "Imaging and results reviewed",
+     "as": "text",
+     "holds": "Each study or record reviewed, with date, side and the doctor's own reading."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, medicines, tests, therapy, referrals, equipment, work or activity limits, and what is planned but not yet done."
+    },
+    {
+     "title": "Therapy orders",
+     "as": "table",
+     "columns": [
+      "Therapy",
+      "Visits per week",
+      "Duration",
+      "Goal"
+     ],
+     "holds": "Each therapy ordered or continued."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "Response to therapy or the last injection, in percent and duration",
+    "Function, not only pain",
+    "The side",
+    "Work status and restrictions",
+    "For opioids, the monitoring check and side effects",
+    "Total time, when the visit is chosen by time"
+   ],
+   "basis": "CMS evaluation and management guide MLN006764; AMA E/M guideline; PRSB outpatient letter standard (UK); CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.nursing_facility_visit",
+   "name": "Nursing facility physiatry visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "The physiatrist sees a resident or short-stay rehabilitation patient in a skilled nursing facility; not a rehabilitation hospital.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Events, pain, sleep, mood, falls, bowel, bladder and therapy tolerance since the last visit."
+    },
+    {
+     "title": "Conditions affecting rehabilitation",
+     "as": "text",
+     "holds": "The illness or operation behind the stay and other conditions, with dates."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Time or range"
+     ],
+     "holds": "Each vital sign said, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "General, limb, skin, thinking and nervous system findings, gait and transfers as said."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each strength grade said, by side."
+    },
+    {
+     "title": "Therapy progress",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Level of help now",
+      "Change",
+      "Barrier"
+     ],
+     "holds": "Progress reported by each therapy since the last visit."
+    },
+    {
+     "title": "Results and records reviewed",
+     "as": "text",
+     "holds": "Labs, imaging, therapy and nursing notes reviewed, with dates."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Pain control, therapy changes, tone, braces, equipment, skin, fall prevention and advice to the attending team."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "Expected destination, help needed and barriers."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "Who asked for the visit",
+    "Function before the illness",
+    "Function today and the help needed",
+    "Falls since the last visit",
+    "Changes made to therapy and why",
+    "Expected discharge place",
+    "Total time, when the visit is chosen by time"
+   ],
+   "basis": "CMS evaluation and management guide MLN006764; WHO ICF framework; CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.rehab_admission",
+   "name": "Inpatient rehabilitation admission H&P",
+   "kind": "visit",
+   "coded": true,
+   "when": "First full physician evaluation when a patient enters the rehabilitation hospital or unit, with rehab diagnosis and expected gains.",
+   "sections": [
+    {
+     "title": "Rehabilitation diagnosis",
+     "as": "text",
+     "holds": "The impairment that needs rehabilitation, its cause, side and date of onset."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The acute illness, injury or operation, hospital course and events up to transfer."
+    },
+    {
+     "title": "Preadmission screening review",
+     "as": "text",
+     "holds": "Agreement with the screening and any change in the patient since then."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Conditions and operations, with dates and sides as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction, as said."
+    },
+    {
+     "title": "Social history and home setting",
+     "as": "text",
+     "holds": "Home, stairs, family help, work, driving, tobacco and alcohol as said."
+    },
+    {
+     "title": "Functional status",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Before illness",
+      "Now",
+      "Goal"
+     ],
+     "holds": "Transfers, walking, self care, swallowing, speech and thinking, with the help needed for each."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign said, with its unit, including height, weight and body mass index when given."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "General, heart, lungs, abdomen, skin, limbs, thinking, speech, cranial nerves, sensation, tone, balance and gait."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each strength grade said, by side."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Labs and imaging reviewed, with dates."
+    },
+    {
+     "title": "Assessment and medical plan",
+     "as": "list",
+     "holds": "One item per medical problem, with its risk and what will be done; code status when said."
+    },
+    {
+     "title": "Rehabilitation needs and potential",
+     "as": "text",
+     "holds": "Therapies needed, intensity the patient can manage, need for physician oversight and expected improvement."
+    },
+    {
+     "title": "Rehabilitation plan and goals",
+     "as": "list",
+     "holds": "Goals and plan for each therapy, nursing, equipment and precautions."
+    },
+    {
+     "title": "Expected stay and discharge",
+     "as": "text",
+     "holds": "Expected length of stay, destination and help needed."
+    }
+   ],
+   "ask": [
+    "Function before the illness",
+    "Changes since the preadmission screening",
+    "Why close physician oversight is needed",
+    "Risks for medical complications",
+    "Therapies needed and ability to take part",
+    "Expected length of stay and destination",
+    "Help available at home",
+    "Code status"
+   ],
+   "basis": "42 CFR 412.622; CMS inpatient rehabilitation guidance; WHO ICF framework; RCP/AoMRC admission headings (UK); CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.new_patient_visit",
+   "name": "Physiatry new patient visit or consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First full physiatry evaluation in the office, or a consultation in an acute hospital, for pain, nerve, spine, limb or function problems.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, mechanism, site, spread, side, severity, course, and treatment tried with its response."
+    },
+    {
+     "title": "Functional history",
+     "as": "text",
+     "holds": "Walking, self care, work, sport, equipment and help needed, before and now."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Conditions and operations, with dates and sides as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction, as said."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family conditions, home, work, tobacco, alcohol and drug use as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign said, with its unit, including height, weight and body mass index when given."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Inspection, palpation, spine or joint tests, sensation, reflexes, tone, balance and gait, by side."
+    },
+    {
+     "title": "Range of motion",
+     "as": "table",
+     "columns": [
+      "Joint and motion",
+      "Right active",
+      "Right passive",
+      "Left active",
+      "Left passive"
+     ],
+     "holds": "Joint motion in degrees by side, when measured."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each strength grade said, by side."
+    },
+    {
+     "title": "Imaging and results reviewed",
+     "as": "text",
+     "holds": "Each study or record reviewed, with date, side and the doctor's own reading."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, medicines, tests, therapy, referrals, equipment, work or activity limits, and what is planned but not yet done."
+    },
+    {
+     "title": "Therapy orders",
+     "as": "table",
+     "columns": [
+      "Therapy",
+      "Visits per week",
+      "Duration",
+      "Goal"
+     ],
+     "holds": "Each therapy ordered."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Treatment tried, how long and the response",
+    "Effect on work and daily activities",
+    "Weakness, bladder, bowel or other warning signs asked about",
+    "Blood thinners",
+    "Who referred the patient",
+    "Total time, when the visit is chosen by time",
+    "For a hospital consultation, the level of rehabilitation advised"
+   ],
+   "basis": "CMS evaluation and management guide MLN006764; AMA E/M guideline; WHO ICF framework; PRSB outpatient letter standard (UK); CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.epidural_injection",
+   "name": "Epidural steroid injection procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Steroid was placed in the epidural space of the neck, back or tailbone area, or along a nerve root; not a facet or joint injection.",
+   "sections": [
+    {
+     "title": "Preprocedure diagnosis",
+     "as": "text",
+     "holds": "The diagnosis, with level and side."
+    },
+    {
+     "title": "Postprocedure diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure, or the doctor's words that it is the same."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The approach, each level and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, imaging, effect on function, treatment tried and response to earlier injections."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, risks discussed, blood thinners, allergies and the time-out, as said."
+    },
+    {
+     "title": "Sedation and anesthesia",
+     "as": "text",
+     "holds": "Local anesthetic and any sedation, with drug and dose and who watched the patient."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, needle, approach, entry to the space, checks and removal, in the order said."
+    },
+    {
+     "title": "Imaging and contrast",
+     "as": "text",
+     "holds": "Guidance and views used, contrast name and volume, how it spread, and images saved."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Strength",
+      "Dose",
+      "Volume",
+      "Level and side"
+     ],
+     "holds": "One row per drug at each level."
+    },
+    {
+     "title": "Pain scores",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Score",
+      "Relief"
+     ],
+     "holds": "Pain before and after the injection as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "Strength, sensation and condition after the procedure, and discharge."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "text",
+     "holds": "Restart of medicines, activity, warning signs, pain diary and next visit."
+    }
+   ],
+   "ask": [
+    "Level and side",
+    "Pain score before and after",
+    "Relief from the last injection, in percent and duration",
+    "Conservative treatment tried, how long, and why it failed",
+    "Contrast used and how it spread",
+    "That images were saved",
+    "Blood thinners and when stopped",
+    "Exact dose of each drug"
+   ],
+   "basis": "Medicare epidural steroid injection coverage policy; Joint Commission Universal Protocol; CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.joint_injection",
+   "name": "Joint or bursa injection note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Medicine was injected in a joint, bursa or tendon sheath, or fluid drawn off, with or without ultrasound; not the spine or a muscle.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "What was done, the joint, bursa or tendon sheath, and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis, symptoms, treatment tried and response to earlier injections."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, approach, needle, and the steps in the order said."
+    },
+    {
+     "title": "Image guidance",
+     "as": "text",
+     "holds": "The kind of guidance, what was seen, needle position and whether images were stored."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Strength",
+      "Dose",
+      "Volume",
+      "Site and side"
+     ],
+     "holds": "One row per drug injected, including any local anesthetic."
+    },
+    {
+     "title": "Aspirate",
+     "as": "text",
+     "holds": "Volume and look of fluid drawn off and the tests it was sent for."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Response and condition",
+     "as": "text",
+     "holds": "Pain before and after, and how the patient tolerated it."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "text",
+     "holds": "Activity advice, therapy, warning signs and the next visit."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Dose and volume of each drug",
+    "Whether guidance was used and images were saved",
+    "Volume and look of any fluid drawn off",
+    "Response to the last injection and its date",
+    "Pain before and after"
+   ],
+   "basis": "AIUM ultrasound-guided procedure parameter; Joint Commission Universal Protocol; CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.rehab_discharge_summary",
+   "name": "Inpatient rehabilitation discharge summary",
+   "kind": "visit",
+   "coded": true,
+   "when": "The patient leaves the rehabilitation hospital or unit: course, function gained, medicines, equipment and follow-up.",
+   "sections": [
+    {
+     "title": "Admission and discharge dates",
+     "as": "text",
+     "holds": "Dates, the referring hospital and the discharge destination."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "The rehabilitation diagnosis first, then other active and past conditions."
+    },
+    {
+     "title": "Reason for admission",
+     "as": "text",
+     "holds": "The illness, injury or operation and why inpatient rehabilitation was needed."
+    },
+    {
+     "title": "Rehabilitation course",
+     "as": "text",
+     "holds": "Therapies received, progress, tolerance and problems met."
+    },
+    {
+     "title": "Medical course by problem",
+     "as": "list",
+     "holds": "One item per medical problem managed during the stay."
+    },
+    {
+     "title": "Function gained",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "At admission",
+      "At discharge"
+     ],
+     "holds": "Transfers, walking, self care, swallowing, speech and thinking, with help needed."
+    },
+    {
+     "title": "Procedures and results",
+     "as": "text",
+     "holds": "Procedures, key labs and imaging, and results still pending."
+    },
+    {
+     "title": "Condition and examination at discharge",
+     "as": "text",
+     "holds": "Condition, skin, strength, thinking and other findings on leaving."
+    },
+    {
+     "title": "Discharge medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "New, changed or same"
+     ],
+     "holds": "Each medicine on leaving."
+    },
+    {
+     "title": "Stopped medications",
+     "as": "text",
+     "holds": "Medicines stopped and the reason."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction, as said."
+    },
+    {
+     "title": "Equipment and home needs",
+     "as": "list",
+     "holds": "Devices, braces, home changes, supplies and help needed."
+    },
+    {
+     "title": "Instructions",
+     "as": "text",
+     "holds": "Activity, precautions, diet, skin, bowel, bladder, driving, work and warning signs, and who was taught."
+    },
+    {
+     "title": "Follow-up appointments",
+     "as": "table",
+     "columns": [
+      "With",
+      "When",
+      "Purpose"
+     ],
+     "holds": "Each visit, therapy service or test arranged."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Minutes spent on the discharge, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "Function at admission and at discharge",
+    "Medicines stopped and why",
+    "Equipment and who supplies it",
+    "Follow-up dates and pending results",
+    "Therapy ordered after discharge",
+    "Who will help at home",
+    "Driving and work advice",
+    "Time spent on the discharge"
+   ],
+   "basis": "42 CFR 482.24 discharge summary; PRSB eDischarge summary and BSPRM rehabilitation prescription (UK); CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.emg_nerve_conduction",
+   "name": "EMG and nerve conduction study report",
+   "kind": "report",
+   "coded": true,
+   "when": "Nerve conduction studies, needle EMG or both were done and are being reported, with values per nerve and findings per muscle.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "The question asked and who asked it."
+    },
+    {
+     "title": "History and examination",
+     "as": "text",
+     "holds": "Short history, height and weight if said, strength, sensation and reflexes that matter."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Studies done, limb temperature, reference values used and who performed them."
+    },
+    {
+     "title": "Sensory nerve conduction",
+     "as": "table",
+     "columns": [
+      "Nerve and side",
+      "Stimulation site",
+      "Recording site",
+      "Latency (onset or peak)",
+      "Amplitude",
+      "Distance",
+      "Velocity"
+     ],
+     "holds": "One row per sensory nerve and site, with units."
+    },
+    {
+     "title": "Motor nerve conduction",
+     "as": "table",
+     "columns": [
+      "Nerve and side",
+      "Stimulation site",
+      "Recording site",
+      "Onset latency",
+      "Amplitude",
+      "Distance",
+      "Velocity"
+     ],
+     "holds": "One row per motor nerve and site, with units."
+    },
+    {
+     "title": "Late responses",
+     "as": "table",
+     "columns": [
+      "Nerve and side",
+      "Response",
+      "Shortest latency"
+     ],
+     "holds": "F waves and H reflexes, with units."
+    },
+    {
+     "title": "Repetitive stimulation",
+     "as": "table",
+     "columns": [
+      "Nerve and muscle",
+      "Rate",
+      "Condition",
+      "Change in response"
+     ],
+     "holds": "Only when done; include rest or after exercise."
+    },
+    {
+     "title": "Needle EMG",
+     "as": "table",
+     "columns": [
+      "Muscle and side",
+      "Insertional activity",
+      "Fibrillations",
+      "Positive sharp waves",
+      "Fasciculations",
+      "Motor unit potentials",
+      "Recruitment"
+     ],
+     "holds": "One row per muscle tested."
+    },
+    {
+     "title": "Summary of findings",
+     "as": "text",
+     "holds": "What was abnormal and what was not, by nerve and muscle, as the doctor says."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The diagnosis, site, side, severity and age of the nerve or muscle problem, one conclusion at a time."
+    },
+    {
+     "title": "Limitations and comparison",
+     "as": "text",
+     "holds": "Any limit on the study and change from an earlier one."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Recommendations",
+     "as": "text",
+     "holds": "Further tests or care advised, when said."
+    }
+   ],
+   "ask": [
+    "The side of each nerve and muscle",
+    "Limb temperature",
+    "Which values are abnormal",
+    "Blood thinners or a pacemaker",
+    "Any limit on the study",
+    "Change from an earlier study",
+    "Who performed the nerve conduction study"
+   ],
+   "basis": "AANEM report checklist and model report; CMS PSPS 2024 physiatry volume"
+  },
+  {
+   "id": "physical-medicine-rehabilitation.rehab_plan_of_care",
+   "name": "Rehabilitation plan of care and therapy schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The physiatrist sets the overall rehabilitation plan: each therapy with hours, days and duration, goals, length of stay, destination.",
+   "sections": [
+    {
+     "title": "Rehabilitation diagnosis",
+     "as": "text",
+     "holds": "The impairment, its cause, side and onset, and the admission date."
+    },
+    {
+     "title": "Medical outlook and risks",
+     "as": "text",
+     "holds": "Expected medical course and the risks to watch during therapy."
+    },
+    {
+     "title": "Precautions",
+     "as": "text",
+     "holds": "Weight bearing, heart, breathing, swallowing, fall, skin and other limits."
+    },
+    {
+     "title": "Therapy schedule",
+     "as": "table",
+     "columns": [
+      "Therapy",
+      "Minutes per day",
+      "Days per week",
+      "Duration",
+      "Focus"
+     ],
+     "holds": "One row per therapy ordered."
+    },
+    {
+     "title": "Functional goals",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Now",
+      "Goal",
+      "Target date"
+     ],
+     "holds": "One row per goal in walking, self care, swallowing, speech or thinking."
+    },
+    {
+     "title": "Patient and family goals",
+     "as": "text",
+     "holds": "What the patient and family want to reach, in their words."
+    },
+    {
+     "title": "Medical and nursing plan",
+     "as": "list",
+     "holds": "Pain, tone, skin, bowel, bladder, nutrition, mood and teaching."
+    },
+    {
+     "title": "Equipment and braces",
+     "as": "text",
+     "holds": "Devices, braces and home changes expected."
+    },
+    {
+     "title": "Expected stay and discharge",
+     "as": "text",
+     "holds": "Length of stay, destination, help needed and barriers."
+    },
+    {
+     "title": "Team input",
+     "as": "text",
+     "holds": "Team members who contributed, meeting date and the physician's agreement."
+    },
+    {
+     "title": "Review schedule",
+     "as": "table",
+     "columns": [
+      "Review",
+      "When",
+      "Purpose"
+     ],
+     "holds": "Team meetings, family meetings and reassessments planned."
+    }
+   ],
+   "ask": [
+    "Minutes per day and days per week for each therapy",
+    "Expected length of stay",
+    "Medical outlook",
+    "Expected function at discharge",
+    "Discharge place and help at home",
+    "Date of the team meeting and who attended",
+    "Reason for any change from the usual intensity"
+   ],
+   "basis": "42 CFR 412.622 individualized plan of care and weekly team meetings; WHO ICF framework; UK rehabilitation prescription; rank by judgment"
+  }
+ ]
+}

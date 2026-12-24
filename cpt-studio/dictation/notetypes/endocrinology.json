@@ -1,0 +1,996 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "endocrinology",
+ "name": "Endocrinology",
+ "types": [
+  {
+   "id": "endocrinology.diabetes_follow_up",
+   "name": "Diabetes follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning office patient whose main problem is type 1, type 2 or other diabetes: sugars, A1c, medicines, complications.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Diabetes history",
+     "as": "text",
+     "holds": "Type, year of diagnosis, past treatment and why medicines were stopped."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Course since the last visit: control, diet, activity, weight, illness, and trouble taking or paying for medicines."
+    },
+    {
+     "title": "Glucose data",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Period"
+     ],
+     "holds": "Meter or sensor results as stated: average, time in range, above and below, and variability."
+    },
+    {
+     "title": "Low blood sugar",
+     "as": "text",
+     "holds": "How often, when, how severe, awareness, and rescue medicine at home."
+    },
+    {
+     "title": "Diabetes medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each diabetes medicine; insulin with doses by meal, ratios and correction, or pump settings."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Blood pressure, lipid, kidney and other medicines."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Complications and screening",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Status",
+      "Last checked"
+     ],
+     "holds": "Eyes, kidneys, nerves, feet, heart and vessels, liver, mood and dental, as stated."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, weight, body mass index and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined, with feet and injection or device sites."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Current",
+      "Date"
+     ],
+     "holds": "A1c, kidney function, urine albumin, lipids, liver tests and others stated."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Diabetes with its control and complications, then each other problem, with its plan."
+    },
+    {
+     "title": "Goals and education",
+     "as": "text",
+     "holds": "A1c or sensor goals agreed, self-care teaching, sick-day and driving advice as given."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "The type of diabetes",
+    "A1c value and its date",
+    "Low sugars: how often, how severe, any help needed",
+    "Last dilated eye exam",
+    "Urine albumin-to-creatinine ratio",
+    "Foot exam",
+    "Current insulin doses and ratios",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ADA Standards of Care comprehensive evaluation; PRSB/NHS diabetes record information standard; HEDIS diabetes measures"
+  },
+  {
+   "id": "endocrinology.thyroid_follow_up",
+   "name": "Thyroid follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning patient with an underactive or overactive thyroid, thyroid nodules or treated thyroid cancer.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Thyroid history",
+     "as": "list",
+     "holds": "Diagnosis, cause, date, surgery, radioiodine, biopsies, and cancer stage and pathology if any."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Energy, weight, heat or cold feeling, heart, bowel, mood, eye, neck and swallowing symptoms as stated."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Thyroid medicines first, with how they are taken, then the others."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Pulse, blood pressure, weight and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Thyroid, neck nodes, eyes, skin, heart, reflexes and tremor as examined."
+    },
+    {
+     "title": "Thyroid laboratory trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "TSH",
+      "Free T4",
+      "T3",
+      "Antibodies",
+      "Thyroglobulin",
+      "Dose at the time"
+     ],
+     "holds": "One row for each date of results that was stated."
+    },
+    {
+     "title": "Imaging and cytology",
+     "as": "text",
+     "holds": "Ultrasound, scan and needle biopsy results with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each thyroid problem with control or risk, dose change, tests and treatment choice."
+    },
+    {
+     "title": "Counseling",
+     "as": "text",
+     "holds": "Pregnancy, how to take medicine, drug side effects and warning signs as discussed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "The cause of the thyroid disease",
+    "TSH value and its date",
+    "How the thyroid pill is taken, and missed doses",
+    "Pregnancy or plans for it",
+    "Biotin use before blood tests",
+    "Nodule size compared with before",
+    "Cancer stage and response, if treated for cancer"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; American Thyroid Association guidelines on hypothyroidism, hyperthyroidism, nodules and cancer; NICE NG145"
+  },
+  {
+   "id": "endocrinology.cgm_interpretation",
+   "name": "Continuous glucose monitoring interpretation",
+   "kind": "report",
+   "coded": true,
+   "when": "The doctor reads and reports glucose sensor data over several days, apart from the visit itself.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Diabetes type and why the data were reviewed."
+    },
+    {
+     "title": "Device and recording period",
+     "as": "text",
+     "holds": "Sensor type, whose device it is, start and end dates, and days worn."
+    },
+    {
+     "title": "Current treatment",
+     "as": "text",
+     "holds": "Insulin and other diabetes medicines during the recording."
+    },
+    {
+     "title": "Glucose summary",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Result",
+      "Goal"
+     ],
+     "holds": "Sensor active time, average glucose, management indicator, variability, and time in, above and below range."
+    },
+    {
+     "title": "Patterns by time of day",
+     "as": "table",
+     "columns": [
+      "Time of day",
+      "Pattern",
+      "Likely reason"
+     ],
+     "holds": "Overnight, before and after meals, exercise and other times that were described."
+    },
+    {
+     "title": "Low glucose events",
+     "as": "text",
+     "holds": "Number, timing, length and likely cause."
+    },
+    {
+     "title": "Data quality",
+     "as": "text",
+     "holds": "Gaps, sensor problems or missing food and insulin records."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The doctor's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Each change in medicine, food, activity or device settings, and when to review again."
+    }
+   ],
+   "ask": [
+    "Dates of the recording",
+    "Percent of time the sensor was active, and days worn",
+    "Time below range",
+    "When low sugars happen",
+    "The treatment change that follows from the reading",
+    "Whether the device belongs to the patient or the clinic"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; International consensus on time in range 2019; ADA Standards of Care, diabetes technology"
+  },
+  {
+   "id": "endocrinology.inpatient_diabetes_progress",
+   "name": "Inpatient diabetes progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A later day of a hospital stay: endocrinology rounds to manage glucose and insulin in a patient already seen.",
+   "sections": [
+    {
+     "title": "Reason endocrinology is following",
+     "as": "text",
+     "holds": "Diabetes type, reason for the hospital stay and why glucose needs specialist care."
+    },
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "Food intake, tube or vein feeding, steroids, procedures, low or high glucose, and symptoms."
+    },
+    {
+     "title": "Glucose log",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Morning",
+      "Noon",
+      "Evening",
+      "Bedtime",
+      "Overnight"
+     ],
+     "holds": "Glucose values by day and time as stated."
+    },
+    {
+     "title": "Insulin given",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Basal",
+      "Meal",
+      "Correction",
+      "Total for the day"
+     ],
+     "holds": "Doses given each day, or infusion rates."
+    },
+    {
+     "title": "Other relevant medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Steroids, other diabetes medicines and drugs that change glucose."
+    },
+    {
+     "title": "Vital signs and exam",
+     "as": "text",
+     "holds": "Vital signs and findings stated today."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Today"
+     ],
+     "holds": "A1c, kidney function, potassium, bicarbonate, ketones and others stated."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Glucose control, its causes, and any acute complication."
+    },
+    {
+     "title": "Insulin orders today",
+     "as": "table",
+     "columns": [
+      "Insulin",
+      "Dose",
+      "When",
+      "Change"
+     ],
+     "holds": "The new orders: basal, meal, correction or infusion."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Monitoring, treatment of low glucose, other endocrine problems and tests."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "Medicines at discharge, supplies, teaching and follow-up."
+    }
+   ],
+   "ask": [
+    "Any glucose below target since yesterday, and its cause",
+    "How much the patient is eating, or tube feeding",
+    "Steroid dose and timing",
+    "Kidney function",
+    "Insulin doses actually given, not only ordered",
+    "The discharge diabetes plan",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ADA Standards of Care, hospital care; Endocrine Society 2022 inpatient glucose guideline; Joint British Diabetes Societies inpatient guidance"
+  },
+  {
+   "id": "endocrinology.new_patient",
+   "name": "New patient endocrinology visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first office visit to an endocrinologist for any hormone problem: diabetes, thyroid, pituitary, adrenal, bone, gonad.",
+   "sections": [
+    {
+     "title": "Referral and reason for visit",
+     "as": "text",
+     "holds": "Who referred the patient and the question asked."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, course, symptoms, earlier tests and treatment of the hormone problem."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each past illness, operation and hospital stay that was named."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine, with steroids, hormones, biotin and supplements named."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Conditions in relatives that bear on this problem, with the relative."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, drugs, work, home and support as stated."
+    },
+    {
+     "title": "Reproductive history",
+     "as": "text",
+     "holds": "Periods, pregnancies, fertility, menopause or sexual function when it bears on the problem."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given, by system."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, height, weight, body mass index and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined, with thyroid, skin, eyes, body shape and nerves as they apply."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Reference range"
+     ],
+     "holds": "Hormone and other results reviewed, with time of day when stated."
+    },
+    {
+     "title": "Imaging reviewed",
+     "as": "text",
+     "holds": "Studies reviewed, with dates and what the doctor saw or read."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with the likely diagnosis, tests ordered and treatment started."
+    },
+    {
+     "title": "Patient education",
+     "as": "text",
+     "holds": "What was explained, including emergency steps when they apply."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "Who referred the patient and why",
+    "Earlier hormone results with dates and time of day",
+    "Steroid use by any route",
+    "Biotin and supplements",
+    "Endocrine disease or cancer in relatives",
+    "Pregnancy plans",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; CMS evaluation and management guidance; ADA Standards of Care; PRSB outpatient letter standard"
+  },
+  {
+   "id": "endocrinology.osteoporosis_visit",
+   "name": "Osteoporosis and bone health visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning office patient with osteoporosis, low bone density, fractures or bone drugs, not the reading of the scan.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Bone history",
+     "as": "text",
+     "holds": "How bone loss was found, earlier scans and treatments, and why any was stopped."
+    },
+    {
+     "title": "Fracture history",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Age or date",
+      "How it happened"
+     ],
+     "holds": "Each fracture that was named."
+    },
+    {
+     "title": "Risk factors",
+     "as": "list",
+     "holds": "Falls, parent hip fracture, steroids, tobacco, alcohol, early menopause, gut, kidney or hormone disease."
+    },
+    {
+     "title": "Bone treatment history",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Started",
+      "Stopped",
+      "Reason or problem"
+     ],
+     "holds": "Each bone drug taken, past and present."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines, calcium and vitamin D, with any change today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Height now and before, weight, blood pressure and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Spine shape, tenderness, gait, balance and other findings examined."
+    },
+    {
+     "title": "Bone density trend",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Date",
+      "Density",
+      "T-score or Z-score",
+      "Change"
+     ],
+     "holds": "Results by site and date as stated."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Calcium, vitamin D, kidney function, parathyroid hormone, bone turnover markers and other causes tested."
+    },
+    {
+     "title": "Fracture risk",
+     "as": "text",
+     "holds": "The risk estimate and the tool used, as stated."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Diagnosis, risk level, drug choice with its reason, length of treatment, tests and referrals."
+    },
+    {
+     "title": "Counseling",
+     "as": "text",
+     "holds": "Drug benefits and risks, dental care, falls, exercise and nutrition as discussed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Next dose, next scan, labs and return visit."
+    }
+   ],
+   "ask": [
+    "Each fracture, its site, age and cause",
+    "Height loss",
+    "Drug start date and years on treatment",
+    "Date of the last injection or infusion and the next due",
+    "Calcium and vitamin D intake and level",
+    "Dental plans before bone drugs",
+    "Kidney function"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; Endocrine Society and AACE osteoporosis guidelines; Bone Health and Osteoporosis Foundation guide; UK NOGG guideline"
+  },
+  {
+   "id": "endocrinology.thyroid_ultrasound",
+   "name": "Thyroid and neck ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "A finished ultrasound of the thyroid or neck is read and reported, without a needle biopsy.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier studies compared, with dates."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Areas scanned, Doppler use and any limit of the study."
+    },
+    {
+     "title": "Thyroid measurements",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Length",
+      "Width",
+      "Depth",
+      "Volume"
+     ],
+     "holds": "Right lobe, left lobe and isthmus as measured."
+    },
+    {
+     "title": "Gland texture",
+     "as": "text",
+     "holds": "Echo pattern and blood flow of the gland as described."
+    },
+    {
+     "title": "Nodules",
+     "as": "table",
+     "columns": [
+      "Nodule and location",
+      "Size",
+      "Composition and echogenicity",
+      "Shape and margin",
+      "Echogenic foci",
+      "Risk category",
+      "Change"
+     ],
+     "holds": "One row for each nodule described."
+    },
+    {
+     "title": "Lymph nodes",
+     "as": "text",
+     "holds": "Neck nodes on each side, with level, size and features."
+    },
+    {
+     "title": "Other neck findings",
+     "as": "text",
+     "holds": "Parathyroid, thyroid bed, windpipe shift or other findings stated."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Biopsy, repeat study with timing, or no further imaging, for each nodule."
+    }
+   ],
+   "ask": [
+    "Three measurements of each lobe",
+    "Size of each nodule in three directions",
+    "Comparison with the last study and its date",
+    "Neck lymph nodes on both sides",
+    "The risk category and the system used",
+    "Whether biopsy or follow-up is advised for each nodule"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ACR-AIUM-SPR-SRU thyroid ultrasound practice parameter; AACE/ACE/AME 2016 nodule guideline; European Thyroid Association nodule guidance"
+  },
+  {
+   "id": "endocrinology.bone_density_dxa",
+   "name": "Bone density (DXA) report",
+   "kind": "report",
+   "coded": true,
+   "when": "A finished DXA bone density scan is read and reported.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the scan was done, with fracture and treatment history given."
+    },
+    {
+     "title": "Technique and quality",
+     "as": "text",
+     "holds": "Scanner, sites scanned, side, positioning, and any vertebra or site left out with the reason."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier scans, dates, and whether the same scanner was used."
+    },
+    {
+     "title": "Bone density results",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Density",
+      "T-score",
+      "Z-score"
+     ],
+     "holds": "Each site measured: spine levels, total hip, femoral neck and forearm."
+    },
+    {
+     "title": "Change over time",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Previous date",
+      "Previous density",
+      "Current density",
+      "Change",
+      "Significant change"
+     ],
+     "holds": "Comparison by site, judged against the center's own precision."
+    },
+    {
+     "title": "Additional measures",
+     "as": "text",
+     "holds": "Spine fracture imaging and trabecular bone score when done."
+    },
+    {
+     "title": "Fracture risk estimate",
+     "as": "text",
+     "holds": "The estimate, the tool and the risk factors entered."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Diagnosis category, fracture risk and change, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "text",
+     "holds": "Medical evaluation or treatment advice, and timing of the next scan."
+    }
+   ],
+   "ask": [
+    "The scanner make, and whether it is the same as before",
+    "Which forearm or hip side was scanned",
+    "Vertebrae left out and why",
+    "Least significant change of the center",
+    "Menopause status or age group for T- or Z-score",
+    "Risk factors used in the fracture estimate"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ISCD 2023 adult official positions and DXA reporting update; IOF/ESCEO European guidance"
+  },
+  {
+   "id": "endocrinology.insulin_schedule",
+   "name": "Insulin dosing schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A written insulin plan for the patient: doses by time of day, meal ratios, correction scale or pump settings.",
+   "sections": [
+    {
+     "title": "Diabetes type and goals",
+     "as": "text",
+     "holds": "Type of diabetes, and glucose goals before and after meals."
+    },
+    {
+     "title": "Daily insulin doses",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Insulin",
+      "Dose",
+      "With food or not"
+     ],
+     "holds": "Each scheduled dose through the day."
+    },
+    {
+     "title": "Meal ratio and correction factor",
+     "as": "table",
+     "columns": [
+      "Time of day",
+      "Carbohydrate ratio",
+      "Correction factor",
+      "Target glucose"
+     ],
+     "holds": "Ratios and factors by time of day."
+    },
+    {
+     "title": "Correction scale",
+     "as": "table",
+     "columns": [
+      "Glucose range",
+      "Extra insulin"
+     ],
+     "holds": "The extra dose for each range the doctor gave."
+    },
+    {
+     "title": "Pump settings",
+     "as": "table",
+     "columns": [
+      "Start time",
+      "Basal rate",
+      "Carbohydrate ratio",
+      "Correction factor",
+      "Target"
+     ],
+     "holds": "Pump settings by time block, when a pump is used, with active insulin time and dose limits if stated."
+    },
+    {
+     "title": "Dose adjustment plan",
+     "as": "table",
+     "columns": [
+      "If this happens",
+      "Change the dose"
+     ],
+     "holds": "How the patient changes doses between visits."
+    },
+    {
+     "title": "Glucose checks",
+     "as": "text",
+     "holds": "When to check, or how to use the sensor and its alarms."
+    },
+    {
+     "title": "Low glucose steps",
+     "as": "list",
+     "holds": "What to do for low glucose, in order, with rescue medicine."
+    },
+    {
+     "title": "Sick days and when to call",
+     "as": "list",
+     "holds": "Sick-day steps, ketone checks, and reasons to call."
+    }
+   ],
+   "ask": [
+    "The full insulin name and strength",
+    "The correction target and factor",
+    "The largest daily dose allowed",
+    "What to do for low glucose",
+    "Sick-day instructions",
+    "When to call, and the number"
+   ],
+   "basis": "ADA Standards of Care, insulin treatment; Joint British Diabetes Societies safe insulin guidance; place in the ten is judgment"
+  },
+  {
+   "id": "endocrinology.thyroid_fna",
+   "name": "Thyroid fine needle aspiration procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A fine needle aspiration of a thyroid nodule or neck node was done, usually with ultrasound guidance.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the biopsy was done, with nodule features and earlier results."
+    },
+    {
+     "title": "Preprocedure diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the biopsy."
+    },
+    {
+     "title": "Postprocedure diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the biopsy, as stated."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Risks discussed, consent, side check, and blood thinners or allergies reviewed."
+    },
+    {
+     "title": "Operator and assistants",
+     "as": "text",
+     "holds": "Who did the biopsy and who helped."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Numbing drug, strength and amount."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, ultrasound guidance, needle path and image storage."
+    },
+    {
+     "title": "Nodules sampled",
+     "as": "table",
+     "columns": [
+      "Nodule and location",
+      "Size",
+      "Needle size",
+      "Passes",
+      "Samples sent"
+     ],
+     "holds": "One row for each nodule or node biopsied."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Slides, washings, molecular or hormone samples, on-site adequacy check, and laboratory."
+    },
+    {
+     "title": "Blood loss and complications",
+     "as": "text",
+     "holds": "Blood loss and any complication, with what was done."
+    },
+    {
+     "title": "Patient condition",
+     "as": "text",
+     "holds": "How the patient was at the end."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Aftercare, warning signs, how results will be given, and next step."
+    }
+   ],
+   "ask": [
+    "Side, position and size of each nodule biopsied",
+    "That the needle was seen on ultrasound and images were saved",
+    "Number of passes for each nodule",
+    "Blood thinner use",
+    "Whether a molecular sample was taken",
+    "Complications",
+    "Who will give the result"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; AACE/ACE/AME 2016 nodule guideline; Joint Commission operative report elements; Royal College of Radiologists thyroid FNA audit standard"
+  }
+ ]
+}

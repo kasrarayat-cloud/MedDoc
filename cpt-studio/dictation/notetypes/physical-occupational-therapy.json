@@ -1,0 +1,855 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "physical-occupational-therapy",
+ "name": "Physical, occupational and speech therapy",
+ "types": [
+  {
+   "id": "physical-occupational-therapy.treatment_note",
+   "name": "Therapy daily treatment note",
+   "kind": "visit",
+   "coded": true,
+   "when": "One physical or occupational therapy treatment session during an episode of care; not an evaluation and not speech or swallowing therapy.",
+   "sections": [
+    {
+     "title": "Diagnosis and precautions",
+     "as": "text",
+     "holds": "The condition being treated, the side, and any weight-bearing, surgical or safety precautions."
+    },
+    {
+     "title": "Subjective",
+     "as": "text",
+     "holds": "What the patient reports today: pain, function, response to the last session, home program, any fall."
+    },
+    {
+     "title": "Interventions",
+     "as": "table",
+     "columns": [
+      "Intervention",
+      "Area and side",
+      "Sets, reps or dose",
+      "Assistance or cues",
+      "Minutes"
+     ],
+     "holds": "Each treatment given today with its dose, the help or cueing needed and the minutes spent."
+    },
+    {
+     "title": "Measurements today",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Side",
+      "Before",
+      "After"
+     ],
+     "holds": "Any motion, strength, pain, gait or balance value measured this session."
+    },
+    {
+     "title": "Response to treatment",
+     "as": "text",
+     "holds": "How the patient tolerated the session and what changed during it."
+    },
+    {
+     "title": "Skilled need",
+     "as": "text",
+     "holds": "Why the session needed a therapist: what was analyzed, corrected, progressed or taught."
+    },
+    {
+     "title": "Treatment time",
+     "as": "text",
+     "holds": "Total timed-treatment minutes and total treatment minutes."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "What to continue, progress or change next session, and home program changes."
+    }
+   ],
+   "ask": [
+    "Total timed minutes and total treatment minutes",
+    "The side and body area treated",
+    "Why a therapist's skill was needed today",
+    "Who gave the treatment, and the supervising therapist if an assistant did"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 15 s. 220.3 (treatment note); CMS outpatient therapy utilization report 2009; CSP record-keeping guidance (UK)"
+  },
+  {
+   "id": "physical-occupational-therapy.pt_evaluation",
+   "name": "Physical therapy evaluation and plan of care",
+   "kind": "visit",
+   "coded": true,
+   "when": "First physical therapy visit of an episode: history, movement tests, strength, gait and balance, goals and a plan of care.",
+   "sections": [
+    {
+     "title": "Referral and diagnosis",
+     "as": "text",
+     "holds": "Who referred the patient, the medical diagnosis, the treatment diagnosis and the side."
+    },
+    {
+     "title": "History of present condition",
+     "as": "text",
+     "holds": "Onset or surgery date, how it happened, course, earlier treatment, imaging the patient reports or brings."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Conditions, surgeries, medications and personal factors that affect recovery."
+    },
+    {
+     "title": "Prior level of function",
+     "as": "text",
+     "holds": "What the patient could do before, living situation, work and support at home."
+    },
+    {
+     "title": "Current functional limits",
+     "as": "text",
+     "holds": "Tasks now difficult or impossible, with the help or device needed."
+    },
+    {
+     "title": "Pain",
+     "as": "text",
+     "holds": "Location, quality, severity at rest and with activity, what worsens and eases it."
+    },
+    {
+     "title": "Systems review and precautions",
+     "as": "text",
+     "holds": "Heart and lung, skin, nerve and cognitive screening, red flags, and precautions."
+    },
+    {
+     "title": "Range of motion",
+     "as": "table",
+     "columns": [
+      "Joint and motion",
+      "Right active",
+      "Right passive",
+      "Left active",
+      "Left passive"
+     ],
+     "holds": "Joint motion in degrees for each motion measured, with pain or end feel if said."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or motion",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grade for each muscle group tested."
+    },
+    {
+     "title": "Outcome measures and functional tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Meaning"
+     ],
+     "holds": "Named questionnaires and balance, gait or mobility tests with the score and how the therapist read it."
+    },
+    {
+     "title": "Other examination findings",
+     "as": "text",
+     "holds": "Posture, palpation, sensation, reflexes, special tests, gait, balance, transfers."
+    },
+    {
+     "title": "Treatment today",
+     "as": "text",
+     "holds": "Any treatment and teaching given at this visit, with minutes."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Impairments linked to function, evaluation complexity, why skilled therapy is needed, rehabilitation potential."
+    },
+    {
+     "title": "Goals",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Baseline",
+      "Target",
+      "Time frame"
+     ],
+     "holds": "Short-term and long-term goals tied to function, each measurable, as the therapist stated them."
+    },
+    {
+     "title": "Plan of care",
+     "as": "text",
+     "holds": "Treatment types, how many times a week, for how many weeks, and when the plan will be reviewed."
+    }
+   ],
+   "ask": [
+    "Onset or surgery date",
+    "Prior level of function",
+    "A scored outcome measure",
+    "How often and for how many weeks therapy is planned",
+    "The side",
+    "Evaluation complexity",
+    "Treatment minutes, if treatment was also given"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 15 s. 220.3 (evaluation, plan of care); APTA documentation guidance; World Physiotherapy records guideline; CMS outpatient therapy utilization report 2009"
+  },
+  {
+   "id": "physical-occupational-therapy.progress_report",
+   "name": "Therapy progress report",
+   "kind": "visit",
+   "coded": false,
+   "when": "Periodic report on a therapy episode still in progress: change since the last report, goal status and reasons to continue.",
+   "sections": [
+    {
+     "title": "Reporting period",
+     "as": "text",
+     "holds": "Start and end dates of the period, visits attended and missed, therapy discipline."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "Medical and treatment diagnosis with the side."
+    },
+    {
+     "title": "Treatment provided",
+     "as": "text",
+     "holds": "Types of treatment given in this period."
+    },
+    {
+     "title": "Patient report",
+     "as": "text",
+     "holds": "The patient's own account of change in symptoms and function."
+    },
+    {
+     "title": "Objective progress",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Side",
+      "Initial",
+      "Last report",
+      "Current"
+     ],
+     "holds": "Repeated motion, strength, functional and outcome measures compared across dates."
+    },
+    {
+     "title": "Goal status",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Current level",
+      "Status",
+      "Revised target"
+     ],
+     "holds": "Each goal, where the patient stands, and whether it is met, continuing, changed or dropped."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Reasons for progress or lack of it, barriers, and expected further improvement."
+    },
+    {
+     "title": "Need for continued skilled therapy",
+     "as": "text",
+     "holds": "Why the remaining care still needs a therapist."
+    },
+    {
+     "title": "Updated plan",
+     "as": "text",
+     "holds": "Continue, change or stop, with frequency, duration and planned treatments."
+    }
+   ],
+   "ask": [
+    "Dates the report covers and the number of visits",
+    "Current value beside the starting value",
+    "Status of each goal",
+    "Why skilled therapy is still needed",
+    "Change in frequency or duration"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 15 s. 220.3 (progress report); CMS MLN905365; CSP record-keeping guidance (UK)"
+  },
+  {
+   "id": "physical-occupational-therapy.ot_evaluation",
+   "name": "Occupational therapy evaluation and plan of care",
+   "kind": "visit",
+   "coded": true,
+   "when": "First occupational therapy visit: daily living tasks, hand and arm function, cognition or vision for tasks, home setup, goals.",
+   "sections": [
+    {
+     "title": "Referral and diagnosis",
+     "as": "text",
+     "holds": "Who referred the patient, medical and treatment diagnosis, side and onset date."
+    },
+    {
+     "title": "Occupational profile",
+     "as": "text",
+     "holds": "The patient's roles, routines, interests, work, and what matters most to them to do again."
+    },
+    {
+     "title": "Medical history and precautions",
+     "as": "text",
+     "holds": "Relevant conditions, surgeries, medications and safety precautions."
+    },
+    {
+     "title": "Prior level of function and home setting",
+     "as": "text",
+     "holds": "Earlier independence, living situation, caregivers, stairs, bathroom setup and equipment."
+    },
+    {
+     "title": "Activities of daily living",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Prior level",
+      "Current level",
+      "Equipment or cues"
+     ],
+     "holds": "Self-care and household tasks with the help needed before and now."
+    },
+    {
+     "title": "Range of motion and strength",
+     "as": "table",
+     "columns": [
+      "Joint or motion",
+      "Right motion",
+      "Left motion",
+      "Right strength",
+      "Left strength"
+     ],
+     "holds": "Arm and hand motion and strength for each area tested."
+    },
+    {
+     "title": "Hand function",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right",
+      "Left"
+     ],
+     "holds": "Grip, pinch and dexterity test results, with the dominant hand named."
+    },
+    {
+     "title": "Sensation, swelling and coordination",
+     "as": "text",
+     "holds": "Sensory testing, edema, muscle tone, skin or scar, fine and gross coordination."
+    },
+    {
+     "title": "Cognition, vision and perception",
+     "as": "text",
+     "holds": "Orientation, attention, memory, safety judgment and visual skills as they affect tasks."
+    },
+    {
+     "title": "Outcome measures",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Score",
+      "Meaning"
+     ],
+     "holds": "Named standardized tools with the score and the therapist's reading."
+    },
+    {
+     "title": "Treatment today",
+     "as": "text",
+     "holds": "Any treatment, splint, equipment or teaching provided, with minutes."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Performance deficits, evaluation complexity, need for skilled therapy and rehabilitation potential."
+    },
+    {
+     "title": "Goals",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Baseline",
+      "Target",
+      "Time frame"
+     ],
+     "holds": "Short-term and long-term goals tied to function, each measurable, as the therapist stated them."
+    },
+    {
+     "title": "Plan of care",
+     "as": "text",
+     "holds": "Treatment types, how many times a week, for how many weeks, and when the plan will be reviewed."
+    }
+   ],
+   "ask": [
+    "Hand dominance",
+    "Prior level of function",
+    "Help needed for each daily task",
+    "How often and for how many weeks therapy is planned",
+    "Equipment already at home",
+    "Evaluation complexity"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 15 s. 220.3; AOTA occupational therapy documentation guidance; CMS outpatient therapy utilization report 2009; AOTA Medicare utilization 2009-2021"
+  },
+  {
+   "id": "physical-occupational-therapy.speech_swallow_treatment",
+   "name": "Speech and swallowing therapy note",
+   "kind": "visit",
+   "coded": true,
+   "when": "One treatment session by a speech-language pathologist for swallowing, speech, language, voice or cognition; not an evaluation.",
+   "sections": [
+    {
+     "title": "Diagnosis and precautions",
+     "as": "text",
+     "holds": "The disorder treated, current diet texture and liquid level, and aspiration or other precautions."
+    },
+    {
+     "title": "Subjective",
+     "as": "text",
+     "holds": "Alertness, patient or caregiver report, change since the last session."
+    },
+    {
+     "title": "Goal performance",
+     "as": "table",
+     "columns": [
+      "Goal or task",
+      "Performance",
+      "Cues needed",
+      "Change from last session"
+     ],
+     "holds": "Each goal worked on with accuracy or performance and the kind and amount of cueing."
+    },
+    {
+     "title": "Swallowing trials",
+     "as": "table",
+     "columns": [
+      "Consistency",
+      "Amount",
+      "Strategy used",
+      "Response"
+     ],
+     "holds": "For swallowing sessions: foods and liquids tried and the signs seen with each."
+    },
+    {
+     "title": "Skilled treatment provided",
+     "as": "text",
+     "holds": "Techniques, exercises, strategy training and cue adjustments made by the clinician."
+    },
+    {
+     "title": "Education",
+     "as": "text",
+     "holds": "What the patient, family or staff were taught and how they showed understanding."
+    },
+    {
+     "title": "Treatment time",
+     "as": "text",
+     "holds": "Total timed-treatment minutes, if any, and total treatment minutes."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Response to treatment, progress and remaining barriers."
+    },
+    {
+     "title": "Diet and safety recommendations",
+     "as": "text",
+     "holds": "Any change or continuation of texture, liquid level, supervision or strategies."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Focus of the next session, home practice and referrals."
+    }
+   ],
+   "ask": [
+    "Cueing type and amount",
+    "Current diet texture and liquid level",
+    "Performance on each goal in measurable terms",
+    "Who was educated",
+    "Total treatment minutes"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 15 s. 220.3; ASHA documentation guidance; IDDSI framework (international); CMS outpatient therapy utilization report 2009"
+  },
+  {
+   "id": "physical-occupational-therapy.re_evaluation",
+   "name": "Therapy re-evaluation and updated plan of care",
+   "kind": "visit",
+   "coded": true,
+   "when": "Formal physical or occupational therapy re-evaluation for new findings, a significant change or no response; not a routine progress report.",
+   "sections": [
+    {
+     "title": "Reason for re-evaluation",
+     "as": "text",
+     "holds": "The new finding, change in condition, lack of response or planned discharge that prompted it."
+    },
+    {
+     "title": "Diagnosis and precautions",
+     "as": "text",
+     "holds": "Medical and treatment diagnosis, the side, and any changed precautions."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Care since the evaluation, visits attended, new events, symptoms and the patient's own account of function."
+    },
+    {
+     "title": "Repeated tests and measures",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Side",
+      "Initial",
+      "Current"
+     ],
+     "holds": "Motion, strength, balance, daily tasks and scored outcome measures compared with the first evaluation."
+    },
+    {
+     "title": "Other examination findings",
+     "as": "text",
+     "holds": "New or changed findings not in the table."
+    },
+    {
+     "title": "Goal status",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Current level",
+      "Status",
+      "Revised target"
+     ],
+     "holds": "Each earlier goal, where the patient stands, and whether it is met, continuing, changed or dropped."
+    },
+    {
+     "title": "Treatment today",
+     "as": "text",
+     "holds": "Any treatment and teaching given at this visit, with minutes."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "What changed and why, response to treatment, need for skilled therapy and expected improvement."
+    },
+    {
+     "title": "New goals",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Baseline",
+      "Target",
+      "Time frame"
+     ],
+     "holds": "Goals added at this visit, each tied to function and measurable."
+    },
+    {
+     "title": "Updated plan of care",
+     "as": "text",
+     "holds": "Changed treatment types, how many times a week, for how many weeks, or a plan to discharge or refer."
+    },
+    {
+     "title": "Treatment time",
+     "as": "text",
+     "holds": "Total timed-treatment minutes and total treatment minutes."
+    }
+   ],
+   "ask": [
+    "What changed to make a re-evaluation necessary",
+    "Current value beside the starting value",
+    "Status of each goal",
+    "New frequency and duration",
+    "The side",
+    "Total treatment minutes"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 15 s. 220 and 220.3 (re-evaluation); Medicare Physician and Other Practitioners volume data; CSP record-keeping guidance (UK)"
+  },
+  {
+   "id": "physical-occupational-therapy.speech_language_evaluation",
+   "name": "Speech, language and cognitive evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A speech-language pathologist evaluates speech, language, voice, fluency or cognition, in a child or adult; not swallowing.",
+   "sections": [
+    {
+     "title": "Referral and reason",
+     "as": "text",
+     "holds": "Who referred, the concern, medical diagnosis and onset date."
+    },
+    {
+     "title": "History",
+     "as": "text",
+     "holds": "Medical, developmental, educational or work history, hearing and vision, earlier therapy."
+    },
+    {
+     "title": "Languages and communication setting",
+     "as": "text",
+     "holds": "Languages used, interpreter, communication partners, devices and daily communication needs."
+    },
+    {
+     "title": "Oral mechanism examination",
+     "as": "text",
+     "holds": "Structure and movement of lips, tongue, jaw, palate and face."
+    },
+    {
+     "title": "Standardized testing",
+     "as": "table",
+     "columns": [
+      "Test or subtest",
+      "Score",
+      "Percentile or range",
+      "Meaning"
+     ],
+     "holds": "Named tests with the scores reported and the clinician's reading."
+    },
+    {
+     "title": "Speech and voice",
+     "as": "text",
+     "holds": "Articulation, intelligibility, motor speech, voice quality and fluency."
+    },
+    {
+     "title": "Language",
+     "as": "text",
+     "holds": "Understanding, expression, reading, writing and social use of language."
+    },
+    {
+     "title": "Cognitive communication",
+     "as": "text",
+     "holds": "Attention, memory, problem solving, executive function and safety awareness."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Communication diagnosis, severity, effect on daily life, prognosis and need for skilled therapy."
+    },
+    {
+     "title": "Goals",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Baseline",
+      "Target",
+      "Time frame"
+     ],
+     "holds": "Short-term and long-term goals tied to function, each measurable, as the therapist stated them."
+    },
+    {
+     "title": "Plan of care",
+     "as": "text",
+     "holds": "Treatment types, how many times a week, for how many weeks, and when the plan will be reviewed."
+    },
+    {
+     "title": "Education and referrals",
+     "as": "text",
+     "holds": "What was explained, to whom, and any hearing, medical or school referral."
+    }
+   ],
+   "ask": [
+    "Hearing status",
+    "Languages spoken and whether an interpreter was used",
+    "Test names with scores",
+    "Severity and effect on daily life",
+    "How often and for how many weeks therapy is planned"
+   ],
+   "basis": "ASHA documentation guidance and practice portal; Medicare Benefit Policy Manual ch. 15 s. 220.3; WHO ICF"
+  },
+  {
+   "id": "physical-occupational-therapy.clinical_swallow_evaluation",
+   "name": "Clinical swallowing evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "Bedside or clinic swallowing evaluation without X-ray or scope: oral exam, food and liquid trials, diet recommendation.",
+   "sections": [
+    {
+     "title": "Reason for evaluation",
+     "as": "text",
+     "holds": "The swallowing concern, who asked and the relevant diagnosis."
+    },
+    {
+     "title": "History",
+     "as": "text",
+     "holds": "Onset, medical and surgical history, pneumonia, weight loss, intubation, earlier swallow studies."
+    },
+    {
+     "title": "Current nutrition and respiratory status",
+     "as": "text",
+     "holds": "Current diet or tube feeding, oxygen or airway support, alertness and ability to take part."
+    },
+    {
+     "title": "Oral mechanism examination",
+     "as": "text",
+     "holds": "Face, lips, tongue, palate, teeth, saliva control, voice and cough."
+    },
+    {
+     "title": "Food and liquid trials",
+     "as": "table",
+     "columns": [
+      "Consistency",
+      "Amount and method",
+      "Oral stage",
+      "Signs after swallow",
+      "Strategy effect"
+     ],
+     "holds": "Each texture and liquid tried with what was observed and whether a strategy helped."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Suspected type and severity of the swallowing problem, risk factors and prognosis."
+    },
+    {
+     "title": "Diet recommendation",
+     "as": "text",
+     "holds": "Food texture, liquid level, how to give medications, or nothing by mouth."
+    },
+    {
+     "title": "Strategies and precautions",
+     "as": "list",
+     "holds": "Positioning, pacing, supervision, oral care and other safety steps."
+    },
+    {
+     "title": "Need for instrumental study",
+     "as": "text",
+     "holds": "Whether an X-ray or scope swallow study is advised and the question it should answer."
+    },
+    {
+     "title": "Goals and plan",
+     "as": "text",
+     "holds": "Therapy goals, frequency, duration, re-check and who was told of the recommendations."
+    }
+   ],
+   "ask": [
+    "Food texture and liquid level recommended",
+    "How medications should be given",
+    "Whether an instrumental study is needed",
+    "Supervision needed at meals",
+    "Who was told of the diet recommendation"
+   ],
+   "basis": "ASHA practice portal, adult dysphagia; IDDSI framework (international); CMS outpatient therapy utilization report 2009 (swallowing therapy volume)"
+  },
+  {
+   "id": "physical-occupational-therapy.discharge_summary",
+   "name": "Therapy discharge summary",
+   "kind": "visit",
+   "coded": false,
+   "when": "End of a therapy episode: final status, goals met or not, reason for discharge and instructions for afterward.",
+   "sections": [
+    {
+     "title": "Episode of care",
+     "as": "text",
+     "holds": "Discipline, start and end dates, visits attended and missed, diagnosis and side."
+    },
+    {
+     "title": "Reason for discharge",
+     "as": "text",
+     "holds": "Why therapy ended, including whether it was planned."
+    },
+    {
+     "title": "Treatment summary",
+     "as": "text",
+     "holds": "Treatment given over the episode and since the last progress report."
+    },
+    {
+     "title": "Outcomes",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Side",
+      "Initial",
+      "Discharge"
+     ],
+     "holds": "Starting and final values for motion, strength, function and outcome measures."
+    },
+    {
+     "title": "Goal status",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Final level",
+      "Outcome"
+     ],
+     "holds": "Each goal with the final level reached and whether it was met."
+    },
+    {
+     "title": "Status at discharge",
+     "as": "text",
+     "holds": "Function, remaining limits, assistance and equipment in use."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Overall response to therapy and remaining risks."
+    },
+    {
+     "title": "Discharge instructions",
+     "as": "list",
+     "holds": "Home program, precautions, equipment, community programs and follow-up."
+    },
+    {
+     "title": "When to return",
+     "as": "text",
+     "holds": "What should prompt contact with therapy or the physician."
+    }
+   ],
+   "ask": [
+    "Reason for discharge",
+    "Number of visits and episode dates",
+    "Final outcome score beside the first",
+    "Home program given",
+    "Follow-up provider"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 15 s. 220.3 (discharge note); CSP record-keeping guidance (UK)"
+  },
+  {
+   "id": "physical-occupational-therapy.home_exercise_program",
+   "name": "Home exercise program",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Exercises the patient is to do at home, with sets, repetitions, how often and when to stop.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "The condition, side and goal of the program."
+    },
+    {
+     "title": "Precautions",
+     "as": "list",
+     "holds": "Movements to avoid, weight-bearing or surgical limits, brace or device use."
+    },
+    {
+     "title": "Exercise schedule",
+     "as": "table",
+     "columns": [
+      "Exercise",
+      "Side",
+      "Sets and reps",
+      "Hold or time",
+      "Resistance",
+      "How often"
+     ],
+     "holds": "Each exercise in the order it should be done, with its dose."
+    },
+    {
+     "title": "Progression",
+     "as": "table",
+     "columns": [
+      "When",
+      "Change"
+     ],
+     "holds": "How and when to make the program harder or easier, if said."
+    },
+    {
+     "title": "Positioning, splint or device use",
+     "as": "text",
+     "holds": "Wearing schedule, positions or equipment to use at home."
+    },
+    {
+     "title": "Stop and call if",
+     "as": "list",
+     "holds": "Symptoms that mean stop or contact the clinic."
+    },
+    {
+     "title": "Teaching and review",
+     "as": "text",
+     "holds": "How the program was taught, whether the patient showed it back, and the next review date."
+    }
+   ],
+   "ask": [
+    "How often each exercise is done",
+    "The side",
+    "Resistance or band level",
+    "When to stop and call",
+    "Date of next review"
+   ],
+   "basis": "APTA and CSP patient information practice; World Physiotherapy records guideline; WHO rehabilitation guidance; rank is judgment"
+  }
+ ]
+}

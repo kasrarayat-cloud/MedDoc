@@ -1,0 +1,1076 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "anesthesia",
+ "name": "Anesthesia",
+ "types": [
+  {
+   "id": "anesthesia.preanesthesia_evaluation",
+   "name": "Preanesthesia evaluation",
+   "kind": "visit",
+   "coded": false,
+   "when": "The patient is assessed before an operation or test: history, airway, ASA class and the anesthetic plan. No anesthetic given yet.",
+   "sections": [
+    {
+     "title": "Planned procedure",
+     "as": "text",
+     "holds": "The operation or test, the side, the surgeon and the date."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "Why the operation or test is being done."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Heart, lung, kidney, liver, nerve, hormone and bleeding problems, sleep apnea, and exercise tolerance."
+    },
+    {
+     "title": "Anesthesia history",
+     "as": "text",
+     "holds": "Earlier anesthetics and any problem with them, in the patient or the family."
+    },
+    {
+     "title": "Surgical history",
+     "as": "text",
+     "holds": "Earlier operations."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Last taken",
+      "Day of surgery plan"
+     ],
+     "holds": "Home medicines, with the last dose and whether to take or hold each one."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, cannabis and other drug use."
+    },
+    {
+     "title": "Fasting status",
+     "as": "text",
+     "holds": "Last solid food and last clear fluid, with times."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Height, weight, body mass index, blood pressure, heart rate, oxygen saturation and temperature."
+    },
+    {
+     "title": "Airway exam",
+     "as": "text",
+     "holds": "Mouth opening, view class, neck movement, jaw, teeth, and signs of a difficult airway."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Heart, lungs and any other part examined."
+    },
+    {
+     "title": "Test results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Blood tests, heart tracing, imaging and other results reviewed."
+    },
+    {
+     "title": "ASA class",
+     "as": "text",
+     "holds": "The physical status class given, whether it is an emergency, and the reason."
+    },
+    {
+     "title": "Anesthetic plan",
+     "as": "list",
+     "holds": "Type of anesthesia, airway plan, monitoring, lines, pain and nausea plan, blood plan, and where the patient will recover."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "What was discussed, with whom, the questions asked, and the decision."
+    }
+   ],
+   "ask": [
+    "The ASA class",
+    "When the patient last ate and drank",
+    "The airway exam",
+    "Any past problem with anesthesia, or in the family",
+    "Blood thinners and the last dose",
+    "Whether risks and choices were discussed and consent given"
+   ],
+   "basis": "ASA Statement on Documentation of Anesthesia Care (2023); 42 CFR 482.52; UK anaesthetic record data set study 2024"
+  },
+  {
+   "id": "anesthesia.postanesthesia_evaluation",
+   "name": "Postanesthesia evaluation",
+   "kind": "visit",
+   "coded": false,
+   "when": "After the anesthetic has ended, in recovery or on the ward, the anesthesia clinician checks how the patient has recovered from it.",
+   "sections": [
+    {
+     "title": "Procedure and anesthesia",
+     "as": "text",
+     "holds": "The operation or test, the date, and the type of anesthesia given."
+    },
+    {
+     "title": "Time and place",
+     "as": "text",
+     "holds": "When and where the evaluation was done."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "Resp rate",
+      "SpO2",
+      "Temp",
+      "Pain score"
+     ],
+     "holds": "The readings at the time of the evaluation, or on arrival and at discharge from recovery."
+    },
+    {
+     "title": "Breathing and airway",
+     "as": "text",
+     "holds": "Airway, breathing rate, and oxygen need."
+    },
+    {
+     "title": "Heart and circulation",
+     "as": "text",
+     "holds": "Heart rate, blood pressure and rhythm compared with before."
+    },
+    {
+     "title": "Mental status",
+     "as": "text",
+     "holds": "How awake and oriented the patient is, and whether they could take part."
+    },
+    {
+     "title": "Pain",
+     "as": "text",
+     "holds": "Pain level and how it is being treated."
+    },
+    {
+     "title": "Nausea and vomiting",
+     "as": "text",
+     "holds": "Whether present, and treatment."
+    },
+    {
+     "title": "Hydration",
+     "as": "text",
+     "holds": "Fluid status and intake."
+    },
+    {
+     "title": "Block recovery",
+     "as": "text",
+     "holds": "Return of movement and feeling after a spinal, epidural or nerve block, when one was given."
+    },
+    {
+     "title": "Anesthesia complications",
+     "as": "text",
+     "holds": "Any complication found, and what was done."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "text",
+     "holds": "The clinician's judgment of the recovery, further care, and readiness to leave recovery."
+    }
+   ],
+   "ask": [
+    "The date and time of the evaluation",
+    "Temperature",
+    "Nausea or vomiting",
+    "Whether the patient could take part in the evaluation",
+    "Any problem from the anesthetic"
+   ],
+   "basis": "42 CFR 482.52(b)(3) and CMS interpretive guidelines (postanesthesia evaluation elements); ASA documentation statement (2023)"
+  },
+  {
+   "id": "anesthesia.mac_record",
+   "name": "Monitored anesthesia care record",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The anesthesia team gave sedation and monitoring, without a planned general or spinal anesthetic, for a case such as endoscopy or cataract surgery.",
+   "sections": [
+    {
+     "title": "Diagnosis and procedure",
+     "as": "text",
+     "holds": "The diagnosis and the operation or test the anesthesia was for, with the side."
+    },
+    {
+     "title": "Reason for anesthesia care",
+     "as": "text",
+     "holds": "Why this patient needed an anesthesia clinician for the procedure."
+    },
+    {
+     "title": "Anesthesia team",
+     "as": "text",
+     "holds": "Who gave the care and their role, who directed it and which parts the directing doctor did or was present for, and any handover with its time."
+    },
+    {
+     "title": "Assessment before start",
+     "as": "text",
+     "holds": "The reassessment just before anesthesia began: ASA class, fasting, airway, allergies, consent and equipment check."
+    },
+    {
+     "title": "Anesthesia times",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Time"
+     ],
+     "holds": "Anesthesia start, in room, induction or block, procedure start and end, and anesthesia end, as stated."
+    },
+    {
+     "title": "Monitoring and oxygen",
+     "as": "text",
+     "holds": "The monitors used and how oxygen was given, and each vein line with its site and size."
+    },
+    {
+     "title": "Sedation",
+     "as": "text",
+     "holds": "The depth aimed for and reached, and how the patient's breathing was kept safe; any change to general anesthesia, and why."
+    },
+    {
+     "title": "Medications given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each sedative, pain drug, anti-nausea drug and other drug, in time order."
+    },
+    {
+     "title": "Vital signs during care",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "SpO2",
+      "Resp rate",
+      "End-tidal CO2",
+      "Temp"
+     ],
+     "holds": "The readings the clinician gives, by time."
+    },
+    {
+     "title": "Positioning",
+     "as": "text",
+     "holds": "The position, padding and eye care."
+    },
+    {
+     "title": "Fluids and output",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount"
+     ],
+     "holds": "Crystalloid, colloid, blood products, urine output and estimated blood loss, each with its amount."
+    },
+    {
+     "title": "Events and complications",
+     "as": "text",
+     "holds": "Anything unusual during the care, when it happened, and what was done."
+    },
+    {
+     "title": "Transfer of care",
+     "as": "text",
+     "holds": "Where the patient went, their condition on arrival, and to whom care was handed."
+    }
+   ],
+   "ask": [
+    "Anesthesia start and end times",
+    "The ASA class",
+    "Why an anesthesia clinician was needed",
+    "Whether care changed to general anesthesia",
+    "Who directed the care, and how many rooms at once",
+    "The condition at handover"
+   ],
+   "basis": "Medicare 2024 volume (endoscopy and lens surgery anesthesia); ASA documentation statement and basic monitoring standards"
+  },
+  {
+   "id": "anesthesia.general_anesthesia_record",
+   "name": "General anesthesia record",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The patient was put fully to sleep for an operation, with a breathing tube, a mask or a laryngeal mask airway.",
+   "sections": [
+    {
+     "title": "Diagnosis and procedure",
+     "as": "text",
+     "holds": "The diagnosis and the operation or test the anesthesia was for, with the side."
+    },
+    {
+     "title": "Anesthesia team",
+     "as": "text",
+     "holds": "Who gave the care and their role, who directed it and which parts the directing doctor did or was present for, and any handover with its time."
+    },
+    {
+     "title": "Assessment before start",
+     "as": "text",
+     "holds": "The reassessment just before anesthesia began: ASA class, fasting, airway, allergies, consent and equipment check."
+    },
+    {
+     "title": "Anesthesia times",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Time"
+     ],
+     "holds": "Anesthesia start, in room, induction or block, procedure start and end, and anesthesia end, as stated."
+    },
+    {
+     "title": "Monitoring",
+     "as": "text",
+     "holds": "Standard monitors and any extra ones, such as an arterial line, brain or muscle twitch monitor."
+    },
+    {
+     "title": "Induction",
+     "as": "text",
+     "holds": "How anesthesia was started, and mask ventilation."
+    },
+    {
+     "title": "Airway",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Device, size, blade, view, attempts, depth, confirmation of position, and any difficulty."
+    },
+    {
+     "title": "Maintenance",
+     "as": "text",
+     "holds": "The agents used to keep the patient asleep, and ventilation."
+    },
+    {
+     "title": "Medications given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug given, in time order, antibiotics and vasopressors included."
+    },
+    {
+     "title": "Vital signs during care",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "SpO2",
+      "Resp rate",
+      "End-tidal CO2",
+      "Temp"
+     ],
+     "holds": "The readings the clinician gives, by time."
+    },
+    {
+     "title": "Lines and access",
+     "as": "table",
+     "columns": [
+      "Line",
+      "Site and side",
+      "Size",
+      "Placed by"
+     ],
+     "holds": "Each vein or artery line used or placed."
+    },
+    {
+     "title": "Positioning",
+     "as": "text",
+     "holds": "The position, padding, pressure points, eye care and warming."
+    },
+    {
+     "title": "Fluids and output",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount"
+     ],
+     "holds": "Crystalloid, colloid, blood products, urine output and estimated blood loss, each with its amount."
+    },
+    {
+     "title": "Nerve block or spinal",
+     "as": "text",
+     "holds": "Any block given as well, by whom, and its purpose; the full block note stands alone."
+    },
+    {
+     "title": "Emergence",
+     "as": "text",
+     "holds": "Reversal of muscle relaxant, twitch reading, removal of the airway, or the reason it stayed in."
+    },
+    {
+     "title": "Events and complications",
+     "as": "text",
+     "holds": "Anything unusual during the care, when it happened, and what was done."
+    },
+    {
+     "title": "Transfer of care",
+     "as": "text",
+     "holds": "Where the patient went, their condition on arrival, and to whom care was handed."
+    }
+   ],
+   "ask": [
+    "Anesthesia start and end times",
+    "The ASA class",
+    "The laryngoscopy view and the number of attempts",
+    "How tube position was confirmed",
+    "Muscle relaxant reversal and the twitch monitor reading",
+    "Temperature at the end",
+    "Who directed the care, and how many rooms at once"
+   ],
+   "basis": "ASA Statement on Documentation of Anesthesia Care (2023); Medicare 2024 volume; Association of Anaesthetists/RCoA/PRSB record work"
+  },
+  {
+   "id": "anesthesia.neuraxial_anesthesia_record",
+   "name": "Spinal or epidural anesthesia record",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A spinal, epidural or combined block was the main anesthetic for an operation, such as a hip or knee replacement or cesarean. Not labor pain relief.",
+   "sections": [
+    {
+     "title": "Diagnosis and procedure",
+     "as": "text",
+     "holds": "The diagnosis and the operation or test the anesthesia was for, with the side."
+    },
+    {
+     "title": "Anesthesia team",
+     "as": "text",
+     "holds": "Who gave the care and their role, who directed it and which parts the directing doctor did or was present for, and any handover with its time."
+    },
+    {
+     "title": "Assessment before start",
+     "as": "text",
+     "holds": "The reassessment just before anesthesia began: ASA class, fasting, airway, allergies, consent and equipment check."
+    },
+    {
+     "title": "Bleeding risk",
+     "as": "text",
+     "holds": "Blood thinners, last dose, and platelet or clotting results reviewed."
+    },
+    {
+     "title": "Anesthesia times",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Time"
+     ],
+     "holds": "Anesthesia start, in room, induction or block, procedure start and end, and anesthesia end, as stated."
+    },
+    {
+     "title": "Monitoring",
+     "as": "text",
+     "holds": "The monitors used, oxygen, and each vein or artery line with its site and size."
+    },
+    {
+     "title": "Block details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Type of block, position, skin preparation, level, approach, needle, attempts, loss of resistance depth, catheter depth, and fluid seen."
+    },
+    {
+     "title": "Block medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug and additive given into the spine, with the time."
+    },
+    {
+     "title": "Block result",
+     "as": "text",
+     "holds": "Height of the block on each side, how it was tested, and whether it was enough for surgery."
+    },
+    {
+     "title": "Other medications given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Sedatives, vasopressors, antibiotics and other drugs, in time order."
+    },
+    {
+     "title": "Vital signs during care",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "SpO2",
+      "Resp rate",
+      "End-tidal CO2",
+      "Temp"
+     ],
+     "holds": "The readings the clinician gives, by time."
+    },
+    {
+     "title": "Positioning",
+     "as": "text",
+     "holds": "The position for surgery, padding and warming."
+    },
+    {
+     "title": "Fluids and output",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount"
+     ],
+     "holds": "Crystalloid, colloid, blood products, urine output and estimated blood loss, each with its amount."
+    },
+    {
+     "title": "Change of plan",
+     "as": "text",
+     "holds": "Any added sedation or change to general anesthesia, and why."
+    },
+    {
+     "title": "Events and complications",
+     "as": "text",
+     "holds": "Anything unusual during the care, when it happened, and what was done."
+    },
+    {
+     "title": "Transfer of care",
+     "as": "text",
+     "holds": "Where the patient went, their condition on arrival, and to whom care was handed."
+    }
+   ],
+   "ask": [
+    "Anesthesia start and end times",
+    "The ASA class",
+    "Blood thinners and the last dose",
+    "The spinal level and the number of attempts",
+    "The block height reached",
+    "Who directed the care"
+   ],
+   "basis": "ASA documentation statement (2023); ASRA regional anesthesia and blood thinner guidance; Medicare 2024 joint replacement volume"
+  },
+  {
+   "id": "anesthesia.labor_epidural",
+   "name": "Labor epidural note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A pregnant patient in labor was given an epidural or combined spinal-epidural for pain relief.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The patient's request, stage of labor and any medical reason."
+    },
+    {
+     "title": "Obstetric history",
+     "as": "text",
+     "holds": "Pregnancies, weeks of pregnancy, cervical dilation, and pregnancy problems."
+    },
+    {
+     "title": "Assessment before start",
+     "as": "text",
+     "holds": "History, airway, back exam, ASA class, allergies, blood thinners and platelet count."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Epidural times",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Time"
+     ],
+     "holds": "Start of care, catheter placed, visits to the bedside, and end of care, as stated."
+    },
+    {
+     "title": "Epidural details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Position, level, needle, attempts, loss of resistance depth, catheter mark at skin, and any fluid, blood or tingling."
+    },
+    {
+     "title": "Test dose and first dose",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug given at placement, with the time."
+    },
+    {
+     "title": "Test dose response",
+     "as": "text",
+     "holds": "What followed the test dose."
+    },
+    {
+     "title": "Infusion settings",
+     "as": "table",
+     "columns": [
+      "Solution",
+      "Basal rate",
+      "Patient bolus",
+      "Lockout",
+      "Hourly limit"
+     ],
+     "holds": "The infusion and the patient's own dose settings."
+    },
+    {
+     "title": "Checks after placement",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "Pain score",
+      "Block level",
+      "Fetal heart rate"
+     ],
+     "holds": "Readings after placement and at each later visit."
+    },
+    {
+     "title": "Later doses and changes",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Problem",
+      "Treatment",
+      "Response"
+     ],
+     "holds": "Each top-up, adjustment or replacement."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Delivery and catheter removal",
+     "as": "text",
+     "holds": "Time and type of delivery, when the catheter came out, and its condition."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Continuing care, whom to call, and the plan if a cesarean is needed."
+    }
+   ],
+   "ask": [
+    "Start and end times of the epidural care",
+    "The response to the test dose",
+    "Platelet count or bleeding history",
+    "Pain score before and after",
+    "Fetal heart rate before and after",
+    "Time the catheter came out and whether the tip was whole"
+   ],
+   "basis": "NCHS Data Brief 553 (2024 births); ASA/SOAP obstetric anesthesia guidance; ASA documentation statement (2023)"
+  },
+  {
+   "id": "anesthesia.pain_follow_up_visit",
+   "name": "Pain clinic follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to the anesthesiologist's pain clinic to review long-lasting pain, medicines and earlier injections.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The pain problem being followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Where the pain is, how it has changed, what makes it better or worse, and new weakness, numbness or bladder or bowel trouble."
+    },
+    {
+     "title": "Pain and function",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Last visit",
+      "Today"
+     ],
+     "holds": "Pain scores and function measures the doctor gives."
+    },
+    {
+     "title": "Response to treatment",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Date",
+      "Relief",
+      "How long it lasted"
+     ],
+     "holds": "Each injection, therapy or medicine tried, and how it worked."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current pain and other medicines."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Opioid safety",
+     "as": "text",
+     "holds": "Monitoring program check, agreement, urine test, risk score and naloxone, when opioids are used."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "The readings taken today."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Spine, joints, strength, feeling, reflexes and tests done."
+    },
+    {
+     "title": "Imaging and test results",
+     "as": "text",
+     "holds": "Results reviewed today."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each pain diagnosis with its status and what will be done: medicines, therapy, injection, referral."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns and what should bring them back sooner."
+    }
+   ],
+   "ask": [
+    "How much the last injection helped, and for how long",
+    "What the patient can now do",
+    "The prescription monitoring check, when opioids are given",
+    "Side effects of the medicines",
+    "Therapy or home exercise tried",
+    "Time spent, when the visit is based on time"
+   ],
+   "basis": "CMS evaluation and management rules; CDC 2022 opioid prescribing guideline; Medicare coverage rules for spine injections"
+  },
+  {
+   "id": "anesthesia.epidural_steroid_injection",
+   "name": "Epidural steroid injection procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An injection into the epidural space of the neck, back or tailbone for spine or nerve root pain, usually under x-ray. Not for surgery or labor.",
+   "sections": [
+    {
+     "title": "Diagnosis before procedure",
+     "as": "text",
+     "holds": "The spine or nerve root problem being treated."
+    },
+    {
+     "title": "Diagnosis after procedure",
+     "as": "text",
+     "holds": "The diagnosis at the end."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The approach, each level, and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The pain pattern, how long, effect on function, imaging that fits, and care already tried."
+    },
+    {
+     "title": "Earlier injections",
+     "as": "text",
+     "holds": "Dates, relief and how long it lasted."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Sedation",
+     "as": "text",
+     "holds": "Any sedation given and why, or that only local anesthetic was used."
+    },
+    {
+     "title": "Procedure details",
+     "as": "text",
+     "holds": "Position, skin preparation, imaging, needle, path to the space, checks for blood or spinal fluid, contrast spread or why no contrast was used, and images saved."
+    },
+    {
+     "title": "Injected medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Strength",
+      "Volume",
+      "Level and side"
+     ],
+     "holds": "Local anesthetic, contrast, steroid and any other drug at each site."
+    },
+    {
+     "title": "Pain scores",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Pain score",
+      "Relief"
+     ],
+     "holds": "Scores before and after the injection."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Condition after",
+     "as": "text",
+     "holds": "How the patient was in recovery and on leaving, with strength and feeling."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Instructions, medicines, activity, and follow-up."
+    }
+   ],
+   "ask": [
+    "The level and the side",
+    "Pain score before and after",
+    "Relief from the last injection and how long it lasted",
+    "Conservative care tried and for how long",
+    "The contrast used and how it spread",
+    "Blood thinners and the last dose",
+    "Whether images were saved"
+   ],
+   "basis": "Medicare local coverage policies on epidural steroid injections; Medicare 2024 volume"
+  },
+  {
+   "id": "anesthesia.peripheral_nerve_block",
+   "name": "Peripheral nerve block procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A numbing injection or catheter was placed next to a nerve of an arm, leg or the trunk, for surgery or for pain afterwards.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The block, the side, single shot or catheter, and the start and end times."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Purpose of the block, main anesthetic or pain after surgery, and the surgeon's request."
+    },
+    {
+     "title": "Assessment before block",
+     "as": "text",
+     "holds": "Nerve problems already present, blood thinners, allergies and skin at the site."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Monitoring and sedation",
+     "as": "text",
+     "holds": "Monitors, oxygen, sedatives, and how awake the patient was."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, ultrasound or nerve stimulator, needle, approach, and catheter depth."
+    },
+    {
+     "title": "Ultrasound findings",
+     "as": "text",
+     "holds": "The structures seen, needle view, spread of the drug, and the saved image."
+    },
+    {
+     "title": "Injected medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Strength",
+      "Volume",
+      "Additive",
+      "Time"
+     ],
+     "holds": "Each drug and additive injected."
+    },
+    {
+     "title": "Injection safety",
+     "as": "text",
+     "holds": "Aspiration, slow divided doses, resistance, and any pain or tingling."
+    },
+    {
+     "title": "Block result",
+     "as": "text",
+     "holds": "Loss of feeling and movement, and how it was tested."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Catheter infusion",
+     "as": "table",
+     "columns": [
+      "Solution",
+      "Rate",
+      "Bolus",
+      "Lockout"
+     ],
+     "holds": "Settings, when a catheter was left in."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Limb protection, fall precautions, pain medicines, and follow-up of the block."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Whether it is for pain after surgery and who asked for it",
+    "Whether it was separate from the main anesthetic",
+    "The drug, strength and total volume",
+    "Whether the ultrasound image was saved",
+    "Blood thinners and the last dose",
+    "Start and end times"
+   ],
+   "basis": "Regional Anesthesia and Pain Medicine standard block note form (2005) and documentation consensus (2022); Medicare 2024 volume"
+  },
+  {
+   "id": "anesthesia.vascular_line_placement",
+   "name": "Arterial or central line procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The anesthesia clinician placed an arterial line, a central venous line or a pulmonary artery catheter for monitoring or drugs.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The kind of line, the site and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the line was needed."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Sterile technique",
+     "as": "text",
+     "holds": "Hand cleaning, skin preparation, drape, gown, gloves, cap and mask."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Local anesthetic, sedation, or that the patient was already asleep."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, ultrasound use, vessel seen open, live needle view, attempts, wire and removal of the wire."
+    },
+    {
+     "title": "Line details",
+     "as": "table",
+     "columns": [
+      "Line",
+      "Site and side",
+      "Size",
+      "Depth",
+      "Attempts"
+     ],
+     "holds": "One row for each line."
+    },
+    {
+     "title": "Confirmation",
+     "as": "text",
+     "holds": "Blood return, waveform, ultrasound or x-ray, and the tip position."
+    },
+    {
+     "title": "Securing and dressing",
+     "as": "text",
+     "holds": "How the line was fixed and covered."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Readiness for use, care of the line, and imaging still to come."
+    }
+   ],
+   "ask": [
+    "The site and the side",
+    "Whether the vein was open on ultrasound and the image was saved",
+    "The sterile steps used",
+    "How the position was confirmed",
+    "Whether the guidewire came out",
+    "The number of attempts"
+   ],
+   "basis": "ASA central venous access guideline (2020); CDC line infection prevention guidance; Medicare 2024 volume"
+  }
+ ]
+}

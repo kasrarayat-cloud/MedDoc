@@ -1,0 +1,1051 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "obstetrics-gynecology",
+ "name": "Obstetrics and gynecology",
+ "types": [
+  {
+   "id": "obstetrics-gynecology.prenatal_visit",
+   "name": "Routine prenatal visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A return visit in an ongoing pregnancy: gestational age, fetal movement, fundal height and heart tones, after the first prenatal visit.",
+   "sections": [
+    {
+     "title": "Pregnancy summary",
+     "as": "text",
+     "holds": "Age, gravidity and parity, gestational age today, due date and how it was set."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What has happened since the last visit: fetal movement, contractions, bleeding, fluid leakage, headache, vision changes, nausea, concerns."
+    },
+    {
+     "title": "Visit measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, weight and weight change, fundal height, fetal heart rate, presentation, urine protein and glucose, cervical exam and non-stress test if done."
+    },
+    {
+     "title": "Pregnancy problem list",
+     "as": "list",
+     "holds": "Each active risk or condition in this pregnancy and where it stands."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Prenatal labs and imaging",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Results reviewed or still pending: blood type, screening tests, glucose test, group B strep, ultrasound."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: tests, treatment, vaccines, fetal surveillance and referrals."
+    },
+    {
+     "title": "Counseling and birth plan",
+     "as": "list",
+     "holds": "Topics discussed: warning signs, delivery plan, feeding, contraception, screening choices."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "When the patient returns and what is due then."
+    }
+   ],
+   "ask": [
+    "The gestational age today and the due date",
+    "The basis for the due date",
+    "Fetal movement",
+    "Fetal heart rate",
+    "Rh type and any immune globulin plan",
+    "When the next visit is due"
+   ],
+   "basis": "NAMCS OB-GYN fact sheets (routine prenatal exam a top visit reason); ACOG Clinical Consensus 8 (2025); WHO antenatal care 2016; NHS Digital Maternity Record Standard"
+  },
+  {
+   "id": "obstetrics-gynecology.gyn_follow_up",
+   "name": "Gynecology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established, non-prenatal patient returns about a known gynecologic problem, a treatment, a result or recovery from surgery.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The problem or result that brings the patient back."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since the last visit: symptoms, bleeding, pain, response to and side effects of treatment."
+    },
+    {
+     "title": "Menstrual and contraceptive status",
+     "as": "text",
+     "holds": "Last menstrual period or menopausal status, bleeding pattern, present contraception."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Measurements taken at this visit, each with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "The parts examined and what was found, including the pelvic exam if done and who was the chaperone."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Laboratory, cytology, pathology and imaging results reviewed at this visit."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: medicines, tests, procedures, referrals."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "Last menstrual period or menopausal status",
+    "Pregnancy status or test result when it matters to the plan",
+    "Response to the current treatment",
+    "Chaperone for a pelvic exam",
+    "Total time, if billing by time"
+   ],
+   "basis": "NAMCS OB-GYN fact sheets; AMA/CMS office visit documentation rules (2021 on); PRSB outpatient letter standard"
+  },
+  {
+   "id": "obstetrics-gynecology.well_woman_visit",
+   "name": "Annual well-woman visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A yearly preventive or annual gynecology exam: screening, contraception, breast and pelvic exam, counseling, with no main complaint.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "That this is a preventive visit, and any extra concern the patient raises."
+    },
+    {
+     "title": "Gynecologic history",
+     "as": "text",
+     "holds": "Last menstrual period, cycle, menopause, contraception, past infections, past abnormal cervical tests and surgery."
+    },
+    {
+     "title": "Obstetric history",
+     "as": "text",
+     "holds": "Pregnancies and their outcomes."
+    },
+    {
+     "title": "Medical, surgical and family history",
+     "as": "text",
+     "holds": "Updates, including family history of breast, ovarian, uterine or colon cancer."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, drugs, sexual health, safety at home, exercise and work."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Measurements taken at this visit, each with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "General, thyroid, breast, abdominal and pelvic exam as performed, and who was the chaperone."
+    },
+    {
+     "title": "Screening and vaccines",
+     "as": "table",
+     "columns": [
+      "Screening or vaccine",
+      "Last done",
+      "Result",
+      "Next due"
+     ],
+     "holds": "Cervical, breast, colon, bone, infection, mood and other age-based screening, and vaccines."
+    },
+    {
+     "title": "Counseling",
+     "as": "list",
+     "holds": "Preventive topics discussed at the visit."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: screening ordered, prescriptions, and any separate problem handled today."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the next preventive visit and any earlier visit are due."
+    }
+   ],
+   "ask": [
+    "Date and result of the last cervical screening",
+    "Date and result of the last mammogram",
+    "Last menstrual period",
+    "Contraception or pregnancy plans",
+    "Family history of breast or ovarian cancer",
+    "Depression and safety screening",
+    "Whether a separate problem was also treated"
+   ],
+   "basis": "NAMCS OB-GYN fact sheets (gynecological exam a top visit reason); HRSA/WPSI well-woman recommendations; USPSTF; ACOG well-woman guidance"
+  },
+  {
+   "id": "obstetrics-gynecology.gyn_new_patient",
+   "name": "New patient gynecology visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first visit or consultation for a gynecologic problem such as bleeding, pain, a mass, prolapse or infertility; not a pregnancy visit.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit and who referred the patient."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, course, severity, bleeding or pain pattern, past tests and treatments, effect on daily life."
+    },
+    {
+     "title": "Gynecologic history",
+     "as": "text",
+     "holds": "Menarche, last menstrual period, cycle, menopause, contraception, sexual history, infections, cervical screening."
+    },
+    {
+     "title": "Obstetric history",
+     "as": "table",
+     "columns": [
+      "Pregnancy",
+      "Year",
+      "Outcome",
+      "Delivery type",
+      "Complications"
+     ],
+     "holds": "Each past pregnancy, when details are given."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "text",
+     "holds": "Past illnesses and operations, above all pelvic and abdominal surgery."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family cancers, clotting and bleeding disorders; tobacco, alcohol, work and home."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Measurements taken at this visit, each with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "General, abdominal, breast and pelvic findings as examined, and who was the chaperone."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Outside and new laboratory, pathology and imaging results."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: tests, treatment choices, surgery planning, referrals."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "Last menstrual period or menopausal status",
+    "Pregnancy test result when it matters",
+    "Last cervical screening",
+    "Past pelvic surgery",
+    "Treatments already tried",
+    "Wish for future pregnancy",
+    "Total time, if billing by time"
+   ],
+   "basis": "NAMCS OB-GYN fact sheets; AMA/CMS office visit documentation rules (2021 on); PRSB outpatient letter standard"
+  },
+  {
+   "id": "obstetrics-gynecology.obstetric_ultrasound",
+   "name": "Obstetric ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "An ultrasound of a pregnancy is read: dating, anatomy survey, growth, fluid, placenta or cervical length.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the scan was done."
+    },
+    {
+     "title": "Dating",
+     "as": "text",
+     "holds": "Last menstrual period, due date used and how it was set, gestational age today."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Type of exam (first trimester, standard, detailed, limited, follow-up), route, and any limit on the view."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier scans used for comparison, with dates."
+    },
+    {
+     "title": "Pregnancy and fetal number",
+     "as": "text",
+     "holds": "Location of the pregnancy, number of fetuses, chorionicity and amnionicity when more than one."
+    },
+    {
+     "title": "Fetal biometry",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Gestational age",
+      "Percentile",
+      "Fetus"
+     ],
+     "holds": "Each measurement taken, from crown-rump length to head, abdomen, femur and estimated weight."
+    },
+    {
+     "title": "Fetal cardiac activity and position",
+     "as": "text",
+     "holds": "Heart rate and rhythm, presentation and movement."
+    },
+    {
+     "title": "Fetal anatomy",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Finding"
+     ],
+     "holds": "Each structure looked at, what was seen, and any not seen well."
+    },
+    {
+     "title": "Placenta, cord and amniotic fluid",
+     "as": "text",
+     "holds": "Placental site and its distance from the cervix, cord vessels and insertion, fluid measurement."
+    },
+    {
+     "title": "Maternal anatomy",
+     "as": "text",
+     "holds": "Uterus, cervix with its length if measured, ovaries and adnexa."
+    },
+    {
+     "title": "Doppler and biophysical testing",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Value or score"
+     ],
+     "holds": "Each vessel or test done and its result."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time, with how growth and dates compare."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Further scans, tests or referral advised, and when."
+    }
+   ],
+   "ask": [
+    "The due date used and its basis",
+    "Whether the scan was abdominal, vaginal or both",
+    "Structures not seen well",
+    "Placental distance from the cervix",
+    "Chorionicity in a multiple pregnancy",
+    "Who received an urgent result and when"
+   ],
+   "basis": "AIUM-ACR-ACOG-SMFM-SRU standard obstetric ultrasound parameter; AIUM documentation parameter; ISUOG guidelines; NHS Digital Maternity Record Standard scan heading"
+  },
+  {
+   "id": "obstetrics-gynecology.pelvic_ultrasound",
+   "name": "Pelvic ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "An ultrasound of the uterus, endometrium and ovaries is read in a patient who is not pregnant: bleeding, pain, fibroids, a cyst or an IUD check.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done, with last menstrual period or menopausal status and hormone use."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Abdominal, vaginal or both, Doppler, 3D or saline infusion if used, any limit on the view."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier imaging used for comparison, with dates."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Length",
+      "Width",
+      "Depth",
+      "Volume"
+     ],
+     "holds": "Uterus, right ovary and left ovary, each size with its unit."
+    },
+    {
+     "title": "Uterus",
+     "as": "text",
+     "holds": "Position, shape, muscle texture, cervix, and any earlier surgical scar seen."
+    },
+    {
+     "title": "Endometrium",
+     "as": "text",
+     "holds": "Thickness, texture, fluid or a focal lesion, and the position of an IUD if there is one."
+    },
+    {
+     "title": "Fibroids",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Size",
+      "Type",
+      "Effect on the cavity"
+     ],
+     "holds": "Each fibroid measured, when there are any."
+    },
+    {
+     "title": "Right ovary and adnexa",
+     "as": "text",
+     "holds": "Whether it was seen, follicles, cysts, masses, tube, blood flow if checked."
+    },
+    {
+     "title": "Left ovary and adnexa",
+     "as": "text",
+     "holds": "Whether it was seen, follicles, cysts, masses, tube, blood flow if checked."
+    },
+    {
+     "title": "Adnexal masses",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Size",
+      "Description",
+      "Blood flow",
+      "O-RADS category"
+     ],
+     "holds": "Each cyst or mass that was measured, with its category if the reader gives one."
+    },
+    {
+     "title": "Pelvic fluid and other findings",
+     "as": "text",
+     "holds": "Fluid behind the uterus, bladder, tenderness on scanning and anything else seen."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Further imaging, sampling or follow-up advised, and when."
+    }
+   ],
+   "ask": [
+    "Last menstrual period or menopausal status",
+    "Whether the scan was abdominal, vaginal or both",
+    "Endometrial thickness",
+    "Whether each ovary was seen",
+    "Side and size of each cyst or mass",
+    "Position of an IUD, if there is one",
+    "Who received an urgent result and when"
+   ],
+   "basis": "ACR-ACOG-AIUM-SPR-SRU female pelvis ultrasound parameter; AIUM documentation parameter; O-RADS ultrasound; 2023 US all-payer OB-GYN claims ranking (vaginal ultrasound in the top 10)"
+  },
+  {
+   "id": "obstetrics-gynecology.initial_prenatal_visit",
+   "name": "Initial prenatal visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first visit of a pregnancy (booking visit): dating, full history, risk review, first labs and the plan of care.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Confirmation of pregnancy and entry to prenatal care."
+    },
+    {
+     "title": "Dating",
+     "as": "text",
+     "holds": "Last menstrual period and how sure it is, due date, how it was set, gestational age today."
+    },
+    {
+     "title": "Current pregnancy history",
+     "as": "text",
+     "holds": "How the pregnancy was conceived, symptoms, bleeding, exposures, whether it was planned."
+    },
+    {
+     "title": "Obstetric history",
+     "as": "table",
+     "columns": [
+      "Pregnancy",
+      "Year",
+      "Weeks at birth",
+      "Delivery type",
+      "Birth weight",
+      "Complications"
+     ],
+     "holds": "Each past pregnancy and its outcome."
+    },
+    {
+     "title": "Gynecologic history",
+     "as": "text",
+     "holds": "Cycles, contraception, infections, cervical screening, uterine surgery."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "text",
+     "holds": "Illnesses, operations and past anesthesia problems that affect the pregnancy."
+    },
+    {
+     "title": "Family and genetic history",
+     "as": "text",
+     "holds": "Inherited conditions, birth defects and ancestry-based risk on both sides."
+    },
+    {
+     "title": "Social history and screening",
+     "as": "text",
+     "holds": "Tobacco, alcohol, drugs, mood, safety at home, housing, food, work and support."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, height, weight before pregnancy, weight today, body mass index."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "General, breast, abdominal and pelvic exam, uterine size, fetal heart activity if checked."
+    },
+    {
+     "title": "Prenatal labs and imaging",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "First tests ordered or resulted, and any scan."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "list",
+     "holds": "Each risk to the patient or the pregnancy that was found, such as for preeclampsia, diabetes or preterm birth."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: treatment, supplements, genetic screening choice, referrals."
+    },
+    {
+     "title": "Schedule of care",
+     "as": "table",
+     "columns": [
+      "Gestational age",
+      "Visit or test",
+      "Purpose"
+     ],
+     "holds": "Planned visits, scans, tests and vaccines through the pregnancy."
+    },
+    {
+     "title": "Counseling",
+     "as": "list",
+     "holds": "Nutrition, activity, warning signs, screening options and practice contacts discussed."
+    }
+   ],
+   "ask": [
+    "Certainty of the last menstrual period",
+    "Due date and its basis",
+    "Weight before pregnancy",
+    "Past cesarean and type of uterine scar",
+    "Depression, substance and safety screening",
+    "Genetic screening accepted or declined",
+    "Rh type"
+   ],
+   "basis": "ACOG Clinical Consensus 8 (2025) and prenatal guidance; WHO antenatal care 2016; NHS Digital Maternity Record Standard; CDC 2023 births"
+  },
+  {
+   "id": "obstetrics-gynecology.postpartum_visit",
+   "name": "Postpartum visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A visit in the weeks after a birth: recovery, bleeding, feeding, mood, contraception and follow-up of pregnancy problems.",
+   "sections": [
+    {
+     "title": "Delivery summary",
+     "as": "text",
+     "holds": "Date and type of delivery, weeks at birth, complications, time since birth."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Bleeding, pain, wound or perineal healing, bladder and bowel function, sleep, warning symptoms."
+    },
+    {
+     "title": "Infant and feeding",
+     "as": "text",
+     "holds": "Infant's health, feeding method and any difficulty."
+    },
+    {
+     "title": "Mood and well-being",
+     "as": "text",
+     "holds": "Mood and anxiety screening with the tool and score, support, safety and substance use."
+    },
+    {
+     "title": "Sexual health and contraception",
+     "as": "text",
+     "holds": "Return of periods, intercourse, chosen method, plans for another pregnancy."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Measurements taken at this visit, each with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Breasts, abdomen or incision, perineum and pelvic exam as performed."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Blood count, glucose test, cervical screening or other results."
+    },
+    {
+     "title": "Pregnancy complications and long-term risk",
+     "as": "list",
+     "holds": "Each complication, such as high blood pressure or diabetes, and the follow-up it needs."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: treatment, contraception, vaccines, tests."
+    },
+    {
+     "title": "Transition of care",
+     "as": "text",
+     "holds": "Who takes over primary and chronic care, return to work, next visit."
+    }
+   ],
+   "ask": [
+    "Date and type of delivery",
+    "Depression screening tool and score",
+    "Contraception choice",
+    "Feeding method",
+    "Blood pressure after a hypertensive pregnancy",
+    "Glucose test after gestational diabetes",
+    "Who provides ongoing care"
+   ],
+   "basis": "ACOG Committee Opinion 736 (postpartum care); HEDIS postpartum care measure; WHO postnatal care 2022; NHS Digital Maternity Record Standard"
+  },
+  {
+   "id": "obstetrics-gynecology.vaginal_delivery",
+   "name": "Vaginal delivery note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A vaginal birth is recorded, spontaneous or with vacuum or forceps: labor course, birth, placenta, tears and blood loss.",
+   "sections": [
+    {
+     "title": "Delivery summary",
+     "as": "text",
+     "holds": "Date and time of birth, gestational age, gravidity and parity, type of delivery."
+    },
+    {
+     "title": "Attending and assistants",
+     "as": "text",
+     "holds": "Who delivered, who assisted, who cared for the newborn."
+    },
+    {
+     "title": "Labor course",
+     "as": "text",
+     "holds": "Onset or induction with its reason, methods, augmentation, membrane rupture and fluid, group B strep care, fetal tracing."
+    },
+    {
+     "title": "Labor times",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Date and time"
+     ],
+     "holds": "Admission, membrane rupture, full dilation, start of pushing, birth, placenta."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia or sedation and who gave it."
+    },
+    {
+     "title": "Description of delivery",
+     "as": "text",
+     "holds": "Position of the head, delivery of head, shoulders and body, cord around the neck, cord clamping, maneuvers for a stuck shoulder."
+    },
+    {
+     "title": "Assisted delivery",
+     "as": "text",
+     "holds": "For vacuum or forceps: reason, consent, station and position, instrument, pulls, detachments."
+    },
+    {
+     "title": "Newborn",
+     "as": "table",
+     "columns": [
+      "Newborn",
+      "Sex",
+      "Weight",
+      "Apgar scores",
+      "Condition"
+     ],
+     "holds": "One row for each baby."
+    },
+    {
+     "title": "Placenta and cord",
+     "as": "text",
+     "holds": "How and when the placenta came, whether it was complete, cord vessels, cord blood or gases."
+    },
+    {
+     "title": "Perineum and lacerations",
+     "as": "text",
+     "holds": "Each tear or episiotomy, its degree and site, the repair and suture."
+    },
+    {
+     "title": "Blood loss and uterotonics",
+     "as": "text",
+     "holds": "Measured or estimated blood loss, medicines given and any hemorrhage treatment."
+    },
+    {
+     "title": "Counts",
+     "as": "text",
+     "holds": "Sponge, needle and instrument counts as stated."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, as stated by the doctor."
+    },
+    {
+     "title": "Specimens",
+     "as": "list",
+     "holds": "Each specimen, its site and where it was sent."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where they went."
+    }
+   ],
+   "ask": [
+    "Time of birth and time of placenta",
+    "Degree of any laceration and its repair",
+    "Blood loss and how it was measured",
+    "Apgar scores and birth weight",
+    "Reason for induction or assisted delivery",
+    "Shoulder dystocia: times and maneuvers",
+    "Final counts"
+   ],
+   "basis": "CDC 2023 births (about 2.43 million vaginal); ACOG operative vaginal birth and shoulder dystocia guidance; WHO intrapartum care 2018; NHS Digital Maternity Record Standard"
+  },
+  {
+   "id": "obstetrics-gynecology.cesarean_delivery",
+   "name": "Cesarean delivery operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A cesarean birth is dictated as an operation: reason, skin and uterine incisions, birth of the baby, closure and blood loss.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the procedure."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Primary or repeat cesarean, type of uterine incision, and anything done with it such as sterilization."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, each assistant and the part they played."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia or sedation and who gave it."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why a cesarean was done, how urgent it was, gestational age, labor and past uterine surgery."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent talk (risks, benefits, choices) and the check of patient, procedure and side."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Uterus, tubes, ovaries, adhesions, fluid, fetal position, placenta as seen."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: preparation, skin entry, uterine incision and any extension, birth, placenta, uterine and abdominal closure with sutures."
+    },
+    {
+     "title": "Newborn",
+     "as": "table",
+     "columns": [
+      "Newborn",
+      "Sex",
+      "Time of birth",
+      "Weight",
+      "Apgar scores"
+     ],
+     "holds": "One row for each baby."
+    },
+    {
+     "title": "Blood loss and fluids",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount"
+     ],
+     "holds": "Blood loss, fluids, blood products and urine output."
+    },
+    {
+     "title": "Medicines given",
+     "as": "text",
+     "holds": "Antibiotic and its timing, uterotonics, clot prevention."
+    },
+    {
+     "title": "Specimens",
+     "as": "list",
+     "holds": "Each specimen, its site and where it was sent."
+    },
+    {
+     "title": "Drains and counts",
+     "as": "text",
+     "holds": "Drains or catheters left and the sponge, needle and instrument counts as stated."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, as stated by the doctor."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where they went."
+    },
+    {
+     "title": "Future delivery advice",
+     "as": "text",
+     "holds": "Whether labor after this cesarean is advised, given the uterine scar."
+    }
+   ],
+   "ask": [
+    "Indication and urgency",
+    "Type of uterine incision and any extension",
+    "Blood loss and how it was measured",
+    "Antibiotic and its timing",
+    "Uterine closure layers",
+    "Advice on labor in a later pregnancy",
+    "Final counts"
+   ],
+   "basis": "Joint Commission operative report elements; HCUP Statistical Brief 281 (most common operating room procedure, 2018); CDC 2023 births; WHO Robson classification; NICE NG192"
+  }
+ ]
+}

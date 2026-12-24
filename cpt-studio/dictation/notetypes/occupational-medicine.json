@@ -1,0 +1,1024 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "occupational-medicine",
+ "name": "Occupational medicine",
+ "types": [
+  {
+   "id": "occupational-medicine.work_injury_follow_up",
+   "name": "Work injury follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A worker returns for a known work injury or illness: progress, treatment, and work status under the same claim.",
+   "sections": [
+    {
+     "title": "Injury information",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Date and time of injury, employer, job title, body parts, date reported and claim number, only as said."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Pain and function since the last visit, what helps or worsens it, how work duties are tolerated, and other care received."
+    },
+    {
+     "title": "Current work status",
+     "as": "text",
+     "holds": "Full duty, limited duty or off work now, and whether the employer meets the limits."
+    },
+    {
+     "title": "Treatment so far",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Date or number",
+      "Result"
+     ],
+     "holds": "Medicines, therapy sessions, injections, braces and procedures, and whether each helped."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Findings of the injured part and the other side for comparison, as said."
+    },
+    {
+     "title": "Motion and strength",
+     "as": "table",
+     "columns": [
+      "Joint or movement",
+      "Right",
+      "Left",
+      "Right last visit",
+      "Left last visit"
+     ],
+     "holds": "Each motion or strength value measured, with its unit."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory result, image or outside record reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each work-related diagnosis with its side, and whether it is better, the same or worse."
+    },
+    {
+     "title": "Relation to work",
+     "as": "text",
+     "holds": "The doctor's opinion on cause, and any change in it."
+    },
+    {
+     "title": "Treatment plan",
+     "as": "list",
+     "holds": "Medicines, therapy with number of visits, tests, referrals and requests for approval, with the reason for each."
+    },
+    {
+     "title": "Work restrictions",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Limit",
+      "Until when"
+     ],
+     "holds": "Lifting, pushing, reaching, standing, driving, hand use, hours and other limits, each exactly as the doctor set it."
+    },
+    {
+     "title": "Recovery and next visit",
+     "as": "text",
+     "holds": "Expected recovery, whether maximum improvement is reached or when it is expected, any lasting loss, and the next visit."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Date of injury and claim number",
+    "Work status today: full duty, limited duty or off work",
+    "Each limit, with its amount and end date",
+    "Progress in function since the last visit",
+    "Therapy visits done and what they achieved",
+    "Whether each diagnosis is related to the injury",
+    "Expected date of maximum improvement",
+    "Date of the next visit"
+   ],
+   "basis": "California 8 CCR 9785 progress report rules (one state, as a model); ACOEM practice guidelines; AMA E/M guidelines 2023"
+  },
+  {
+   "id": "occupational-medicine.work_injury_first_visit",
+   "name": "Work injury first visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A worker is seen for the first time for a new injury or illness said to come from work.",
+   "sections": [
+    {
+     "title": "Injury information",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Date, time and place of injury, employer, job title, body parts, date reported and claim number, only as said."
+    },
+    {
+     "title": "How the injury happened",
+     "as": "text",
+     "holds": "The event or exposure in the patient's words: task, tools, position, force, substance, and protective equipment."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Symptoms since the injury, where, how bad, first aid or earlier care, and ability to work since then."
+    },
+    {
+     "title": "Job description",
+     "as": "text",
+     "holds": "Usual duties, physical demands, exposures, hours, and other jobs."
+    },
+    {
+     "title": "Past history",
+     "as": "text",
+     "holds": "Earlier injury or treatment of the same body part, other conditions, operations, and the dominant hand."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Findings of the injured part and the other side for comparison, skin, nerves, circulation and movement, as said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory result, image or outside record reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis with its side, and whether it is sure or suspected."
+    },
+    {
+     "title": "Relation to work",
+     "as": "text",
+     "holds": "The doctor's opinion on whether work caused or worsened it, how sure, and other factors."
+    },
+    {
+     "title": "Treatment today and plan",
+     "as": "list",
+     "holds": "Care given today, medicines, therapy, tests, referrals, and first aid only or more, if said."
+    },
+    {
+     "title": "Work restrictions",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Limit",
+      "Until when"
+     ],
+     "holds": "Lifting, pushing, reaching, standing, driving, hand use, hours and other limits, each exactly as the doctor set it."
+    },
+    {
+     "title": "Work status and next visit",
+     "as": "text",
+     "holds": "Full duty, limited duty or off work, from which date, expected recovery, and the next visit."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Date, time and place of the injury",
+    "How exactly it happened",
+    "Earlier problems with the same body part",
+    "The side injured, and the dominant hand",
+    "Whether findings fit the reported event",
+    "The opinion on relation to work",
+    "Work status with start and end dates",
+    "Last tetanus vaccine, for a wound"
+   ],
+   "basis": "California 8 CCR 9785 first report rules (one state, as a model); ACOEM practice guidelines; AMA E/M guidelines 2023"
+  },
+  {
+   "id": "occupational-medicine.work_status_report",
+   "name": "Work status report",
+   "kind": "letter",
+   "coded": false,
+   "when": "A short form or letter to the employer or insurer that says whether the worker can work and with which limits, without medical detail.",
+   "sections": [
+    {
+     "title": "Worker and visit",
+     "as": "text",
+     "holds": "Date of the visit, employer, job, and date of injury if it is a work injury, only as said."
+    },
+    {
+     "title": "Work status",
+     "as": "text",
+     "holds": "Full duty, limited duty or off work, with the start date."
+    },
+    {
+     "title": "Work restrictions",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Limit",
+      "Until when"
+     ],
+     "holds": "Each limit exactly as the doctor set it, one per row."
+    },
+    {
+     "title": "Assistive devices and medicine limits",
+     "as": "text",
+     "holds": "Brace, splint, crutches or dressing needed at work, and any limit on driving or machines because of medicine."
+    },
+    {
+     "title": "Care that affects work time",
+     "as": "text",
+     "holds": "Therapy or visits planned during work hours, if said."
+    },
+    {
+     "title": "Next evaluation",
+     "as": "text",
+     "holds": "Date of the next visit, and expected date of full duty if said."
+    }
+   ],
+   "ask": [
+    "Full duty, limited duty or off work",
+    "The start date and end date",
+    "Each limit, with weight, hours or frequency",
+    "Whether limits apply at home as well",
+    "Date of the next visit"
+   ],
+   "basis": "California 8 CCR 9785 and state work status forms; UK Faculty of Occupational Medicine confidentiality guidance; ADA limits on medical detail to employers"
+  },
+  {
+   "id": "occupational-medicine.employment_physical",
+   "name": "Employment physical examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "A person is examined after a job offer, or by employer schedule, to see whether he or she can do a named job; not a driver certificate.",
+   "sections": [
+    {
+     "title": "Purpose and job",
+     "as": "text",
+     "holds": "Type of examination, employer, job title, and the main physical demands and exposures of the job."
+    },
+    {
+     "title": "Work history",
+     "as": "text",
+     "holds": "Earlier jobs, exposures, work injuries and lasting limits, as said."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Conditions, operations, and symptoms that bear on the job."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Vision",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right eye",
+      "Left eye",
+      "Both eyes"
+     ],
+     "holds": "Distance and near vision with and without correction, side vision and color vision, as said."
+    },
+    {
+     "title": "Hearing",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right ear",
+      "Left ear"
+     ],
+     "holds": "Whispered voice or tone test results, as said."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Strength and movement tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Lift, grip, motion or other job-related tests done."
+    },
+    {
+     "title": "Tests and vaccines",
+     "as": "table",
+     "columns": [
+      "Test or vaccine",
+      "Date",
+      "Result or status"
+     ],
+     "holds": "Drug screen collected, tuberculosis test, titers, X-ray, breathing test and vaccines, as said."
+    },
+    {
+     "title": "Medical opinion on the job",
+     "as": "text",
+     "holds": "Able to do the job, able with limits or accommodations, not able, or waiting for more information, as the doctor said."
+    },
+    {
+     "title": "Limits and recommendations",
+     "as": "list",
+     "holds": "Each job limit, accommodation, further test, and advice given to the person."
+    }
+   ],
+   "ask": [
+    "The job title and its physical demands",
+    "The opinion: able, able with limits, not able, or waiting",
+    "Each limit, and whether it is lasting",
+    "Vision and hearing results",
+    "Tests still outstanding",
+    "Whether the person was told the results"
+   ],
+   "basis": "ADA rules on medical examinations after a job offer; ACOEM guidance; UK Faculty of Occupational Medicine ethics guidance"
+  },
+  {
+   "id": "occupational-medicine.commercial_driver_exam",
+   "name": "Commercial driver medical examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "A truck or bus driver is examined for the federal (DOT) medical certificate.",
+   "sections": [
+    {
+     "title": "Purpose of examination",
+     "as": "text",
+     "holds": "First certificate, renewal or follow-up, license class or state, and interstate or intrastate driving if said."
+    },
+    {
+     "title": "Driver health history",
+     "as": "text",
+     "holds": "Each yes answer on the history form with the doctor's comment: seizures, heart, diabetes, sleep, vision, hearing, mental health, substance use."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How often",
+      "For what",
+      "Effect on driving"
+     ],
+     "holds": "Each medicine and supplement, with the doctor's comment on driving safety if said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Vision",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right eye",
+      "Left eye",
+      "Both eyes"
+     ],
+     "holds": "Distance and near vision with and without correction, side vision and color vision, as said."
+    },
+    {
+     "title": "Hearing",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right ear",
+      "Left ear"
+     ],
+     "holds": "Whispered voice distance or tone test results, and whether a hearing aid was used."
+    },
+    {
+     "title": "Urine test",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Specific gravity, protein, blood and sugar, as said."
+    },
+    {
+     "title": "Physical examination",
+     "as": "table",
+     "columns": [
+      "Body system",
+      "Finding"
+     ],
+     "holds": "General, skin, eyes, ears, mouth, heart, lungs, abdomen, hernia, back, joints, nerves, gait and vessels, each only as said."
+    },
+    {
+     "title": "Conditions needing review",
+     "as": "list",
+     "holds": "Each condition that bears on driving, such as blood pressure, diabetes, sleep apnea or heart disease, with records reviewed or requested."
+    },
+    {
+     "title": "Medical determination",
+     "as": "text",
+     "holds": "Meets the standard, meets it with checks or waiver, decision pending, or does not meet it, with the reason, as said."
+    },
+    {
+     "title": "Certificate",
+     "as": "text",
+     "holds": "How long it is valid, the expiry date, and each restriction such as lenses, hearing aid, waiver or exemption."
+    },
+    {
+     "title": "Advice and follow-up",
+     "as": "list",
+     "holds": "What the driver was told, records to bring, treating doctors to see, and the return date."
+    }
+   ],
+   "ask": [
+    "How long the certificate is valid",
+    "The reason, if valid for less than the full period",
+    "Blood pressure, and the repeat reading if taken",
+    "Vision each eye, with or without correction",
+    "Side vision in degrees and color recognition",
+    "Each restriction: lenses, hearing aid, waiver",
+    "Sleep apnea screening and treatment records",
+    "Insulin or sedating medicine use"
+   ],
+   "basis": "FMCSA Medical Examination Report form and 49 CFR 391.41-391.49; FMCSA Medical Examiner Handbook"
+  },
+  {
+   "id": "occupational-medicine.respirator_clearance",
+   "name": "Respirator medical evaluation",
+   "kind": "report",
+   "coded": true,
+   "when": "The doctor reviews a respirator questionnaire, with or without an examination, and says whether the worker may use a respirator.",
+   "sections": [
+    {
+     "title": "Reason for evaluation",
+     "as": "text",
+     "holds": "First, periodic or requested evaluation, employer and job."
+    },
+    {
+     "title": "Respirator use information",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Respirator type and weight, how long and how often used, work effort, other protective gear, heat and humidity, as given by the employer."
+    },
+    {
+     "title": "Questionnaire answers needing review",
+     "as": "list",
+     "holds": "Each yes answer on the respirator questionnaire, with the doctor's follow-up."
+    },
+    {
+     "title": "Relevant history",
+     "as": "text",
+     "holds": "Heart, lung, claustrophobia, seizure, skin, eye or hearing problems, smoking and medicines, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Heart, lungs, face and other findings, only if examined."
+    },
+    {
+     "title": "Tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Breathing test, X-ray, ECG or stress test, if done."
+    },
+    {
+     "title": "Medical opinion on respirator use",
+     "as": "text",
+     "holds": "Able to use the respirator, able with limits, not able, or waiting for more information, as the doctor said."
+    },
+    {
+     "title": "Limits and follow-up",
+     "as": "list",
+     "holds": "Each limit on respirator type, effort or time, need for a powered respirator, and any follow-up evaluation."
+    },
+    {
+     "title": "Copy to the worker",
+     "as": "text",
+     "holds": "Whether the worker received a copy of the written recommendation, as said."
+    }
+   ],
+   "ask": [
+    "The type of respirator covered by the opinion",
+    "Whether the worker is able to use it, with any limits",
+    "Whether a follow-up evaluation is needed",
+    "Work effort and time of use",
+    "That the worker received a copy of the recommendation",
+    "When the next evaluation is due, if the doctor sets one"
+   ],
+   "basis": "OSHA 29 CFR 1910.134(e); OSHA Appendix C questionnaire; ATS respirator guidance"
+  },
+  {
+   "id": "occupational-medicine.hearing_conservation_audiogram",
+   "name": "Hearing conservation audiogram report",
+   "kind": "report",
+   "coded": true,
+   "when": "A tone hearing test of a noise-exposed worker is read and compared with the baseline test.",
+   "sections": [
+    {
+     "title": "Reason for test",
+     "as": "text",
+     "holds": "Baseline, yearly, retest or exit test, employer and job."
+    },
+    {
+     "title": "Test conditions",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Date and time, tester, audiometer and last calibration, room, time since last noise, as said."
+    },
+    {
+     "title": "Noise exposure and ear history",
+     "as": "text",
+     "holds": "Noise level or exposure assessment, protection worn, noise outside work, ear disease, ringing, dizziness, head injury and medicines."
+    },
+    {
+     "title": "Ear examination",
+     "as": "text",
+     "holds": "What was seen in each ear canal and eardrum, if examined."
+    },
+    {
+     "title": "Hearing thresholds",
+     "as": "table",
+     "columns": [
+      "Frequency",
+      "Right baseline",
+      "Right today",
+      "Left baseline",
+      "Left today"
+     ],
+     "holds": "Threshold at each frequency tested, with the date of the baseline, exactly as given."
+    },
+    {
+     "title": "Shift from baseline",
+     "as": "table",
+     "columns": [
+      "Ear",
+      "Average change",
+      "Age correction",
+      "Threshold shift"
+     ],
+     "holds": "The change for each ear as the reader stated it, and whether age correction was used."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "Type and degree of hearing loss in each ear, change from baseline, and test reliability, as the reader said."
+    },
+    {
+     "title": "Relation to noise at work",
+     "as": "text",
+     "holds": "The reader's opinion on whether the loss or shift is work-related."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Retest and by when, protection refit, referral, new baseline, and next yearly test."
+    }
+   ],
+   "ask": [
+    "Date of the baseline used",
+    "Whether there is a threshold shift, and in which ear",
+    "Whether age correction was used",
+    "Time since last noise exposure",
+    "Date of the last audiometer calibration",
+    "The most recent noise exposure level",
+    "Opinion on relation to work",
+    "Whether the worker was told in writing"
+   ],
+   "basis": "OSHA 29 CFR 1910.95(g), (h), (m) and 1904.10; ACOEM noise-induced hearing loss statement; UK HSE noise guidance"
+  },
+  {
+   "id": "occupational-medicine.medical_surveillance_exam",
+   "name": "Medical surveillance examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "A worker exposed to a hazard such as asbestos, lead, silica or chemicals has a first, periodic or exit health check.",
+   "sections": [
+    {
+     "title": "Purpose and hazard",
+     "as": "text",
+     "holds": "First, periodic, exit or after-exposure examination, the hazard and the rule or program that calls for it."
+    },
+    {
+     "title": "Exposure history",
+     "as": "table",
+     "columns": [
+      "Hazard",
+      "Job or task",
+      "Level or duration",
+      "Protection used"
+     ],
+     "holds": "Each exposure now and in the past, one per row."
+    },
+    {
+     "title": "Symptoms and medical history",
+     "as": "text",
+     "holds": "Symptoms tied to the hazard, past conditions, smoking, pregnancy or fertility concerns, and medicines."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Findings of the organs the hazard affects, as said."
+    },
+    {
+     "title": "Biological and laboratory tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Blood or urine levels, blood count, liver and kidney tests and others, with units."
+    },
+    {
+     "title": "Breathing test",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Today",
+      "Percent predicted",
+      "Baseline or last test"
+     ],
+     "holds": "Forced vital capacity, first-second volume and their ratio, as said, with test quality."
+    },
+    {
+     "title": "Imaging and other tests",
+     "as": "text",
+     "holds": "Chest X-ray with its reading or classification, CT, ECG or hearing test, as said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each finding, whether it is related to the exposure, and any added risk, as the doctor said."
+    },
+    {
+     "title": "Written opinion for the employer",
+     "as": "text",
+     "holds": "Limits on exposure or protective equipment, removal from or return to exposure, and clearance, without unrelated diagnoses."
+    },
+    {
+     "title": "Surveillance schedule",
+     "as": "table",
+     "columns": [
+      "Test or examination",
+      "When due"
+     ],
+     "holds": "Each next test or examination the doctor set."
+    },
+    {
+     "title": "Advice to the worker",
+     "as": "list",
+     "holds": "Results explained, risks, smoking, protection, further care and follow-up."
+    }
+   ],
+   "ask": [
+    "The hazard and how long the exposure lasted",
+    "Current exposure level, if known",
+    "The earlier result for comparison",
+    "Any limit on exposure or respirator use",
+    "Whether findings are related to work",
+    "When the next examination is due",
+    "That the worker was told the results"
+   ],
+   "basis": "OSHA substance standards in 29 CFR 1910 and 1926; ATS occupational spirometry standard; ILO surveillance guidelines; UK HSE health surveillance"
+  },
+  {
+   "id": "occupational-medicine.fitness_for_duty",
+   "name": "Fitness for duty evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "An employer asks if a current worker can safely do the job after illness, absence or concern; not a new hire or a claim follow-up.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Who asked, the questions to answer, and the event, absence or concern that led to it."
+    },
+    {
+     "title": "Consent and sharing of the report",
+     "as": "text",
+     "holds": "What the worker was told about the purpose and who receives the report, and the consent given, as said."
+    },
+    {
+     "title": "Job demands",
+     "as": "text",
+     "holds": "Main duties, physical and mental demands, safety-critical tasks, shifts, and the job description reviewed."
+    },
+    {
+     "title": "History",
+     "as": "text",
+     "holds": "The condition, treatment, recovery, symptoms now, daily function, and the worker's own view of returning."
+    },
+    {
+     "title": "Records reviewed",
+     "as": "list",
+     "holds": "Each record or report reviewed, with its date and source."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Physical and mental findings that bear on the job, as said."
+    },
+    {
+     "title": "Functional tests",
+     "as": "table",
+     "columns": [
+      "Test or task",
+      "Result",
+      "Job need"
+     ],
+     "holds": "Lift, motion, balance, thinking or other tests, next to what the job needs if said."
+    },
+    {
+     "title": "Opinion on fitness",
+     "as": "text",
+     "holds": "Fit, fit with limits or changes, or not fit now, with the reasons in terms of function, as said."
+    },
+    {
+     "title": "Limits and accommodations",
+     "as": "table",
+     "columns": [
+      "Limit or change",
+      "Reason in work terms",
+      "Until when"
+     ],
+     "holds": "Each limit or workplace change recommended, one per row."
+    },
+    {
+     "title": "Return to work plan",
+     "as": "text",
+     "holds": "Start date, phased hours or duties, and conditions for return, as said."
+    },
+    {
+     "title": "Outlook and review",
+     "as": "text",
+     "holds": "Expected course, risk of recurrence if said, and when to review."
+    }
+   ],
+   "ask": [
+    "The exact question the employer asked",
+    "Fit, fit with limits, or not fit now",
+    "Each limit and how long it lasts",
+    "Any direct safety risk to self or others",
+    "Consent to share the report, and with whom",
+    "When fitness should be reviewed"
+   ],
+   "basis": "UK Faculty of Occupational Medicine and Irish guidance on employer reports; ADA fitness for duty rules; ACOEM guidance"
+  },
+  {
+   "id": "occupational-medicine.impairment_rating",
+   "name": "Impairment rating report",
+   "kind": "report",
+   "coded": true,
+   "when": "An injured worker has reached, or may have reached, maximum improvement, and the doctor rates lasting loss or closes the claim.",
+   "sections": [
+    {
+     "title": "Purpose of evaluation",
+     "as": "text",
+     "holds": "Who asked, the questions, the role of the doctor (treating or independent), and the rating guide and edition used."
+    },
+    {
+     "title": "Injury information",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Date and time of injury, employer, job title, body parts, date reported and claim number, only as said."
+    },
+    {
+     "title": "History of the injury and treatment",
+     "as": "text",
+     "holds": "The event, care received in time order, and results."
+    },
+    {
+     "title": "Current symptoms and function",
+     "as": "text",
+     "holds": "Symptoms now, daily activities and work ability, as the patient told them."
+    },
+    {
+     "title": "Past history",
+     "as": "text",
+     "holds": "Earlier injury, condition or rating of the same body part."
+    },
+    {
+     "title": "Records reviewed",
+     "as": "list",
+     "holds": "Each record, image or test reviewed, with its date and main finding."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Findings of the injured part and the other side, consistency of effort, as said."
+    },
+    {
+     "title": "Motion and strength",
+     "as": "table",
+     "columns": [
+      "Joint or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each measured value with its unit."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis with its side."
+    },
+    {
+     "title": "Maximum medical improvement",
+     "as": "text",
+     "holds": "Whether it is reached, the date, and why, as the doctor said."
+    },
+    {
+     "title": "Impairment rating",
+     "as": "table",
+     "columns": [
+      "Body part",
+      "Method, table or class",
+      "Percent",
+      "Reason"
+     ],
+     "holds": "Each rating exactly as the doctor gave it, and the combined value only if said."
+    },
+    {
+     "title": "Cause and apportionment",
+     "as": "text",
+     "holds": "The doctor's opinion on cause, and any share due to other causes, with reasons."
+    },
+    {
+     "title": "Lasting work limits",
+     "as": "text",
+     "holds": "Each permanent limit, and ability to do the usual job."
+    },
+    {
+     "title": "Future medical care",
+     "as": "text",
+     "holds": "Care likely to be needed, as said."
+    }
+   ],
+   "ask": [
+    "Date maximum improvement was reached",
+    "The rating guide and its edition",
+    "Table, class or method behind each percent",
+    "Earlier injury or rating of the same part",
+    "Any share due to other causes, with the reason",
+    "Lasting work limits",
+    "Need for future care",
+    "Records reviewed"
+   ],
+   "basis": "AMA Guides (edition set by state); California 8 CCR 9785 and Washington WAC 296-23-377 and Texas 28 TAC 130.1 as examples; ACOEM guidance"
+  }
+ ]
+}

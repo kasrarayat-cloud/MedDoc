@@ -1,0 +1,859 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "ophthalmology-eyes",
+ "name": "Ophthalmology (eyes)",
+ "types": [
+  {
+   "id": "ophthalmology-eyes.follow_up_visit",
+   "name": "Eye follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established eye patient returns to have a known eye problem or treatment checked, including a visit after eye surgery.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit in the patient's own terms."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What changed since the last visit, by eye: vision, pain, flashes, floaters, side effects and recent eye treatment."
+    },
+    {
+     "title": "Eye medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Eye",
+      "Dose",
+      "How often"
+     ],
+     "holds": "Each eye drop, ointment or eye-related medicine in use."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug and material allergies with the reaction."
+    },
+    {
+     "title": "Vision and pressure",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Acuity without and with correction, pinhole, near vision and eye pressure for each eye, with the pressure method and time."
+    },
+    {
+     "title": "Pupils and motility",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Pupil reactions, and eye movements and alignment, when checked at this visit."
+    },
+    {
+     "title": "Slit lamp examination",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Each front structure examined: lids, conjunctiva, cornea, anterior chamber, iris, lens and anterior vitreous; the drainage angle when gonioscopy was done."
+    },
+    {
+     "title": "Fundus examination",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Each back structure examined: vitreous, optic disc with cup-to-disc ratio, macula, vessels and periphery; dilated or not."
+    },
+    {
+     "title": "Tests today",
+     "as": "list",
+     "holds": "Each eye test done or reviewed at this visit and what it showed."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each eye problem with the eye, its status and what will be done."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return, what will be done then and the warning signs reviewed."
+    }
+   ],
+   "ask": [
+    "Which eye has the problem",
+    "Current eye drops and whether they are used as directed",
+    "The pressure method and the time it was taken",
+    "Whether the pupils were dilated",
+    "When the patient should return",
+    "For a visit after surgery: the operation, the eye and its date"
+   ],
+   "basis": "AAO Preferred Practice Patterns; Medicare physician volume; rank by judgment"
+  },
+  {
+   "id": "ophthalmology-eyes.new_patient_exam",
+   "name": "Comprehensive eye examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient new to the practice, or due for a full eye check, has a complete medical eye examination with history.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit in the patient's own terms."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The eye problem: which eye, onset, course, severity, related symptoms and effect on daily activities."
+    },
+    {
+     "title": "Eye history",
+     "as": "list",
+     "holds": "Past eye diseases, injuries, operations, lasers, injections, glasses and contact lens wear, by eye."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "list",
+     "holds": "General conditions and operations, above all those that affect the eyes."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Eye and general medicines in use; for drops the route names the eye."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug and material allergies with the reaction."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family eye disease, smoking, occupation, driving and visual needs."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers given."
+    },
+    {
+     "title": "Vision and pressure",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Acuity without and with correction, pinhole, near vision and eye pressure for each eye, with the pressure method and time."
+    },
+    {
+     "title": "Refraction",
+     "as": "table",
+     "columns": [
+      "Eye",
+      "Sphere",
+      "Cylinder",
+      "Axis",
+      "Add",
+      "Acuity"
+     ],
+     "holds": "The refraction for each eye and the acuity reached with it, when one was done."
+    },
+    {
+     "title": "Pupils, motility and visual fields",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Pupil reactions, eye movements and alignment, and fields by confrontation."
+    },
+    {
+     "title": "External examination",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Lid position, lashes, tear system, position of the eye in the orbit and the skin and face around it."
+    },
+    {
+     "title": "Slit lamp examination",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Each front structure examined: lids, conjunctiva, cornea, anterior chamber, iris, lens and anterior vitreous; the drainage angle when gonioscopy was done."
+    },
+    {
+     "title": "Fundus examination",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Each back structure examined: vitreous, optic disc with cup-to-disc ratio, macula, vessels and periphery; dilated or not."
+    },
+    {
+     "title": "Tests today",
+     "as": "list",
+     "holds": "Each eye test done or reviewed at this visit and what it showed."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each eye problem with the eye, its severity and what will be done."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and the warning signs reviewed."
+    }
+   ],
+   "ask": [
+    "Which eye has the problem and since when",
+    "How the problem affects daily activities",
+    "Family history of glaucoma, macular degeneration or retinal detachment",
+    "Whether the pupils were dilated, or why not",
+    "The last blood sugar control result in a patient with diabetes",
+    "Eye pressure method"
+   ],
+   "basis": "AAO Comprehensive Adult Medical Eye Evaluation Preferred Practice Pattern; Medicare physician volume; rank by judgment"
+  },
+  {
+   "id": "ophthalmology-eyes.oct_report",
+   "name": "Optical coherence tomography report",
+   "kind": "report",
+   "coded": true,
+   "when": "An OCT scan of the macula, retina, optic nerve or nerve fiber layer is being read and reported.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis or question that led to the scan."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The area scanned, the eye or eyes, the device or scan pattern and whether the pupils were dilated."
+    },
+    {
+     "title": "Scan quality",
+     "as": "text",
+     "holds": "Signal strength and anything that limits the reading, by eye."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right eye",
+      "Left eye",
+      "Prior right eye",
+      "Prior left eye"
+     ],
+     "holds": "Thickness and other values read from the scan, such as central macula, nerve fiber layer by quadrant or ganglion cell layer, with units."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Feature",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "What the scan shows in each eye: fluid, layers, drusen, membrane, vitreous interface or nerve fiber loss."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier scan with its date and what changed."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, by eye."
+    },
+    {
+     "title": "Effect on care",
+     "as": "text",
+     "holds": "How the result affects the plan."
+    }
+   ],
+   "ask": [
+    "The reason for the scan",
+    "The eye or eyes scanned",
+    "The scan quality",
+    "The comparison with the earlier scan and its date",
+    "How the result changes the treatment"
+   ],
+   "basis": "Medicare imaging volume; IRIS Registry OCT analysis; AAO glaucoma and retina practice patterns; order by judgment"
+  },
+  {
+   "id": "ophthalmology-eyes.intravitreal_injection",
+   "name": "Intravitreal injection procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Medicine is injected into the vitreous of one or both eyes, for example for macular degeneration or diabetic macular edema.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis with the eye and why the injection is needed now."
+    },
+    {
+     "title": "Interval history and test results",
+     "as": "text",
+     "holds": "Change since the last injection, current vision and the scan findings that support treatment."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and side."
+    },
+    {
+     "title": "Medication injected",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Eye",
+      "Dose",
+      "Volume",
+      "Lot and expiry",
+      "Amount discarded"
+     ],
+     "holds": "Each drug injected, one row per eye."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "The numbing method, antiseptic, lid speculum and other preparation."
+    },
+    {
+     "title": "Procedure description",
+     "as": "text",
+     "holds": "The site and its distance from the limbus, the needle, the injection and what was done afterward."
+    },
+    {
+     "title": "Checks after injection",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Vision or perfusion check, eye pressure and other checks made after the injection."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Injection history and schedule",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Eye",
+      "Drug",
+      "Injection number",
+      "Interval"
+     ],
+     "holds": "Earlier injections and the next planned one, when dictated."
+    },
+    {
+     "title": "Plan and instructions",
+     "as": "text",
+     "holds": "The next visit or injection, the planned interval, aftercare and warning signs reviewed."
+    }
+   ],
+   "ask": [
+    "The eye injected",
+    "The drug, dose and volume",
+    "The drug lot number and expiry date",
+    "The amount of drug discarded, or that none was",
+    "The date of the last injection in this eye",
+    "The vision or perfusion check after the injection",
+    "The reason for continuing or changing the interval"
+   ],
+   "basis": "AAO intravitreal injection documentation checklist; RCOphth injection checklist; OIG 2022-2023 Medicare injection counts"
+  },
+  {
+   "id": "ophthalmology-eyes.visual_field_report",
+   "name": "Visual field report",
+   "kind": "report",
+   "coded": true,
+   "when": "A perimetry test of the field of vision is being read and reported, often for glaucoma or a lid or nerve problem.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis or question that led to the test."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The machine, the test pattern and strategy, the target size and any correction or lid taping used."
+    },
+    {
+     "title": "Reliability",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Fixation losses, false positives, false negatives and the reader's view of reliability."
+    },
+    {
+     "title": "Global indices",
+     "as": "table",
+     "columns": [
+      "Index",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Mean deviation, pattern standard deviation, visual field index or similar values."
+    },
+    {
+     "title": "Field findings",
+     "as": "table",
+     "columns": [
+      "Eye",
+      "Defect",
+      "Location",
+      "Depth"
+     ],
+     "holds": "Each defect seen, by eye."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier fields with dates and whether there is change."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, by eye."
+    },
+    {
+     "title": "Effect on care",
+     "as": "text",
+     "holds": "How the result affects the plan."
+    }
+   ],
+   "ask": [
+    "The reason for the test",
+    "The test pattern used",
+    "The reliability of each eye's test",
+    "The comparison with earlier fields and their dates",
+    "How the result changes the treatment"
+   ],
+   "basis": "AAO Primary Open-Angle Glaucoma Preferred Practice Pattern; Medicare diagnostic test volume; order by judgment"
+  },
+  {
+   "id": "ophthalmology-eyes.fundus_photography_report",
+   "name": "Fundus photography report",
+   "kind": "report",
+   "coded": true,
+   "when": "Photographs of the retina or optic disc are being read and reported, including diabetic eye screening photographs.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis or question that led to the photographs."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The eye or eyes, the fields taken, the camera type and whether the pupils were dilated."
+    },
+    {
+     "title": "Image quality",
+     "as": "text",
+     "holds": "Whether the images can be read and what limits them, by eye."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Disc, macula, vessels, background and periphery as seen in the images."
+    },
+    {
+     "title": "Grade",
+     "as": "text",
+     "holds": "The disease grade by eye, when the reader gives one, and the scale used."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier photographs with dates and what changed."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, by eye."
+    },
+    {
+     "title": "Effect on care",
+     "as": "text",
+     "holds": "How the result affects the plan, including any referral."
+    }
+   ],
+   "ask": [
+    "The reason for the photographs",
+    "The eye or eyes photographed",
+    "The image quality",
+    "The comparison with earlier photographs and their dates",
+    "How the result changes the treatment"
+   ],
+   "basis": "AAO Diabetic Retinopathy Preferred Practice Pattern; NHS Diabetic Eye Screening Programme; Medicare test volume; order by judgment"
+  },
+  {
+   "id": "ophthalmology-eyes.cataract_surgery",
+   "name": "Cataract surgery operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A cataract is removed in the operating room, usually with a lens implant placed in the same eye.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with the side."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with the side."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side or site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, any assistants and who gave the anesthesia."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and how the airway was managed, as dictated."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "The vision problem, its effect on daily activities, the examination findings and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and side."
+    },
+    {
+     "title": "Lens implant",
+     "as": "table",
+     "columns": [
+      "Eye",
+      "Model",
+      "Power",
+      "Target refraction",
+      "Serial number"
+     ],
+     "holds": "The implant placed, one row per lens."
+    },
+    {
+     "title": "Operative findings",
+     "as": "text",
+     "holds": "The type and density of the cataract and the state of the pupil, zonules and capsule."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: incisions, capsule opening, lens removal, cortex removal, implant placement and wound closure."
+    },
+    {
+     "title": "Special devices and techniques",
+     "as": "list",
+     "holds": "Any iris device, capsule dye, tension ring or other added step and why it was needed."
+    },
+    {
+     "title": "Medications given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route"
+     ],
+     "holds": "Medicines given in or around the eye during surgery."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as the surgeon stated it."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "What was removed and where it was sent, or that the surgeon said there was none."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Drops, shield, activity limits, the first visit after surgery and warning signs."
+    }
+   ],
+   "ask": [
+    "The eye operated on",
+    "The lens implant model, power and serial number",
+    "Why the surgery was complex, and each special device used",
+    "The effect of the cataract on daily activities",
+    "Whether the posterior capsule stayed intact",
+    "The target refraction"
+   ],
+   "basis": "Joint Commission operative report elements; AAO cataract documentation checklist; RCOphth Cataract National Data Set; Medicare volume"
+  },
+  {
+   "id": "ophthalmology-eyes.ocular_biometry_report",
+   "name": "Ocular biometry and lens calculation report",
+   "kind": "report",
+   "coded": true,
+   "when": "The eye is measured before cataract surgery and a lens implant power is chosen and reported.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis, the eye planned for surgery and any earlier refractive surgery."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The method and device, the quality of the measurements and any contact lens break."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Axial length, corneal powers with axes, anterior chamber depth, lens thickness and corneal diameter, with units."
+    },
+    {
+     "title": "Lens power calculation",
+     "as": "table",
+     "columns": [
+      "Eye",
+      "Lens model",
+      "Formula",
+      "Power",
+      "Predicted refraction"
+     ],
+     "holds": "The lens choices worked out for each eye."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "The reader's view of reliability, difference between the eyes and astigmatism."
+    },
+    {
+     "title": "Lens selected",
+     "as": "text",
+     "holds": "The lens and power chosen, the target and the reason."
+    }
+   ],
+   "ask": [
+    "The eye planned for surgery",
+    "The target refraction",
+    "The formula used",
+    "Any earlier refractive surgery",
+    "Contact lens wear before the measurements"
+   ],
+   "basis": "AAO Cataract in the Adult Eye Preferred Practice Pattern; RCOphth cataract data set; order by judgment"
+  },
+  {
+   "id": "ophthalmology-eyes.yag_capsulotomy",
+   "name": "YAG laser capsulotomy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A laser opens a cloudy capsule behind a lens implant some time after cataract surgery.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The eye, the symptoms, their effect on daily activities, the vision and the capsule findings."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and side."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Dilation, numbing and pressure-lowering drops, and the contact lens used."
+    },
+    {
+     "title": "Laser settings",
+     "as": "table",
+     "columns": [
+      "Eye",
+      "Energy per pulse",
+      "Number of pulses",
+      "Total energy"
+     ],
+     "holds": "The laser treatment given."
+    },
+    {
+     "title": "Procedure description",
+     "as": "text",
+     "holds": "How the capsule was opened, the size and position of the opening and the state of the implant."
+    },
+    {
+     "title": "Eye pressure",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Pressure before and after the laser."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Plan and instructions",
+     "as": "text",
+     "holds": "Drops, the next visit and the retinal warning signs reviewed."
+    }
+   ],
+   "ask": [
+    "The eye treated",
+    "The effect of the cloudy capsule on daily activities",
+    "The date of the cataract surgery",
+    "The laser energy and number of shots",
+    "The eye pressure after the laser"
+   ],
+   "basis": "AAO Cataract in the Adult Eye Preferred Practice Pattern; Medicare laser volume; order by judgment"
+  },
+  {
+   "id": "ophthalmology-eyes.glaucoma_laser_trabeculoplasty",
+   "name": "Laser trabeculoplasty procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A laser treats the drainage angle of the eye to lower eye pressure in glaucoma or high eye pressure.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The glaucoma type and stage, the eye, current treatment, the target pressure and why laser was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and side."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Drops given and the contact lens used."
+    },
+    {
+     "title": "Angle findings",
+     "as": "text",
+     "holds": "What was seen in the drainage angle before treatment."
+    },
+    {
+     "title": "Laser settings",
+     "as": "table",
+     "columns": [
+      "Eye",
+      "Laser type",
+      "Extent treated",
+      "Energy per pulse",
+      "Number of pulses",
+      "Spot size"
+     ],
+     "holds": "The laser treatment given."
+    },
+    {
+     "title": "Procedure description",
+     "as": "text",
+     "holds": "How the treatment was done, the tissue response and how it was tolerated."
+    },
+    {
+     "title": "Eye pressure",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Right eye",
+      "Left eye"
+     ],
+     "holds": "Pressure before and after the laser."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Plan and instructions",
+     "as": "text",
+     "holds": "Drops to continue, change or stop, the pressure check, the next visit and warning signs."
+    }
+   ],
+   "ask": [
+    "The eye treated",
+    "The extent of the angle treated",
+    "The laser energy and number of shots",
+    "The eye pressure before and after",
+    "Earlier laser to the same angle",
+    "The target pressure"
+   ],
+   "basis": "AAO Primary Open-Angle Glaucoma Preferred Practice Pattern; NICE glaucoma guideline; order by judgment"
+  }
+ ]
+}

@@ -1,0 +1,884 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "cardiology",
+ "name": "Cardiology",
+ "types": [
+  {
+   "id": "cardiology.ecg",
+   "name": "Electrocardiogram report",
+   "kind": "report",
+   "coded": true,
+   "when": "A single resting 12-lead ECG tracing is read and interpreted; not a monitor worn for days and not a stress test.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done: symptoms, known disease or the question to answer."
+    },
+    {
+     "title": "Tracing",
+     "as": "text",
+     "holds": "Date and time of the tracing, number of leads, and its technical quality."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Heart rate, PR interval, QRS duration, QT and corrected QT, and QRS axis, each as given with its unit."
+    },
+    {
+     "title": "Rhythm and conduction",
+     "as": "text",
+     "holds": "The rhythm, ectopic beats, any block, pre-excitation or paced beats."
+    },
+    {
+     "title": "Waveform findings",
+     "as": "text",
+     "holds": "Chamber enlargement, Q waves, ST segment and T wave findings, with the leads they are in."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier study used for comparison, its date, and what changed."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time."
+    }
+   ],
+   "ask": [
+    "The reason for the tracing",
+    "The date and time of the tracing",
+    "The comparison with an earlier tracing"
+   ],
+   "basis": "AHA/ACCF/HRS ECG standardization and interpretation statements 2007-2009; Medicare 2024 volume by cardiologists"
+  },
+  {
+   "id": "cardiology.follow_up_visit",
+   "name": "Cardiology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to the cardiology office for a known heart problem, results or a medicine review.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The problem or result being followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What happened since the last visit: symptoms, exercise tolerance, hospital stays, procedures and home readings."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines with dose, route and how often, and any change made today, including blood thinners."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit; which arm and position for blood pressure if said."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Heart, lungs, neck veins, pulses, swelling and any other findings examined."
+    },
+    {
+     "title": "Tests reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each ECG, echo, stress test, monitor or other study discussed, with its date and result."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Unit"
+     ],
+     "holds": "Each laboratory value discussed, by date, such as lipids, kidney function, potassium or natriuretic peptide."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per heart problem: its status, then the medicine, test or procedure decided for it."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return, what is due before then, and what should prompt an earlier call."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "The functional class or how far the patient can walk",
+    "The home blood pressure or weight record",
+    "Whether medicines are taken as prescribed",
+    "The status of each problem",
+    "When to return"
+   ],
+   "basis": "AMA E/M guidelines 2023; ACC/AHA disease guidelines; PRSB outpatient letter standard (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "cardiology.transthoracic_echo",
+   "name": "Transthoracic echocardiogram report",
+   "kind": "report",
+   "coded": true,
+   "when": "A chest-wall heart ultrasound (TTE) is read, complete or limited; not one done through the esophagus or with stress.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done: symptoms, known disease or the question to answer."
+    },
+    {
+     "title": "Study details",
+     "as": "text",
+     "holds": "Complete or limited study, date, rhythm, blood pressure, height and weight, image quality and any contrast agent."
+    },
+    {
+     "title": "Chamber and aorta measurements",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Measurement",
+      "Value",
+      "Indexed value"
+     ],
+     "holds": "Each measured dimension, wall thickness, volume and aortic size, with its unit."
+    },
+    {
+     "title": "Left ventricle",
+     "as": "text",
+     "holds": "Size, wall thickness, ejection fraction with its method, strain, and diastolic function."
+    },
+    {
+     "title": "Wall motion",
+     "as": "table",
+     "columns": [
+      "Wall or segment",
+      "Motion"
+     ],
+     "holds": "Each wall or segment described and how it moves."
+    },
+    {
+     "title": "Right ventricle",
+     "as": "text",
+     "holds": "Size and systolic function, with the measures used and the estimated pressure."
+    },
+    {
+     "title": "Atria and septum",
+     "as": "text",
+     "holds": "Atrial sizes, the septum and any shunt."
+    },
+    {
+     "title": "Valves",
+     "as": "table",
+     "columns": [
+      "Valve",
+      "Structure",
+      "Stenosis",
+      "Regurgitation",
+      "Peak velocity",
+      "Mean gradient",
+      "Valve area"
+     ],
+     "holds": "One row per valve or prosthesis, with what was seen and each measured value."
+    },
+    {
+     "title": "Aorta and great vessels",
+     "as": "text",
+     "holds": "The aorta and the inferior vena cava with its change on breathing."
+    },
+    {
+     "title": "Pericardium and other findings",
+     "as": "text",
+     "holds": "Any effusion, mass, thrombus, device lead or other finding."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier study used for comparison, its date, and what changed."
+    },
+    {
+     "title": "Conclusions",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time, most important first, and who was told of an urgent finding."
+    }
+   ],
+   "ask": [
+    "The left ventricular ejection fraction and how it was measured",
+    "The image quality and any contrast used",
+    "The blood pressure at the study",
+    "The comparison with the last study",
+    "Who was told of an urgent finding"
+   ],
+   "basis": "ASE adult echocardiography reporting guideline 2025; EACVI standard adult echo report 2017; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiology.hospital_progress_note",
+   "name": "Cardiology hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A daily visit to a patient already in hospital under or followed by cardiology; not the first consultation.",
+   "sections": [
+    {
+     "title": "Events since last visit",
+     "as": "text",
+     "holds": "Overnight events, symptoms and how the patient feels today."
+    },
+    {
+     "title": "Vital signs and fluid balance",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Trend"
+     ],
+     "holds": "Vital signs, oxygen need, weight, intake and output, each with its unit and range if given."
+    },
+    {
+     "title": "Telemetry",
+     "as": "text",
+     "holds": "Rhythm and any events on the monitor."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Heart, lungs, neck veins, swelling, access sites and other findings today."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Heart medicines and drips now running, with the dose and any change."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Today",
+      "Unit"
+     ],
+     "holds": "Each value discussed with its earlier value."
+    },
+    {
+     "title": "Studies",
+     "as": "text",
+     "holds": "New ECG, echo, catheterization or imaging results."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: its status today and what is planned."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "What remains to be done, and the expected destination or follow-up."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "The daily weight and fluid balance",
+    "Rhythm events on telemetry",
+    "The blood thinner plan",
+    "The code status",
+    "What must happen before discharge"
+   ],
+   "basis": "AMA E/M guidelines 2023; AoMRC/PRSB hospital record headings (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "cardiology.new_patient_consultation",
+   "name": "Cardiology consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first cardiology evaluation of a patient, in the office as a new patient or in the hospital as a consult.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "Who asked and the question or symptom to be evaluated."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The symptoms in order: onset, character, triggers, relief, associated symptoms and tests or treatment so far."
+    },
+    {
+     "title": "Cardiac history",
+     "as": "list",
+     "holds": "Known heart and vascular disease, procedures and devices, each with its date."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Other illnesses and operations."
+    },
+    {
+     "title": "Risk factors",
+     "as": "text",
+     "holds": "Blood pressure, lipids, diabetes, tobacco, weight and kidney disease as said."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Heart disease in the family with ages, tobacco, alcohol, drugs, work and activity."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines with dose, route and how often, and any change made at this visit."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy with its reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Other symptoms present or denied, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit; which arm and position for blood pressure if said."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "General state, neck veins, carotids, heart, lungs, abdomen, pulses, swelling and other findings."
+    },
+    {
+     "title": "Tests reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "ECG, echo, imaging, laboratory and outside results discussed, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: the impression, then the tests, medicines, procedures and advice for it."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return or be seen again, and who receives the advice."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation and the question",
+    "Family history of early heart disease or sudden death",
+    "Tobacco use",
+    "The functional class or exercise tolerance",
+    "Any calculated risk score, as given",
+    "The bleeding history if a blood thinner is considered"
+   ],
+   "basis": "AMA E/M guidelines 2023; ACC/AHA guidelines; PRSB outpatient letter standard (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "cardiology.device_check",
+   "name": "Cardiac device interrogation report",
+   "kind": "report",
+   "coded": true,
+   "when": "A pacemaker, defibrillator, CRT device or implanted loop recorder is checked, in person or remotely.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the device was checked: scheduled, an alert, or symptoms."
+    },
+    {
+     "title": "Device",
+     "as": "text",
+     "holds": "Type, maker and model, implant date, why it was implanted, and any recall or advisory."
+    },
+    {
+     "title": "Type of check",
+     "as": "text",
+     "holds": "In person or remote, the date and the monitoring period, and whether settings were tested or changed."
+    },
+    {
+     "title": "Battery",
+     "as": "text",
+     "holds": "Battery status, voltage or time left, and charge time if a defibrillator."
+    },
+    {
+     "title": "Lead measurements",
+     "as": "table",
+     "columns": [
+      "Lead",
+      "Sensing",
+      "Threshold",
+      "Impedance",
+      "Shock impedance"
+     ],
+     "holds": "One row per lead with each measured value and its unit."
+    },
+    {
+     "title": "Presenting rhythm and pacing",
+     "as": "text",
+     "holds": "The rhythm on arrival, any underlying rhythm, dependence on pacing, and percent paced by chamber."
+    },
+    {
+     "title": "Arrhythmia episodes",
+     "as": "table",
+     "columns": [
+      "Type",
+      "Date",
+      "Duration",
+      "Rate",
+      "Therapy given"
+     ],
+     "holds": "The atrial fibrillation burden, and each stored episode reviewed, with any pacing or shock therapy and its result."
+    },
+    {
+     "title": "Settings",
+     "as": "table",
+     "columns": [
+      "Setting",
+      "Value",
+      "Changed to"
+     ],
+     "holds": "Mode, rates, detection zones and therapies, and each change made."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Device function and the important findings, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "What to do about the findings, who was told, and the next check."
+    }
+   ],
+   "ask": [
+    "In person or remote, and the period covered",
+    "The battery status",
+    "Whether the patient depends on pacing",
+    "The atrial fibrillation burden and any blood thinner",
+    "Any setting changed and why",
+    "When the next check is due"
+   ],
+   "basis": "HRS/EHRA/APHRS/LAHRS remote device clinic consensus 2023; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiology.nuclear_stress_test",
+   "name": "Nuclear stress test report",
+   "kind": "report",
+   "coded": true,
+   "when": "A myocardial perfusion study (SPECT or PET) at rest and with exercise or a medicine is read.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done: symptoms, known disease or the question to answer."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "Known heart disease, earlier procedures, risk factors and medicines that affect the test."
+    },
+    {
+     "title": "Stress protocol",
+     "as": "text",
+     "holds": "Exercise protocol or medicine with dose, time exercised, workload reached and reason for stopping."
+    },
+    {
+     "title": "Stress hemodynamics",
+     "as": "table",
+     "columns": [
+      "Stage",
+      "Heart rate",
+      "Blood pressure",
+      "Symptoms"
+     ],
+     "holds": "Heart rate, blood pressure and symptoms at rest, during stress, at peak and in recovery."
+    },
+    {
+     "title": "Stress ECG",
+     "as": "text",
+     "holds": "The resting tracing, ST changes and arrhythmia with stress."
+    },
+    {
+     "title": "Imaging protocol",
+     "as": "table",
+     "columns": [
+      "Phase",
+      "Tracer",
+      "Dose",
+      "Time"
+     ],
+     "holds": "Tracer, dose with its unit and timing at rest and stress; camera type and attenuation correction as said."
+    },
+    {
+     "title": "Image quality",
+     "as": "text",
+     "holds": "Quality, motion and any artifact."
+    },
+    {
+     "title": "Perfusion findings",
+     "as": "table",
+     "columns": [
+      "Wall or territory",
+      "Size",
+      "Severity",
+      "Reversibility"
+     ],
+     "holds": "One row per defect described, with any summed score given."
+    },
+    {
+     "title": "Function",
+     "as": "text",
+     "holds": "Ejection fraction, chamber volumes, wall motion, and any change in cavity size with stress."
+    },
+    {
+     "title": "Other findings",
+     "as": "text",
+     "holds": "Blood flow reserve, coronary calcium or findings outside the heart, if reported."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier study used for comparison, its date, and what changed."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions on perfusion, function, ECG and risk, one at a time."
+    }
+   ],
+   "ask": [
+    "The stress method, and why a medicine was used",
+    "The peak heart rate or percent of target reached",
+    "Symptoms during stress",
+    "The ejection fraction",
+    "The overall risk impression",
+    "The comparison with an earlier study"
+   ],
+   "basis": "ASNC myocardial perfusion reporting guideline 2017 and PET reporting atlas; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiology.ambulatory_monitor",
+   "name": "Ambulatory heart rhythm monitor report",
+   "kind": "report",
+   "coded": true,
+   "when": "A Holter, patch, event or mobile telemetry monitor worn for hours to weeks is read; not an implanted device.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done: symptoms, known disease or the question to answer."
+    },
+    {
+     "title": "Recording",
+     "as": "text",
+     "holds": "Type of monitor, dates worn, time recorded, time that could be analyzed and quality."
+    },
+    {
+     "title": "Heart rate summary",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Rate",
+      "Date and time"
+     ],
+     "holds": "Lowest, average and highest heart rate, with when each occurred."
+    },
+    {
+     "title": "Predominant rhythm",
+     "as": "text",
+     "holds": "The underlying rhythm and any conduction finding."
+    },
+    {
+     "title": "Ectopy and arrhythmia",
+     "as": "table",
+     "columns": [
+      "Type",
+      "Number or burden",
+      "Longest",
+      "Fastest rate"
+     ],
+     "holds": "Early beats, runs, atrial fibrillation or flutter and ventricular arrhythmia, each with its count or percent."
+    },
+    {
+     "title": "Pauses and block",
+     "as": "text",
+     "holds": "Each pause or block, its length, time of day and any symptom."
+    },
+    {
+     "title": "Symptom diary",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Symptom",
+      "Rhythm at the time"
+     ],
+     "holds": "Each patient event or button press with the matching rhythm."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time, and who was told of an urgent finding."
+    }
+   ],
+   "ask": [
+    "How long it was worn and how much could be analyzed",
+    "What the rhythm was during symptoms",
+    "The longest pause and its time of day",
+    "The atrial fibrillation burden",
+    "Who was told of an urgent finding"
+   ],
+   "basis": "ISHNE-HRS ambulatory ECG consensus 2017; Medicare 2024 volume by cardiologists"
+  },
+  {
+   "id": "cardiology.cardiac_catheterization",
+   "name": "Cardiac catheterization report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A coronary angiogram or heart catheterization was done, with or without a balloon or stent in the same session.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, stress test or other findings, and urgency."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done in this session."
+    },
+    {
+     "title": "Operators",
+     "as": "text",
+     "holds": "The operator, assistants and their part."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Sedation",
+     "as": "text",
+     "holds": "Drugs and doses, who monitored the patient, and start and stop times."
+    },
+    {
+     "title": "Access and technique",
+     "as": "text",
+     "holds": "Access site and side, ultrasound guidance, sheath, catheters, blood thinner given, and how the site was closed."
+    },
+    {
+     "title": "Hemodynamics",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Systolic",
+      "Diastolic",
+      "Mean or end-diastolic",
+      "Saturation"
+     ],
+     "holds": "Each pressure and oxygen saturation measured, with cardiac output or gradients if given."
+    },
+    {
+     "title": "Coronary findings",
+     "as": "table",
+     "columns": [
+      "Vessel",
+      "Segment",
+      "Stenosis",
+      "Other findings"
+     ],
+     "holds": "Which side is dominant, and one row per vessel or segment: percent stenosis and features, collaterals, grafts and any pressure or imaging result."
+    },
+    {
+     "title": "Left ventriculogram",
+     "as": "text",
+     "holds": "Ejection fraction, wall motion and mitral regurgitation, if done."
+    },
+    {
+     "title": "Intervention",
+     "as": "table",
+     "columns": [
+      "Lesion",
+      "Treatment",
+      "Device and size",
+      "Stenosis before",
+      "Stenosis after",
+      "TIMI flow after"
+     ],
+     "holds": "One row per lesion treated, when a balloon, stent or other device was used."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Contrast type and volume, fluoroscopy time and radiation dose."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Estimated blood loss and specimens",
+     "as": "text",
+     "holds": "The blood loss given, any blood products, and any tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Conclusions",
+     "as": "list",
+     "holds": "The main findings and results, one at a time, with the diagnosis after the procedure."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Medicines including antiplatelet plan, further treatment, site care and follow-up."
+    }
+   ],
+   "ask": [
+    "The dominant side of the coronary circulation",
+    "The access site and how it was closed",
+    "The contrast volume and radiation dose",
+    "The sedation: drugs, start and stop times, and who watched the patient",
+    "The left ventricular end-diastolic pressure",
+    "Why each vessel was treated",
+    "The planned length of dual antiplatelet therapy"
+   ],
+   "basis": "ACC/AHA/SCAI cath lab structured reporting statement 2014; Joint Commission operative report elements; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiology.anticoagulation_schedule",
+   "name": "Anticoagulation dosing schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A warfarin dosing plan is set from INR results, with doses by day and the next test date.",
+   "sections": [
+    {
+     "title": "Indication and target",
+     "as": "text",
+     "holds": "Why the blood thinner is taken, the target INR range and the planned length of treatment."
+    },
+    {
+     "title": "Since the last check",
+     "as": "text",
+     "holds": "Missed or extra doses, bleeding or clotting, new medicines, diet change, illness or a planned procedure."
+    },
+    {
+     "title": "INR and dose history",
+     "as": "table",
+     "columns": [
+      "Date",
+      "INR",
+      "Weekly dose",
+      "Change made"
+     ],
+     "holds": "Each earlier result with the dose at that time and what was changed."
+    },
+    {
+     "title": "Dosing schedule",
+     "as": "table",
+     "columns": [
+      "Day",
+      "Tablet strength",
+      "Tablets",
+      "Dose"
+     ],
+     "holds": "The dose for each day or date until the next test."
+    },
+    {
+     "title": "Procedure or bridging plan",
+     "as": "text",
+     "holds": "When to stop and restart, and any bridging medicine with its dose, if a procedure is planned."
+    },
+    {
+     "title": "Next test",
+     "as": "text",
+     "holds": "Date and place of the next INR and who will call with the result."
+    },
+    {
+     "title": "Instructions given",
+     "as": "list",
+     "holds": "What the patient was told, including when to seek help."
+    }
+   ],
+   "ask": [
+    "The target INR range",
+    "The planned length of treatment",
+    "Missed doses, new medicines or diet changes",
+    "Any bleeding",
+    "The date of the next INR"
+   ],
+   "basis": "CHEST antithrombotic guidance; US anticoagulation service policies; BC Guidelines warfarin record (Canada); Medicare 2024 volume"
+  }
+ ]
+}

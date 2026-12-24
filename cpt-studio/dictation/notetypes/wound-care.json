@@ -1,0 +1,823 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "wound-care",
+ "name": "Wound care",
+ "types": [
+  {
+   "id": "wound-care.follow_up_visit",
+   "name": "Wound care follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A known wound is rechecked in clinic, at home or in a facility: measured, healing judged, plan updated. Any debridement is a separate note.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Which wounds are followed, their cause and how long they have been open."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Pain, drainage, odor, fever, dressing use, offloading or compression use, and events since the last visit."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with blood thinners and immune-suppressing drugs included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex, adhesive and anesthetic allergies with the reaction, as said."
+    },
+    {
+     "title": "Vital signs and glucose",
+     "as": "text",
+     "holds": "Vital signs, recent glucose and weight, as said."
+    },
+    {
+     "title": "Wound measurements",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Length",
+      "Width",
+      "Depth",
+      "Undermining or tunneling",
+      "Tissue",
+      "Drainage"
+     ],
+     "holds": "One row for each wound, with site and side in the wound name."
+    },
+    {
+     "title": "Healing trend",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Date",
+      "Area",
+      "Change since last visit"
+     ],
+     "holds": "Size by date for each wound, when earlier sizes are given."
+    },
+    {
+     "title": "Wound and skin findings",
+     "as": "text",
+     "holds": "Wound edge, surrounding skin, odor, signs of infection, exposed structures, swelling, pulses and sensation."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Cultures, imaging, blood tests and circulation studies, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each wound with its cause, stage or grade, progress, barriers to healing, and treatment."
+    },
+    {
+     "title": "Dressing orders",
+     "as": "text",
+     "holds": "For each wound: cleansing, dressing, how often it is changed and who changes it."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "Length, width and depth of each wound today",
+    "Change in size since the last visit",
+    "Tissue types in the wound bed, by percent",
+    "Undermining or tunneling, with clock position",
+    "Signs of infection, or that they were looked for",
+    "Whether offloading or compression is being used",
+    "Why the plan changes when healing has stalled",
+    "Nutrition and glucose control"
+   ],
+   "basis": "UK generic wound assessment minimum data set 2017; Medicare wound care policies; CMS Medicare volume 2024; judgment on order"
+  },
+  {
+   "id": "wound-care.wound_debridement",
+   "name": "Wound debridement procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Dead tissue is removed from a wound with a blade, scissors, curette or other tool, at the bedside, in the clinic or in the operating room.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "The wound, its cause, and why dead tissue has to be removed now."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after debridement, when the doctor gives one, as in the operating room."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each debridement done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "Who did the debridement and anyone who assisted."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion, and the check of patient, procedure and site, as the doctor describes them."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Numbing or other anesthesia used, and pain control."
+    },
+    {
+     "title": "Wound size before and after",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Size before",
+      "Size after",
+      "Area debrided",
+      "Deepest tissue removed"
+     ],
+     "holds": "One row for each wound, with site and side in the wound name."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Dead tissue, drainage, pus, tracts, exposed bone or tendon, and the bed after debridement."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Instruments, kinds of tissue removed, how far removal went, washing, and how bleeding was stopped."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue, bone or culture sent, with its site."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the doctor states."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Dressing applied",
+     "as": "text",
+     "holds": "The dressing, and any offloading or compression put on after."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Dressing orders, antibiotics, offloading, next debridement and follow-up."
+    }
+   ],
+   "ask": [
+    "Deepest tissue actually removed: skin, fat, muscle or bone",
+    "Area debrided, not only the wound size",
+    "Wound size after debridement",
+    "Instrument used",
+    "Kind of tissue removed",
+    "How bleeding was stopped",
+    "Pain control used",
+    "Why another debridement is needed"
+   ],
+   "basis": "Medicare wound care and debridement policies; Joint Commission operative report elements; CMS Medicare volume 2024"
+  },
+  {
+   "id": "wound-care.new_wound_evaluation",
+   "name": "New wound evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen for the first time for a wound or ulcer, and its cause, barriers to healing and first plan are worked out.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "The wound, who referred the patient and the question asked."
+    },
+    {
+     "title": "Wound history",
+     "as": "text",
+     "holds": "How and when it began, earlier wounds, treatments tried with dates and effect, pain, and care at home."
+    },
+    {
+     "title": "Factors that slow healing",
+     "as": "text",
+     "holds": "Diabetes, poor circulation, swelling, kidney disease, immune suppression, tobacco, nutrition, pressure and limited movement."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Illnesses, vascular procedures, amputations and earlier wound surgery."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with blood thinners and immune-suppressing drugs included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex, adhesive and anesthetic allergies with the reaction, as said."
+    },
+    {
+     "title": "Social and functional status",
+     "as": "text",
+     "holds": "Living place, who does dressing care, walking, footwear, equipment and support."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Vital signs, general state, limb swelling, pulses, sensation, deformity and skin."
+    },
+    {
+     "title": "Wound measurements",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Length",
+      "Width",
+      "Depth",
+      "Undermining or tunneling",
+      "Tissue",
+      "Drainage"
+     ],
+     "holds": "One row for each wound, with site and side in the wound name."
+    },
+    {
+     "title": "Wound and surrounding skin",
+     "as": "text",
+     "holds": "Edge, odor, infection signs, exposed structures and the skin around the wound."
+    },
+    {
+     "title": "Circulation and sensation tests",
+     "as": "text",
+     "holds": "Ankle or toe pressure results and the sensation test, by side."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Blood tests, cultures, imaging and pathology, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each wound with its cause and stage or grade, tests, debridement, offloading or compression, infection care and referrals."
+    },
+    {
+     "title": "Dressing orders",
+     "as": "text",
+     "holds": "For each wound: cleansing, dressing, how often it is changed and who changes it."
+    },
+    {
+     "title": "Goals and follow-up",
+     "as": "text",
+     "holds": "The aim of care, what was taught and the next visit."
+    }
+   ],
+   "ask": [
+    "Date the wound began",
+    "Cause of the wound, and its stage or grade",
+    "Treatments already tried, with dates",
+    "Length, width, depth and undermining of each wound",
+    "Circulation test result before compression or debridement",
+    "Latest hemoglobin A1c in a patient with diabetes",
+    "Tobacco use and nutrition",
+    "Who will change the dressings"
+   ],
+   "basis": "UK generic wound assessment minimum data set 2017; NWCSP leg ulcer recommendations; Medicare wound care policies; CMS Medicare volume 2024"
+  },
+  {
+   "id": "wound-care.dressing_schedule",
+   "name": "Wound dressing schedule and orders",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Orders for home, a home health nurse or a facility: which dressing goes on each wound, how often, how many and for how long.",
+   "sections": [
+    {
+     "title": "Diagnosis and goals",
+     "as": "text",
+     "holds": "The wounds, their cause and the aim of care."
+    },
+    {
+     "title": "Dressing orders",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Cleanser",
+      "Primary dressing",
+      "Secondary dressing",
+      "How often",
+      "Length of use"
+     ],
+     "holds": "One row for each wound, with site and side in the wound name."
+    },
+    {
+     "title": "Supplies",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Size",
+      "Number per change",
+      "Changes per week"
+     ],
+     "holds": "Each supply to be sent."
+    },
+    {
+     "title": "Dressing change dates",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Wound",
+      "Who changes it",
+      "Notes"
+     ],
+     "holds": "Planned or completed changes, when dates are given."
+    },
+    {
+     "title": "Compression, offloading and positioning",
+     "as": "text",
+     "holds": "What is worn or used, when, and when it comes off."
+    },
+    {
+     "title": "When to call",
+     "as": "list",
+     "holds": "The warning signs, and whom to call."
+    },
+    {
+     "title": "Next measurement and visit",
+     "as": "text",
+     "holds": "When the wound is measured again and the order reviewed."
+    }
+   ],
+   "ask": [
+    "Size and number of dressings for each change",
+    "How often each dressing is changed",
+    "How long the order lasts",
+    "Who changes the dressings",
+    "Drainage amount and wound size that support the dressing",
+    "Date of the last wound evaluation"
+   ],
+   "basis": "Medicare surgical dressings policy; UK generic wound assessment minimum data set; place in the ten is a judgment"
+  },
+  {
+   "id": "wound-care.skin_substitute_application",
+   "name": "Skin substitute application note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A cellular or tissue product, such as a donated or engineered skin or membrane graft, is placed on a wound and fixed.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The wound, its cause and length, standard care tried with dates and result, and why the product is used."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion, and the check of patient, procedure and site, as the doctor describes them."
+    },
+    {
+     "title": "Application number",
+     "as": "text",
+     "holds": "Which application this is for this wound, and the response to the last one."
+    },
+    {
+     "title": "Wound size",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Length",
+      "Width",
+      "Depth",
+      "Area"
+     ],
+     "holds": "Each wound measured before the product was placed."
+    },
+    {
+     "title": "Wound bed preparation",
+     "as": "text",
+     "holds": "Cleansing or debridement done first, and the state of the bed, including infection."
+    },
+    {
+     "title": "Product record",
+     "as": "table",
+     "columns": [
+      "Product",
+      "Size opened",
+      "Amount applied",
+      "Amount discarded",
+      "Lot or serial number",
+      "Expiration date"
+     ],
+     "holds": "One row for each piece opened."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Anesthesia, how the product was prepared, turned, placed and fixed, and the dressing over it."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Offloading or compression",
+     "as": "text",
+     "holds": "What was put on or continued after the application."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Dressing care, when the product is checked, and the plan for a further application."
+    }
+   ],
+   "ask": [
+    "Amount applied and amount discarded, with the reason",
+    "Lot or serial number and expiration date",
+    "Wound area on the day of application",
+    "Standard care tried, for how long, and the change in size",
+    "Application number for this wound",
+    "That the wound was checked for infection and blood supply",
+    "How the product was fixed",
+    "Tobacco use and glucose control"
+   ],
+   "basis": "Medicare skin substitute policies; Noridian, CGS and First Coast skin substitute checklists; CMS Medicare volume 2024"
+  },
+  {
+   "id": "wound-care.compression_application",
+   "name": "Compression wrap application note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A multilayer compression wrap or a zinc paste boot is put on the lower leg for a venous ulcer or swelling.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The ulcer or swelling, its cause and the side."
+    },
+    {
+     "title": "Circulation check",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Ankle brachial index",
+      "Toe pressure",
+      "Pulses",
+      "Date"
+     ],
+     "holds": "Circulation results used to decide that compression is safe."
+    },
+    {
+     "title": "Leg measurements",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Ankle",
+      "Calf",
+      "Change since last visit"
+     ],
+     "holds": "Leg size around the ankle and calf, when measured."
+    },
+    {
+     "title": "Skin and wound findings",
+     "as": "text",
+     "holds": "The ulcer, its size and drainage, and the skin before wrapping."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Skin care, dressing under the wrap, the compression system, its layers, and where it starts and ends."
+    },
+    {
+     "title": "Check after application",
+     "as": "text",
+     "holds": "Toe color, warmth, feeling, comfort and movement, as said."
+    },
+    {
+     "title": "Instructions and next change",
+     "as": "text",
+     "holds": "How long the wrap stays on, warning signs, when to remove it, and the date of the next change."
+    }
+   ],
+   "ask": [
+    "Which leg",
+    "Circulation test result and date before compression",
+    "The compression system and level",
+    "Leg measurements",
+    "Toe color, warmth and feeling after wrapping",
+    "Date of the next change"
+   ],
+   "basis": "NWCSP and SIGN leg ulcer guidance; RNAO venous leg ulcer guideline; CMS Medicare volume 2024; judgment on layout"
+  },
+  {
+   "id": "wound-care.arterial_pressure_study",
+   "name": "Ankle brachial index and toe pressure report",
+   "kind": "report",
+   "coded": true,
+   "when": "Arm, ankle and toe pressures and waveforms are read to judge leg circulation for wound healing or before compression.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The wound or symptom, and the question about circulation."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "What was measured, at which levels, at rest or after exercise, and anything that limited the study."
+    },
+    {
+     "title": "Pressures and indexes",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Right pressure",
+      "Right index",
+      "Left pressure",
+      "Left index"
+     ],
+     "holds": "Arm, ankle arteries and toe, with segment levels when measured."
+    },
+    {
+     "title": "Waveforms",
+     "as": "table",
+     "columns": [
+      "Level",
+      "Right",
+      "Left"
+     ],
+     "holds": "Doppler or volume waveforms by level."
+    },
+    {
+     "title": "Other perfusion tests",
+     "as": "text",
+     "holds": "Skin oxygen or skin perfusion pressure by site, when done."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier study with its date, and the change."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "For each leg: the degree and level of disease, stiff vessels, and what it means for healing or compression as the reader states it."
+    }
+   ],
+   "ask": [
+    "Toe pressure when the ankle vessels do not compress",
+    "Both arm pressures",
+    "Whether waveforms were recorded",
+    "Level of disease for each leg",
+    "Date of the earlier study",
+    "Whether compression is safe, in the reader's opinion"
+   ],
+   "basis": "AHA and ACC peripheral artery disease guidance; WOCN ankle brachial index guide; CMS Medicare volume 2024; judgment on order"
+  },
+  {
+   "id": "wound-care.hyperbaric_treatment",
+   "name": "Hyperbaric oxygen treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "One hyperbaric oxygen chamber session is supervised, with pressure, times and how the patient tolerated it.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "The approved condition treated, wound grade when it is a diabetic foot ulcer, and standard care that continues."
+    },
+    {
+     "title": "Treatment number",
+     "as": "text",
+     "holds": "This session's number, and the number ordered."
+    },
+    {
+     "title": "Assessment before treatment",
+     "as": "text",
+     "holds": "Symptoms, ear and lung check, fitness for the session, and the safety check."
+    },
+    {
+     "title": "Vital signs and glucose",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Blood pressure",
+      "Pulse",
+      "Temperature",
+      "Oxygen saturation",
+      "Glucose"
+     ],
+     "holds": "Readings before and after the session."
+    },
+    {
+     "title": "Treatment profile",
+     "as": "table",
+     "columns": [
+      "Phase",
+      "Pressure",
+      "Start time",
+      "End time",
+      "Minutes"
+     ],
+     "holds": "Compression, time at pressure, air breaks and decompression."
+    },
+    {
+     "title": "Tolerance and complications",
+     "as": "text",
+     "holds": "Ear, sinus, vision, breathing, anxiety, seizure or glucose problems, and what was done."
+    },
+    {
+     "title": "Physician supervision",
+     "as": "text",
+     "holds": "Who supervised, and where the doctor was during the session."
+    },
+    {
+     "title": "Wound progress",
+     "as": "text",
+     "holds": "The latest wound size and change since treatment began, when reviewed."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Whether to continue, any change to the order, and when the wound is evaluated again."
+    }
+   ],
+   "ask": [
+    "Pressure and total minutes at pressure",
+    "Treatment number and the number ordered",
+    "Start and end times",
+    "That the doctor was present and available for the whole session",
+    "Glucose before and after in a patient with diabetes",
+    "Ear check before and after",
+    "Wagner grade and the standard care tried for 30 days",
+    "Date of the last wound evaluation"
+   ],
+   "basis": "Medicare NCD 20.29 on hyperbaric oxygen; Noridian hyperbaric documentation requirements; CMS Medicare volume 2024"
+  },
+  {
+   "id": "wound-care.negative_pressure_therapy",
+   "name": "Negative pressure wound therapy note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A vacuum dressing is put on or changed on a wound, with the pump setting and the pieces of foam or gauze counted.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The wound, its cause, earlier treatment, and why vacuum therapy is started or continued."
+    },
+    {
+     "title": "Wound measurements",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Length",
+      "Width",
+      "Depth",
+      "Undermining or tunneling",
+      "Tissue",
+      "Drainage"
+     ],
+     "holds": "One row for each wound, with site and side in the wound name."
+    },
+    {
+     "title": "Dressing removed",
+     "as": "text",
+     "holds": "Pieces removed and counted, fluid in the canister, and the state of the wound."
+    },
+    {
+     "title": "Wound bed and surrounding skin",
+     "as": "text",
+     "holds": "Tissue, infection signs, exposed structures, and the skin around the wound."
+    },
+    {
+     "title": "Dressing applied",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Filler type",
+      "Pieces placed",
+      "Contact layer",
+      "Pressure",
+      "Mode"
+     ],
+     "holds": "One row for each wound."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Cleansing, any debridement, skin protection, placing, sealing, bridging and the check for leaks."
+    },
+    {
+     "title": "Tolerance and complications",
+     "as": "text",
+     "holds": "Pain, bleeding or other problem, and what was done."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Change days, who changes the dressing, what to do if the pump stops, the next measurement and the end point."
+    }
+   ],
+   "ask": [
+    "Number of pieces removed and number placed",
+    "Pressure setting and mode",
+    "Wound length, width and depth today",
+    "Kind of device: rented pump or disposable",
+    "Exposed vessel, organ or bone, and blood thinner use",
+    "Progress since the last month",
+    "Days for the next changes"
+   ],
+   "basis": "Medicare negative pressure pump policy; CGS and Noridian pump checklists; CMS Medicare volume 2024"
+  },
+  {
+   "id": "wound-care.total_contact_cast",
+   "name": "Total contact cast application note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A total contact cast is put on or changed to take pressure off a diabetic foot ulcer.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The ulcer, its grade, the side, and why a cast is chosen."
+    },
+    {
+     "title": "Circulation and infection check",
+     "as": "text",
+     "holds": "Pulses or pressure results, and signs of infection or bone infection, as said."
+    },
+    {
+     "title": "Wound measurements",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Length",
+      "Width",
+      "Depth",
+      "Undermining or tunneling",
+      "Tissue",
+      "Drainage"
+     ],
+     "holds": "The ulcer measured before casting, with site and side in the wound name."
+    },
+    {
+     "title": "Cast removed",
+     "as": "text",
+     "holds": "The state of the old cast and the skin under it, when this is a change."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Any debridement, dressing, padding of bony points, foot position, cast material, layers and walking plate."
+    },
+    {
+     "title": "Check after application",
+     "as": "text",
+     "holds": "Toe color, feeling, comfort and walking, as said."
+    },
+    {
+     "title": "Instructions and next change",
+     "as": "text",
+     "holds": "Weight bearing, fall risk, warning signs, when to come at once, and the date of the next change."
+    }
+   ],
+   "ask": [
+    "Which foot",
+    "Ulcer size and grade today",
+    "Circulation result before casting",
+    "That infection was looked for",
+    "Date of the next cast change",
+    "Fall risk and walking aid",
+    "Instructions for an emergency cast removal"
+   ],
+   "basis": "IWGDF offloading guideline; CMS Medicare volume 2024; common US cast note layout; place in the ten is a judgment"
+  }
+ ]
+}

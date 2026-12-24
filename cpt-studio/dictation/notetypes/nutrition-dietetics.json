@@ -1,0 +1,1064 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "nutrition-dietetics",
+ "name": "Nutrition and dietetics",
+ "types": [
+  {
+   "id": "nutrition-dietetics.follow_up_visit",
+   "name": "Nutrition follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Return outpatient visit with the dietitian for a general nutrition problem: progress on goals, new data, changed plan.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Condition being followed and referring clinician."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Changes in health, appetite, symptoms, medicines, activity and life situation since the last visit."
+    },
+    {
+     "title": "Goal progress",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Last visit",
+      "Today",
+      "Barrier"
+     ],
+     "holds": "Each earlier goal, how far it was met and what got in the way."
+    },
+    {
+     "title": "Diet review",
+     "as": "text",
+     "holds": "Recent intake, meal pattern, tracking records and how the plan was followed."
+    },
+    {
+     "title": "Weight and measurements",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Date",
+      "Change"
+     ],
+     "holds": "Current values beside earlier ones."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Relevant results stated, with their dates."
+    },
+    {
+     "title": "Nutrition diagnosis",
+     "as": "list",
+     "holds": "Each nutrition problem with its cause and the signs that support it."
+    },
+    {
+     "title": "Intervention",
+     "as": "text",
+     "holds": "Counseling and education given, the approach used, and changes to the nutrition plan."
+    },
+    {
+     "title": "New goals",
+     "as": "list",
+     "holds": "Goals agreed with the patient for the next period."
+    },
+    {
+     "title": "Monitoring and follow-up",
+     "as": "text",
+     "holds": "What will be tracked, next visit and communication with the care team."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Face-to-face time spent."
+    }
+   ],
+   "ask": [
+    "Face-to-face time",
+    "Current weight and change",
+    "Progress on each earlier goal",
+    "Referring clinician and diagnosis",
+    "Next visit date"
+   ],
+   "basis": "Academy of Nutrition and Dietetics Nutrition Care Process; CMS NCD 180.1 medical nutrition therapy; BDA Model and Process 2020 (UK)"
+  },
+  {
+   "id": "nutrition-dietetics.initial_assessment",
+   "name": "Initial nutrition assessment",
+   "kind": "visit",
+   "coded": true,
+   "when": "First outpatient visit with the dietitian for a general nutrition problem: food history, needs, nutrition diagnosis, counseling and goals.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Diagnosis, referring clinician and what the patient hopes to achieve."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "text",
+     "holds": "Conditions, surgery, family history and symptoms affecting nutrition."
+    },
+    {
+     "title": "Food and nutrition history",
+     "as": "text",
+     "holds": "Usual intake, meal pattern, drinks, eating out, earlier diets, culture and preferences."
+    },
+    {
+     "title": "Allergies and intolerances",
+     "as": "text",
+     "holds": "Foods avoided, the reaction and whether it was confirmed."
+    },
+    {
+     "title": "Social and activity history",
+     "as": "text",
+     "holds": "Shopping, cooking, food security, work, support, alcohol and physical activity."
+    },
+    {
+     "title": "Weight and measurements",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Date",
+      "Change"
+     ],
+     "holds": "Height, weight, body mass index, usual weight, waist, or growth percentiles in a child."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Relevant results stated, with their dates."
+    },
+    {
+     "title": "Medications and supplements",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines, vitamins, minerals and herbals that matter to nutrition."
+    },
+    {
+     "title": "Nutrition-focused physical findings",
+     "as": "text",
+     "holds": "Muscle, fat, swelling, skin, mouth, digestion and swallowing findings."
+    },
+    {
+     "title": "Estimated needs",
+     "as": "table",
+     "columns": [
+      "Nutrient",
+      "Daily amount",
+      "Basis"
+     ],
+     "holds": "Energy, protein, fluid and others, with the weight or method used."
+    },
+    {
+     "title": "Nutrition diagnosis",
+     "as": "list",
+     "holds": "Each nutrition problem with its cause and the signs that support it."
+    },
+    {
+     "title": "Intervention",
+     "as": "text",
+     "holds": "Nutrition plan, education topics, materials given and counseling approach."
+    },
+    {
+     "title": "Goals",
+     "as": "list",
+     "holds": "Goals agreed with the patient, each measurable."
+    },
+    {
+     "title": "Readiness and understanding",
+     "as": "text",
+     "holds": "Willingness to change, barriers and understanding shown."
+    },
+    {
+     "title": "Monitoring and follow-up",
+     "as": "text",
+     "holds": "What will be tracked, when to return and who receives the note."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Face-to-face time spent."
+    }
+   ],
+   "ask": [
+    "Face-to-face time",
+    "Referring clinician and referral diagnosis",
+    "Height, weight and usual weight",
+    "Food allergies",
+    "Food security",
+    "Measurable goals",
+    "Follow-up interval"
+   ],
+   "basis": "Academy of Nutrition and Dietetics Nutrition Care Process; CMS NCD 180.1 medical nutrition therapy; BDA Model and Process 2020 (UK); BDA record-keeping guidance (UK)"
+  },
+  {
+   "id": "nutrition-dietetics.inpatient_assessment",
+   "name": "Inpatient nutrition assessment",
+   "kind": "visit",
+   "coded": false,
+   "when": "First dietitian consult on a hospital or nursing facility patient: intake, weight loss, malnutrition signs, recommendations.",
+   "sections": [
+    {
+     "title": "Reason for consult",
+     "as": "text",
+     "holds": "Screening trigger or request, admission diagnosis and date."
+    },
+    {
+     "title": "Clinical course",
+     "as": "text",
+     "holds": "Relevant history, surgery, current illness, breathing support, skin wounds and bowel function."
+    },
+    {
+     "title": "Diet order and intake",
+     "as": "text",
+     "holds": "Current diet, food allergies, supplements, tube or vein feeding, share of meals taken and time with poor intake."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Source"
+     ],
+     "holds": "Height, admission weight and body mass index, and whether each was measured or reported."
+    },
+    {
+     "title": "Weight history",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Weight",
+      "Change",
+      "Source"
+     ],
+     "holds": "Weights over time, usual weight, and whether each was measured or reported."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Relevant results stated, with their dates."
+    },
+    {
+     "title": "Medications and supplements",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines, vitamins, minerals and herbals that matter to nutrition."
+    },
+    {
+     "title": "Nutrition-focused physical examination",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Finding",
+      "Severity"
+     ],
+     "holds": "Fat, muscle, fluid, and vitamin or mineral signs by body area."
+    },
+    {
+     "title": "Malnutrition criteria",
+     "as": "table",
+     "columns": [
+      "Criterion",
+      "Finding",
+      "Severity"
+     ],
+     "holds": "Each criterion assessed, the evidence stated and the named criteria set."
+    },
+    {
+     "title": "Estimated needs",
+     "as": "table",
+     "columns": [
+      "Nutrient",
+      "Daily amount",
+      "Basis"
+     ],
+     "holds": "Energy, protein, fluid and others, with the weight or method used."
+    },
+    {
+     "title": "Nutrition diagnosis",
+     "as": "list",
+     "holds": "Each nutrition problem with its cause and the signs that support it."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Diet, supplements, tube or vein feeding, vitamins, laboratory checks and weights."
+    },
+    {
+     "title": "Monitoring and follow-up",
+     "as": "text",
+     "holds": "What will be followed, nutrition risk level and next review."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who was told, including any malnutrition finding, and discharge needs."
+    }
+   ],
+   "ask": [
+    "Malnutrition severity and the criteria met",
+    "Usual weight and time over which weight was lost",
+    "Percent of meals eaten and for how long",
+    "Whether weight was measured or reported",
+    "Clinician told of the malnutrition finding",
+    "Next review date"
+   ],
+   "basis": "Academy-ASPEN malnutrition characteristics; GLIM criteria (international); ESPEN; Academy of Nutrition and Dietetics Nutrition Care Process; ASPEN 2016 hospital survey"
+  },
+  {
+   "id": "nutrition-dietetics.inpatient_follow_up",
+   "name": "Inpatient nutrition follow-up",
+   "kind": "visit",
+   "coded": false,
+   "when": "Repeat dietitian review of a patient already assessed this hospital or facility stay: intake, tolerance, changed advice.",
+   "sections": [
+    {
+     "title": "Interval course",
+     "as": "text",
+     "holds": "Clinical events, procedures and diet order changes since the last review."
+    },
+    {
+     "title": "Current nutrition",
+     "as": "text",
+     "holds": "Diet, supplements or feeding in use."
+    },
+    {
+     "title": "Intake and tolerance",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Intake",
+      "Share of needs met",
+      "Tolerance"
+     ],
+     "holds": "Meals or feeding received against needs, with stomach and bowel tolerance."
+    },
+    {
+     "title": "Weight and fluid",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Weight",
+      "Fluid status"
+     ],
+     "holds": "Weight trend, swelling and fluid balance as stated."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Earlier",
+      "Current"
+     ],
+     "holds": "Relevant results compared."
+    },
+    {
+     "title": "Physical findings",
+     "as": "text",
+     "holds": "Change in muscle, fat, swelling, wounds or symptoms."
+    },
+    {
+     "title": "Needs",
+     "as": "text",
+     "holds": "Whether estimated needs stay the same or have changed, and why."
+    },
+    {
+     "title": "Nutrition diagnosis status",
+     "as": "table",
+     "columns": [
+      "Problem",
+      "Status"
+     ],
+     "holds": "Each problem as new, continuing, improving or resolved."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Changes or continuation of the nutrition plan."
+    },
+    {
+     "title": "Follow-up and discharge needs",
+     "as": "text",
+     "holds": "Next review, monitoring, teaching and arrangements for discharge."
+    }
+   ],
+   "ask": [
+    "Percent of needs actually received",
+    "Current weight",
+    "Malnutrition status now",
+    "Whether earlier advice was carried out",
+    "Next review date"
+   ],
+   "basis": "Academy of Nutrition and Dietetics Nutrition Care Process; ASPEN; ESPEN hospital nutrition guideline (Europe); BDA Model and Process 2020 (UK)"
+  },
+  {
+   "id": "nutrition-dietetics.diabetes_nutrition_visit",
+   "name": "Diabetes nutrition therapy visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Dietitian visit centered on diabetes, prediabetes or diabetes in pregnancy: glucose data, carbohydrate plan, low glucose safety.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Diabetes type, time since diagnosis, referring clinician and visit type."
+    },
+    {
+     "title": "Diabetes history",
+     "as": "text",
+     "holds": "Course, complications, other conditions, earlier education and pregnancy status."
+    },
+    {
+     "title": "Glucose monitoring",
+     "as": "table",
+     "columns": [
+      "Time of day",
+      "Range",
+      "Pattern"
+     ],
+     "holds": "Meter or sensor results by time of day, as stated."
+    },
+    {
+     "title": "Low and high glucose events",
+     "as": "text",
+     "holds": "How often, when, symptoms and how they are treated."
+    },
+    {
+     "title": "Diabetes medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Timing with meals"
+     ],
+     "holds": "Insulin and other glucose medicines with meal timing."
+    },
+    {
+     "title": "Weight and laboratory results",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Date",
+      "Change"
+     ],
+     "holds": "Weight, A1c, lipids, kidney tests and blood pressure as stated."
+    },
+    {
+     "title": "Food and activity history",
+     "as": "text",
+     "holds": "Meals, snacks, drinks, carbohydrate knowledge, exercise and schedule; food allergies and intolerances."
+    },
+    {
+     "title": "Nutrition diagnosis",
+     "as": "list",
+     "holds": "Each nutrition problem with its cause and the signs that support it."
+    },
+    {
+     "title": "Meal and carbohydrate plan",
+     "as": "table",
+     "columns": [
+      "Meal or snack",
+      "Time",
+      "Carbohydrate goal",
+      "Notes"
+     ],
+     "holds": "The eating plan agreed, by meal."
+    },
+    {
+     "title": "Education provided",
+     "as": "list",
+     "holds": "Topics taught and the understanding shown."
+    },
+    {
+     "title": "Goals",
+     "as": "list",
+     "holds": "Behavior and glucose goals agreed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "What to monitor, next visit and message to the prescriber."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Face-to-face time spent."
+    }
+   ],
+   "ask": [
+    "Diabetes type",
+    "A1c with its date",
+    "Low glucose events",
+    "Face-to-face time",
+    "Written referral from the treating physician",
+    "Individual or group visit",
+    "Understanding shown"
+   ],
+   "basis": "CMS NCD 180.1 and diabetes self-management training fact sheet; ADA Standards of Care; Academy Nutrition Care Process; Diabetes UK guidelines"
+  },
+  {
+   "id": "nutrition-dietetics.meal_plan",
+   "name": "Individual meal plan",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A written eating plan for the patient to take home: meals by time, foods, portions and daily targets.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "Condition and goal the plan supports."
+    },
+    {
+     "title": "Daily targets",
+     "as": "table",
+     "columns": [
+      "Nutrient",
+      "Daily target"
+     ],
+     "holds": "Energy, protein, carbohydrate, sodium, fluid or others the dietitian set."
+    },
+    {
+     "title": "Allergies and foods to avoid",
+     "as": "text",
+     "holds": "Allergies, intolerances and foods limited, with the reason."
+    },
+    {
+     "title": "Meal schedule",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Meal or snack",
+      "Foods and portions",
+      "Notes"
+     ],
+     "holds": "What to eat through the day, in order."
+    },
+    {
+     "title": "Food swaps",
+     "as": "table",
+     "columns": [
+      "Instead of",
+      "Choose"
+     ],
+     "holds": "Exchanges that fit the plan."
+    },
+    {
+     "title": "Supplements",
+     "as": "table",
+     "columns": [
+      "Product",
+      "Amount",
+      "When"
+     ],
+     "holds": "Drinks, vitamins or minerals to take."
+    },
+    {
+     "title": "Tips",
+     "as": "list",
+     "holds": "Shopping, cooking, eating out and preferences discussed."
+    },
+    {
+     "title": "Review",
+     "as": "text",
+     "holds": "What to record, who to contact and next visit."
+    }
+   ],
+   "ask": [
+    "Food allergies",
+    "Daily targets",
+    "Medicines that must be timed with meals",
+    "Next review date"
+   ],
+   "basis": "Academy of Nutrition and Dietetics Nutrition Care Process; Dietary Guidelines for Americans; WHO healthy diet guidance; BDA Model and Process 2020 (UK); rank is judgment"
+  },
+  {
+   "id": "nutrition-dietetics.enteral_nutrition_plan",
+   "name": "Enteral nutrition plan",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Tube feeding plan: tube type, formula, rate or bolus, water flushes, how to advance and what to monitor.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why tube feeding is needed and expected length of use."
+    },
+    {
+     "title": "Feeding access",
+     "as": "text",
+     "holds": "Tube type, tip location, placement date and how position was confirmed."
+    },
+    {
+     "title": "Estimated needs",
+     "as": "table",
+     "columns": [
+      "Nutrient",
+      "Daily amount",
+      "Basis"
+     ],
+     "holds": "Energy, protein, fluid and others, with the weight or method used."
+    },
+    {
+     "title": "Feeding schedule",
+     "as": "table",
+     "columns": [
+      "Formula",
+      "Method",
+      "Rate or volume",
+      "Times or hours",
+      "Daily total"
+     ],
+     "holds": "Each feeding with its method, amount and timing."
+    },
+    {
+     "title": "Advancement",
+     "as": "table",
+     "columns": [
+      "Step or time",
+      "Rate or volume",
+      "Condition"
+     ],
+     "holds": "How feeding starts and moves to goal."
+    },
+    {
+     "title": "Water flushes",
+     "as": "table",
+     "columns": [
+      "Amount",
+      "How often",
+      "Purpose"
+     ],
+     "holds": "Water for hydration, tube care and medicines."
+    },
+    {
+     "title": "What the plan provides",
+     "as": "table",
+     "columns": [
+      "Nutrient",
+      "Amount per day",
+      "Share of need"
+     ],
+     "holds": "Energy, protein, water and others supplied at goal."
+    },
+    {
+     "title": "Additives and medicines",
+     "as": "text",
+     "holds": "Protein or fiber products, vitamins and medicine timing with feeds."
+    },
+    {
+     "title": "Safety precautions",
+     "as": "list",
+     "holds": "Head position, aspiration, refeeding and tube site care."
+    },
+    {
+     "title": "Monitoring",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "How often"
+     ],
+     "holds": "Weight, laboratory tests, bowel function and tolerance checks."
+    },
+    {
+     "title": "Transition and follow-up",
+     "as": "text",
+     "holds": "Changes when eating improves, home supply, teaching and next review."
+    }
+   ],
+   "ask": [
+    "Tube type and tip location",
+    "Goal rate or volume and hours per day",
+    "Water flush amount and how often",
+    "Total energy, protein and water provided",
+    "Refeeding risk",
+    "Formula name and concentration"
+   ],
+   "basis": "ASPEN safe practices for enteral nutrition therapy; ESPEN home enteral nutrition guideline (Europe); Academy Nutrition Care Process"
+  },
+  {
+   "id": "nutrition-dietetics.kidney_nutrition_assessment",
+   "name": "Kidney disease nutrition assessment",
+   "kind": "visit",
+   "coded": true,
+   "when": "Dietitian visit for chronic kidney disease, dialysis or kidney transplant: potassium, phosphorus, fluid and protein plan.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Kidney disease stage, cause, dialysis type or transplant date, and referring clinician."
+    },
+    {
+     "title": "Interval and medical history",
+     "as": "text",
+     "holds": "Diabetes, blood pressure, hospital stays, access and symptoms."
+    },
+    {
+     "title": "Dialysis details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value"
+     ],
+     "holds": "Schedule, target weight, weight gain between treatments and urine output."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Earlier",
+      "Current",
+      "Date"
+     ],
+     "holds": "Potassium, phosphorus, calcium, parathyroid hormone, albumin, bicarbonate and others stated."
+    },
+    {
+     "title": "Weight and measurements",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Date",
+      "Change"
+     ],
+     "holds": "Dry weight, body mass index and changes."
+    },
+    {
+     "title": "Diet history",
+     "as": "text",
+     "holds": "Appetite and usual sources of protein, sodium, potassium, phosphorus and fluid; food allergies and intolerances."
+    },
+    {
+     "title": "Medications and supplements",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Dose",
+      "How often",
+      "Timing with meals"
+     ],
+     "holds": "Phosphate binders, vitamin D, potassium medicines, iron, vitamins and insulin."
+    },
+    {
+     "title": "Physical findings",
+     "as": "text",
+     "holds": "Muscle, fat, swelling and nutrition status rating."
+    },
+    {
+     "title": "Nutrition prescription",
+     "as": "table",
+     "columns": [
+      "Nutrient",
+      "Daily amount"
+     ],
+     "holds": "Energy, protein, sodium, potassium, phosphorus and fluid targets."
+    },
+    {
+     "title": "Nutrition diagnosis",
+     "as": "list",
+     "holds": "Each nutrition problem with its cause and the signs that support it."
+    },
+    {
+     "title": "Education and goals",
+     "as": "list",
+     "holds": "Topics taught, understanding shown and goals agreed."
+    },
+    {
+     "title": "Plan and follow-up",
+     "as": "text",
+     "holds": "Advice to the kidney team, laboratory checks and next review."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Face-to-face time spent."
+    }
+   ],
+   "ask": [
+    "Kidney disease stage or dialysis type",
+    "Target weight",
+    "Dates of laboratory results",
+    "Phosphate binder timing with meals",
+    "Fluid target",
+    "Referral from the treating physician",
+    "Face-to-face time"
+   ],
+   "basis": "KDOQI nutrition guideline 2020; CMS NCD 180.1; CMS dialysis facility conditions; UK Kidney Association guidance; rank is judgment"
+  },
+  {
+   "id": "nutrition-dietetics.bariatric_nutrition_evaluation",
+   "name": "Bariatric surgery nutrition evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "Dietitian evaluation before weight-loss surgery: weight and diet history, eating behavior, deficiencies, readiness.",
+   "sections": [
+    {
+     "title": "Reason for evaluation",
+     "as": "text",
+     "holds": "Planned operation, surgeon and visit number in the program."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Weight-related conditions, earlier surgery, digestion and medicines."
+    },
+    {
+     "title": "Current measurements",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Date"
+     ],
+     "holds": "Height, weight and body mass index."
+    },
+    {
+     "title": "Weight history",
+     "as": "table",
+     "columns": [
+      "Date or age",
+      "Weight",
+      "Event"
+     ],
+     "holds": "Highest, lowest and current weight with what surrounded each change."
+    },
+    {
+     "title": "Earlier weight-loss attempts",
+     "as": "table",
+     "columns": [
+      "Method",
+      "Dates",
+      "Result"
+     ],
+     "holds": "Programs, diets and medicines tried."
+    },
+    {
+     "title": "Diet history",
+     "as": "text",
+     "holds": "Meal pattern, portions, drinks, alcohol, eating out, food preferences, allergies and intolerances."
+    },
+    {
+     "title": "Eating behavior",
+     "as": "text",
+     "holds": "Binge, night, emotional or restrictive eating, and any eating disorder history."
+    },
+    {
+     "title": "Activity and social support",
+     "as": "text",
+     "holds": "Movement, limits, home support, food security and ability to buy supplements."
+    },
+    {
+     "title": "Nutrition laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Iron, vitamins, minerals and other results stated."
+    },
+    {
+     "title": "Nutrition diagnosis",
+     "as": "list",
+     "holds": "Each nutrition problem with its cause and the signs that support it."
+    },
+    {
+     "title": "Education provided",
+     "as": "list",
+     "holds": "Diet stages, protein, fluids, vitamins, eating technique and alcohol topics covered."
+    },
+    {
+     "title": "Supplement plan",
+     "as": "table",
+     "columns": [
+      "Supplement",
+      "Dose",
+      "How often",
+      "Start"
+     ],
+     "holds": "Vitamins and minerals advised before and after surgery."
+    },
+    {
+     "title": "Readiness",
+     "as": "text",
+     "holds": "Understanding, expectations, changes already made and barriers."
+    },
+    {
+     "title": "Recommendation",
+     "as": "text",
+     "holds": "The dietitian's opinion on nutrition readiness and any steps still needed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Goals, next visit and visits after surgery."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Face-to-face time spent."
+    }
+   ],
+   "ask": [
+    "Current height and weight",
+    "Earlier weight-loss attempts with dates",
+    "Eating disorder screening",
+    "Vitamin and mineral results",
+    "Clear statement of nutrition readiness",
+    "Visit number in the program",
+    "Face-to-face time"
+   ],
+   "basis": "AACE-TOS-ASMBS perioperative bariatric guideline 2019; Academy Nutrition Care Process; BOMSS nutrition guidance (UK); rank is judgment"
+  },
+  {
+   "id": "nutrition-dietetics.parenteral_nutrition_plan",
+   "name": "Parenteral nutrition plan",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Feeding by vein: line, dextrose, amino acids, fat, electrolytes, volume, infusion hours and laboratory monitoring.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why feeding by mouth or tube cannot meet needs, and expected length of use."
+    },
+    {
+     "title": "Allergies and dosing weight",
+     "as": "text",
+     "holds": "Allergies, height, and the weight used for dosing."
+    },
+    {
+     "title": "Venous access",
+     "as": "text",
+     "holds": "Line type, site, tip location and dedicated lumen."
+    },
+    {
+     "title": "Estimated needs",
+     "as": "table",
+     "columns": [
+      "Nutrient",
+      "Daily amount",
+      "Basis"
+     ],
+     "holds": "Energy, protein, fluid and others, with the weight or method used."
+    },
+    {
+     "title": "Macronutrients",
+     "as": "table",
+     "columns": [
+      "Component",
+      "Amount per day",
+      "Energy"
+     ],
+     "holds": "Amino acids, dextrose and fat with daily amounts."
+    },
+    {
+     "title": "Electrolytes",
+     "as": "table",
+     "columns": [
+      "Electrolyte",
+      "Amount per day"
+     ],
+     "holds": "Each electrolyte salt stated, with its unit."
+    },
+    {
+     "title": "Vitamins, trace elements and additives",
+     "as": "table",
+     "columns": [
+      "Component",
+      "Amount per day"
+     ],
+     "holds": "Vitamins, trace elements, insulin or other additives."
+    },
+    {
+     "title": "Infusion schedule",
+     "as": "table",
+     "columns": [
+      "Bag or day",
+      "Total volume",
+      "Rate",
+      "Start and stop time",
+      "Hours"
+     ],
+     "holds": "Continuous or cycled infusion, any taper, and how fat is given."
+    },
+    {
+     "title": "Monitoring schedule",
+     "as": "table",
+     "columns": [
+      "Test or measure",
+      "How often"
+     ],
+     "holds": "Glucose, electrolytes, liver tests, triglycerides, weight and fluid balance."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Earlier",
+      "Current"
+     ],
+     "holds": "Recent results guiding the formula."
+    },
+    {
+     "title": "Risks and precautions",
+     "as": "list",
+     "holds": "Refeeding, glucose, liver, line infection and compatibility concerns raised."
+    },
+    {
+     "title": "Transition plan",
+     "as": "text",
+     "holds": "When and how to move to tube or oral feeding, or to home infusion."
+    }
+   ],
+   "ask": [
+    "Dosing weight",
+    "Line type and tip location",
+    "Allergies",
+    "Total volume, rate and hours",
+    "Electrolyte amounts with units",
+    "Refeeding risk",
+    "Reason tube feeding cannot be used"
+   ],
+   "basis": "ASPEN parenteral nutrition safety checklists and order templates; ESPEN guidelines (Europe); rank is judgment"
+  }
+ ]
+}

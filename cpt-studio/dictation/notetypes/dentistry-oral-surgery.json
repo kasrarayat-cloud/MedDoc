@@ -1,0 +1,1024 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "dentistry-oral-surgery",
+ "name": "Dentistry and oral surgery",
+ "types": [
+  {
+   "id": "dentistry-oral-surgery.periodic_exam",
+   "name": "Periodic dental examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established dental patient has a routine check-up examination by the dentist.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The check-up and any concern the patient raised."
+    },
+    {
+     "title": "Medical history update",
+     "as": "text",
+     "holds": "Changes in health, medicines and allergies since the last visit, and any blood pressure taken."
+    },
+    {
+     "title": "Dental history since last visit",
+     "as": "text",
+     "holds": "Treatment, pain, sensitivity, injury and home care since the last visit."
+    },
+    {
+     "title": "Extraoral and intraoral examination",
+     "as": "text",
+     "holds": "Face, joints, lymph nodes, lips, tongue, mucosa and the oral cancer screening."
+    },
+    {
+     "title": "Tooth findings",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Surface",
+      "Finding",
+      "Recommended treatment"
+     ],
+     "holds": "Each tooth with a finding."
+    },
+    {
+     "title": "Periodontal findings",
+     "as": "text",
+     "holds": "The gum screening, bleeding, plaque and calculus."
+    },
+    {
+     "title": "Radiographs",
+     "as": "table",
+     "columns": [
+      "Image",
+      "Date",
+      "Area",
+      "Findings"
+     ],
+     "holds": "Each image taken or reviewed, why it was taken and what it shows."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis with its tooth or area."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "The risk of decay, gum disease and oral cancer as the dentist judged it."
+    },
+    {
+     "title": "Treatment plan",
+     "as": "list",
+     "holds": "Each treatment advised, in order."
+    },
+    {
+     "title": "Recall",
+     "as": "text",
+     "holds": "When the next check-up is due."
+    }
+   ],
+   "ask": [
+    "Changes in health, medicines and allergies",
+    "The oral cancer screening",
+    "The gum screening result",
+    "Why radiographs were taken or not taken",
+    "The recall interval"
+   ],
+   "basis": "ADA dental record guidance; UK FGDP record-keeping guidelines; ADA procedure volume by category; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.dental_cleaning",
+   "name": "Dental cleaning visit",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A patient has a routine preventive cleaning, polishing and often fluoride, without deep cleaning under the gum.",
+   "sections": [
+    {
+     "title": "Medical history update",
+     "as": "text",
+     "holds": "Changes in health, medicines and allergies since the last visit, and any blood pressure taken."
+    },
+    {
+     "title": "Oral hygiene and tissue findings",
+     "as": "text",
+     "holds": "Plaque, calculus, stain, bleeding and gum condition."
+    },
+    {
+     "title": "Periodontal charting",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Probing depths",
+      "Recession",
+      "Bleeding",
+      "Mobility",
+      "Furcation"
+     ],
+     "holds": "One row per tooth measured, with the sites as dictated."
+    },
+    {
+     "title": "Treatment provided",
+     "as": "text",
+     "holds": "The scaling, polishing and other care given, and the instruments used."
+    },
+    {
+     "title": "Preventive products applied",
+     "as": "table",
+     "columns": [
+      "Product",
+      "Strength",
+      "Amount",
+      "Teeth"
+     ],
+     "holds": "Fluoride, sealant or other product applied."
+    },
+    {
+     "title": "Home care instruction",
+     "as": "text",
+     "holds": "The brushing, cleaning between teeth and diet advice given."
+    },
+    {
+     "title": "Tolerance",
+     "as": "text",
+     "holds": "How the patient tolerated the visit."
+    },
+    {
+     "title": "Concerns for the dentist",
+     "as": "text",
+     "holds": "Anything the hygienist found for the dentist to check."
+    },
+    {
+     "title": "Recall",
+     "as": "text",
+     "holds": "When the next cleaning is due."
+    }
+   ],
+   "ask": [
+    "Changes in health, medicines and allergies",
+    "The gum measurements or screening",
+    "Fluoride: the product and amount",
+    "The home care advice given",
+    "The recall interval"
+   ],
+   "basis": "ADA procedure volume by category; ADA dental record guidance; SDCEP oral health assessment guidance; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.comprehensive_exam",
+   "name": "Comprehensive dental examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "A new dental patient, or one not seen for years, has a full examination, charting and treatment plan.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit in the patient's own terms."
+    },
+    {
+     "title": "Dental history",
+     "as": "text",
+     "holds": "Past treatment, last visit, pain, injury, dental anxiety, grinding and home care."
+    },
+    {
+     "title": "Medical history",
+     "as": "list",
+     "holds": "General conditions, operations and anything that changes dental care."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines in use, including those that affect bone or bleeding."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex, metal and other allergies with the reaction."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, diet and other habits."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, oxygen level, height and weight as measured."
+    },
+    {
+     "title": "Extraoral examination",
+     "as": "text",
+     "holds": "Face, jaw joints, muscles, lymph nodes and lips."
+    },
+    {
+     "title": "Intraoral soft tissue examination",
+     "as": "text",
+     "holds": "Tongue, floor of mouth, palate, cheeks, throat and the oral cancer screening."
+    },
+    {
+     "title": "Tooth charting",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Present or missing",
+      "Existing restoration",
+      "Finding"
+     ],
+     "holds": "Each tooth with existing work or a finding."
+    },
+    {
+     "title": "Periodontal charting",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Probing depths",
+      "Recession",
+      "Bleeding",
+      "Mobility",
+      "Furcation"
+     ],
+     "holds": "One row per tooth measured, with the sites as dictated."
+    },
+    {
+     "title": "Bite and jaw function",
+     "as": "text",
+     "holds": "Bite class, contacts, wear and jaw movement."
+    },
+    {
+     "title": "Radiographs",
+     "as": "table",
+     "columns": [
+      "Image",
+      "Date",
+      "Area",
+      "Findings"
+     ],
+     "holds": "Each image taken or reviewed, why it was taken and what it shows."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis with its tooth or area, and the gum diagnosis with stage and grade when given."
+    },
+    {
+     "title": "Treatment plan and sequence",
+     "as": "table",
+     "columns": [
+      "Phase",
+      "Tooth or area",
+      "Treatment",
+      "Alternatives"
+     ],
+     "holds": "Each treatment advised, in the order it will be done."
+    },
+    {
+     "title": "Discussion and consent",
+     "as": "text",
+     "holds": "The findings, choices, risks and the patient's decisions."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "What is planned next and when."
+    }
+   ],
+   "ask": [
+    "Medicines that affect bone or bleeding",
+    "Joint replacement or heart valve history",
+    "The full gum charting",
+    "The oral cancer screening",
+    "Tobacco use",
+    "The treatment choices discussed, including no treatment"
+   ],
+   "basis": "ADA dental record guidance; AAP comprehensive periodontal evaluation; UK FGDP record-keeping guidelines; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.filling",
+   "name": "Dental filling treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "One or more teeth are repaired with a direct filling in one visit.",
+   "sections": [
+    {
+     "title": "Medical history update",
+     "as": "text",
+     "holds": "Changes in health, medicines and allergies since the last visit, and any blood pressure taken."
+    },
+    {
+     "title": "Diagnosis and reason for treatment",
+     "as": "text",
+     "holds": "The tooth, the decay, fracture or failed filling and the image or examination that shows it."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The options, risks and benefits discussed and the patient's agreement."
+    },
+    {
+     "title": "Local anesthesia",
+     "as": "table",
+     "columns": [
+      "Anesthetic",
+      "Vasoconstrictor",
+      "Amount",
+      "Technique and site"
+     ],
+     "holds": "Each anesthetic given, with strength and amount."
+    },
+    {
+     "title": "Isolation",
+     "as": "text",
+     "holds": "How the tooth was kept dry."
+    },
+    {
+     "title": "Restorations placed",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Surfaces",
+      "Material",
+      "Shade",
+      "Liner or base"
+     ],
+     "holds": "One row for each filling."
+    },
+    {
+     "title": "Treatment description",
+     "as": "text",
+     "holds": "The decay removed, its depth, any pulp exposure, the bonding and placement, and the finish and bite check."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Postoperative instructions",
+     "as": "text",
+     "holds": "The instructions given, spoken or written, and the warning signs reviewed."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "What is planned next and when."
+    }
+   ],
+   "ask": [
+    "The tooth and each surface filled",
+    "Why the filling was needed",
+    "The anesthetic and the amount",
+    "The filling material and shade",
+    "How deep the decay went",
+    "The bite check"
+   ],
+   "basis": "ADA dental record guidance; ADA procedure volume by category; FDI tooth and surface terms; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.problem_focused_exam",
+   "name": "Problem-focused dental visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient comes with one dental problem such as pain, swelling, a broken tooth or an injury and is examined for it.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The problem in the patient's own terms."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The site, onset, type, severity and triggers of the pain, swelling, injury and what was tried."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Health conditions, medicines and allergies, or what changed since the last visit."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, oxygen level, height and weight as measured."
+    },
+    {
+     "title": "Focused examination",
+     "as": "text",
+     "holds": "The soft tissue, swelling, tooth and gum findings in the area."
+    },
+    {
+     "title": "Tooth tests",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Cold",
+      "Percussion",
+      "Palpation",
+      "Bite",
+      "Probing",
+      "Mobility"
+     ],
+     "holds": "The tests for the painful tooth and the comparison teeth."
+    },
+    {
+     "title": "Radiographs",
+     "as": "table",
+     "columns": [
+      "Image",
+      "Date",
+      "Area",
+      "Findings"
+     ],
+     "holds": "Each image taken or reviewed, why it was taken and what it shows."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "list",
+     "holds": "The diagnosis with its tooth; for tooth pain the pulp and apical diagnosis."
+    },
+    {
+     "title": "Treatment today",
+     "as": "text",
+     "holds": "Any relief given at this visit."
+    },
+    {
+     "title": "Prescriptions",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Quantity"
+     ],
+     "holds": "Each medicine prescribed."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "The treatment choices discussed, the choice made and any referral."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and the warning signs reviewed."
+    }
+   ],
+   "ask": [
+    "The tooth or area",
+    "When the pain started and what brings it on",
+    "Swelling, fever or trouble swallowing or breathing",
+    "The pulp test results with a comparison tooth",
+    "The follow-up plan if no treatment was done today"
+   ],
+   "basis": "ADA dental record guidance; AAE endodontic record guidance; SDCEP acute dental problems guidance; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.scaling_root_planing",
+   "name": "Scaling and root planing treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Deep cleaning under the gum treats gum disease, by quadrant or by tooth, usually with numbing.",
+   "sections": [
+    {
+     "title": "Medical history update",
+     "as": "text",
+     "holds": "Changes in health, medicines and allergies since the last visit, and any blood pressure taken."
+    },
+    {
+     "title": "Periodontal diagnosis",
+     "as": "text",
+     "holds": "The diagnosis with stage, grade and extent, and the bone loss seen on images."
+    },
+    {
+     "title": "Periodontal charting",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Probing depths",
+      "Recession",
+      "Bleeding",
+      "Mobility",
+      "Furcation"
+     ],
+     "holds": "One row per tooth measured, with the sites as dictated."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The options, risks and benefits discussed and the patient's agreement."
+    },
+    {
+     "title": "Local anesthesia",
+     "as": "table",
+     "columns": [
+      "Anesthetic",
+      "Vasoconstrictor",
+      "Amount",
+      "Technique and site"
+     ],
+     "holds": "Each anesthetic given, with strength and amount."
+    },
+    {
+     "title": "Areas treated",
+     "as": "table",
+     "columns": [
+      "Quadrant",
+      "Teeth",
+      "Treatment",
+      "Local medication placed"
+     ],
+     "holds": "One row for each quadrant or area treated."
+    },
+    {
+     "title": "Treatment description",
+     "as": "text",
+     "holds": "The instruments, irrigation, deposits found and how the tissue responded."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Home care instruction",
+     "as": "text",
+     "holds": "The cleaning methods and habits reviewed, including tobacco."
+    },
+    {
+     "title": "Postoperative instructions",
+     "as": "text",
+     "holds": "The instructions given, spoken or written, and the warning signs reviewed."
+    },
+    {
+     "title": "Treatment and maintenance schedule",
+     "as": "table",
+     "columns": [
+      "Visit",
+      "Planned date",
+      "Area",
+      "Treatment"
+     ],
+     "holds": "The remaining areas, the re-check and the maintenance visits, when dictated."
+    }
+   ],
+   "ask": [
+    "The quadrants or teeth treated",
+    "The gum measurements and their date",
+    "Bone loss on the radiographs",
+    "The stage and grade of the gum disease",
+    "The anesthetic and the amount",
+    "The date of the re-check"
+   ],
+   "basis": "AAP and EFP periodontitis classification; EFP treatment guideline; SDCEP periodontal guidance; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.crown_preparation",
+   "name": "Crown treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A tooth is prepared for a crown, or a finished crown is seated and cemented.",
+   "sections": [
+    {
+     "title": "Visit step",
+     "as": "text",
+     "holds": "Whether this visit is the preparation, the seating or both on one day."
+    },
+    {
+     "title": "Medical history update",
+     "as": "text",
+     "holds": "Changes in health, medicines and allergies since the last visit, and any blood pressure taken."
+    },
+    {
+     "title": "Diagnosis and reason for treatment",
+     "as": "text",
+     "holds": "The tooth, the damage, the remaining structure, any root canal and the image that shows it."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The options, risks and benefits discussed and the patient's agreement."
+    },
+    {
+     "title": "Local anesthesia",
+     "as": "table",
+     "columns": [
+      "Anesthetic",
+      "Vasoconstrictor",
+      "Amount",
+      "Technique and site"
+     ],
+     "holds": "Each anesthetic given, with strength and amount."
+    },
+    {
+     "title": "Buildup",
+     "as": "text",
+     "holds": "The core or post placed and why it was needed."
+    },
+    {
+     "title": "Treatment description",
+     "as": "text",
+     "holds": "The preparation, tissue control, impression or scan and temporary crown; or the fit, contacts, margins and bite at seating."
+    },
+    {
+     "title": "Crown details",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Material",
+      "Shade",
+      "Laboratory",
+      "Cement"
+     ],
+     "holds": "One row for each crown."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Postoperative instructions",
+     "as": "text",
+     "holds": "The instructions given, spoken or written, and the warning signs reviewed."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "What is planned next and when."
+    }
+   ],
+   "ask": [
+    "The tooth",
+    "Why a crown is needed instead of a filling",
+    "The amount of tooth left and any buildup",
+    "The crown material and shade",
+    "The date of the earlier crown when it is replaced",
+    "The cement used"
+   ],
+   "basis": "ADA dental record guidance; UK FGDP record-keeping guidelines; ADA procedure volume by category; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.tooth_extraction",
+   "name": "Tooth extraction treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An erupted tooth is removed with elevators and forceps, without cutting bone or raising a flap.",
+   "sections": [
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Health conditions, medicines and allergies, or what changed since the last visit."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, oxygen level, height and weight as measured."
+    },
+    {
+     "title": "Diagnosis and reason for treatment",
+     "as": "text",
+     "holds": "The tooth, why it is being removed, the choices and the image reviewed."
+    },
+    {
+     "title": "Consent and tooth check",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient and tooth before starting."
+    },
+    {
+     "title": "Local anesthesia",
+     "as": "table",
+     "columns": [
+      "Anesthetic",
+      "Vasoconstrictor",
+      "Amount",
+      "Technique and site"
+     ],
+     "holds": "Each anesthetic given, with strength and amount."
+    },
+    {
+     "title": "Teeth removed",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Roots complete",
+      "Socket care",
+      "Sutures"
+     ],
+     "holds": "One row for each tooth removed."
+    },
+    {
+     "title": "Treatment description",
+     "as": "text",
+     "holds": "How the tooth was removed, the socket care, any graft and the control of bleeding."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Prescriptions",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Quantity"
+     ],
+     "holds": "Each medicine prescribed."
+    },
+    {
+     "title": "Postoperative instructions",
+     "as": "text",
+     "holds": "The instructions given, spoken or written, and the warning signs reviewed."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "What is planned next and when."
+    }
+   ],
+   "ask": [
+    "The tooth",
+    "Why the tooth could not be kept",
+    "Blood thinners or bone medicines",
+    "The anesthetic and the amount",
+    "Whether the whole tooth and roots came out",
+    "How the bleeding was controlled"
+   ],
+   "basis": "ADA dental record guidance; WHO surgical safety checklist principles; ADA procedure volume by category; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.root_canal_treatment",
+   "name": "Root canal treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The pulp is removed and the root canals of a tooth are cleaned, shaped or filled.",
+   "sections": [
+    {
+     "title": "Medical history update",
+     "as": "text",
+     "holds": "Changes in health, medicines and allergies since the last visit, and any blood pressure taken."
+    },
+    {
+     "title": "Chief complaint and history",
+     "as": "text",
+     "holds": "The symptoms, their course and earlier treatment of the tooth."
+    },
+    {
+     "title": "Tooth tests",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Cold",
+      "Percussion",
+      "Palpation",
+      "Bite",
+      "Probing",
+      "Mobility"
+     ],
+     "holds": "The tests for the tooth and the comparison teeth."
+    },
+    {
+     "title": "Radiographs",
+     "as": "table",
+     "columns": [
+      "Image",
+      "Date",
+      "Area",
+      "Findings"
+     ],
+     "holds": "Each image taken or reviewed, why it was taken and what it shows."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The tooth with its pulp diagnosis and its apical diagnosis."
+    },
+    {
+     "title": "Consent and prognosis",
+     "as": "text",
+     "holds": "The choices, risks, expected outcome and the patient's agreement."
+    },
+    {
+     "title": "Local anesthesia",
+     "as": "table",
+     "columns": [
+      "Anesthetic",
+      "Vasoconstrictor",
+      "Amount",
+      "Technique and site"
+     ],
+     "holds": "Each anesthetic given, with strength and amount."
+    },
+    {
+     "title": "Isolation and access",
+     "as": "text",
+     "holds": "The rubber dam, the access and the canals found."
+    },
+    {
+     "title": "Canal details",
+     "as": "table",
+     "columns": [
+      "Canal",
+      "Working length",
+      "Reference point",
+      "Final size",
+      "Filling and sealer"
+     ],
+     "holds": "One row for each canal."
+    },
+    {
+     "title": "Treatment description",
+     "as": "text",
+     "holds": "The cleaning, shaping, irrigation, medicine left between visits and canal filling."
+    },
+    {
+     "title": "Temporary or final restoration",
+     "as": "text",
+     "holds": "What closed the tooth at the end of the visit."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Postoperative instructions",
+     "as": "text",
+     "holds": "The instructions given, spoken or written, and the warning signs reviewed."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "What is planned next and when."
+    }
+   ],
+   "ask": [
+    "The tooth",
+    "The pulp and apical diagnosis",
+    "The working length of each canal and how it was found",
+    "Rubber dam use",
+    "Whether treatment was finished today",
+    "The final restoration needed and by when"
+   ],
+   "basis": "AAE Treatment Standards 2019 and endodontic record guidance; European Society of Endodontology quality guidelines; rank by judgment"
+  },
+  {
+   "id": "dentistry-oral-surgery.surgical_extraction_wisdom_teeth",
+   "name": "Surgical tooth removal operative note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Impacted wisdom teeth or other teeth are removed with a flap, bone removal or cutting the tooth, often with sedation.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with each tooth."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with each tooth."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its tooth or site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, any assistants and who gave the anesthesia."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "The symptoms, disease or risk, the imaging findings and why removal was chosen."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Health conditions, medicines and allergies, or what changed since the last visit."
+    },
+    {
+     "title": "Assessment before sedation",
+     "as": "text",
+     "holds": "The ASA class, the airway examination and when the patient last ate and drank, when sedation was used."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and tooth."
+    },
+    {
+     "title": "Sedation and anesthesia",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each sedative and local anesthetic given."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Blood pressure",
+      "Pulse",
+      "Oxygen level",
+      "Breathing rate"
+     ],
+     "holds": "The readings before, during and after sedation."
+    },
+    {
+     "title": "Teeth removed",
+     "as": "table",
+     "columns": [
+      "Tooth",
+      "Impaction",
+      "Bone removed",
+      "Tooth sectioned",
+      "Findings"
+     ],
+     "holds": "One row for each tooth."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: flap, bone removal, sectioning, removal, cleaning, graft and closure, with any nerve or sinus seen."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as the surgeon stated it."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "What was removed and where it was sent, or that the surgeon said there was none."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end, the recovery check before leaving, when the patient left and with whom."
+    },
+    {
+     "title": "Prescriptions",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Quantity"
+     ],
+     "holds": "Each medicine prescribed."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "The care instructions, warning signs and follow-up."
+    }
+   ],
+   "ask": [
+    "Each tooth and how it was impacted",
+    "Bone removal and tooth sectioning for each tooth",
+    "How close the root is to the nerve or sinus",
+    "The sedation start and end times",
+    "The ASA class, airway examination and fasting time before sedation",
+    "The nerve injury risk discussed",
+    "Blood thinners or bone medicines",
+    "Who took the patient home after sedation"
+   ],
+   "basis": "Joint Commission operative report elements; AAOMS parameters of care and third molar papers; RCS England third molar guidance; wisdom tooth claims study"
+  }
+ ]
+}

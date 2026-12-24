@@ -1,0 +1,1013 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "urology",
+ "name": "Urology",
+ "types": [
+  {
+   "id": "urology.follow_up_visit",
+   "name": "Urology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established urology patient returns for a known problem: prostate, stones, cancer check, bladder symptoms, results or after surgery.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The problem or result that brings the patient back."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since the last visit: urinary symptoms, blood in urine, pain, infections, response to and side effects of treatment."
+    },
+    {
+     "title": "Symptom scores",
+     "as": "text",
+     "holds": "Each questionnaire used, with score and bother as stated."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Measurements taken at this visit, each with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "The parts examined and what was found, with side."
+    },
+    {
+     "title": "Office tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Urinalysis, bladder residual, urine flow and other tests done today."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "PSA, creatinine, testosterone, cultures or others over time."
+    },
+    {
+     "title": "Imaging and pathology reviewed",
+     "as": "text",
+     "holds": "Each study or pathology report reviewed, with date and main finding."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: medicines, tests, procedures, surveillance."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return, tests needed before then, what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "PSA value and date",
+    "Bladder residual after voiding",
+    "Symptom score",
+    "Side of the problem",
+    "Cancer stage and risk group when followed for cancer",
+    "Blood thinner use before a procedure",
+    "Total time, if billing by time"
+   ],
+   "basis": "NAMCS 2015-16 urology fact sheet (progress visit leads visit reasons; urinalysis, ultrasound, PSA lead services); AMA/CMS office visit documentation rules; PRSB outpatient letter standard"
+  },
+  {
+   "id": "urology.new_patient_visit",
+   "name": "New patient urology visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first urology visit or consultation, such as for raised PSA, blood in urine, stones, voiding trouble, infection or a scrotal problem.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit and who referred the patient."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, course, severity, side, past tests and treatments."
+    },
+    {
+     "title": "Urinary and sexual history",
+     "as": "text",
+     "holds": "Storage and emptying symptoms, leakage, infections, stones, blood in urine, sexual function, scores as stated."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "text",
+     "holds": "Past illnesses and operations, above all urologic, pelvic and abdominal."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family prostate, kidney, bladder cancer or stones; tobacco amount, work exposures, fluids."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Measurements taken at this visit, each with its unit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Abdomen, flank, genital and prostate or pelvic findings as examined, with side."
+    },
+    {
+     "title": "Office tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Urinalysis, bladder residual, urine flow and other tests done today."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "PSA, kidney function, cultures, imaging and pathology."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: tests, treatment choices, shared decisions, referrals."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "Tobacco use and amount",
+    "Side of the problem",
+    "Blood thinner use",
+    "Family history of urologic cancer",
+    "PSA history with dates",
+    "Visible or microscopic blood in urine",
+    "Bladder residual after voiding",
+    "Total time, if billing by time"
+   ],
+   "basis": "NAMCS 2015-16 urology fact sheet (about 23 million visits a year); AMA/CMS office visit documentation rules; EAU guidelines; PRSB outpatient letter standard"
+  },
+  {
+   "id": "urology.cystoscopy",
+   "name": "Cystoscopy report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A scope look at the urethra and bladder, mostly in the office, with or without a small biopsy or stent removal; no tumor resection.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the exam was done, including any cancer history and last exam."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Flexible or rigid cystoscopy and anything done with it."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent talk (risks, benefits, choices) and the check of patient, procedure and side."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "Numbing or sedation used, antibiotic if given, urine check before the exam."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, scope used, blue light or other enhanced imaging if used."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Finding"
+     ],
+     "holds": "Urethra, sphincter, prostate, bladder neck, each ureteral opening, bladder walls, dome and base."
+    },
+    {
+     "title": "Lesions",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Size",
+      "Number",
+      "Appearance"
+     ],
+     "holds": "Each tumor, red patch, stone or other lesion seen."
+    },
+    {
+     "title": "Additional procedures",
+     "as": "text",
+     "holds": "Biopsy, burning, dilation, stent removal, washing or cytology done, with side."
+    },
+    {
+     "title": "Bladder residual",
+     "as": "text",
+     "holds": "Amount left after voiding, if measured."
+    },
+    {
+     "title": "Specimens",
+     "as": "list",
+     "holds": "Each specimen, its site and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, as stated by the doctor."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The doctor's conclusions, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Treatment, next exam date, imaging, pathology follow-up, instructions."
+    }
+   ],
+   "ask": [
+    "Reason for the exam",
+    "Size, number and place of any lesion",
+    "Whether both ureteral openings were seen",
+    "Side of any stent removed",
+    "Prostate or urethral narrowing",
+    "When the next surveillance exam is due"
+   ],
+   "basis": "Hooker 2024 BMC Urology (bladder and urethra endoscopy among most performed Medicare urology procedures 2021); AUA/SUO and EAU bladder cancer guidelines"
+  },
+  {
+   "id": "urology.renal_bladder_ultrasound",
+   "name": "Renal and bladder ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "An ultrasound of the kidneys and bladder is read, for stones, swelling, a mass, blood in urine or poor emptying.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Areas scanned, Doppler if used, any limit on the view."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier imaging used for comparison, with dates."
+    },
+    {
+     "title": "Kidney measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right kidney",
+      "Left kidney"
+     ],
+     "holds": "Length, cortical thickness and other sizes for each kidney."
+    },
+    {
+     "title": "Right kidney",
+     "as": "text",
+     "holds": "Texture, swelling, stones, cysts, masses."
+    },
+    {
+     "title": "Left kidney",
+     "as": "text",
+     "holds": "Texture, swelling, stones, cysts, masses."
+    },
+    {
+     "title": "Stones and masses",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Location",
+      "Size",
+      "Description"
+     ],
+     "holds": "Each stone, cyst or mass measured."
+    },
+    {
+     "title": "Ureters",
+     "as": "text",
+     "holds": "Any widening seen and ureteral jets, by side."
+    },
+    {
+     "title": "Bladder",
+     "as": "text",
+     "holds": "Wall, filling, contents, any lesion."
+    },
+    {
+     "title": "Bladder volumes",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Volume"
+     ],
+     "holds": "Volume before and after voiding."
+    },
+    {
+     "title": "Prostate",
+     "as": "text",
+     "holds": "Size and shape when it was seen."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Further imaging or follow-up advised."
+    }
+   ],
+   "ask": [
+    "Side and size of each finding",
+    "Grade of any kidney swelling",
+    "Bladder volume before and after voiding",
+    "Prior study used for comparison",
+    "Parts not seen well"
+   ],
+   "basis": "NAMCS 2015-16 urology fact sheet (ultrasound a top 5 service); AIUM documentation parameter; AIUM/ACR kidney and bladder ultrasound parameters; EAU urological imaging guidance"
+  },
+  {
+   "id": "urology.prostate_biopsy",
+   "name": "Prostate biopsy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Needle biopsy of the prostate with ultrasound or MRI guidance, through the perineum or rectum, with cores listed by site.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "PSA, exam or MRI finding that led to the biopsy, and past biopsies."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Route, guidance, and whether cores were systematic, targeted or both."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent talk (risks, benefits, choices) and the check of patient, procedure and side."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Blood thinner handling, antibiotic and timing, rectal swab or cleansing, urine check."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia or sedation and who gave it."
+    },
+    {
+     "title": "Prostate measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Size in each direction, volume, PSA and PSA density as stated."
+    },
+    {
+     "title": "Ultrasound and exam findings",
+     "as": "text",
+     "holds": "Prostate texture, lesions, median lobe, seminal vesicles, rectal exam."
+    },
+    {
+     "title": "Targets",
+     "as": "table",
+     "columns": [
+      "Target",
+      "Location",
+      "Side",
+      "Size",
+      "PI-RADS category",
+      "Cores"
+     ],
+     "holds": "Each MRI target sampled."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order, needle, fusion method, tolerance."
+    },
+    {
+     "title": "Cores and specimens",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Side",
+      "Cores"
+     ],
+     "holds": "Each labeled container and the number of cores in it."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The amount the doctor states, with its unit."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, as stated by the doctor."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Aftercare, warning signs, when pathology is reviewed and with whom."
+    }
+   ],
+   "ask": [
+    "Route: transperineal or transrectal",
+    "Total number of cores",
+    "MRI target and its category",
+    "Prostate volume",
+    "Antibiotic given and when",
+    "Blood thinner handling",
+    "Latest PSA and date"
+   ],
+   "basis": "AUA/SUO early detection of prostate cancer guideline; EAU prostate cancer guideline; PI-RADS; Medicare urology claims analysis; rank is judgment"
+  },
+  {
+   "id": "urology.vasectomy",
+   "name": "Vasectomy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Male sterilization by cutting and closing the vas deferens on both sides, usually in the office.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The patient's wish for permanent birth control."
+    },
+    {
+     "title": "Counseling, consent and time-out",
+     "as": "text",
+     "holds": "Permanence, other choices, failure, pain and bleeding risk, need for other birth control until cleared, consent date; check of patient and procedure."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Vasectomy and the sides treated."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Numbing medicine, amount, technique, any sedation."
+    },
+    {
+     "title": "Exam findings",
+     "as": "text",
+     "holds": "Each vas and testis as felt, and any past groin or scrotal surgery."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Vas isolation, opening, segment handling, and how each end was closed, for each side."
+    },
+    {
+     "title": "Occlusion by side",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Occlusion method",
+      "Fascial interposition",
+      "Segment removed"
+     ],
+     "holds": "How the right and the left vas were closed."
+    },
+    {
+     "title": "Specimens",
+     "as": "list",
+     "holds": "Each specimen, its site and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The amount the doctor states, with its unit."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, as stated by the doctor."
+    },
+    {
+     "title": "Aftercare instructions",
+     "as": "list",
+     "holds": "Rest, support, pain relief, return to work and sex, warning signs."
+    },
+    {
+     "title": "Semen analysis plan",
+     "as": "text",
+     "holds": "When the sample is due, how it is given, who tells the patient the result."
+    }
+   ],
+   "ask": [
+    "That both sides were done",
+    "How each vas was closed",
+    "That other birth control is needed until clearance",
+    "When the semen test is due",
+    "Consent form date, where a payer requires a waiting period",
+    "Whether a segment was sent to pathology"
+   ],
+   "basis": "AUA vasectomy guideline (2026); claims study (about 527,000 US vasectomies in 2015, most by urologists); EAU sexual and reproductive health guideline"
+  },
+  {
+   "id": "urology.ureteroscopy",
+   "name": "Ureteroscopy and stone treatment operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A scope passed up the ureter or kidney to break, remove or look for a stone, often with laser and a stent.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the procedure."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Each part done, with side: ureteroscopy, laser, basket, x-ray study, stent."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, each assistant and the part they played."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia or sedation and who gave it."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, stone details on imaging, past treatment, urine culture, why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent talk (risks, benefits, choices) and the check of patient, procedure and side."
+    },
+    {
+     "title": "Stones",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Location",
+      "Size",
+      "Treatment",
+      "Result"
+     ],
+     "holds": "Each stone treated or left."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Urethra, bladder, ureter and kidney as seen, swelling, narrowing, tumor, ureter injury."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: wires, access sheath, scope, laser and settings if stated, basket, final look."
+    },
+    {
+     "title": "Imaging used",
+     "as": "text",
+     "holds": "Fluoroscopy and contrast study findings and x-ray time."
+    },
+    {
+     "title": "Stent",
+     "as": "text",
+     "holds": "Side, size, length, string or no string, or that no stent was used, as stated."
+    },
+    {
+     "title": "Stone-free status",
+     "as": "text",
+     "holds": "What remained at the end, as judged by the surgeon."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The amount the doctor states, with its unit."
+    },
+    {
+     "title": "Specimens",
+     "as": "list",
+     "holds": "Each specimen, its site and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, as stated by the doctor."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where they went."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Stent removal date and method, imaging, stone analysis, prevention, medicines."
+    }
+   ],
+   "ask": [
+    "Side",
+    "Stone size and location",
+    "Whether fragments remain",
+    "Stent left in and its removal date",
+    "Urine culture before surgery",
+    "Whether the stone was in the ureter, the kidney or both",
+    "Antibiotic given"
+   ],
+   "basis": "Joint Commission operative report elements; AUA surgical management of stones guideline (2026); EAU urolithiasis guideline; ambulatory urology surgery and stone trend studies"
+  },
+  {
+   "id": "urology.urodynamics",
+   "name": "Urodynamic study report",
+   "kind": "report",
+   "coded": true,
+   "when": "Bladder pressure and flow testing is read: uroflow, filling cystometry, leak pressure, pressure-flow and muscle activity.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and the question the test should answer."
+    },
+    {
+     "title": "Relevant history",
+     "as": "text",
+     "holds": "Neurologic disease, surgery, bladder medicines, voiding diary, urine check."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Tests done, position, catheters, filling fluid and rate, how leakage was provoked, imaging if used."
+    },
+    {
+     "title": "Uroflow and residual",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Voided volume, peak and average flow, time, residual."
+    },
+    {
+     "title": "Filling cystometry",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Volume",
+      "Detrusor pressure",
+      "Comment"
+     ],
+     "holds": "First sensation, desires to void, urgency, involuntary contractions, leakage, capacity."
+    },
+    {
+     "title": "Compliance and detrusor activity",
+     "as": "text",
+     "holds": "Bladder stretch during filling and any unwanted contraction."
+    },
+    {
+     "title": "Leak point pressures",
+     "as": "table",
+     "columns": [
+      "Maneuver",
+      "Volume",
+      "Pressure",
+      "Leakage"
+     ],
+     "holds": "Each cough or strain test."
+    },
+    {
+     "title": "Pressure-flow study",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Detrusor pressure at peak flow, peak flow, voided volume, residual, any index stated."
+    },
+    {
+     "title": "Sphincter activity",
+     "as": "text",
+     "holds": "Muscle signal during filling and voiding."
+    },
+    {
+     "title": "Fluoroscopy",
+     "as": "text",
+     "holds": "Bladder outline, neck, reflux, site of blockage, when imaging was used."
+    },
+    {
+     "title": "Test quality",
+     "as": "text",
+     "holds": "Signal quality, artifacts, and whether the test reproduced the usual symptoms."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, as stated by the doctor."
+    },
+    {
+     "title": "Urodynamic diagnosis",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Treatment or further tests advised."
+    }
+   ],
+   "ask": [
+    "Whether the usual symptoms were reproduced",
+    "Volume and pressure at any leak",
+    "Residual after voiding",
+    "Prolapse reduced or not during testing",
+    "Bladder medicines stopped or continued",
+    "Signal quality or artifacts"
+   ],
+   "basis": "ICS Good Urodynamic Practices and Terms 2016; AUA/SUFU adult urodynamics guideline; rank is judgment"
+  },
+  {
+   "id": "urology.turbt",
+   "name": "Bladder tumor resection operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Transurethral resection of a bladder tumor in the operating room, with tumor size, number, depth and completeness.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the procedure."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Resection and anything done with it: biopsies, stent, medicine placed in the bladder."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, each assistant and the part they played."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia or sedation and who gave it."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "How the tumor was found, first or repeat resection, past tumors and treatment."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent talk (risks, benefits, choices) and the check of patient, procedure and side."
+    },
+    {
+     "title": "Exam under anesthesia",
+     "as": "text",
+     "holds": "Findings before and after resection, including any mass and whether it was mobile."
+    },
+    {
+     "title": "Tumors",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Size",
+      "Number",
+      "Appearance",
+      "Resection"
+     ],
+     "holds": "Each tumor or group of tumors and how it was removed."
+    },
+    {
+     "title": "Bladder and urethra findings",
+     "as": "text",
+     "holds": "Urethra, prostate, both ureteral openings, suspicious flat areas, enhanced imaging."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: energy source, piecemeal or one-piece removal, base sampling, bleeding control."
+    },
+    {
+     "title": "Completeness and depth",
+     "as": "text",
+     "holds": "Whether all visible tumor was removed, how deep, whether muscle was sampled."
+    },
+    {
+     "title": "Medicine placed in the bladder",
+     "as": "text",
+     "holds": "Drug, dose, time and dwell, or the reason it was not given."
+    },
+    {
+     "title": "Specimens",
+     "as": "list",
+     "holds": "Each specimen, its site and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The amount the doctor states, with its unit."
+    },
+    {
+     "title": "Complications and perforation check",
+     "as": "text",
+     "holds": "Any complication and how it was handled, and what the surgeon stated about injury of the bladder wall."
+    },
+    {
+     "title": "Catheter and disposition",
+     "as": "text",
+     "holds": "Catheter, irrigation, patient's condition and where they went."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Pathology review, repeat resection, bladder treatment, next cystoscopy."
+    }
+   ],
+   "ask": [
+    "Size of the largest tumor",
+    "Number of tumors",
+    "Whether the resection was complete",
+    "Whether muscle was in the sample",
+    "Exam under anesthesia",
+    "Perforation seen or not",
+    "Bladder chemotherapy given, or why not",
+    "Involvement of a ureteral opening"
+   ],
+   "basis": "Joint Commission operative report elements; EAU non-muscle-invasive bladder cancer guideline and TURBT note audits; AUA/SUO guideline; rank is judgment"
+  },
+  {
+   "id": "urology.bladder_cancer_schedule",
+   "name": "Bladder cancer treatment and surveillance schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A dated plan for bladder instillations (BCG or chemotherapy) and later cystoscopy, cytology and imaging checks.",
+   "sections": [
+    {
+     "title": "Diagnosis and risk group",
+     "as": "text",
+     "holds": "Tumor stage, grade, date of last resection and risk group as stated."
+    },
+    {
+     "title": "Treatment plan",
+     "as": "text",
+     "holds": "Drug, whether a first course or maintenance, and the goal."
+    },
+    {
+     "title": "Instillation schedule",
+     "as": "table",
+     "columns": [
+      "Dose number",
+      "Date",
+      "Drug",
+      "Dose",
+      "Dwell time",
+      "Status"
+     ],
+     "holds": "Each planned or given bladder treatment."
+    },
+    {
+     "title": "Surveillance schedule",
+     "as": "table",
+     "columns": [
+      "Due date",
+      "Test",
+      "Purpose",
+      "Status"
+     ],
+     "holds": "Each cystoscopy, urine cytology and upper tract image."
+    },
+    {
+     "title": "Checks before each dose",
+     "as": "list",
+     "holds": "Urine, fever, visible blood, catheter injury and medicines to check, as the doctor lists them."
+    },
+    {
+     "title": "Hold or change rules",
+     "as": "text",
+     "holds": "When the doctor wants a dose delayed, lowered or stopped."
+    },
+    {
+     "title": "Patient instructions",
+     "as": "list",
+     "holds": "Holding the medicine, toilet care, side effects and when to call."
+    },
+    {
+     "title": "Responsible clinician",
+     "as": "text",
+     "holds": "Who orders, gives and tracks the plan."
+    }
+   ],
+   "ask": [
+    "Date and result of the last resection",
+    "Risk group",
+    "Dose strength of each treatment",
+    "First course or maintenance",
+    "Date of the next cystoscopy",
+    "Date of the next upper tract imaging",
+    "When to hold a dose"
+   ],
+   "basis": "AUA/SUO non-muscle-invasive bladder cancer guideline (2026 amendment); EAU guideline; its place in the ten is judgment"
+  }
+ ]
+}

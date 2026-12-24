@@ -8,11 +8,11 @@ middleware sets its value with setdefault (studio/access.py SecurityHeadersMiddl
 another practice's and a signed-out visitor's answers included, and CPT Studio's own shell.
 
 The shell holds no PHI: the page timer's seconds and the session's tag (request.cpt_page, studio/sessions.py), the
-enabled templates as the Dictate screen shows them (id, version, title, the speaking cues, the two Dictate lines), Auto's
-two lines (lane B's B2, A7: AUTO_LINES), the doctor's own name to print, the two rolls' lengths and the worklet's
-address. Everything about a dictation reaches the page through Dictation's recorded API reads. The page keeps the
-site's Content-Security-Policy: playback decodes the fetched recording with the Web Audio API, so no media source is
-needed (SPEC:708).
+library as this practice sees it (dictation.library.ordered: every type by name; the speaking cues of the practice's own
+specialties and of the general documents and schedules), the two lines of the Dictate screen, the doctor's own name to
+print, the two rolls' lengths and the worklet's address. Everything about a dictation reaches the page through
+Dictation's recorded API reads. The page keeps the site's Content-Security-Policy: playback decodes the fetched recording
+with the Web Audio API, so no media source is needed.
 """
 import json
 
@@ -24,60 +24,45 @@ from . import access, library
 from .models import PrintName
 
 PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()'
-# Lane B's B2, A7 (BUILD-PLAN 2.2; the lead's D777): the Dictate screen's two lines while Auto is chosen - the screen
-# opens in it (D777's Q1), and a dictation with no note type yet has no template's lines (the lines every offered type
-# shares are none): begin with the kind of note, one note per dictation; never say the patient's name or date of birth.
-# The page's own words, never sent to Fable; the second is the templates' own sentence for it
-AUTO_LINES = (
-    'Begin by saying what kind of note this is. One note per dictation: a second procedure or visit is dictated as its '
-    'own note.',
-    "Never say the patient's name or date of birth: they are typed above.")
+# the Dictate screen's two lines, whatever type is chosen
+SPEAKING_LINES = (
+    'Begin by saying what this is: a visit note, a procedure report, a letter, a schedule. One document per dictation.',
+    "The patient's name and date of birth are typed above; you do not need to say them.")
 
 
-def _value(record, name, default=None):
-    """A template record's field, whether lane T's loader gives a mapping or an object."""
-    if isinstance(record, dict):
-        return record.get(name, default)
-    return getattr(record, name, default)
+def _type(kind, cued) -> dict:
+    """A type as the page's picker holds it: with ``cued``, what such a document usually holds and what doctors forget."""
+    shown = {'id': kind.id, 'version': kind.version, 'name': kind.name, 'kind': kind.kind, 'coded': kind.coded}
+    if cued:
+        shown.update(sections=[section['title'] for section in kind.sections], ask=list(kind.ask))
+    return shown
 
 
-def template_summary(record):
-    """What the Dictate screen shows of one enabled template (SPEC 3.7's format, revision 5's V1-D-21 and V1-D-26):
-    its id and version (what the start sends), its picker title, the speaking cue of each section in order (its title and
-    its `speak` text; no pre-filled text), the Dictate screen's lines the template carries as data, and whether its note
-    is sent for coding (`coded`: false for a letter, SPEC 3.7, so the Sign box never says a letter goes to coding).
-    Nothing else of the template reaches the page."""
-    cues = []
-    for section in _value(record, 'sections', ()) or ():
-        title = _value(section, 'title', '')
-        if isinstance(title, str) and title:
-            speak = _value(section, 'speak', '')
-            cues.append({'title': title, 'cue': speak if isinstance(speak, str) else ''})
-    lines = [line for line in (_value(record, 'dictate_lines', ()) or ()) if isinstance(line, str)]
-    return {'id': str(_value(record, 'id')), 'version': int(_value(record, 'version')),
-            'title': str(_value(record, 'title', '')), 'cues': cues, 'lines': lines,
-            'coded': _value(record, 'goes_to_coding', True) is not False}
+def library_groups(own) -> list:
+    """The library as a practice of the specialties ``own`` sees it: [{'slug', 'name', 'own', 'types'}] in order, the
+    cues only for its own and the shared groups (`own` true)."""
+    groups = []
+    for slug, name, types in library.ordered(own):
+        near = slug in own or slug in library.SHARED
+        groups.append({'slug': slug, 'name': name, 'own': near, 'types': [_type(kind, near) for kind in types]})
+    return groups
 
 
 def page(request):
-    """The page shell: the page timer's seconds, the enabled templates (ids, titles, speaking cues, the two Dictate
-    lines), Auto's two lines, the doctor's own name to print; no PHI. Only the gate's admitted doctor reaches it
-    (request.dictation_membership); a request without one is refused as an unknown URL, never served."""
+    """The page shell (the module); no PHI. Only the gate's admitted doctor reaches it (request.dictation_membership); a
+    request without one is refused as an unknown URL, never served."""
     membership = getattr(request, 'dictation_membership', None)
     if membership is None:
         raise Http404()
     if request.method not in ('GET', 'HEAD'):
         return HttpResponseNotAllowed(['GET', 'HEAD'])
-    # the templates the practice is offered (dictation.library.offered: each of its specialties' own - D572, DESIGN 9.3
-    # (b) - then the general set every practice is offered, D562)
-    templates = [template_summary(record) for record in
-                 library.enabled_templates(access.specialties(membership.workspace))]
-    # the latest row is in force (V1-D-3); it is the doctor's own name, shown back to him as "Signed as <name>"
+    # the latest row is in force (V1-D-3); it is the doctor's own name, shown back to them as "Signed as <name>"
     name = PrintName.objects.filter(membership=membership).order_by('-id').values_list('name', flat=True).first()
     context = {
         **getattr(request, 'cpt_page', {}),
-        'templates_json': json.dumps(templates, ensure_ascii=False, separators=(',', ':')),
-        'auto_lines_json': json.dumps(list(AUTO_LINES), ensure_ascii=False, separators=(',', ':')),
+        'library_json': json.dumps(library_groups(access.specialties(membership.workspace)), ensure_ascii=False,
+                                   separators=(',', ':')),
+        'lines_json': json.dumps(SPEAKING_LINES, ensure_ascii=False, separators=(',', ':')),
         'print_name': name or '',
         'preroll_ms': settings.DICTATION_PREROLL_MS,
         'postroll_ms': settings.DICTATION_POSTROLL_MS,

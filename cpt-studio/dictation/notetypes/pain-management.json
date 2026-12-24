@@ -1,0 +1,1066 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "pain-management",
+ "name": "Pain management",
+ "types": [
+  {
+   "id": "pain-management.followup_visit",
+   "name": "Pain management follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established pain patient returns for review of pain, medicines including opioids, or the response to a procedure.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient returned and which pain is followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change in pain, site, side, function, sleep and mood, new weakness or numbness, and new treatment."
+    },
+    {
+     "title": "Pain and function scores",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Today",
+      "Last visit",
+      "Baseline"
+     ],
+     "holds": "Pain now, average, worst and least, and named function scores, as said."
+    },
+    {
+     "title": "Response to procedures",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure and level",
+      "Side",
+      "Percent relief",
+      "How long"
+     ],
+     "holds": "Each recent procedure and the relief and function gained."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Opioid monitoring",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Date",
+      "Result"
+     ],
+     "holds": "Prescription database review, urine drug test, daily morphine equivalent as said, agreement, naloxone and risk screen."
+    },
+    {
+     "title": "Benefit, side effects and safety",
+     "as": "text",
+     "holds": "What the medicines let the patient do, side effects, misuse concerns and safe storage."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Focused spine, joint and nerve findings by side, gait, and alertness."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Read by"
+     ],
+     "holds": "Each image, laboratory test, study or outside record reviewed, and who read it; say when the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, tests and why they are ordered, referrals, counseling and follow-up. Planned work stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the date of the visit and what they covered, if the doctor said them."
+    }
+   ],
+   "ask": [
+    "Pain score and the scale used",
+    "What the patient can do now that was not possible before",
+    "Percent relief from the last procedure and how long",
+    "Date the prescription database was checked",
+    "Last urine drug test and result",
+    "Daily morphine equivalent",
+    "Naloxone offered",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CDC 2022 opioid guideline; CMS and AMA office visit guidelines; UK FPM core standards; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.epidural_steroid_injection",
+   "name": "Epidural steroid injection report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Steroid was injected into the epidural space: interlaminar, transforaminal (nerve root) or caudal.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The diagnosis treated, with sides and levels as said."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Radiating pain, its length, function lost, examination and imaging findings, and treatment tried."
+    },
+    {
+     "title": "Earlier injections",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure and level",
+      "Side",
+      "Percent relief",
+      "How long"
+     ],
+     "holds": "Each earlier procedure for this pain and the response."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "The procedure, each level and side, and who performed it."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "Informed consent, blood thinner and infection check, driver, allergy check and the time-out, as said."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Sedation or none as said, who gave it, medicines, times and monitoring."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, approach, needle, how the epidural space or foramen was reached, and test results."
+    },
+    {
+     "title": "Imaging guidance",
+     "as": "text",
+     "holds": "Type of imaging, views, contrast spread, and images saved."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Level",
+      "Side",
+      "Medication",
+      "Strength",
+      "Volume"
+     ],
+     "holds": "One row per medicine at each site, with contrast and local anesthetic, as said."
+    },
+    {
+     "title": "Pain scores",
+     "as": "table",
+     "columns": [
+      "When",
+      "Score",
+      "Activity"
+     ],
+     "holds": "Pain before and after the procedure on the same scale, with time after it and the activity tested."
+    },
+    {
+     "title": "Complications and condition",
+     "as": "text",
+     "holds": "Any problem and how it was handled, and the patient's strength and condition on leaving."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Instructions, pain diary, medicines to restart, next step and return date."
+    }
+   ],
+   "ask": [
+    "Approach, level and side",
+    "Contrast used and its spread, or why not used",
+    "Steroid name and dose",
+    "Percent relief and length from the last injection",
+    "Weeks of pain and treatment tried",
+    "Pain score before and after",
+    "Blood thinner held and since when",
+    "Images saved"
+   ],
+   "basis": "Medicare contractor epidural injection coverage policies and billing article; BPS/FPM 2020 spinal procedure record list; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.new_patient_visit",
+   "name": "Pain management new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "First pain clinic visit or consultation, with full pain history, earlier treatment, examination and a treatment plan.",
+   "sections": [
+    {
+     "title": "Reason for visit and referral",
+     "as": "text",
+     "holds": "The pain problem, who referred the patient and the question."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, cause, site, side, spread, quality, timing, what makes it worse or better, and warning signs asked about."
+    },
+    {
+     "title": "Pain and function scores",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Score",
+      "Notes"
+     ],
+     "holds": "Pain and function scores at this first visit, as said."
+    },
+    {
+     "title": "Effect on daily life",
+     "as": "text",
+     "holds": "Limits on work, walking, sleep, mood and self-care."
+    },
+    {
+     "title": "Previous treatment",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Dates or length",
+      "Response",
+      "Why stopped"
+     ],
+     "holds": "Therapy, medicines, injections and surgery tried."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past conditions, injuries and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Family, social and substance use history",
+     "as": "text",
+     "holds": "Work, support, legal claims, tobacco, alcohol, drug use and family history as said."
+    },
+    {
+     "title": "Mood and opioid risk screening",
+     "as": "text",
+     "holds": "Named screening tools with results, and mental health history."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor gave."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Spine, joint, muscle and nerve findings by side, provocative tests, gait and behavior."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Read by"
+     ],
+     "holds": "Each image, laboratory test, study or outside record reviewed, and who read it; say when the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Medicines, therapy, procedures planned with level and side, psychology, tests, goals and follow-up."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the date of the visit and what they covered, if the doctor said them."
+    }
+   ],
+   "ask": [
+    "Each treatment tried, how long and the result",
+    "Pain score and the scale used",
+    "Function goal agreed with the patient",
+    "Side and spread of the pain",
+    "Blood thinner use",
+    "Opioid risk screen and prescription database check",
+    "Date of imaging",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS and AMA office visit guidelines; CDC 2022 opioid guideline; UK FPM core standards; PRSB outpatient letter standard; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.facet_medial_branch_block",
+   "name": "Facet joint or medial branch block report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Local anesthetic, with or without steroid, was placed at medial branch nerves or in facet joints to test or treat spine pain; no heat.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The diagnosis treated, with sides and levels as said."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Pain along the spine, its length, function lost, examination findings, treatment tried, and other causes considered."
+    },
+    {
+     "title": "Purpose of the block",
+     "as": "text",
+     "holds": "First or second diagnostic block, or treatment, as said."
+    },
+    {
+     "title": "Earlier injections",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure and level",
+      "Side",
+      "Percent relief",
+      "How long"
+     ],
+     "holds": "Each earlier procedure for this pain and the response."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "The procedure, each level and side, and who performed it."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "Informed consent, blood thinner and infection check, driver, allergy check and the time-out, as said."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Sedation or none as said, who gave it, medicines, times and monitoring."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, needle, and target at each level."
+    },
+    {
+     "title": "Imaging guidance",
+     "as": "text",
+     "holds": "Type of imaging, views, contrast spread, and images saved."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Level or nerve",
+      "Side",
+      "Medication",
+      "Strength",
+      "Volume"
+     ],
+     "holds": "One row per medicine at each site, with contrast and local anesthetic, as said."
+    },
+    {
+     "title": "Response to the block",
+     "as": "table",
+     "columns": [
+      "Time after block",
+      "Pain score",
+      "Percent relief",
+      "Activity tested"
+     ],
+     "holds": "Pain before, and at each time after the block on the same scale."
+    },
+    {
+     "title": "Complications and condition",
+     "as": "text",
+     "holds": "Any problem and how it was handled, and the patient's strength and condition on leaving."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Instructions, pain diary, medicines to restart, next step and return date."
+    }
+   ],
+   "ask": [
+    "Diagnostic or treatment, and whether first or second",
+    "Pain score before and after on the same scale",
+    "Percent relief and how long it lasted",
+    "Joints or nerves treated, by level and side",
+    "Anesthetic name and volume at each level",
+    "Function or disability score",
+    "Why the joint was injected instead of the nerve"
+   ],
+   "basis": "Medicare contractor facet joint coverage policies; BPS/FPM 2020 spinal procedure record list; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.joint_injection",
+   "name": "Joint injection report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A knee, shoulder, hip or other limb joint or bursa was injected or drained; not a spine or sacroiliac joint.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The diagnosis treated, with the joint and side as said."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Joint pain, function lost, examination and imaging findings, and treatment tried."
+    },
+    {
+     "title": "Earlier injections and response",
+     "as": "text",
+     "holds": "Dates, medicine and how much and how long each helped."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "The procedure, each joint and side, and who performed it."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "Informed consent, blood thinner and infection check, driver, allergy check and the time-out, as said."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, approach, needle, and how the joint was entered."
+    },
+    {
+     "title": "Imaging guidance",
+     "as": "text",
+     "holds": "Ultrasound or fluoroscopy, needle seen in the joint, contrast, and images saved, when used."
+    },
+    {
+     "title": "Fluid removed",
+     "as": "text",
+     "holds": "Amount, look, and tests sent."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Joint",
+      "Side",
+      "Medication",
+      "Strength",
+      "Volume"
+     ],
+     "holds": "One row per medicine at each site, with contrast and local anesthetic, as said."
+    },
+    {
+     "title": "Pain scores",
+     "as": "table",
+     "columns": [
+      "When",
+      "Score",
+      "Activity"
+     ],
+     "holds": "Pain before and after the procedure on the same scale, with time after it and the activity tested."
+    },
+    {
+     "title": "Complications and condition",
+     "as": "text",
+     "holds": "Any problem and how it was handled, and the patient's strength and condition on leaving."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Instructions, pain diary, medicines to restart, next step and return date."
+    }
+   ],
+   "ask": [
+    "Which joint and which side",
+    "Medicine, strength and volume",
+    "Date of the last injection in this joint",
+    "Whether imaging was used and an image saved",
+    "Fluid amount and tests sent",
+    "Pain score before and after"
+   ],
+   "basis": "General procedure record elements (CMS, Joint Commission); BPS/FPM 2020 record list as a model; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.radiofrequency_ablation",
+   "name": "Radiofrequency ablation report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Heat or pulsed radiofrequency was applied to medial branch, sacral, genicular or other nerves after test blocks.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The diagnosis treated, with sides and levels as said."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The pain, function lost, treatment tried and why ablation was chosen."
+    },
+    {
+     "title": "Test blocks",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Level and side",
+      "Percent relief",
+      "How long"
+     ],
+     "holds": "Each test block that led to this treatment."
+    },
+    {
+     "title": "Earlier ablation and response",
+     "as": "text",
+     "holds": "Date, level, side, relief and how long it lasted."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "The procedure, each level and side, and who performed it."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "Informed consent, blood thinner and infection check, driver, allergy check and the time-out, as said. Include any pacemaker or other implanted device."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Sedation or none as said, who gave it, medicines, times and monitoring."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, grounding pad, skin preparation, probe and tip, and target at each level."
+    },
+    {
+     "title": "Imaging guidance",
+     "as": "text",
+     "holds": "Type of imaging, views, contrast spread, and images saved."
+    },
+    {
+     "title": "Nerve testing",
+     "as": "table",
+     "columns": [
+      "Nerve or level",
+      "Side",
+      "Sensory response",
+      "Motor response"
+     ],
+     "holds": "Stimulation at each site with settings and response."
+    },
+    {
+     "title": "Lesions",
+     "as": "table",
+     "columns": [
+      "Nerve or level",
+      "Side",
+      "Temperature",
+      "Time",
+      "Number"
+     ],
+     "holds": "One row per nerve treated."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Nerve or level",
+      "Side",
+      "Medication",
+      "Strength",
+      "Volume"
+     ],
+     "holds": "One row per medicine at each site, with contrast and local anesthetic, as said."
+    },
+    {
+     "title": "Pain scores",
+     "as": "table",
+     "columns": [
+      "When",
+      "Score",
+      "Activity"
+     ],
+     "holds": "Pain before and after the procedure on the same scale, with time after it and the activity tested."
+    },
+    {
+     "title": "Complications and condition",
+     "as": "text",
+     "holds": "Any problem and how it was handled, and the patient's strength and condition on leaving."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Instructions, pain diary, medicines to restart, next step and return date."
+    }
+   ],
+   "ask": [
+    "Percent relief and length after each test block",
+    "Each nerve and side treated",
+    "Temperature, time and number of lesions",
+    "Sensory and motor testing",
+    "Pacemaker or other implanted device",
+    "Relief and dates from an earlier ablation",
+    "Pain score before and after"
+   ],
+   "basis": "Medicare contractor facet joint coverage policies; BPS/FPM 2020 spinal procedure record list; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.sacroiliac_joint_injection",
+   "name": "Sacroiliac joint injection report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The sacroiliac joint, low back to buttock, was injected to test or treat pain.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The diagnosis treated, with sides and levels as said."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Pain site and length, function lost, treatment tried, and other causes considered."
+    },
+    {
+     "title": "Provocative tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each sacroiliac test and its result by side."
+    },
+    {
+     "title": "Purpose of the injection",
+     "as": "text",
+     "holds": "Diagnostic or treatment, and where it falls in the series, as said."
+    },
+    {
+     "title": "Earlier injections",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure and level",
+      "Side",
+      "Percent relief",
+      "How long"
+     ],
+     "holds": "Each earlier procedure for this pain and the response."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "The procedure, each level and side, and who performed it."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "Informed consent, blood thinner and infection check, driver, allergy check and the time-out, as said."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Sedation or none as said, who gave it, medicines, times and monitoring."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, needle and how the joint was entered."
+    },
+    {
+     "title": "Imaging guidance",
+     "as": "text",
+     "holds": "Type of imaging, views, contrast spread, and images saved."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Joint",
+      "Side",
+      "Medication",
+      "Strength",
+      "Volume"
+     ],
+     "holds": "One row per medicine at each site, with contrast and local anesthetic, as said."
+    },
+    {
+     "title": "Pain scores",
+     "as": "table",
+     "columns": [
+      "When",
+      "Score",
+      "Activity"
+     ],
+     "holds": "Pain before and after the procedure on the same scale, with time after it and the activity tested."
+    },
+    {
+     "title": "Complications and condition",
+     "as": "text",
+     "holds": "Any problem and how it was handled, and the patient's strength and condition on leaving."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Instructions, pain diary, medicines to restart, next step and return date."
+    }
+   ],
+   "ask": [
+    "Side",
+    "Which provocative tests were positive",
+    "Diagnostic or treatment",
+    "Contrast spread in the joint",
+    "Percent relief and length from the last injection",
+    "Medicine, strength and volume",
+    "Pain score before and after"
+   ],
+   "basis": "Medicare contractor spinal pain guidance; BPS/FPM 2020 spinal procedure record list; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.trigger_point_injection",
+   "name": "Trigger point injection note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Tender knots in one or more muscles were injected with anesthetic, steroid or a dry needle, usually in the office.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The diagnosis treated, with the muscle and side as said."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Muscle pain, function lost and treatment tried."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Taut bands, tender spots, spread of pain and twitch, by muscle and side."
+    },
+    {
+     "title": "Earlier injections and response",
+     "as": "text",
+     "holds": "Dates, muscles, relief and how long."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "The procedure, each muscle and side, and who performed it."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "Informed consent, blood thinner and infection check, driver, allergy check and the time-out, as said."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, needle, and guidance if used."
+    },
+    {
+     "title": "Injection sites",
+     "as": "table",
+     "columns": [
+      "Muscle",
+      "Side",
+      "Number of sites",
+      "Medication",
+      "Strength",
+      "Volume"
+     ],
+     "holds": "One row per muscle injected."
+    },
+    {
+     "title": "Pain scores",
+     "as": "table",
+     "columns": [
+      "When",
+      "Score",
+      "Activity"
+     ],
+     "holds": "Pain before and after the procedure on the same scale, with time after it and the activity tested."
+    },
+    {
+     "title": "Complications and condition",
+     "as": "text",
+     "holds": "Any problem and how it was handled, and the patient's strength and condition on leaving."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Instructions, pain diary, medicines to restart, next step and return date."
+    }
+   ],
+   "ask": [
+    "Name of each muscle and side",
+    "Number of muscles injected",
+    "Medicine, strength and volume",
+    "Relief from the last injections",
+    "Treatment tried before",
+    "Pain score before and after"
+   ],
+   "basis": "Medicare contractor documentation practice for injections; general procedure record elements; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.spinal_cord_stimulator",
+   "name": "Spinal cord stimulator procedure report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Spinal cord stimulator leads or a generator were placed, revised or removed, as a trial or a permanent implant.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The pain diagnosis before the procedure."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after, or that it is the same if the doctor said so."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Trial, permanent implant, revision or removal; leads, generator, levels and sides; start and stop times as said."
+    },
+    {
+     "title": "Surgeon, assistants and anesthesia",
+     "as": "text",
+     "holds": "Who took part, and the type of anesthesia or sedation."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The pain, its length, treatments that failed, and why stimulation was chosen."
+    },
+    {
+     "title": "Psychological evaluation",
+     "as": "text",
+     "holds": "Date, who did it and the outcome."
+    },
+    {
+     "title": "Trial results",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Before trial",
+      "During trial"
+     ],
+     "holds": "Pain, function, sleep and medicine use, for a permanent implant."
+    },
+    {
+     "title": "Consent and safety check",
+     "as": "text",
+     "holds": "Informed consent, blood thinner and infection check, driver, allergy check and the time-out, as said. Include antibiotics."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, entry level, lead passage, final lead position, anchoring, tunneling, pocket site and closure."
+    },
+    {
+     "title": "Imaging guidance",
+     "as": "text",
+     "holds": "Type of imaging, views, contrast spread, and images saved."
+    },
+    {
+     "title": "Stimulation testing",
+     "as": "text",
+     "holds": "Coverage of the pain area, settings, and impedance check."
+    },
+    {
+     "title": "Devices",
+     "as": "table",
+     "columns": [
+      "Device",
+      "Position or level",
+      "Side",
+      "Model",
+      "Lot or serial number"
+     ],
+     "holds": "Each lead, generator and anchor placed or removed."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss as said."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue or device sent, or none if the doctor said so."
+    },
+    {
+     "title": "Complications and condition",
+     "as": "text",
+     "holds": "Any problem and how it was handled, and the patient's strength and condition on leaving."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Wound care, activity limits, antibiotics, programming, lead removal date for a trial, and follow-up."
+    }
+   ],
+   "ask": [
+    "Trial or permanent",
+    "Percent relief and function gained in the trial",
+    "Date of the psychological evaluation",
+    "Final lead tip level",
+    "Model and serial numbers",
+    "Antibiotic given and when",
+    "Side of the generator pocket",
+    "Treatments that failed before"
+   ],
+   "basis": "Medicare spinal neurostimulator coverage policy and documentation list; CMS and Joint Commission operative report elements; CMS provider file 2024"
+  },
+  {
+   "id": "pain-management.medication_taper_schedule",
+   "name": "Pain medication taper schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A dated step-by-step plan to lower, switch or raise an opioid or other pain medicine, for the patient to follow.",
+   "sections": [
+    {
+     "title": "Medicine and reason",
+     "as": "text",
+     "holds": "The medicine, current dose, and why the dose is being changed, as agreed with the patient."
+    },
+    {
+     "title": "Dose schedule",
+     "as": "table",
+     "columns": [
+      "Dates or week",
+      "Medicine",
+      "Dose",
+      "How often",
+      "Total each day"
+     ],
+     "holds": "One row per step exactly as said; daily totals only if the doctor gave them."
+    },
+    {
+     "title": "Goal",
+     "as": "text",
+     "holds": "The dose or function aimed for and when the plan will be reviewed or paused."
+    },
+    {
+     "title": "Withdrawal and other symptoms",
+     "as": "list",
+     "holds": "What to expect, medicines to ease it, and when to call."
+    },
+    {
+     "title": "Other pain treatment",
+     "as": "text",
+     "holds": "Therapy, other medicines, procedures and support during the change."
+    },
+    {
+     "title": "Safety",
+     "as": "text",
+     "holds": "Naloxone, risk after lost tolerance, other sedating medicines, storage and disposal, as said."
+    },
+    {
+     "title": "Check-ins",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Visit or call",
+      "What will be checked"
+     ],
+     "holds": "Planned contacts during the schedule."
+    },
+    {
+     "title": "Who to call",
+     "as": "text",
+     "holds": "Contact for problems and in an emergency."
+    }
+   ],
+   "ask": [
+    "Current total daily dose",
+    "Start date",
+    "Size and spacing of each step",
+    "Whether the patient agrees with the plan",
+    "Naloxone provided",
+    "Dates of check-ins"
+   ],
+   "basis": "HHS 2019 guide on opioid dosage reduction; CDC 2022 opioid guideline; state tapering guides; place in the ten is judgment"
+  }
+ ]
+}

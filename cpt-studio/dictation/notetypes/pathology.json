@@ -1,0 +1,841 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "pathology",
+ "name": "Pathology",
+ "types": [
+  {
+   "id": "pathology.skin_biopsy",
+   "name": "Skin biopsy pathology report",
+   "kind": "report",
+   "coded": true,
+   "when": "A shave, punch or excision of skin is being reported, for a rash, mole or skin cancer.",
+   "sections": [
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Site",
+      "Side",
+      "Procedure"
+     ],
+     "holds": "One row for each container: body site, side, and shave, punch or excision."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "The clinical impression, how long it has been there, size, change and earlier biopsies."
+    },
+    {
+     "title": "Final diagnosis",
+     "as": "list",
+     "holds": "One entry for each part: site, side, procedure, then the diagnosis."
+    },
+    {
+     "title": "Tumor features",
+     "as": "table",
+     "columns": [
+      "Feature",
+      "Finding"
+     ],
+     "holds": "For a melanoma or other skin cancer: type, thickness, level, ulceration, mitotic rate, nerve or vessel invasion, lymph nodes if sent, and stage, as stated."
+    },
+    {
+     "title": "Margins",
+     "as": "text",
+     "holds": "The state of the side and deep edges for each part, with distance where measured."
+    },
+    {
+     "title": "Microscopic description",
+     "as": "text",
+     "holds": "What is seen under the microscope, for each part, when the pathologist gives it."
+    },
+    {
+     "title": "Special stains",
+     "as": "table",
+     "columns": [
+      "Part or block",
+      "Stain",
+      "Result"
+     ],
+     "holds": "Each stain or immunostain, the block it was done on, its result and the control if stated."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Reasoning, differential diagnosis, limits of the sample, match with the clinical picture and any advice."
+    },
+    {
+     "title": "Gross description",
+     "as": "text",
+     "holds": "For each container: label, fixative, number, size and color of the pieces, how they were cut and what was put in each block."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected result: who was told, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The exact body site and side",
+    "Whether the edges are clear, where it matters",
+    "Thickness, ulceration and mitotic rate for a melanoma",
+    "The clinical history or question",
+    "Who was told of a melanoma or other urgent result"
+   ],
+   "basis": "CAP and ICCR skin cancer datasets; RCPath skin tissue pathways; ADASP recommendations; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.gi_biopsy",
+   "name": "Gastrointestinal biopsy pathology report",
+   "kind": "report",
+   "coded": true,
+   "when": "Biopsies or polyps from the esophagus, stomach, small bowel, colon or rectum are being reported.",
+   "sections": [
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Site",
+      "Procedure",
+      "Endoscopic finding"
+     ],
+     "holds": "One row for each container: site or distance, biopsy or polyp removal, and what the endoscopist saw."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "The clinical question, relevant history, earlier biopsies and earlier treatment, as sent with the specimen."
+    },
+    {
+     "title": "Final diagnosis",
+     "as": "list",
+     "holds": "One entry for each part: site, side, procedure, then the diagnosis."
+    },
+    {
+     "title": "Polyps",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Site",
+      "Type",
+      "Size",
+      "Dysplasia",
+      "Margin"
+     ],
+     "holds": "One row for each polyp when polyps were sent."
+    },
+    {
+     "title": "Microscopic description",
+     "as": "text",
+     "holds": "What is seen under the microscope, for each part, when the pathologist gives it."
+    },
+    {
+     "title": "Special stains",
+     "as": "table",
+     "columns": [
+      "Part or block",
+      "Stain",
+      "Result"
+     ],
+     "holds": "Each stain or immunostain, the block it was done on, its result and the control if stated."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Reasoning, differential diagnosis, limits of the sample, match with the clinical picture and any advice."
+    },
+    {
+     "title": "Gross description",
+     "as": "text",
+     "holds": "For each container: label, fixative, number, size and color of the pieces, how they were cut and what was put in each block."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected result: who was told, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The site or distance of each part",
+    "The grade of dysplasia, if any",
+    "Whether H. pylori was looked for, and by which stain",
+    "Goblet cells, for a Barrett biopsy",
+    "Mismatch repair result for a cancer",
+    "The clinical history or question"
+   ],
+   "basis": "WHO digestive tumor classification; RCPath gastrointestinal tissue pathway; ADASP recommendations; CMS pathology quality measures; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.surgical_pathology",
+   "name": "Surgical pathology report",
+   "kind": "report",
+   "coded": true,
+   "when": "A biopsy or benign organ is being reported, such as breast core, gallbladder or uterus; not skin, gut biopsies, marrow, prostate cores or a cancer resection.",
+   "sections": [
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Site",
+      "Side",
+      "Procedure"
+     ],
+     "holds": "One row for each container received."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "The clinical question, relevant history, earlier biopsies and earlier treatment, as sent with the specimen."
+    },
+    {
+     "title": "Final diagnosis",
+     "as": "list",
+     "holds": "One entry for each part: site, side, procedure, then the diagnosis."
+    },
+    {
+     "title": "Intraoperative consultation",
+     "as": "text",
+     "holds": "The frozen section or gross result given during surgery, with who was told and when, if one was done."
+    },
+    {
+     "title": "Microscopic description",
+     "as": "text",
+     "holds": "What is seen under the microscope, for each part, when the pathologist gives it."
+    },
+    {
+     "title": "Special stains",
+     "as": "table",
+     "columns": [
+      "Part or block",
+      "Stain",
+      "Result"
+     ],
+     "holds": "Each stain or immunostain, the block it was done on, its result and the control if stated."
+    },
+    {
+     "title": "Biomarkers",
+     "as": "table",
+     "columns": [
+      "Marker",
+      "Result",
+      "Percent of cells",
+      "Intensity",
+      "Method"
+     ],
+     "holds": "Receptor and other marker results when done on a tumor sample."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Reasoning, differential diagnosis, limits of the sample, match with the clinical picture and any advice."
+    },
+    {
+     "title": "Gross description",
+     "as": "text",
+     "holds": "For each container: label, fixative, number, size and color of the pieces, how they were cut and what was put in each block."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected result: who was told, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The site and side of each part",
+    "The number of containers received",
+    "The clinical history or question",
+    "Match with imaging, for a breast or other targeted biopsy",
+    "Time in fixative, for a breast sample",
+    "Whether the frozen and final results agree"
+   ],
+   "basis": "ADASP surgical pathology report recommendations; CAP accreditation requirements; RCPath tissue pathways; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.nongyn_cytology",
+   "name": "Non-gynecologic cytology report",
+   "kind": "report",
+   "coded": true,
+   "when": "Cells from a fluid, urine, washing, brushing or fine needle aspirate are being reported; not a Pap test.",
+   "sections": [
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Site",
+      "Side",
+      "How obtained",
+      "Amount"
+     ],
+     "holds": "One row for each specimen: site, side, fluid, brushing or needle aspirate, and volume."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "The clinical question, relevant history, earlier biopsies and earlier treatment, as sent with the specimen."
+    },
+    {
+     "title": "Adequacy",
+     "as": "text",
+     "holds": "Whether the sample is enough for diagnosis, and any on-site review with who did it."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "One entry for each part: the category of the reporting system used, then the diagnosis."
+    },
+    {
+     "title": "Microscopic description",
+     "as": "text",
+     "holds": "The cells seen, their number, pattern and background, when given."
+    },
+    {
+     "title": "Special stains and cell block",
+     "as": "table",
+     "columns": [
+      "Part or block",
+      "Stain",
+      "Result"
+     ],
+     "holds": "Each stain done on smears or a cell block, and its result."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Limits, match with clinical and imaging findings, and advice on further sampling or molecular testing."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "The slides and methods used: smears, liquid-based slides, cell block."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected result: who was told, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The exact site and side",
+    "Whether the sample is adequate",
+    "The reporting system category, such as Bethesda, Paris or Milan",
+    "On-site review, if done",
+    "The clinical history or question"
+   ],
+   "basis": "Bethesda thyroid, Paris urine, Milan salivary and International serous fluid systems; WHO-IAC-IARC cytology reporting systems; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.protein_electrophoresis",
+   "name": "Protein electrophoresis interpretation",
+   "kind": "report",
+   "coded": true,
+   "when": "A serum or urine protein electrophoresis or immunofixation is being interpreted, often for a monoclonal protein.",
+   "sections": [
+    {
+     "title": "Test",
+     "as": "text",
+     "holds": "Serum or urine, electrophoresis, immunofixation or immunotyping, and the collection date."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the test was ordered, any known plasma cell disease and its treatment."
+    },
+    {
+     "title": "Protein fractions",
+     "as": "table",
+     "columns": [
+      "Fraction",
+      "Result",
+      "Reference range"
+     ],
+     "holds": "Total protein and each fraction with its unit."
+    },
+    {
+     "title": "Monoclonal protein",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Type",
+      "Region",
+      "Amount"
+     ],
+     "holds": "The abnormal band today and on earlier dates: heavy and light chain type, position and amount."
+    },
+    {
+     "title": "Related results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Reference range"
+     ],
+     "holds": "Immunoglobulins, free light chains and ratio, and urine protein, when reviewed."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "The pathologist's reading of the pattern, the band and its change over time."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Interference such as a therapeutic antibody, limits of the method, and advice on further tests."
+    }
+   ],
+   "ask": [
+    "The amount of the monoclonal protein",
+    "The earlier result and its date",
+    "Treatment with an antibody medicine that may interfere",
+    "Who asked for the interpretation"
+   ],
+   "basis": "Canadian Society of Clinical Chemists reporting standards 2018; Australasian paraprotein recommendations; CAP monoclonal gammopathy guideline; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.cancer_resection",
+   "name": "Cancer resection pathology report",
+   "kind": "report",
+   "coded": true,
+   "when": "An organ or tissue other than skin, removed to treat a cancer is being reported, with stage, margins and lymph nodes.",
+   "sections": [
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Site",
+      "Side",
+      "Procedure"
+     ],
+     "holds": "One row for each container received."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "The clinical question, relevant history, earlier biopsies and earlier treatment, as sent with the specimen."
+    },
+    {
+     "title": "Final diagnosis",
+     "as": "list",
+     "holds": "One entry for each part: site, side, procedure, then the diagnosis."
+    },
+    {
+     "title": "Synoptic summary",
+     "as": "table",
+     "columns": [
+      "Element",
+      "Finding"
+     ],
+     "holds": "One row for each cancer protocol element: procedure, site, type, grade, size, extent, invasion, treatment effect and the protocol version."
+    },
+    {
+     "title": "Margins",
+     "as": "table",
+     "columns": [
+      "Margin",
+      "Status",
+      "Distance"
+     ],
+     "holds": "One row for each edge examined."
+    },
+    {
+     "title": "Lymph nodes",
+     "as": "table",
+     "columns": [
+      "Group",
+      "Examined",
+      "Positive",
+      "Largest deposit",
+      "Spread outside node"
+     ],
+     "holds": "One row for each node group, with counts and size of the largest deposit."
+    },
+    {
+     "title": "Pathologic stage",
+     "as": "table",
+     "columns": [
+      "Element",
+      "Category"
+     ],
+     "holds": "One row each for T, N and M as stated, with any prefix, and one for the staging edition used."
+    },
+    {
+     "title": "Biomarkers",
+     "as": "table",
+     "columns": [
+      "Marker",
+      "Result",
+      "Percent of cells",
+      "Intensity",
+      "Method"
+     ],
+     "holds": "Receptor, mismatch repair and other marker results, or that they are pending."
+    },
+    {
+     "title": "Intraoperative consultation",
+     "as": "text",
+     "holds": "The frozen section or gross result given during surgery, with who was told and when."
+    },
+    {
+     "title": "Microscopic description",
+     "as": "text",
+     "holds": "What is seen under the microscope, for each part, when the pathologist gives it."
+    },
+    {
+     "title": "Special stains",
+     "as": "table",
+     "columns": [
+      "Part or block",
+      "Stain",
+      "Result"
+     ],
+     "holds": "Each stain or immunostain, the block it was done on, its result and the control if stated."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Reasoning, differential diagnosis, limits of the sample, match with the clinical picture and any advice."
+    },
+    {
+     "title": "Gross description",
+     "as": "text",
+     "holds": "For each container: label, fixative, number, size and color of the pieces, how they were cut and what was put in each block."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected result: who was told, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "Tumor size and grade",
+    "The state of each margin and the closest distance",
+    "Nodes examined and nodes positive",
+    "The pathologic stage",
+    "Treatment given before surgery",
+    "Lymphatic, vessel or nerve invasion",
+    "Biomarkers done or pending",
+    "Time in fixative, for a breast cancer"
+   ],
+   "basis": "CAP cancer protocols and synoptic format; ICCR datasets; RCPath cancer datasets; AJCC staging; Commission on Cancer standards; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.flow_cytometry",
+   "name": "Flow cytometry report",
+   "kind": "report",
+   "coded": true,
+   "when": "Cell marker results from blood, marrow, fluid or tissue by flow cytometry are being interpreted for leukemia or lymphoma.",
+   "sections": [
+    {
+     "title": "Specimen",
+     "as": "text",
+     "holds": "The sample type and site, and the collection date."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "The clinical question, relevant history, earlier biopsies and earlier treatment, as sent with the specimen."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "The diagnosis or conclusion the pathologist draws from the marker pattern."
+    },
+    {
+     "title": "Sample quality",
+     "as": "text",
+     "holds": "Viability, cell number and any limit on the study."
+    },
+    {
+     "title": "Cell populations",
+     "as": "table",
+     "columns": [
+      "Population",
+      "Percent of cells",
+      "Description"
+     ],
+     "holds": "Each cell group found, with its share of the cells counted."
+    },
+    {
+     "title": "Abnormal population markers",
+     "as": "table",
+     "columns": [
+      "Marker",
+      "Result",
+      "Intensity"
+     ],
+     "holds": "One row for each marker on the abnormal cells, with how strongly it is expressed."
+    },
+    {
+     "title": "Markers tested",
+     "as": "text",
+     "holds": "The list of all markers in the panel."
+    },
+    {
+     "title": "Morphology",
+     "as": "text",
+     "holds": "What the smear or touch preparation shows, when reviewed."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Differential diagnosis, match with morphology and genetics, residual disease level and sensitivity, and advice."
+    }
+   ],
+   "ask": [
+    "The number of markers interpreted",
+    "The size of the abnormal population",
+    "Sample viability",
+    "Match with the smear or tissue",
+    "The sensitivity limit, for residual disease testing",
+    "The clinical history or question"
+   ],
+   "basis": "2006 Bethesda International Consensus on flow cytometry reporting; ICSH/ICCS and EuroFlow guidance; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.bone_marrow",
+   "name": "Bone marrow biopsy pathology report",
+   "kind": "report",
+   "coded": true,
+   "when": "A bone marrow aspirate, core biopsy or both is being reported, with the blood smear and special studies.",
+   "sections": [
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Site",
+      "Side"
+     ],
+     "holds": "Aspirate, clot, core biopsy and blood, with site and side."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "The clinical question, relevant history, earlier biopsies and earlier treatment, as sent with the specimen."
+    },
+    {
+     "title": "Final diagnosis",
+     "as": "list",
+     "holds": "The diagnosis for the marrow as a whole, with site and side, then any other marrow or blood finding."
+    },
+    {
+     "title": "Blood count",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Reference range"
+     ],
+     "holds": "The blood count on or near the day of the biopsy."
+    },
+    {
+     "title": "Blood smear",
+     "as": "text",
+     "holds": "Red cells, white cells and platelets as seen."
+    },
+    {
+     "title": "Marrow aspirate",
+     "as": "text",
+     "holds": "Quality, cellularity, and each cell line with its maturation and shape."
+    },
+    {
+     "title": "Aspirate cell count",
+     "as": "table",
+     "columns": [
+      "Cell type",
+      "Percent"
+     ],
+     "holds": "The differential count, with the number of cells counted."
+    },
+    {
+     "title": "Core biopsy and clot",
+     "as": "text",
+     "holds": "Length and quality, cellularity for age, architecture, each cell line, infiltrates, granulomas and bone."
+    },
+    {
+     "title": "Iron and special stains",
+     "as": "table",
+     "columns": [
+      "Stain",
+      "Sample",
+      "Result"
+     ],
+     "holds": "Iron, reticulin and each immunostain, with storage iron and ring forms as stated."
+    },
+    {
+     "title": "Other studies",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Result",
+      "Status"
+     ],
+     "holds": "Flow cytometry, chromosome, FISH and molecular tests, with result or pending."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "How the findings fit together, the classification used, and advice."
+    },
+    {
+     "title": "Gross description",
+     "as": "text",
+     "holds": "For each container: label, fixative, number, size and color of the pieces, how they were cut and what was put in each block."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected result: who was told, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The marrow cellularity",
+    "The blast percentage",
+    "The quality of the aspirate and core",
+    "Storage iron",
+    "Which studies are still pending",
+    "The blood count near the biopsy date",
+    "The clinical history or question"
+   ],
+   "basis": "ICSH bone marrow specimen and report guideline; WHO and ICC blood cancer classifications; CAP marrow protocol; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.prostate_biopsy",
+   "name": "Prostate biopsy pathology report",
+   "kind": "report",
+   "coded": true,
+   "when": "Needle cores from the prostate are being reported, core by core, with Gleason score and grade group.",
+   "sections": [
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "PSA, exam and MRI findings, earlier biopsies and treatment."
+    },
+    {
+     "title": "Final diagnosis",
+     "as": "list",
+     "holds": "The overall diagnosis, with the highest grade group and number of positive cores, then any other finding."
+    },
+    {
+     "title": "Findings by site",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Diagnosis",
+      "Cores",
+      "Cores positive",
+      "Gleason score",
+      "Grade group",
+      "Percent or length"
+     ],
+     "holds": "One row for each container, systematic or targeted, with its diagnosis, core counts, score and amount of tumor."
+    },
+    {
+     "title": "Other tumor features",
+     "as": "text",
+     "holds": "Cribriform or intraductal growth, nerve invasion, and spread beyond the prostate, as stated."
+    },
+    {
+     "title": "Microscopic description",
+     "as": "text",
+     "holds": "What is seen under the microscope, for each part, when the pathologist gives it."
+    },
+    {
+     "title": "Special stains",
+     "as": "table",
+     "columns": [
+      "Part or block",
+      "Stain",
+      "Result"
+     ],
+     "holds": "Each stain or immunostain, the block it was done on, its result and the control if stated."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Reasoning, differential diagnosis, limits of the sample, match with the clinical picture and any advice."
+    },
+    {
+     "title": "Gross description",
+     "as": "text",
+     "holds": "For each container: label, number of cores, and their lengths."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected result: who was told, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The Gleason score and grade group for each site",
+    "The number of positive cores out of the total",
+    "Percent or length of tumor in each core",
+    "Cribriform or intraductal growth",
+    "Which cores were aimed at an MRI target",
+    "The PSA value"
+   ],
+   "basis": "ISUP 2019 grading consensus; CAP and ICCR prostate biopsy datasets; RCPath prostate dataset; Medicare 2024 volume"
+  },
+  {
+   "id": "pathology.pap_test",
+   "name": "Pap test (cervical cytology) report",
+   "kind": "report",
+   "coded": true,
+   "when": "Cervical or vaginal cytology is being interpreted, with or without HPV testing; not cells from another site.",
+   "sections": [
+    {
+     "title": "Specimen",
+     "as": "text",
+     "holds": "Cervical, endocervical or vaginal source, and liquid-based or conventional slide."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "Age, last period, pregnancy or menopause, screening or diagnostic, earlier abnormal results and treatment."
+    },
+    {
+     "title": "Specimen adequacy",
+     "as": "text",
+     "holds": "Whether it can be evaluated, the transformation zone component, and any limiting factor."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The Bethesda category, any squamous or glandular abnormality, organisms and other findings."
+    },
+    {
+     "title": "HPV and other tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "HPV result with type, and other tests done on the same sample."
+    },
+    {
+     "title": "Screening method",
+     "as": "text",
+     "holds": "Computer-assisted review and who screened and reviewed the slide, if stated."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Match with earlier results, advice on follow-up with the guideline named, and any educational note."
+    }
+   ],
+   "ask": [
+    "Whether the sample is adequate",
+    "The HPV result",
+    "Screening or diagnostic test",
+    "Date and result of the last Pap or HPV test",
+    "The date of the last period"
+   ],
+   "basis": "Bethesda System 2014; CAP cervicovaginal cytology protocol; ASCCP 2019 management guideline; WHO cervical screening guideline; NHS cervical screening program"
+  }
+ ]
+}

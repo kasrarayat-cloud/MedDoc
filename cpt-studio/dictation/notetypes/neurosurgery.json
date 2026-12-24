@@ -1,0 +1,1181 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "neurosurgery",
+ "name": "Neurosurgery",
+ "types": [
+  {
+   "id": "neurosurgery.followup_visit",
+   "name": "Neurosurgery follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established neurosurgery patient returns to the office outside the recovery period of an operation.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient returned and the spine, brain or nerve problem followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Course since the last visit, new weakness, numbness, bladder or bowel change as said, and response to treatment."
+    },
+    {
+     "title": "Treatment since last visit",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Dates",
+      "Response"
+     ],
+     "holds": "Therapy, injections, medicines or bracing and how each turned out."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Alertness, cranial nerves, sensation, coordination, gait and station by side; coma scale parts if given."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Spine examination",
+     "as": "text",
+     "holds": "Alignment, tenderness, motion, nerve tension signs and stability, with sides and degrees as said."
+    },
+    {
+     "title": "Imaging and other tests",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Level or site",
+      "Findings",
+      "Read by"
+     ],
+     "holds": "Each image, nerve study or laboratory test, the doctor's own reading or the report, with levels and sides as said."
+    },
+    {
+     "title": "Pain and function scores",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Today",
+      "Last visit",
+      "Baseline"
+     ],
+     "holds": "Named pain, disability or function scores as said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, tests and why they are ordered, referrals, counseling and follow-up. Planned work stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the date of the visit and what they covered, if the doctor said them."
+    }
+   ],
+   "ask": [
+    "Side and level of symptoms",
+    "Response to each treatment tried",
+    "Whether the doctor looked at the images personally, with their dates",
+    "Surgery offered or not, and why",
+    "When imaging is next due",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS and AMA office visit guidelines; American Spine Registry data elements; PRSB outpatient letter standard; Medicare 2025 specialty volume"
+  },
+  {
+   "id": "neurosurgery.new_patient_visit",
+   "name": "Neurosurgery new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "First neurosurgery office visit or outpatient consultation, often to decide on spine or brain surgery.",
+   "sections": [
+    {
+     "title": "Reason for visit and referral",
+     "as": "text",
+     "holds": "The problem, who asked and the question."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, site, side, spread, weakness, numbness, walking, bladder or bowel change, and limits on daily life."
+    },
+    {
+     "title": "Previous treatment",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Dates or length",
+      "Response"
+     ],
+     "holds": "Each non-surgical treatment tried and how it turned out."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past conditions, injuries and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family illness that matters here; work, living situation, tobacco, alcohol and drug use as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor gave."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Alertness, cranial nerves, sensation, coordination, gait and station by side; coma scale parts if given."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Reflexes",
+     "as": "table",
+     "columns": [
+      "Reflex",
+      "Right",
+      "Left"
+     ],
+     "holds": "Reflex grades by side, and the plantar and other pathological reflexes, when given."
+    },
+    {
+     "title": "Spine examination",
+     "as": "text",
+     "holds": "Alignment, tenderness, motion, nerve tension signs and stability, with sides and degrees as said."
+    },
+    {
+     "title": "Imaging and other tests",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Level or site",
+      "Findings",
+      "Read by"
+     ],
+     "holds": "Each image, nerve study or laboratory test, the doctor's own reading or the report, with levels and sides as said."
+    },
+    {
+     "title": "Pain and function scores",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Score",
+      "Notes"
+     ],
+     "holds": "Baseline pain, disability or function scores as said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Surgical and non-surgical choices discussed, risks, the shared decision, tests, clearances and follow-up. Surgery offered stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the date of the visit and what they covered, if the doctor said them."
+    }
+   ],
+   "ask": [
+    "Each treatment tried, how long and the result",
+    "Pain score and limits on daily activities",
+    "Blood thinner use",
+    "Tobacco use, when fusion is considered",
+    "Dates of the images reviewed",
+    "Bladder, bowel and walking changes",
+    "Risks and alternatives discussed",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS and AMA office visit guidelines; Medicare spinal fusion documentation and cervical fusion coverage policies; American Spine Registry; Medicare 2025 specialty volume"
+  },
+  {
+   "id": "neurosurgery.postoperative_visit",
+   "name": "Neurosurgery postoperative visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An office visit during recovery from a recent neurosurgical operation: wound check, recovery and restrictions.",
+   "sections": [
+    {
+     "title": "Operation and date",
+     "as": "text",
+     "holds": "The operation, side and level, its date, and time since surgery as said."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Recovery, pain, neurological symptoms compared with before surgery, fever or wound concerns, and any emergency visit."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Wound",
+     "as": "text",
+     "holds": "Appearance of the incision, and stitches, staples or drains removed."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Focused findings by side and how they compare with before surgery."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Level or site",
+      "Findings",
+      "Read by"
+     ],
+     "holds": "Each image, the doctor's own reading or the report, with levels and sides as said."
+    },
+    {
+     "title": "Pathology results",
+     "as": "text",
+     "holds": "Final tissue results and what was discussed, when there are any."
+    },
+    {
+     "title": "Pain and function scores",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Today",
+      "Last visit",
+      "Baseline"
+     ],
+     "holds": "Named recovery scores as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication since surgery and its treatment."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Activity limits, brace, therapy, medicines, return to work or driving, imaging and next visit."
+    }
+   ],
+   "ask": [
+    "Date of surgery",
+    "Neurological status compared with before surgery",
+    "Wound findings",
+    "Pain medicine still used and the plan to stop it",
+    "Activity, driving and work limits",
+    "Any complication or return to the operating room"
+   ],
+   "basis": "CMS global surgery booklet; CMS 1997 examination content; American Spine Registry follow-up elements; Medicare 2025 specialty volume"
+  },
+  {
+   "id": "neurosurgery.hospital_progress_note",
+   "name": "Neurosurgery hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "Daily neurosurgery rounding on a ward or intensive care patient, before or after an operation.",
+   "sections": [
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "Events, symptoms and pain since the last note, and days since surgery if said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Range"
+     ],
+     "holds": "Vital signs with units and the range over the day when given."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Alertness, coma scale parts, pupils, language, movement and sensation by side, and what changed."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Drains and pressure monitoring",
+     "as": "table",
+     "columns": [
+      "Drain or monitor",
+      "Setting",
+      "Output",
+      "Reading"
+     ],
+     "holds": "Each drain, ventricular catheter or pressure monitor with its setting, output and readings."
+    },
+    {
+     "title": "Wound",
+     "as": "text",
+     "holds": "Dressing and incision findings."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Read by"
+     ],
+     "holds": "Each image, laboratory test, study or outside record reviewed, and who read it; say when the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Each part of the plan: monitoring, imaging, medicines, clot prevention, drains, activity, surgery planned and destination."
+    },
+    {
+     "title": "Discussion and time",
+     "as": "text",
+     "holds": "Who was spoken with, goals of care, and minutes if said, with critical care kept separate."
+    }
+   ],
+   "ask": [
+    "Coma scale by eye, voice and movement",
+    "Drain setting and output",
+    "Clot prevention plan",
+    "Seizure prevention plan",
+    "Change since the last examination",
+    "Critical care minutes, and why apart from the surgery"
+   ],
+   "basis": "CMS and AMA hospital visit guidelines; Joint Commission record of care standards; AoMRC/PRSB hospital record standards; Medicare 2025 specialty volume"
+  },
+  {
+   "id": "neurosurgery.hospital_consultation",
+   "name": "Neurosurgery hospital consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First neurosurgery evaluation of a hospital or emergency patient at another team's request, such as a bleed, tumor or spine injury.",
+   "sections": [
+    {
+     "title": "Requesting clinician and question",
+     "as": "text",
+     "holds": "Who asked for the consultation and the specific question."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset or injury and how it happened, course, loss of consciousness, weakness, and function before."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past conditions, injuries and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Blood thinners",
+     "as": "text",
+     "holds": "Each blood thinner or antiplatelet medicine, last dose, and reversal given."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family illness that matters here; work, living situation, tobacco, alcohol and drug use as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor gave."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Coma scale by its three parts, pupils, cranial nerves, sensation, reflexes, and rectal tone when tested."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Spine examination",
+     "as": "text",
+     "holds": "Alignment, tenderness, motion, nerve tension signs and stability, with sides and degrees as said."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Level or site",
+      "Findings",
+      "Read by"
+     ],
+     "holds": "Each image, the doctor's own reading or the report, with levels and sides as said."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "text",
+     "holds": "Results that bear on surgery, such as clotting tests and platelets."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Each diagnosis, with its severity or grade as said."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Surgery or no surgery and why, monitoring, imaging, medicines, bracing, level of care and follow-up."
+    },
+    {
+     "title": "Communication and time",
+     "as": "text",
+     "holds": "Who was told and when, family discussion and consent, and minutes if said."
+    }
+   ],
+   "ask": [
+    "Who requested the consultation",
+    "Blood thinner and last dose",
+    "Coma scale by eye, voice and movement",
+    "Time of onset or injury",
+    "Whether surgery was decided at this visit",
+    "Images looked at personally",
+    "Function before the illness",
+    "Who the recommendations were given to"
+   ],
+   "basis": "CMS hospital conditions of participation (consultation results); CMS and AMA hospital visit guidelines; ISNCSCI for cord injury; Medicare 2025 specialty volume"
+  },
+  {
+   "id": "neurosurgery.lumbar_spine_surgery",
+   "name": "Lumbar spine operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished lumbar operation: laminectomy, discectomy, decompression, or fusion with screws, rods or cages.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with sides and levels as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, or that it is the same if the doctor said so."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and level or site, one at a time."
+    },
+    {
+     "title": "Surgeons and assistants",
+     "as": "text",
+     "holds": "Each surgeon and assistant and the significant part each did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms and their length, examination and imaging findings, treatment tried, and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about consent, site marking, the time-out, and antibiotic and clot prevention."
+    },
+    {
+     "title": "Operative times",
+     "as": "text",
+     "holds": "Start and stop times as said."
+    },
+    {
+     "title": "Level confirmation",
+     "as": "text",
+     "holds": "How the level was confirmed: the image, the marker and the landmark counted."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, exposure, decompression at each level and side, disc work, fusion bed, screws, rods or cages, graft, and closure, in the order done."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was seen: narrowing, disc, instability, nerve or dura, by level and side."
+    },
+    {
+     "title": "Implants and grafts",
+     "as": "table",
+     "columns": [
+      "Implant or graft",
+      "Level",
+      "Side",
+      "Size",
+      "Maker",
+      "Lot or serial number"
+     ],
+     "holds": "One row per device or graft placed, as said."
+    },
+    {
+     "title": "Neuromonitoring",
+     "as": "text",
+     "holds": "Methods used and any signal change and response."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen, where it was sent and any quick result."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss and any blood given or returned."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain and where it was placed."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done, or that there were none if the doctor said so."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition, neurological status, where the patient went, and orders after surgery."
+    }
+   ],
+   "ask": [
+    "Side and level of each decompression and fusion",
+    "How the level was confirmed",
+    "Treatment tried before surgery",
+    "What an assistant or co-surgeon did",
+    "Graft type and source",
+    "Implant sizes and lot numbers",
+    "Dural tear and repair, if any",
+    "Estimated blood loss"
+   ],
+   "basis": "CMS 42 CFR 482.51 and Joint Commission operative report elements; RCS England operation note criteria; NASS wrong-level prevention; Medicare spinal fusion documentation; Medicare 2025 volume"
+  },
+  {
+   "id": "neurosurgery.anterior_cervical_surgery",
+   "name": "Anterior cervical spine operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished neck operation from the front: discectomy, corpectomy, fusion with cage and plate, or disc replacement.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with sides and levels as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, or that it is the same if the doctor said so."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and level or site, one at a time."
+    },
+    {
+     "title": "Surgeons and assistants",
+     "as": "text",
+     "holds": "Each surgeon and assistant and the significant part each did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms and their length, examination and imaging findings, treatment tried, and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about consent, site marking, the time-out, and antibiotic and clot prevention."
+    },
+    {
+     "title": "Operative times",
+     "as": "text",
+     "holds": "Start and stop times as said."
+    },
+    {
+     "title": "Level confirmation",
+     "as": "text",
+     "holds": "How the level was confirmed: the image, the marker and the landmark counted."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, side of approach, exposure, disc or bone removal and decompression at each level, cage, graft, plate or artificial disc, and closure."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was seen: disc, bone spur, cord or nerve compression, by level and side."
+    },
+    {
+     "title": "Implants and grafts",
+     "as": "table",
+     "columns": [
+      "Implant or graft",
+      "Level",
+      "Side",
+      "Size",
+      "Maker",
+      "Lot or serial number"
+     ],
+     "holds": "One row per device or graft placed, as said."
+    },
+    {
+     "title": "Neuromonitoring",
+     "as": "text",
+     "holds": "Methods used and any signal change and response."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen, where it was sent and any quick result."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss and any blood given or returned."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain and where it was placed."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done, or that there were none if the doctor said so."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition, voice, swallowing, airway, neurological status, where the patient went, and orders after surgery."
+    }
+   ],
+   "ask": [
+    "Side of the approach",
+    "Each level treated",
+    "How the level was confirmed",
+    "Arm pain or cord symptoms, and treatment tried",
+    "Cage, plate and graft types and sizes",
+    "Voice and swallowing after surgery",
+    "Estimated blood loss",
+    "What an assistant or approach surgeon did"
+   ],
+   "basis": "CMS 42 CFR 482.51 and Joint Commission operative report elements; RCS England operation note criteria; NASS wrong-level prevention; Medicare cervical fusion coverage policies; Medicare 2025 volume"
+  },
+  {
+   "id": "neurosurgery.posterior_cervical_surgery",
+   "name": "Posterior cervical spine operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished neck operation from the back: laminectomy, laminoplasty, foraminotomy, or fusion with screws and rods.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with sides and levels as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, or that it is the same if the doctor said so."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and level or site, one at a time."
+    },
+    {
+     "title": "Surgeons and assistants",
+     "as": "text",
+     "holds": "Each surgeon and assistant and the significant part each did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms and their length, examination and imaging findings, treatment tried, and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about consent, site marking, the time-out, and antibiotic and clot prevention."
+    },
+    {
+     "title": "Operative times",
+     "as": "text",
+     "holds": "Start and stop times as said."
+    },
+    {
+     "title": "Level confirmation",
+     "as": "text",
+     "holds": "How the level was confirmed: the image, the marker and the landmark counted."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, head fixation, exposure, decompression or laminoplasty at each level and side, screws and rods, graft, alignment and closure."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was seen: cord or nerve compression, bone and joint findings, by level and side."
+    },
+    {
+     "title": "Implants and grafts",
+     "as": "table",
+     "columns": [
+      "Implant or graft",
+      "Level",
+      "Side",
+      "Size",
+      "Maker",
+      "Lot or serial number"
+     ],
+     "holds": "One row per device or graft placed, as said."
+    },
+    {
+     "title": "Neuromonitoring",
+     "as": "text",
+     "holds": "Methods used and any signal change and response."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen, where it was sent and any quick result."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss and any blood given or returned."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain and where it was placed."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done, or that there were none if the doctor said so."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition, neurological status, where the patient went, and orders after surgery."
+    }
+   ],
+   "ask": [
+    "Each level decompressed and each level fused",
+    "Side of any foraminotomy",
+    "How the level was confirmed",
+    "Head fixation used",
+    "Signal changes on monitoring",
+    "Screw and rod types and sizes",
+    "Graft type and source",
+    "Estimated blood loss"
+   ],
+   "basis": "CMS 42 CFR 482.51 and Joint Commission operative report elements; RCS England operation note criteria; NASS wrong-level prevention; Medicare cervical fusion coverage policies; Medicare 2025 volume"
+  },
+  {
+   "id": "neurosurgery.craniotomy",
+   "name": "Craniotomy operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished open skull operation: craniotomy or craniectomy for tumor, blood clot, aneurysm, abscess or pressure.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with sides and levels as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, or that it is the same if the doctor said so."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and level or site, one at a time."
+    },
+    {
+     "title": "Surgeons and assistants",
+     "as": "text",
+     "holds": "Each surgeon and assistant and the significant part each did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms and their length, examination and imaging findings, treatment tried, and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about consent, site marking, the time-out, and antibiotic and clot prevention."
+    },
+    {
+     "title": "Operative times",
+     "as": "text",
+     "holds": "Start and stop times as said."
+    },
+    {
+     "title": "Navigation and equipment",
+     "as": "text",
+     "holds": "Navigation, microscope, ultrasound, dye or monitoring aids used."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, head fixation, navigation, incision, bone opening, dural opening, what was done to the lesion, bleeding control, dural and bone closure."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was seen: the lesion, its borders, brain swelling, nearby vessels and nerves, and how much was removed."
+    },
+    {
+     "title": "Implants and materials",
+     "as": "table",
+     "columns": [
+      "Implant or material",
+      "Site",
+      "Size",
+      "Maker",
+      "Lot or serial number"
+     ],
+     "holds": "Plates, mesh, dural graft, clips, wafers or monitors placed."
+    },
+    {
+     "title": "Neuromonitoring",
+     "as": "text",
+     "holds": "Mapping or monitoring used, and any change and response."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen, where it was sent and any quick result."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss and any blood given or returned."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain and where it was placed."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done, or that there were none if the doctor said so."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition, neurological status, where the patient went, and orders after surgery."
+    }
+   ],
+   "ask": [
+    "Side and site",
+    "How much of the lesion was removed",
+    "Whether the bone flap was replaced",
+    "Quick tissue result",
+    "How the dura was closed",
+    "Use of navigation and microscope",
+    "Neurological status after surgery",
+    "Estimated blood loss"
+   ],
+   "basis": "CMS 42 CFR 482.51 and Joint Commission operative report elements; RCS England operation note criteria; neurosurgical operation note audits (UK, Sri Lanka); Medicare 2025 volume"
+  },
+  {
+   "id": "neurosurgery.burr_hole_shunt_drain",
+   "name": "Burr hole, shunt or drain operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished burr hole washout, ventricular drain, pressure monitor, or new or revised CSF shunt, without an open craniotomy.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with sides and levels as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, or that it is the same if the doctor said so."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and level or site, one at a time."
+    },
+    {
+     "title": "Surgeons and assistants",
+     "as": "text",
+     "holds": "Each surgeon and assistant and the significant part each did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms and their length, examination and imaging findings, treatment tried, and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about consent, site marking, the time-out, and antibiotic and clot prevention."
+    },
+    {
+     "title": "Operative times",
+     "as": "text",
+     "holds": "Start and stop times as said."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, entry site and side, burr hole, clot drainage or catheter passes and depth, tunneling, valve and far-end placement, flow check, closure."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was seen: clot type and pressure, fluid look, opening pressure, and part that failed in a revision."
+    },
+    {
+     "title": "Implants and catheters",
+     "as": "table",
+     "columns": [
+      "Device",
+      "Site and side",
+      "Length or size",
+      "Valve setting",
+      "Maker",
+      "Lot or serial number"
+     ],
+     "holds": "Each catheter, valve, drain or monitor placed or removed."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen, where it was sent and any quick result."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss and any blood given or returned."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain and where it was placed."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done, or that there were none if the doctor said so."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition, neurological status, drain level and settings on leaving, where the patient went, and orders after surgery."
+    }
+   ],
+   "ask": [
+    "Side and entry site",
+    "Valve type and setting",
+    "Catheter depth and number of passes",
+    "Which shunt part was changed and why",
+    "Fluid sent for culture",
+    "Drain level ordered after surgery",
+    "Blood thinner reversal, if any"
+   ],
+   "basis": "CMS 42 CFR 482.51 and Joint Commission operative report elements; RCS England operation note criteria; neurosurgical operation note audits; Medicare 2025 volume"
+  }
+ ]
+}

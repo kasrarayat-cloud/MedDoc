@@ -1,0 +1,911 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "psychology-therapy",
+ "name": "Psychology and therapy",
+ "types": [
+  {
+   "id": "psychology-therapy.individual_session",
+   "name": "Psychotherapy progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A one-to-one therapy session with an established patient; no medication management and no urgent crisis work.",
+   "sections": [
+    {
+     "title": "Session details",
+     "as": "text",
+     "holds": "Date, session number, in person or by video, place, and anyone else present."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Start and stop times or total minutes, as stated."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis treated, with severity as stated."
+    },
+    {
+     "title": "Current symptoms and function",
+     "as": "text",
+     "holds": "Symptoms, daily function and events since the last session, kept to what the record needs."
+    },
+    {
+     "title": "Mental status",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, mood, affect, speech, thought, orientation, insight and judgment."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Focus of session",
+     "as": "text",
+     "holds": "The main theme or problem worked on, in brief."
+    },
+    {
+     "title": "Interventions",
+     "as": "list",
+     "holds": "The type of therapy and each technique used."
+    },
+    {
+     "title": "Response to session",
+     "as": "text",
+     "holds": "How the patient took part and responded."
+    },
+    {
+     "title": "Goals and progress",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Work done",
+      "Progress"
+     ],
+     "holds": "Each treatment goal touched on, what was done and the progress stated."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Homework",
+     "as": "text",
+     "holds": "Practice or tasks agreed before the next session."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Focus ahead, changes to the treatment plan, referrals and next session."
+    }
+   ],
+   "ask": [
+    "Start and stop times or total minutes",
+    "The therapy techniques used",
+    "Progress toward a named goal",
+    "Suicide or self-harm risk",
+    "Patient location and consent for a video session",
+    "The next session date"
+   ],
+   "basis": "CMS 2024 Medicare claims; Medicare contractor psychotherapy record rules; APA record keeping guidelines"
+  },
+  {
+   "id": "psychology-therapy.intake_evaluation",
+   "name": "Psychological intake evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A new therapy patient has a first diagnostic interview leading to a diagnosis and treatment recommendations, without formal testing.",
+   "sections": [
+    {
+     "title": "Identification and referral",
+     "as": "text",
+     "holds": "Age, who referred the patient, and who took part."
+    },
+    {
+     "title": "Consent and confidentiality",
+     "as": "text",
+     "holds": "What was explained about confidentiality and its limits, and who consented."
+    },
+    {
+     "title": "Presenting problem",
+     "as": "text",
+     "holds": "Why help is sought now, in the patient's words when given."
+    },
+    {
+     "title": "History of the problem",
+     "as": "text",
+     "holds": "Onset, course, triggers, symptoms and effect on daily life."
+    },
+    {
+     "title": "Past mental health treatment",
+     "as": "text",
+     "holds": "Earlier therapy, diagnoses, hospital stays, self-harm and suicide attempts, and what helped."
+    },
+    {
+     "title": "Substance use",
+     "as": "text",
+     "holds": "Alcohol, tobacco, cannabis and other drug use."
+    },
+    {
+     "title": "Medical history and medications",
+     "as": "text",
+     "holds": "Medical conditions and medicines, with prescriber."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Mental illness, substance use and suicide in relatives."
+    },
+    {
+     "title": "Social and developmental history",
+     "as": "text",
+     "holds": "Upbringing, trauma, education, work, relationships, culture, faith, legal matters."
+    },
+    {
+     "title": "Strengths and supports",
+     "as": "text",
+     "holds": "What the patient does well and who helps."
+    },
+    {
+     "title": "Mental status",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, mood, affect, speech, thought, orientation, insight and judgment."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis made or still being considered, with severity as stated."
+    },
+    {
+     "title": "Clinical formulation",
+     "as": "text",
+     "holds": "How the clinician explains the problem and what keeps it going."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Type and frequency of therapy, testing, medical review or other referral."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Next session and what to do in a crisis."
+    }
+   ],
+   "ask": [
+    "Past suicide attempts and self-harm",
+    "How the problem limits daily life",
+    "Limits of confidentiality explained",
+    "Alcohol and drug use",
+    "Current medicines and prescriber",
+    "Recommended type and frequency of therapy"
+   ],
+   "basis": "CMS 2024 Medicare claims; Medicare contractor diagnostic evaluation rules; APA record keeping guidelines; APA 2015 evaluation guideline"
+  },
+  {
+   "id": "psychology-therapy.treatment_plan",
+   "name": "Psychotherapy treatment plan",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The therapist sets or reviews goals, methods, how often and how long therapy will run; no session is being described.",
+   "sections": [
+    {
+     "title": "Plan details",
+     "as": "text",
+     "holds": "Date of the plan, first plan or review, and who took part."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis treated, with severity as stated."
+    },
+    {
+     "title": "Problems and needs",
+     "as": "text",
+     "holds": "The symptoms and limits in daily life that the plan addresses."
+    },
+    {
+     "title": "Strengths and supports",
+     "as": "text",
+     "holds": "What the patient brings and who helps."
+    },
+    {
+     "title": "Goals and objectives",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Measurable objective",
+      "Method",
+      "Target date",
+      "Status"
+     ],
+     "holds": "One row for each objective."
+    },
+    {
+     "title": "Therapy schedule",
+     "as": "table",
+     "columns": [
+      "Service",
+      "How often",
+      "Session length",
+      "Planned duration",
+      "Provider"
+     ],
+     "holds": "One row for each kind of therapy or service."
+    },
+    {
+     "title": "Progress measures",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Baseline",
+      "Target",
+      "Next due"
+     ],
+     "holds": "Each scale or sign used to follow progress."
+    },
+    {
+     "title": "Safety needs",
+     "as": "text",
+     "holds": "Known risks and the safety plan in force."
+    },
+    {
+     "title": "Discharge criteria",
+     "as": "text",
+     "holds": "What will show that therapy can end or step down."
+    },
+    {
+     "title": "Patient agreement",
+     "as": "text",
+     "holds": "The patient's own goals, part in the plan and agreement."
+    },
+    {
+     "title": "Review date",
+     "as": "text",
+     "holds": "When the plan is looked at again."
+    }
+   ],
+   "ask": [
+    "Frequency and expected length of therapy",
+    "A measurable objective for each goal",
+    "Target dates",
+    "Discharge criteria",
+    "The patient's agreement",
+    "Date of the next review"
+   ],
+   "basis": "Medicare contractor psychotherapy checklists (type, amount, frequency, duration, diagnosis, goals); Joint Commission plan of care; rank by judgment"
+  },
+  {
+   "id": "psychology-therapy.group_session",
+   "name": "Group therapy progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "One patient's note for a therapy session held with several unrelated patients, naming the group topic and that patient's part.",
+   "sections": [
+    {
+     "title": "Group details",
+     "as": "text",
+     "holds": "Name and type of group, date, session number, place and leaders."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Start and stop times or total minutes, as stated."
+    },
+    {
+     "title": "Group size",
+     "as": "text",
+     "holds": "Number of patients present, never their names."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis treated, with severity as stated."
+    },
+    {
+     "title": "Topic",
+     "as": "text",
+     "holds": "The theme or skill of the session."
+    },
+    {
+     "title": "Interventions",
+     "as": "list",
+     "holds": "Methods the leader used."
+    },
+    {
+     "title": "Patient participation",
+     "as": "text",
+     "holds": "How this patient took part, behaved and related to the group."
+    },
+    {
+     "title": "Mental status",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, mood, affect, speech, thought, orientation, insight and judgment."
+    },
+    {
+     "title": "Response and progress",
+     "as": "text",
+     "holds": "What this patient took from the session and progress toward the patient's own goals."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tasks, next session and any individual follow-up."
+    }
+   ],
+   "ask": [
+    "This patient's own participation",
+    "Number of patients in the group",
+    "Start and stop times",
+    "Link to this patient's treatment goal",
+    "Any safety concern"
+   ],
+   "basis": "CMS 2024 Medicare claims; Medicare contractor psychotherapy coverage articles; American Group Psychotherapy Association practice guidelines"
+  },
+  {
+   "id": "psychology-therapy.neuropsychological_report",
+   "name": "Neuropsychological evaluation report",
+   "kind": "report",
+   "coded": true,
+   "when": "Tests of memory, attention, language and other thinking skills are reported to answer a question about brain injury, illness or decline.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Who referred the patient and the question asked."
+    },
+    {
+     "title": "Sources of information",
+     "as": "text",
+     "holds": "Interview, informants and records reviewed."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Thinking, behavior and mood changes: onset, course and effect on daily tasks."
+    },
+    {
+     "title": "Background history",
+     "as": "text",
+     "holds": "Medical, neurological, psychiatric, substance, developmental, education, work and family history."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How often"
+     ],
+     "holds": "Medicines that may affect testing come first."
+    },
+    {
+     "title": "Behavioral observations",
+     "as": "text",
+     "holds": "Alertness, mood, language, hearing, vision, movement and approach to the tests."
+    },
+    {
+     "title": "Tests given",
+     "as": "text",
+     "holds": "The name and edition of each test, who gave it, and in what language or format."
+    },
+    {
+     "title": "Validity of the results",
+     "as": "text",
+     "holds": "Effort, engagement and other factors that affect how far the results can be trusted."
+    },
+    {
+     "title": "Test results",
+     "as": "table",
+     "columns": [
+      "Domain",
+      "Test",
+      "Raw score",
+      "Standard score",
+      "Percentile",
+      "Range"
+     ],
+     "holds": "One row for each score, grouped by thinking skill."
+    },
+    {
+     "title": "Findings by domain",
+     "as": "text",
+     "holds": "What the scores show for intellect, attention, speed, language, spatial skill, memory, executive skill and movement."
+    },
+    {
+     "title": "Mood and personality",
+     "as": "text",
+     "holds": "Findings of mood, behavior and personality measures."
+    },
+    {
+     "title": "Daily function",
+     "as": "text",
+     "holds": "Independence with daily tasks, driving, money and medicines."
+    },
+    {
+     "title": "Summary and impression",
+     "as": "text",
+     "holds": "The pattern of strengths and weaknesses, and the answer to the referral question."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis made or still being considered, with severity as stated."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Treatment, further tests, safety, work, school and daily supports."
+    },
+    {
+     "title": "Feedback",
+     "as": "text",
+     "holds": "When and to whom results were explained."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Time for interview, testing, scoring, interpretation, report and feedback, with who did each part."
+    }
+   ],
+   "ask": [
+    "The referral question",
+    "Validity of the results",
+    "Years of education and first language",
+    "Which norms were used",
+    "Time for testing and for interpretation, and who did each",
+    "Driving and safety at home",
+    "Date results were explained"
+   ],
+   "basis": "AACN 2007 practice guidelines for neuropsychological assessment; APA assessment guidelines; CMS 2024 Medicare claims"
+  },
+  {
+   "id": "psychology-therapy.psychological_testing_report",
+   "name": "Psychological testing report",
+   "kind": "report",
+   "coded": true,
+   "when": "Tests of personality, mood, attention, learning, autism or diagnosis are reported, rather than an examination of brain injury or decline.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Who referred the patient and the question asked."
+    },
+    {
+     "title": "Sources of information",
+     "as": "text",
+     "holds": "Interviews, records, school or family informants and dates of testing."
+    },
+    {
+     "title": "Background history",
+     "as": "text",
+     "holds": "Development, education, medical, mental health, family and social history that matters to the question."
+    },
+    {
+     "title": "Behavioral observations",
+     "as": "text",
+     "holds": "Rapport, effort, attention, mood and approach to the tests."
+    },
+    {
+     "title": "Tests given",
+     "as": "text",
+     "holds": "The name and edition of each test, who gave it, and in what language or format."
+    },
+    {
+     "title": "Validity of the results",
+     "as": "text",
+     "holds": "Effort, engagement and other factors that affect how far the results can be trusted."
+    },
+    {
+     "title": "Test results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Scale",
+      "Score",
+      "Percentile",
+      "Range"
+     ],
+     "holds": "One row for each scale or index reported."
+    },
+    {
+     "title": "Informant ratings",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Rater",
+      "Score",
+      "Range"
+     ],
+     "holds": "Ratings by parents, teachers, partners or others."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "What the results show together, by area: thinking, learning, attention, emotion, personality and social skill."
+    },
+    {
+     "title": "Diagnostic impression",
+     "as": "text",
+     "holds": "Diagnoses supported or not supported by the results, with the reasoning."
+    },
+    {
+     "title": "Summary",
+     "as": "text",
+     "holds": "The answer to the referral question."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Treatment, school or work support, further tests and referral."
+    },
+    {
+     "title": "Feedback",
+     "as": "text",
+     "holds": "When and to whom results were explained."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Time for testing, scoring, interpretation, report and feedback, with who did each part."
+    }
+   ],
+   "ask": [
+    "The referral question",
+    "Validity of the results",
+    "Test edition and norms",
+    "Language of testing or use of an interpreter",
+    "Time for each part and who did it",
+    "Date results were explained"
+   ],
+   "basis": "APA psychological assessment and evaluation guidelines; EFPA 2013 standards for psychological assessment; CMS 2024 Medicare claims"
+  },
+  {
+   "id": "psychology-therapy.family_session",
+   "name": "Family or couples therapy note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A therapy session was held with the patient's partner or family, with or without the patient in the room.",
+   "sections": [
+    {
+     "title": "Session details",
+     "as": "text",
+     "holds": "Date, place or video, and session number."
+    },
+    {
+     "title": "Participants",
+     "as": "text",
+     "holds": "Who attended by relationship, and whether the patient was present and for how long."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Start and stop times or total minutes, as stated."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis treated, with severity as stated."
+    },
+    {
+     "title": "Reason for family work",
+     "as": "text",
+     "holds": "How the session serves the identified patient's treatment."
+    },
+    {
+     "title": "Themes",
+     "as": "text",
+     "holds": "The main issues worked on, in brief."
+    },
+    {
+     "title": "Family interaction",
+     "as": "text",
+     "holds": "Patterns, communication and roles the clinician observed."
+    },
+    {
+     "title": "Interventions",
+     "as": "list",
+     "holds": "The type of therapy and techniques used."
+    },
+    {
+     "title": "Response and progress",
+     "as": "text",
+     "holds": "How each participant responded and progress toward the goals."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm, partner violence, child or elder safety concerns as assessed."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tasks, next session, who should attend and referrals."
+    }
+   ],
+   "ask": [
+    "Whether the patient was present",
+    "Who attended",
+    "Start and stop times",
+    "How the session serves the patient's treatment",
+    "Any violence or child safety concern",
+    "Permission to share information with the family"
+   ],
+   "basis": "Medicare family psychotherapy record rules (contractor article); CMS 2024 Medicare claims; rank by judgment for all payers"
+  },
+  {
+   "id": "psychology-therapy.discharge_summary",
+   "name": "Therapy discharge summary",
+   "kind": "visit",
+   "coded": false,
+   "when": "Therapy has ended or is being handed over, and the whole course from first to last session is summarized.",
+   "sections": [
+    {
+     "title": "Course of therapy",
+     "as": "text",
+     "holds": "Start and end dates, number of sessions and type of therapy."
+    },
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "The problem that brought the patient."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis treated, with severity as stated."
+    },
+    {
+     "title": "Treatment given",
+     "as": "text",
+     "holds": "Methods used and main areas of work."
+    },
+    {
+     "title": "Outcome by goal",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Outcome",
+      "Comments"
+     ],
+     "holds": "Each goal of the plan and how it ended."
+    },
+    {
+     "title": "Outcome measures",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "First score",
+      "Last score",
+      "Dates"
+     ],
+     "holds": "Each scale repeated during therapy."
+    },
+    {
+     "title": "Reason for ending",
+     "as": "text",
+     "holds": "Completed, transferred, patient's choice, lost contact or other."
+    },
+    {
+     "title": "Status at discharge",
+     "as": "text",
+     "holds": "Symptoms and daily function at the end."
+    },
+    {
+     "title": "Risk at discharge",
+     "as": "text",
+     "holds": "Suicide and self-harm risk as last assessed, and the safety plan in force."
+    },
+    {
+     "title": "Recommendations and aftercare",
+     "as": "list",
+     "holds": "Relapse prevention, referrals, other clinicians and how to return."
+    }
+   ],
+   "ask": [
+    "Reason therapy ended",
+    "First and last scale scores",
+    "Risk at the last contact",
+    "Where the patient goes next",
+    "How the patient can return"
+   ],
+   "basis": "APA record keeping guidelines; NHS Talking Therapies outcome reporting; UK PRSB record headings; rank by judgment"
+  },
+  {
+   "id": "psychology-therapy.health_behavior_session",
+   "name": "Health behavior visit note",
+   "kind": "visit",
+   "coded": true,
+   "when": "The psychologist assesses or treats behavior that affects a medical illness, such as pain, diabetes or heart disease, not a mental illness.",
+   "sections": [
+    {
+     "title": "Referral and medical diagnosis",
+     "as": "text",
+     "holds": "Who referred the patient and the physical illness addressed."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Start and stop times or total minutes, as stated."
+    },
+    {
+     "title": "Session type",
+     "as": "text",
+     "holds": "Assessment, individual, group or family session, and who was present."
+    },
+    {
+     "title": "Health behavior concerns",
+     "as": "text",
+     "holds": "Coping, adherence, pain, sleep, eating, smoking, activity or adjustment to illness."
+    },
+    {
+     "title": "Psychological and social factors",
+     "as": "text",
+     "holds": "Mood, beliefs, supports, stress and barriers that affect the illness."
+    },
+    {
+     "title": "Mental status",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, mood, affect, speech, thought, orientation, insight and judgment."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Interventions",
+     "as": "list",
+     "holds": "Techniques used, such as goal setting, relaxation or motivational work."
+    },
+    {
+     "title": "Response",
+     "as": "text",
+     "holds": "How the patient took part and responded."
+    },
+    {
+     "title": "Health behavior goals",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Baseline",
+      "Current",
+      "Next step"
+     ],
+     "holds": "One row for each behavior tracked."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Next sessions, home practice and coordination with the medical team."
+    }
+   ],
+   "ask": [
+    "The physical diagnosis being addressed",
+    "The referring clinician",
+    "Start and stop times or minutes",
+    "A measurable behavior goal",
+    "Communication with the medical team"
+   ],
+   "basis": "CMS 2024 Medicare claims; APA Services health behavior assessment and intervention guidance; British Psychological Society practice guidelines"
+  },
+  {
+   "id": "psychology-therapy.crisis_session",
+   "name": "Crisis therapy session note",
+   "kind": "visit",
+   "coded": true,
+   "when": "An urgent session for a patient in acute distress or danger, with risk assessed, the crisis eased and safety restored.",
+   "sections": [
+    {
+     "title": "Session details",
+     "as": "text",
+     "holds": "Date, place, how the patient came, and who was present."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Start and stop times or total minutes, as stated."
+    },
+    {
+     "title": "Nature of the crisis",
+     "as": "text",
+     "holds": "What happened, when, and why it could not wait."
+    },
+    {
+     "title": "Relevant history",
+     "as": "text",
+     "holds": "Earlier crises, suicide attempts, violence, diagnoses, medicines and substance use."
+    },
+    {
+     "title": "Mental status",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, mood, affect, speech, thought, orientation, insight and judgment."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis treated, with severity as stated."
+    },
+    {
+     "title": "Interventions",
+     "as": "list",
+     "holds": "Steps taken to calm the crisis and restore safety."
+    },
+    {
+     "title": "People and services contacted",
+     "as": "text",
+     "holds": "Family, clinicians, crisis team or emergency services, with what was agreed."
+    },
+    {
+     "title": "Safety plan",
+     "as": "text",
+     "holds": "Steps agreed to keep the patient safe: warning signs, coping steps, contacts, crisis line and reducing access to means."
+    },
+    {
+     "title": "Response and status at end",
+     "as": "text",
+     "holds": "How the patient was when the session ended."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Home, with whom, or a higher level of care, and the reasoning."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Date and person for the next contact."
+    }
+   ],
+   "ask": [
+    "Start and stop times",
+    "Access to firearms or other means",
+    "Who was contacted",
+    "Safety plan made with the patient",
+    "Why the chosen level of care is safe",
+    "Date and person for the next contact"
+   ],
+   "basis": "CMS psychotherapy for crisis guidance; Joint Commission suicide prevention goal; NICE NG225 self-harm guideline; CMS 2024 Medicare claims"
+  }
+ ]
+}

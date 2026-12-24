@@ -1,0 +1,916 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "emergency-medicine",
+ "name": "Emergency medicine",
+ "types": [
+  {
+   "id": "emergency-medicine.ed_visit",
+   "name": "Emergency department visit note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen, examined, treated and given a disposition in the emergency department. No critical care time is stated.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for coming, and how the patient arrived."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, course, severity, related symptoms, injury details, care already given, and who gave the history."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Other symptoms asked about."
+    },
+    {
+     "title": "Past history",
+     "as": "text",
+     "holds": "Medical, surgical, family and social history that bears on today."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each home medicine as the doctor gave it."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "Resp rate",
+      "SpO2",
+      "Temp",
+      "Pain score"
+     ],
+     "holds": "Each set of vital signs with the time it was taken."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings by part of the body examined."
+    },
+    {
+     "title": "Results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Time"
+     ],
+     "holds": "Laboratory and bedside test results."
+    },
+    {
+     "title": "ECG and imaging",
+     "as": "text",
+     "holds": "Each tracing and image, who read it, and what it showed."
+    },
+    {
+     "title": "Treatments given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug and fluid given here."
+    },
+    {
+     "title": "Procedures",
+     "as": "text",
+     "holds": "Procedures done, each with its own note."
+    },
+    {
+     "title": "Medical decision making",
+     "as": "text",
+     "holds": "Problems considered, causes weighed, risk tools used, records and outside history used, and the reasoning."
+    },
+    {
+     "title": "ED course",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Event or reassessment"
+     ],
+     "holds": "Reassessments, response to treatment, and talks with consultants."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis reached."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Home, admission, observation, transfer or other, the condition at that time, and the accepting doctor."
+    },
+    {
+     "title": "Discharge plan",
+     "as": "list",
+     "holds": "Prescriptions, instructions, follow-up, and reasons to come back."
+    }
+   ],
+   "ask": [
+    "When the symptoms began",
+    "Who gave the history, if not the patient",
+    "Outside records read",
+    "Tests the doctor read personally",
+    "Talks with other doctors",
+    "Serious causes considered and why they were set aside",
+    "Condition at disposition",
+    "Return precautions"
+   ],
+   "basis": "NHAMCS 2022 (155 million ED visits); Medicare 2024 volume; CMS 2023 ED visit rules; ACEP documentation FAQ"
+  },
+  {
+   "id": "emergency-medicine.ecg_interpretation",
+   "name": "ECG interpretation",
+   "kind": "report",
+   "coded": true,
+   "when": "A 12-lead heart tracing is being read and reported by the emergency doctor.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptom or reason for the tracing."
+    },
+    {
+     "title": "Date and time",
+     "as": "text",
+     "holds": "When it was recorded and when it was read."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The older tracing used, with its date, or that none was available."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Rate, PR interval, QRS duration, QT and corrected QT, and axis."
+    },
+    {
+     "title": "Rhythm",
+     "as": "text",
+     "holds": "The rhythm and any extra or dropped beats."
+    },
+    {
+     "title": "Conduction",
+     "as": "text",
+     "holds": "Any block or delay."
+    },
+    {
+     "title": "ST segments and T waves",
+     "as": "text",
+     "holds": "Changes, by lead group."
+    },
+    {
+     "title": "Other findings",
+     "as": "text",
+     "holds": "Chamber enlargement, Q waves, pacing and other changes."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The reader's conclusions and any change from before."
+    },
+    {
+     "title": "Action",
+     "as": "text",
+     "holds": "What was done because of the reading and who was told."
+    }
+   ],
+   "ask": [
+    "The time of the tracing and of the reading",
+    "Comparison with an older tracing",
+    "ST segment findings by lead",
+    "Whether the doctor read it personally"
+   ],
+   "basis": "AHA/ACCF/HRS ECG standards; ACEP x-ray and EKG FAQ; NHAMCS 2022 (ECG at 27 percent of ED visits); Medicare 2024 volume"
+  },
+  {
+   "id": "emergency-medicine.point_of_care_ultrasound",
+   "name": "Point-of-care ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "The emergency doctor scanned the patient at the bedside to answer a focused question, such as free fluid, heart, lung, gallbladder or pregnancy.",
+   "sections": [
+    {
+     "title": "Study",
+     "as": "text",
+     "holds": "The type of scan, limited or complete, and the date and time."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptom and the question being asked."
+    },
+    {
+     "title": "Operator",
+     "as": "text",
+     "holds": "Who scanned and who supervised."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Probe, approach, and anything that limited the study."
+    },
+    {
+     "title": "Views and findings",
+     "as": "table",
+     "columns": [
+      "View or structure",
+      "Seen",
+      "Finding"
+     ],
+     "holds": "One row for each view or structure."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Any size, depth or rate measured."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The answer to the question, one conclusion at a time."
+    },
+    {
+     "title": "Effect on care",
+     "as": "text",
+     "holds": "How the result changed care, and any formal study advised."
+    },
+    {
+     "title": "Image storage",
+     "as": "text",
+     "holds": "Whether images were saved, and where they are kept."
+    }
+   ],
+   "ask": [
+    "The medical reason for the scan",
+    "Which views were seen and which were not",
+    "Whether images were saved",
+    "Limited or complete study",
+    "Who scanned and who read it"
+   ],
+   "basis": "ACEP Emergency Ultrasound Standard Reporting Guidelines (2018); ACEP ultrasound guidelines (2023); NHAMCS 2022"
+  },
+  {
+   "id": "emergency-medicine.critical_care_note",
+   "name": "Critical care note",
+   "kind": "visit",
+   "coded": true,
+   "when": "The emergency doctor gave direct care to a patient with a life-threatening illness or injury and states the critical care time.",
+   "sections": [
+    {
+     "title": "Critical condition",
+     "as": "text",
+     "holds": "The illness or injury and the organ system failing or at risk."
+    },
+    {
+     "title": "History and events",
+     "as": "text",
+     "holds": "How the patient came to be this ill, and who gave the history."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "Resp rate",
+      "SpO2",
+      "Temp",
+      "Pain score"
+     ],
+     "holds": "Each set of vital signs with the time it was taken."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings by part of the body examined."
+    },
+    {
+     "title": "Results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Time"
+     ],
+     "holds": "Blood gas, lactate and other key results by time."
+    },
+    {
+     "title": "Tests read personally",
+     "as": "text",
+     "holds": "Monitors, tracings and images read by the doctor."
+    },
+    {
+     "title": "Medications, fluids and blood given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug given during the care, in time order."
+    },
+    {
+     "title": "Respiratory support",
+     "as": "text",
+     "holds": "Oxygen, mask support or ventilator, with settings."
+    },
+    {
+     "title": "Course and reassessments",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Condition",
+      "Action",
+      "Response"
+     ],
+     "holds": "What was done and how the patient responded."
+    },
+    {
+     "title": "Procedures",
+     "as": "text",
+     "holds": "Procedures done, and whether each is counted outside the time."
+    },
+    {
+     "title": "Discussions",
+     "as": "text",
+     "holds": "Talks with consultants, family or decision makers, and goals of care."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each critical problem and its treatment."
+    },
+    {
+     "title": "Critical care time",
+     "as": "text",
+     "holds": "Minutes spent, what the time covered, and what was left out."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Where the patient went, the condition, and who took over."
+    }
+   ],
+   "ask": [
+    "Total critical care time in minutes",
+    "Whether separately billed procedures were left out of the time",
+    "Whether teaching time was left out",
+    "The organ system in danger",
+    "Family talks needed for decisions, and why the patient could not take part"
+   ],
+   "basis": "CMS critical care policy; ACEP Critical Care FAQ; Medicare 2024 volume"
+  },
+  {
+   "id": "emergency-medicine.ed_discharge_letter",
+   "name": "Emergency care letter to primary care",
+   "kind": "letter",
+   "coded": false,
+   "when": "A letter to the patient's own doctor sums up an emergency visit that has ended and what needs to be done next.",
+   "sections": [
+    {
+     "title": "Attendance details",
+     "as": "text",
+     "holds": "Date, time, place, how the patient arrived, and the doctor in charge."
+    },
+    {
+     "title": "Reason for attendance",
+     "as": "text",
+     "holds": "The main problem."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis, and whether it is certain."
+    },
+    {
+     "title": "Clinical summary",
+     "as": "text",
+     "holds": "What was found and what happened, in short."
+    },
+    {
+     "title": "Key results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Results the next doctor needs."
+    },
+    {
+     "title": "Procedures and treatment",
+     "as": "text",
+     "holds": "What was done and given."
+    },
+    {
+     "title": "Medication changes",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change",
+      "Reason"
+     ],
+     "holds": "Medicines started, changed or stopped."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Pending results",
+     "as": "text",
+     "holds": "Tests not back yet and who will act on them."
+    },
+    {
+     "title": "Actions for primary care",
+     "as": "list",
+     "holds": "Each thing asked, with its date."
+    },
+    {
+     "title": "Advice given to the patient",
+     "as": "text",
+     "holds": "What the patient or carer was told, and when to return."
+    },
+    {
+     "title": "Safety concerns",
+     "as": "text",
+     "holds": "Any safeguarding, social or fall concern to pass on."
+    },
+    {
+     "title": "Contact",
+     "as": "text",
+     "holds": "The person who wrote it and how to reach them."
+    }
+   ],
+   "ask": [
+    "Results still pending and who will follow them",
+    "Medicines started, changed or stopped",
+    "What the primary doctor is asked to do",
+    "Findings by chance that need follow-up"
+   ],
+   "basis": "PRSB/NHS England Emergency Care Discharge Standard; RCEM; CMS and Joint Commission care transition expectations"
+  },
+  {
+   "id": "emergency-medicine.splint_application",
+   "name": "Splint or cast application note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A splint, cast or brace was put on for a fracture, sprain or dislocation in the emergency department, with or without a reduction.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The injury, with the bone or joint and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "How the injury happened and why support was needed."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "X-ray findings before, and after when repeated."
+    },
+    {
+     "title": "Reduction",
+     "as": "text",
+     "holds": "If a bone or joint was put back: consent, pain relief or sedation, method, attempts and result."
+    },
+    {
+     "title": "Splint or cast",
+     "as": "text",
+     "holds": "The kind, material, part and side covered, joint position, padding, and who put it on."
+    },
+    {
+     "title": "Neurovascular checks",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Before",
+      "After"
+     ],
+     "holds": "Pulse, color, movement and feeling past the injury."
+    },
+    {
+     "title": "Skin",
+     "as": "text",
+     "holds": "Condition of the skin under the splint."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Instructions and follow-up",
+     "as": "list",
+     "holds": "Weight bearing, elevation, splint care, warning signs, pain relief and who to see."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Nerve and blood flow checks before and after",
+    "Whether the splint was made to fit or ready-made",
+    "Who put it on",
+    "Weight-bearing status",
+    "Follow-up with orthopedics"
+   ],
+   "basis": "NHAMCS 2022 (cast, splint or wrap at 4 percent of ED visits); ACEP reimbursement FAQs; Medicare 2024 volume"
+  },
+  {
+   "id": "emergency-medicine.laceration_repair",
+   "name": "Laceration repair procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A cut or torn wound was closed in the emergency department with stitches, staples or glue.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "How and when the wound happened."
+    },
+    {
+     "title": "Wound findings",
+     "as": "text",
+     "holds": "Site, side, shape, depth, dirt, and any foreign body, tendon, bone or joint involvement."
+    },
+    {
+     "title": "Neurovascular and tendon exam",
+     "as": "text",
+     "holds": "Movement, strength, feeling and blood flow past the wound, before numbing."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Local, topical or nerve block, with the drug, strength and amount."
+    },
+    {
+     "title": "Wound preparation",
+     "as": "text",
+     "holds": "Cleaning, washing out, exploring, trimming, and removal of any foreign body."
+    },
+    {
+     "title": "Repairs",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Length",
+      "Depth",
+      "Closure",
+      "Material",
+      "Number"
+     ],
+     "holds": "One row for each wound: final length, layers closed, thread or glue, and stitch or staple count."
+    },
+    {
+     "title": "Result",
+     "as": "text",
+     "holds": "How the edges came together, bleeding control, and dressing."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Tetanus and antibiotics",
+     "as": "text",
+     "holds": "Tetanus status, any vaccine given, and any antibiotic with the reason."
+    },
+    {
+     "title": "Aftercare",
+     "as": "list",
+     "holds": "Wound care, activity, signs of infection, and when and where stitches or staples come out."
+    }
+   ],
+   "ask": [
+    "The length of each repair",
+    "The side",
+    "How deep, and how many layers were closed",
+    "Feeling and movement checked past the wound",
+    "Whether a foreign body was looked for",
+    "Tetanus status",
+    "When stitches come out"
+   ],
+   "basis": "ACEP wound repair FAQ; NHAMCS 2022 (stitches or staples 2.2, skin glue 1.1 percent of ED visits); Medicare 2024 volume"
+  },
+  {
+   "id": "emergency-medicine.abscess_drainage",
+   "name": "Abscess incision and drainage note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A skin abscess or other pocket of pus was cut open and drained in the emergency department.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The kind of collection, the site and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "How long, symptoms, earlier infections, and why drainage was needed."
+    },
+    {
+     "title": "Abscess details",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Size",
+      "Surrounding redness",
+      "Depth"
+     ],
+     "holds": "One row for each collection."
+    },
+    {
+     "title": "Ultrasound",
+     "as": "text",
+     "holds": "What was seen, if ultrasound was used."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The drug, strength and amount, or the block used."
+    },
+    {
+     "title": "Procedure details",
+     "as": "text",
+     "holds": "Skin preparation, cut and its length, what drained and how much, breaking up pockets, washing out, and packing or drain."
+    },
+    {
+     "title": "Culture",
+     "as": "text",
+     "holds": "Whether a sample was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Antibiotics",
+     "as": "text",
+     "holds": "The drug, dose and length, or the decision not to give one, with the reason."
+    },
+    {
+     "title": "Aftercare",
+     "as": "list",
+     "holds": "Dressing, packing removal, recheck date, and warning signs."
+    }
+   ],
+   "ask": [
+    "The size and the site",
+    "One pocket or several",
+    "Whether pockets were broken up",
+    "Whether packing was placed",
+    "Whether a culture was sent",
+    "When the wound will be rechecked"
+   ],
+   "basis": "NHAMCS 2022 (0.8 percent of ED visits); IDSA skin infection guideline; Medicare 2024 volume"
+  },
+  {
+   "id": "emergency-medicine.procedural_sedation",
+   "name": "Procedural sedation note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The emergency doctor gave sedation so a painful procedure could be done, such as a reduction. The procedure itself has its own note.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The procedure that needed sedation, and why."
+    },
+    {
+     "title": "Assessment before sedation",
+     "as": "text",
+     "holds": "Medical history, past sedation problems, allergies, medicines, ASA class, airway, heart and lungs."
+    },
+    {
+     "title": "Fasting status",
+     "as": "text",
+     "holds": "Last food and drink, and the balance of urgency and risk."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Staff and equipment",
+     "as": "text",
+     "holds": "Who gave the sedation, who watched the patient, monitors, oxygen and rescue equipment."
+    },
+    {
+     "title": "Sedation plan",
+     "as": "text",
+     "holds": "The depth aimed for and the drugs chosen."
+    },
+    {
+     "title": "Sedation medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each dose of each drug, in time order."
+    },
+    {
+     "title": "Monitoring",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "Resp rate",
+      "SpO2",
+      "End-tidal CO2",
+      "Sedation level"
+     ],
+     "holds": "Readings before, during and after."
+    },
+    {
+     "title": "Sedation times",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Time"
+     ],
+     "holds": "First dose, procedure start and end, and end of the doctor's direct presence."
+    },
+    {
+     "title": "Depth reached",
+     "as": "text",
+     "holds": "The deepest level reached, and whether the procedure could be done."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Recovery",
+     "as": "text",
+     "holds": "Return to usual alertness, vital signs, drinking and walking, and when discharge criteria were met."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Where the patient went, with whom, and instructions given."
+    }
+   ],
+   "ask": [
+    "Start and stop times of the sedation",
+    "Who watched the patient",
+    "The ASA class",
+    "The airway exam",
+    "Last food and drink",
+    "Total dose of each drug",
+    "Condition at the end and at discharge"
+   ],
+   "basis": "ACEP procedural sedation policy and 2018 unscheduled sedation consensus guideline; Joint Commission sedation standards"
+  },
+  {
+   "id": "emergency-medicine.intubation",
+   "name": "Endotracheal intubation procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A breathing tube was placed in an emergency because the patient could not breathe or protect the airway safely.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the airway had to be secured."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, or that the emergency did not allow it, and the team check."
+    },
+    {
+     "title": "Airway assessment",
+     "as": "text",
+     "holds": "Signs of difficulty, neck injury precautions, and the backup plan."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Position, oxygen before the attempt, suction, and correction of low blood pressure."
+    },
+    {
+     "title": "Intubation medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Sedative, muscle relaxant and other drugs."
+    },
+    {
+     "title": "Attempts",
+     "as": "table",
+     "columns": [
+      "Attempt",
+      "Operator",
+      "Device and blade",
+      "View",
+      "Tube size",
+      "Result"
+     ],
+     "holds": "One row for each attempt."
+    },
+    {
+     "title": "Confirmation",
+     "as": "text",
+     "holds": "Carbon dioxide reading, breath sounds, tube depth, and x-ray."
+    },
+    {
+     "title": "Vital signs around intubation",
+     "as": "table",
+     "columns": [
+      "Time",
+      "BP",
+      "Heart rate",
+      "SpO2"
+     ],
+     "holds": "Before, during and after."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Ventilator settings",
+     "as": "text",
+     "holds": "The first settings used."
+    },
+    {
+     "title": "Care after intubation",
+     "as": "text",
+     "holds": "Sedation, pain relief, stomach tube, and next steps."
+    }
+   ],
+   "ask": [
+    "The number of attempts",
+    "How tube position was confirmed",
+    "The laryngoscopy view",
+    "Lowest oxygen level and blood pressure",
+    "Tube size and depth",
+    "Time of the procedure",
+    "Sedation after the tube was placed"
+   ],
+   "basis": "NHAMCS 2022; National Emergency Airway Registry literature; Irish ED airway registry report; Medicare 2024 volume"
+  }
+ ]
+}

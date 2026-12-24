@@ -1,0 +1,1055 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "cardiothoracic-surgery",
+ "name": "Cardiothoracic surgery",
+ "types": [
+  {
+   "id": "cardiothoracic-surgery.follow_up_visit",
+   "name": "Cardiothoracic follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient returns to the heart or chest surgeon after an operation, or to follow a nodule, aneurysm, valve or cancer.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The operation with its date, or the condition being followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Recovery, pain, breathing, activity, fever, wound problems, hospital stays and symptoms since the last visit."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines with dose, route and how often, and any change made today, including blood thinners."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit; which arm and position for blood pressure if said."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Incisions, sternum stability, heart, lungs, harvest site, swelling and other findings."
+    },
+    {
+     "title": "Pathology",
+     "as": "text",
+     "holds": "Final pathology and stage, when discussed."
+    },
+    {
+     "title": "Imaging and tests",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Finding",
+      "Size or value",
+      "Change"
+     ],
+     "holds": "Chest X-ray, CT, echo or other study with each followed measurement and how it changed."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: its status and what is planned."
+    },
+    {
+     "title": "Surveillance schedule",
+     "as": "table",
+     "columns": [
+      "Test or visit",
+      "When",
+      "Reason"
+     ],
+     "holds": "Each planned scan, test or visit, for a nodule, cancer, aneurysm or valve."
+    },
+    {
+     "title": "Activity and return to work",
+     "as": "text",
+     "holds": "Lifting, driving, work and rehabilitation advice given."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "The operation and its date",
+    "Whether the visit is part of routine care after the operation or for a new problem",
+    "The wound and sternum findings",
+    "The activity, driving and work advice",
+    "The next scan and its date"
+   ],
+   "basis": "AMA E/M guidelines 2023; RCS England Good Surgical Practice; PRSB outpatient letter standard (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.new_patient_consultation",
+   "name": "Cardiothoracic surgery consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first evaluation by a heart or chest surgeon, in the office or hospital, to decide about an operation.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "Who asked and the question or condition."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Symptoms, how the disease was found, tests and treatment so far."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Other illnesses, earlier chest or heart operations, radiation and bleeding problems."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family disease, tobacco, alcohol, work, support at home and activity."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines with dose, route and how often, and any to be stopped before an operation."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy with its reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Other symptoms present or denied, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit; which arm and position for blood pressure if said."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "General state, teeth, heart, lungs, pulses, veins for grafts, chest wall and lymph nodes."
+    },
+    {
+     "title": "Studies reviewed",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Key finding",
+      "Reviewed images"
+     ],
+     "holds": "Catheterization, echo, CT, PET, lung function and biopsy results, and whether the surgeon viewed the images."
+    },
+    {
+     "title": "Surgical risk",
+     "as": "text",
+     "holds": "Risk score, frailty, functional state and other risks for an operation."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: the impression, the operation or other treatment advised and tests needed first."
+    },
+    {
+     "title": "Discussion with patient",
+     "as": "text",
+     "holds": "Choices, risks, benefits and alternatives discussed, and the patient's decision."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation",
+    "The surgical risk score, as given",
+    "The lung function results if a lung operation is considered",
+    "Blood thinners and when to stop them",
+    "Tobacco use",
+    "The alternatives and risks discussed",
+    "The functional class or performance status"
+   ],
+   "basis": "AMA E/M guidelines 2023; ACC/AHA valve and revascularization guidelines; RCS England Good Surgical Practice; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.hospital_progress_note",
+   "name": "Cardiothoracic hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A daily visit on the ward or intensive care unit to a heart or chest surgery patient already in hospital.",
+   "sections": [
+    {
+     "title": "Operation and day",
+     "as": "text",
+     "holds": "The operation done, its date and the day after surgery."
+    },
+    {
+     "title": "Events since last visit",
+     "as": "text",
+     "holds": "Overnight events, pain, breathing, eating and walking."
+    },
+    {
+     "title": "Vital signs and hemodynamics",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Trend"
+     ],
+     "holds": "Vital signs, oxygen or ventilator settings, pressures, cardiac output, weight and fluid balance as given."
+    },
+    {
+     "title": "Lines, drains and tubes",
+     "as": "table",
+     "columns": [
+      "Device",
+      "Site",
+      "Output or status",
+      "Plan"
+     ],
+     "holds": "Each chest tube with output and air leak, lines, pacing wires and catheters, and whether to keep or remove."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Wounds, sternum, heart, lungs, abdomen, limbs and alertness."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Drips and key medicines with the dose and any change."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Today",
+      "Unit"
+     ],
+     "holds": "Each value discussed with its earlier value."
+    },
+    {
+     "title": "Imaging and studies",
+     "as": "text",
+     "holds": "Chest X-ray, ECG, echo or other new results."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem or body system: its status and today's plan."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "What remains before transfer or discharge."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "The operation and the day after it",
+    "The chest tube output and any air leak",
+    "The rhythm and pacing wires",
+    "The blood thinner and clot prevention plan",
+    "Critical care minutes, if given"
+   ],
+   "basis": "AMA E/M guidelines 2023; ERAS Cardiac and ESTS/ERAS lung recommendations; AoMRC/PRSB record headings (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.discharge_summary",
+   "name": "Cardiothoracic surgery discharge summary",
+   "kind": "visit",
+   "coded": true,
+   "when": "A heart or chest surgery patient is leaving hospital and the whole stay is summarized.",
+   "sections": [
+    {
+     "title": "Dates of stay",
+     "as": "text",
+     "holds": "Admission and discharge dates."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "The main diagnosis, then the others."
+    },
+    {
+     "title": "Procedures",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure",
+      "Surgeon"
+     ],
+     "holds": "Each operation or procedure in this stay."
+    },
+    {
+     "title": "Reason for admission",
+     "as": "text",
+     "holds": "A short history and why the patient came in."
+    },
+    {
+     "title": "Hospital course",
+     "as": "text",
+     "holds": "What happened in order, by problem: the operation, recovery and any complication."
+    },
+    {
+     "title": "Condition at discharge",
+     "as": "text",
+     "holds": "Examination, wounds, rhythm, weight, oxygen need, walking and alertness on leaving."
+    },
+    {
+     "title": "Key results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Important laboratory, imaging and pathology results."
+    },
+    {
+     "title": "Pending results",
+     "as": "text",
+     "holds": "Tests not yet back and who will follow them."
+    },
+    {
+     "title": "Discharge medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Status"
+     ],
+     "holds": "Each medicine to take, and whether it is new, changed, continued or stopped."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy with its reaction."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Where the patient is going and the services arranged."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "Wound care, activity, driving, diet, and when to call or come back."
+    },
+    {
+     "title": "Follow-up appointments",
+     "as": "table",
+     "columns": [
+      "With whom",
+      "When",
+      "Reason"
+     ],
+     "holds": "Each visit, test or rehabilitation session arranged."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Time spent on the discharge day, if given."
+    }
+   ],
+   "ask": [
+    "The discharge weight",
+    "The blood thinner target and who manages it",
+    "Results still pending at discharge",
+    "The wound and lifting instructions",
+    "Each follow-up visit with its date",
+    "The time spent on discharge"
+   ],
+   "basis": "CMS hospital record rule 42 CFR 482.24; Joint Commission discharge summary elements; RCS England Good Surgical Practice"
+  },
+  {
+   "id": "cardiothoracic-surgery.transcatheter_valve",
+   "name": "Transcatheter aortic valve replacement report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A new aortic valve was placed by catheter (TAVR or TAVI), usually through the groin; not an open valve operation.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, valve severity, surgical risk and the heart team decision."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done in this session."
+    },
+    {
+     "title": "Operators",
+     "as": "text",
+     "holds": "The surgeon and the cardiologist with the part each performed, assistants, and the anesthesia clinician."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and who gave it, with any lines or airway device."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Access",
+     "as": "text",
+     "holds": "Main and second access sites and sides, how each was reached, sheath size and temporary pacing wire."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: crossing the valve, any balloon, positioning, pacing, release and any second balloon or valve."
+    },
+    {
+     "title": "Valve implanted",
+     "as": "table",
+     "columns": [
+      "Valve",
+      "Size",
+      "Serial number",
+      "Position"
+     ],
+     "holds": "Each valve or other device implanted."
+    },
+    {
+     "title": "Hemodynamics",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Before",
+      "After"
+     ],
+     "holds": "Gradient, valve area, aortic and ventricular pressures, as given."
+    },
+    {
+     "title": "Result on echo and angiography",
+     "as": "text",
+     "holds": "Valve position and function, leak, coronary flow and pericardium."
+    },
+    {
+     "title": "Rhythm",
+     "as": "text",
+     "holds": "Rhythm and conduction during and after, and the pacing plan."
+    },
+    {
+     "title": "Access closure",
+     "as": "text",
+     "holds": "How each site was closed and the check of the leg vessels."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Contrast volume, fluoroscopy time and radiation dose."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Estimated blood loss and specimens",
+     "as": "text",
+     "holds": "The blood loss given, any blood products, and any tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Disposition and plan",
+     "as": "text",
+     "holds": "Condition, destination, blood thinners, monitoring and next echo."
+    }
+   ],
+   "ask": [
+    "The part each operator performed",
+    "The valve type, size and serial number",
+    "The leak around the valve at the end",
+    "The gradient before and after",
+    "Any new conduction problem and the pacing wire plan",
+    "The contrast volume and radiation dose"
+   ],
+   "basis": "Joint Commission operative report elements; VARC-3 definitions 2021; AATS/ACC/SCAI/STS TAVR document 2018; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.coronary_bypass",
+   "name": "Coronary artery bypass operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Open coronary bypass grafting (CABG) was done, on or off the heart-lung machine; a valve done too is named here.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, coronary anatomy, heart function and urgency."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure, including vein or artery harvest and anything done to the appendage or a valve."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The operating surgeon, each assistant and their part, and the anesthesia clinician."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and who gave it, with any lines or airway device."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Heart function, aorta, coronary targets, conduit quality and echo findings."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: opening, conduit harvest, cannulation, heart protection, grafting, coming off support and closure."
+    },
+    {
+     "title": "Grafts",
+     "as": "table",
+     "columns": [
+      "Conduit",
+      "Target vessel",
+      "Anastomosis",
+      "Target quality",
+      "Flow"
+     ],
+     "holds": "One row per graft, with any measured flow."
+    },
+    {
+     "title": "Perfusion times",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Heart-lung machine time, cross-clamp time, lowest temperature and heart protection solution."
+    },
+    {
+     "title": "Drains and pacing wires",
+     "as": "text",
+     "holds": "Each chest tube and temporary pacing wire and its site."
+    },
+    {
+     "title": "Implants",
+     "as": "text",
+     "holds": "Clips, plates, valves or other devices left in place, with size and serial number."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss given, and any blood products or cell salvage."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Counts",
+     "as": "text",
+     "holds": "The sponge, needle and instrument count as reported."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    }
+   ],
+   "ask": [
+    "Each graft: conduit and target vessel",
+    "Bypass time and cross-clamp time",
+    "How each vein or artery was harvested",
+    "Whether the left atrial appendage was treated",
+    "Drains and pacing wires placed",
+    "Blood products given",
+    "The sponge and instrument count"
+   ],
+   "basis": "Joint Commission operative report elements; STS adult cardiac data items; RCS England operative note list; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.bronchoscopy",
+   "name": "Bronchoscopy report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The airways were examined with a scope, with or without washing, biopsy, ultrasound-guided node sampling or clearance.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the examination was done, with the imaging finding."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done through the scope."
+    },
+    {
+     "title": "Operators",
+     "as": "text",
+     "holds": "The operator and assistants."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic, drugs and doses, airway used, who monitored, and times."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Scope and route, and any ultrasound, navigation or X-ray guidance."
+    },
+    {
+     "title": "Airway findings",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Finding"
+     ],
+     "holds": "Vocal cords, trachea, carina and each lobe described, with secretions, narrowing or masses."
+    },
+    {
+     "title": "Samples",
+     "as": "table",
+     "columns": [
+      "Site or node station",
+      "Method",
+      "Number of passes",
+      "Node or lesion size",
+      "Sent for"
+     ],
+     "holds": "One row per washing, brushing, biopsy or needle sample, with any on-site result."
+    },
+    {
+     "title": "Treatment",
+     "as": "text",
+     "holds": "Secretion removal, tumor removal, stent, or other treatment and its result."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss given, and how any bleeding was controlled."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The conclusions, one at a time, with the diagnosis after the procedure."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Recovery, imaging, results to follow and next steps."
+    }
+   ],
+   "ask": [
+    "The sedation: drugs, start and stop times, and who watched the patient",
+    "The lobe and segment of each sample",
+    "The number of passes at each lymph node station",
+    "Bleeding and how it was controlled",
+    "Whether a chest X-ray was done afterwards"
+   ],
+   "basis": "BTS flexible bronchoscopy guideline and quality standards; Joint Commission operative report elements; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.lung_resection",
+   "name": "Lung resection operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Part or all of a lung was removed (wedge, segment, lobe or whole lung), by scope, robot or open chest.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The nodule, cancer or other disease, with stage and lung function."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure with side, lobe or segment, and approach."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The operating surgeon, each assistant and their part, and the anesthesia clinician."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and who gave it, with any lines or airway device."
+    },
+    {
+     "title": "Positioning and approach",
+     "as": "text",
+     "holds": "Position, side, incisions or ports, and lung isolation."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Tumor site and size, adhesions, fissures, fluid, pleura and chest wall."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: vessels, airway and lung tissue divided, how each was closed, removal, leak test and closure."
+    },
+    {
+     "title": "Lymph node stations",
+     "as": "table",
+     "columns": [
+      "Station",
+      "Side",
+      "Method"
+     ],
+     "holds": "One row per station sampled or cleared."
+    },
+    {
+     "title": "Margins and frozen section",
+     "as": "text",
+     "holds": "Margin distance and any result given during the operation."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Pain control",
+     "as": "text",
+     "holds": "Nerve block or other pain control placed."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each chest tube with size and site, and any air leak."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss given, and any blood products or cell salvage."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Counts",
+     "as": "text",
+     "holds": "The sponge, needle and instrument count as reported."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    }
+   ],
+   "ask": [
+    "The side and the lobe or segment",
+    "Each lymph node station sampled, by number",
+    "The margin and any frozen section result",
+    "Any change from scope to open, and why",
+    "Any air leak at the end",
+    "The clinical stage and intent to cure",
+    "The sponge and instrument count"
+   ],
+   "basis": "Commission on Cancer Standard 5.8; Joint Commission operative report elements; RCS England operative note list; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.valve_surgery",
+   "name": "Heart valve surgery operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A heart valve was repaired or replaced through an open or small-incision operation; not by catheter, and no bypass grafts in the same operation.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, valve lesion and severity, heart function and urgency."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure, naming the valve, repair or replacement, and anything done to the aorta, appendage or rhythm."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The operating surgeon, each assistant and their part, and the anesthesia clinician."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and who gave it, with any lines or airway device."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Valve anatomy and disease, ring size, heart function, aorta and first echo."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: opening, cannulation, heart protection, valve work, coming off support and closure."
+    },
+    {
+     "title": "Valves and implants",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Device",
+      "Size",
+      "Serial number"
+     ],
+     "holds": "One row per valve, ring, graft or other device left in place."
+    },
+    {
+     "title": "Perfusion times",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Heart-lung machine time, cross-clamp time, any circulatory arrest and lowest temperature."
+    },
+    {
+     "title": "Echo after repair or replacement",
+     "as": "text",
+     "holds": "Valve function, leak, gradient and heart function after the operation."
+    },
+    {
+     "title": "Drains and pacing wires",
+     "as": "text",
+     "holds": "Each chest tube and temporary pacing wire and its site."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss given, and any blood products or cell salvage."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Counts",
+     "as": "text",
+     "holds": "The sponge, needle and instrument count as reported."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    }
+   ],
+   "ask": [
+    "The valve or ring: type, size and serial number",
+    "Bypass time and cross-clamp time",
+    "The echo result after repair or replacement",
+    "Whether the left atrial appendage was treated",
+    "Drains and pacing wires placed",
+    "Blood products given",
+    "The sponge and instrument count"
+   ],
+   "basis": "Joint Commission operative report elements; STS adult cardiac data items; RCS England operative note list; Medicare 2024 volume"
+  },
+  {
+   "id": "cardiothoracic-surgery.pleural_drainage",
+   "name": "Chest tube or pleural drainage procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A chest tube, small pleural catheter or tunneled drain was placed, or fluid was drawn off the chest by needle.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Air, fluid, blood or infection in the chest, with imaging and urgency."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "The procedure, the side and the operator."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic with amount, and any sedation with who gave it."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, imaging guidance, site, method, tube type and size, depth, how it was fixed and what it was connected to."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Air or fluid obtained, its amount and appearance, any air leak, and the diagnosis after the procedure."
+    },
+    {
+     "title": "Fluid tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result or status"
+     ],
+     "holds": "Each test sent or known, such as protein, LDH, pH, cell count, culture or cytology."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss given, and how any bleeding was controlled."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Imaging after the procedure",
+     "as": "text",
+     "holds": "Tube position and lung expansion on the check film or ultrasound."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Suction or water seal, drain care, next imaging and when to remove."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Whether ultrasound was used and images saved",
+    "The size of the tube and depth at the skin",
+    "The amount and look of the fluid",
+    "The X-ray after the procedure",
+    "The clotting status or blood thinners"
+   ],
+   "basis": "BTS pleural procedures statement 2023; Joint Commission operative report elements; rank by judgment"
+  }
+ ]
+}

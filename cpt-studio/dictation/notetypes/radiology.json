@@ -1,0 +1,822 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "radiology",
+ "name": "Radiology",
+ "types": [
+  {
+   "id": "radiology.chest_xray",
+   "name": "Chest X-ray report",
+   "kind": "report",
+   "coded": true,
+   "when": "A chest radiograph, one view or more, is being read; not a chest CT and not a bone or rib series.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The examination, number and names of views, and whether it was portable, with date and time."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Lines, tubes and devices",
+     "as": "list",
+     "holds": "Each line, tube or device seen, with the position of its tip and any change."
+    },
+    {
+     "title": "Lungs and pleura",
+     "as": "text",
+     "holds": "What is seen in the lungs, airways and pleural spaces, by side and zone."
+    },
+    {
+     "title": "Heart and mediastinum",
+     "as": "text",
+     "holds": "What is seen of heart size, mediastinal and hilar contours and vessels."
+    },
+    {
+     "title": "Bones and upper abdomen",
+     "as": "text",
+     "holds": "What is seen of the ribs, spine, shoulders, soft tissues and the visible upper abdomen."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The number of views",
+    "The reason for the study",
+    "The date of the comparison film",
+    "The tip position of each line or tube",
+    "Who was told of an urgent finding, and when"
+   ],
+   "basis": "ACR communication practice parameter; Canadian Association of Radiologists reporting standard; Medicare 2024 volume; NHS England imaging dataset 2024-25"
+  },
+  {
+   "id": "radiology.bone_joint_xray",
+   "name": "Bone and joint X-ray report",
+   "kind": "report",
+   "coded": true,
+   "when": "Radiographs of a limb, joint, hip, pelvis, ribs or the spine are being read; not a chest film and not a CT or MRI.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The body part, side, number and names of views, and whether weight-bearing."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Bones and alignment",
+     "as": "text",
+     "holds": "Fracture or other bone finding with site, pattern, displacement and angulation; alignment and bone density as described."
+    },
+    {
+     "title": "Joints",
+     "as": "text",
+     "holds": "Joint spaces, joint surfaces, effusion and arthritis features, by compartment or level."
+    },
+    {
+     "title": "Hardware",
+     "as": "text",
+     "holds": "Any implant or fixation, its position and any sign of loosening or failure."
+    },
+    {
+     "title": "Soft tissues",
+     "as": "text",
+     "holds": "Swelling, calcification, gas or foreign body."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The side",
+    "The number of views",
+    "Weight-bearing or not for a hip, knee, ankle or foot",
+    "The injury and its date",
+    "Whether the growth plates are open in a child"
+   ],
+   "basis": "ACR communication practice parameter; Canadian Association of Radiologists reporting standard; Medicare 2024 volume; NHS England imaging dataset 2024-25"
+  },
+  {
+   "id": "radiology.ct_chest",
+   "name": "CT chest report",
+   "kind": "report",
+   "coded": true,
+   "when": "A CT of the chest without the abdomen is being read, including a lung screening CT or a CT angiogram for pulmonary embolism.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The CT study performed, and whether it is diagnostic, a lung cancer screening study or an angiogram of the chest vessels."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Area scanned, slice reconstructions, intravenous and oral contrast with agent and amount, phases, and dose-lowering methods or dose values as stated."
+    },
+    {
+     "title": "Lungs and airways",
+     "as": "text",
+     "holds": "What is seen in the lungs and airways, by lobe."
+    },
+    {
+     "title": "Lung nodules",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Size",
+      "Density",
+      "Earlier size",
+      "Change"
+     ],
+     "holds": "Each nodule reported, with its lobe, measured size, type and change from the earlier scan."
+    },
+    {
+     "title": "Pleura",
+     "as": "text",
+     "holds": "Effusion, thickening, plaque or air in the pleural space, by side."
+    },
+    {
+     "title": "Heart and vessels",
+     "as": "text",
+     "holds": "Heart, pericardium, coronary calcium, aorta and pulmonary arteries; for an angiogram, the quality of opacification, any clot by level, and signs of right heart strain."
+    },
+    {
+     "title": "Mediastinum and lymph nodes",
+     "as": "text",
+     "holds": "Mediastinal and hilar findings, with measured nodes and their station."
+    },
+    {
+     "title": "Chest wall, bones and upper abdomen",
+     "as": "text",
+     "holds": "Findings in the chest wall, breast tissue, spine, ribs and the visible upper abdomen."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can; the Lung-RADS category for a screening study."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "Whether contrast was given, with agent and amount",
+    "The radiation dose record or dose-lowering method used",
+    "The size and lobe of each nodule",
+    "Lung-RADS category for a screening study",
+    "Smoking history in pack-years for a screening study",
+    "Follow-up interval for a nodule",
+    "Who was told of an urgent finding, and when"
+   ],
+   "basis": "ACR communication practice parameter; ACR Lung-RADS; Fleischner nodule guidance; RSNA reporting templates; Medicare 2024 volume"
+  },
+  {
+   "id": "radiology.ct_abdomen_pelvis",
+   "name": "CT abdomen and pelvis report",
+   "kind": "report",
+   "coded": true,
+   "when": "A CT of the abdomen, the pelvis or both is being read, with or without contrast, alone or scanned together with the chest.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The CT study performed and the areas covered."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Area scanned, slice reconstructions, intravenous and oral contrast with agent and amount, phases, and dose-lowering methods or dose values as stated."
+    },
+    {
+     "title": "Chest or lower chest",
+     "as": "text",
+     "holds": "What is seen at the lung bases and lower heart, or in the whole chest when it was scanned too."
+    },
+    {
+     "title": "Liver, gallbladder and bile ducts",
+     "as": "text",
+     "holds": "Liver, gallbladder and duct findings, with the segment and size of any lesion."
+    },
+    {
+     "title": "Pancreas, spleen and adrenal glands",
+     "as": "text",
+     "holds": "Findings in each organ, with side and size of any lesion."
+    },
+    {
+     "title": "Kidneys, ureters and bladder",
+     "as": "text",
+     "holds": "Stones, obstruction, masses and bladder findings, by side and level."
+    },
+    {
+     "title": "Stomach, bowel and appendix",
+     "as": "text",
+     "holds": "Bowel wall, caliber, obstruction, inflammation and the appendix."
+    },
+    {
+     "title": "Pelvic organs",
+     "as": "text",
+     "holds": "Uterus and ovaries, or prostate and seminal vesicles."
+    },
+    {
+     "title": "Vessels, lymph nodes and peritoneum",
+     "as": "text",
+     "holds": "Aorta and branches, veins, lymph nodes, free fluid and free air."
+    },
+    {
+     "title": "Bones and soft tissues",
+     "as": "text",
+     "holds": "Spine, pelvis, abdominal wall and hernias."
+    },
+    {
+     "title": "Measured lesions",
+     "as": "table",
+     "columns": [
+      "Lesion",
+      "Location",
+      "Size",
+      "Earlier size",
+      "Change"
+     ],
+     "holds": "Each lesion the reader measures, for a cancer, stone or aneurysm being followed."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "Whether contrast was given, with agent and amount",
+    "The radiation dose record or dose-lowering method used",
+    "Whether oral contrast was given",
+    "The date of the comparison study",
+    "Earlier surgery such as removal of the appendix, gallbladder or uterus",
+    "Follow-up advice for an incidental finding",
+    "Who was told of an urgent finding, and when"
+   ],
+   "basis": "ACR communication practice parameter; ACR incidental findings guidance; RSNA reporting templates; Medicare 2024 volume"
+  },
+  {
+   "id": "radiology.screening_mammogram",
+   "name": "Screening mammogram report",
+   "kind": "report",
+   "coded": true,
+   "when": "A routine screening mammogram of a patient without breast symptoms is being read, with or without tomosynthesis.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "Screening study, breast or breasts imaged, views, tomosynthesis and any computer-aided detection used."
+    },
+    {
+     "title": "Clinical history",
+     "as": "text",
+     "holds": "Screening reason, breast cancer risk, earlier biopsy or surgery, implants and hormone use as stated."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Breast density",
+     "as": "text",
+     "holds": "The density category the reader assigns."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Each finding by breast, with its type, clock position or quadrant, depth, size and change from earlier studies, or what the reader says when there is none."
+    },
+    {
+     "title": "Impression",
+     "as": "text",
+     "holds": "The reader's overall conclusion for each breast."
+    },
+    {
+     "title": "Final assessment",
+     "as": "text",
+     "holds": "The BI-RADS category, for each breast or overall, or that the assessment is incomplete."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "The next step: routine screening and when, a call-back with the views needed, or earlier studies to obtain."
+    },
+    {
+     "title": "Notice to the patient",
+     "as": "text",
+     "holds": "How and when the plain-language result and density notice go to the patient, if stated."
+    }
+   ],
+   "ask": [
+    "The breast density category",
+    "The BI-RADS assessment category",
+    "The dates of earlier mammograms",
+    "When the next mammogram is due",
+    "Personal or family history of breast cancer"
+   ],
+   "basis": "FDA Mammography Quality Standards Act rule as amended 2023; ACR BI-RADS; Medicare 2024 volume; European breast imaging society guidance"
+  },
+  {
+   "id": "radiology.ct_head",
+   "name": "CT head report",
+   "kind": "report",
+   "coded": true,
+   "when": "A CT of the head or brain is being read, including a stroke or head injury study; not an MRI.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The CT study performed, and the time of the scan for a stroke or injury."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Area scanned, slice reconstructions, intravenous contrast with agent and amount, phases, and dose-lowering methods or dose values as stated."
+    },
+    {
+     "title": "Brain",
+     "as": "text",
+     "holds": "Bleeding, loss of gray-white detail, mass, edema and older injury, by side and region."
+    },
+    {
+     "title": "Bleeds",
+     "as": "table",
+     "columns": [
+      "Type",
+      "Location",
+      "Size",
+      "Midline shift",
+      "Change"
+     ],
+     "holds": "Each hemorrhage with type, side and region, thickness or volume, shift and change from the earlier scan."
+    },
+    {
+     "title": "Ventricles and spaces around the brain",
+     "as": "text",
+     "holds": "Ventricle size, cisterns, any shift or herniation."
+    },
+    {
+     "title": "Vessels",
+     "as": "text",
+     "holds": "Dense vessel sign, wall calcium, or angiogram findings by vessel if one was done."
+    },
+    {
+     "title": "Skull, sinuses, mastoids and orbits",
+     "as": "text",
+     "holds": "Fracture, scalp swelling, sinus and mastoid findings, and orbits."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The time symptoms began or the patient was last well",
+    "Whether the patient takes a blood thinner",
+    "The ASPECTS score for a suspected stroke",
+    "Whether contrast was given, with agent and amount",
+    "The radiation dose record or dose-lowering method used",
+    "Who was told of an urgent finding, and when"
+   ],
+   "basis": "ACR communication practice parameter; AHA/ASA acute stroke imaging guidance; RSNA reporting templates; Medicare 2024 volume"
+  },
+  {
+   "id": "radiology.abdominal_ultrasound",
+   "name": "Abdominal ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "An ultrasound of the abdomen, right upper quadrant, kidneys or bladder is being read; not a leg vein, pelvic or pregnancy scan.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The study, whether complete or limited, the organs examined and whether Doppler was used."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Organ",
+      "Side",
+      "Measurement"
+     ],
+     "holds": "Each measured size: liver, bile duct, gallbladder wall, spleen, kidney lengths, aorta and bladder volumes, with units."
+    },
+    {
+     "title": "Liver",
+     "as": "text",
+     "holds": "Texture, surface, lesions and portal vein flow direction."
+    },
+    {
+     "title": "Gallbladder and bile ducts",
+     "as": "text",
+     "holds": "Stones, sludge, wall, fluid, tenderness under the probe and ducts."
+    },
+    {
+     "title": "Pancreas and spleen",
+     "as": "text",
+     "holds": "What was seen, and any part hidden by gas."
+    },
+    {
+     "title": "Kidneys and bladder",
+     "as": "text",
+     "holds": "Each kidney by side: texture, stones, dilation and masses; bladder and emptying."
+    },
+    {
+     "title": "Aorta, vena cava and free fluid",
+     "as": "text",
+     "holds": "The great vessels and any fluid."
+    },
+    {
+     "title": "Limitations",
+     "as": "text",
+     "holds": "Any part not seen, and why."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "Complete or limited study",
+    "Any organ not seen, and why",
+    "Kidney length on each side",
+    "Bile duct diameter",
+    "Whether there was tenderness under the probe"
+   ],
+   "basis": "AIUM and ACR ultrasound practice parameters; Medicare 2024 volume; NHS England imaging dataset 2024-25"
+  },
+  {
+   "id": "radiology.bone_density",
+   "name": "Bone density (DXA) report",
+   "kind": "report",
+   "coded": true,
+   "when": "A DXA bone density scan of the spine, hip or forearm is being read.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The sites scanned, the side of the hip or forearm, and the scanner make and model."
+    },
+    {
+     "title": "Indication and risk factors",
+     "as": "text",
+     "holds": "Why the scan was done, menopause status, earlier fractures, steroid use and bone medicines."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Bone density results",
+     "as": "table",
+     "columns": [
+      "Site",
+      "BMD (g/cm2)",
+      "T-score",
+      "Z-score",
+      "Change from earlier scan"
+     ],
+     "holds": "One row for each site reported, with density, scores and change since the earlier scan."
+    },
+    {
+     "title": "Technical quality",
+     "as": "text",
+     "holds": "Any vertebra or site left out, and why; artifact, positioning or a change of scanner."
+    },
+    {
+     "title": "Diagnostic category",
+     "as": "text",
+     "holds": "The category the reader assigns, and the site and score it rests on."
+    },
+    {
+     "title": "Fracture risk",
+     "as": "text",
+     "holds": "The ten-year fracture risk as stated, with the tool used."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, with whether any change is beyond the least significant change."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Further testing, treatment thoughts and when to scan again."
+    }
+   ],
+   "ask": [
+    "The scanner make and model",
+    "The side of the hip scanned",
+    "Any vertebra left out, and why",
+    "The least significant change of the facility",
+    "Ten-year fracture risk, if it applies",
+    "When the next scan is due"
+   ],
+   "basis": "ISCD 2023 adult official positions; WHO diagnostic criteria; Medicare 2024 volume"
+  },
+  {
+   "id": "radiology.mri_brain",
+   "name": "MRI brain report",
+   "kind": "report",
+   "coded": true,
+   "when": "An MRI of the brain or head is being read, with or without contrast; not a CT of the head.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The MRI study performed and any added angiogram or special protocol."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Magnet strength, sequences, contrast agent and amount, and any motion or limit."
+    },
+    {
+     "title": "Brain tissue",
+     "as": "text",
+     "holds": "Restricted diffusion, signal change, blood products, white matter, volume and older injury, by region and side."
+    },
+    {
+     "title": "Lesions",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Size",
+      "Enhancement",
+      "Earlier size",
+      "Change"
+     ],
+     "holds": "Each mass or lesion reported, with site, size, contrast uptake and change from the earlier scan."
+    },
+    {
+     "title": "Ventricles and spaces around the brain",
+     "as": "text",
+     "holds": "Ventricle size, extra-axial collections and any shift."
+    },
+    {
+     "title": "Vessels",
+     "as": "text",
+     "holds": "Main artery and venous sinus flow, and angiogram findings by vessel if done."
+    },
+    {
+     "title": "Sella, brainstem and inner ear canals",
+     "as": "text",
+     "holds": "Pituitary, brainstem, cerebellum and cranial nerve findings."
+    },
+    {
+     "title": "Orbits, sinuses, mastoids and skull",
+     "as": "text",
+     "holds": "Findings outside the brain."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "Whether contrast was given, with agent and amount",
+    "The date of the comparison study",
+    "Number of new or enhancing lesions in multiple sclerosis",
+    "Time symptoms began for a suspected stroke",
+    "Who was told of an urgent finding, and when"
+   ],
+   "basis": "ACR-ASNR-SPR brain MRI practice parameter; RSNA reporting templates; Medicare 2024 volume; NHS England imaging dataset 2024-25"
+  },
+  {
+   "id": "radiology.mri_spine",
+   "name": "MRI spine report",
+   "kind": "report",
+   "coded": true,
+   "when": "An MRI of the cervical, thoracic or lumbar spine is being read, often for back or neck pain, level by level.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The spine region imaged, with or without contrast."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The sign, symptom or known condition the study was ordered for, and any relevant history given."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Each earlier study used for comparison, by type and date, or that none was available if the doctor says so."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Sequences, contrast agent and amount if given, and any motion or metal artifact."
+    },
+    {
+     "title": "Numbering and alignment",
+     "as": "text",
+     "holds": "How the levels were counted, any transitional vertebra, curvature and slippage with its level and grade."
+    },
+    {
+     "title": "Vertebrae and marrow",
+     "as": "text",
+     "holds": "Vertebral height, fracture and its age, marrow signal and lesions."
+    },
+    {
+     "title": "Spinal cord and nerve roots",
+     "as": "text",
+     "holds": "Cord signal and size, where the cord ends, and the roots."
+    },
+    {
+     "title": "Findings by level",
+     "as": "table",
+     "columns": [
+      "Level",
+      "Disc",
+      "Facets and ligaments",
+      "Central canal",
+      "Right foramen",
+      "Left foramen"
+     ],
+     "holds": "One row for each level: disc change, facet and ligament change, and narrowing of the canal and each foramen with the nerve touched."
+    },
+    {
+     "title": "Earlier surgery",
+     "as": "text",
+     "holds": "Fusion, decompression or hardware by level, and scar or recurrent disc."
+    },
+    {
+     "title": "Soft tissues around the spine",
+     "as": "text",
+     "holds": "Muscles, kidneys, aorta and other findings outside the spine."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions in order of importance, each answering the clinical question where it can."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Any further imaging, follow-up interval or referral the reader advises, with the reason and any guideline named."
+    },
+    {
+     "title": "Communication of results",
+     "as": "text",
+     "holds": "For an urgent or unexpected finding: who was told, by whom, how, and the date and time."
+    }
+   ],
+   "ask": [
+    "The side of the symptoms",
+    "The level and side of each nerve touched",
+    "The degree of canal narrowing at each level",
+    "Earlier spine surgery and its levels",
+    "How the levels were counted",
+    "Who was told of an urgent finding, and when"
+   ],
+   "basis": "ACR-ASNR-SCBT-MR-SSR spine MRI practice parameter; NASS-ASSR-ASNR lumbar disc nomenclature; Medicare 2024 volume"
+  }
+ ]
+}

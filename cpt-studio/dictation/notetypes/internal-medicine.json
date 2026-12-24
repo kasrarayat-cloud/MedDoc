@@ -1,0 +1,1115 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "internal-medicine",
+ "name": "Internal and hospital medicine",
+ "types": [
+  {
+   "id": "internal-medicine.follow_up_visit",
+   "name": "Internal medicine follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An adult already known to the practice is seen in the office for ongoing conditions, a new complaint or after a hospital stay; not a wellness visit.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient came, in a short statement."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What has happened to each condition since the last visit: symptoms, home readings, treatment response, side effects, how medicines are being taken, and care received elsewhere."
+    },
+    {
+     "title": "Recent hospital or facility stay",
+     "as": "text",
+     "holds": "After a discharge: from where and when, why admitted, first contact after discharge with its date, records reviewed, results still pending, and the date medicines were reconciled."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, present or denied, as dictated."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each current medication, and whether it was continued, started, stopped or changed today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Each vital sign taken at this visit with its unit."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Other tests and records reviewed",
+     "as": "text",
+     "holds": "Imaging, tracings, outside notes and any history given by someone else."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: its status, the reasoning, then medicines, tests, referrals and advice for it."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return, what to do before then, and when to call sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "The status of each chronic condition (at goal, not at goal, worse)",
+    "Whether each medicine was continued, changed or stopped",
+    "Any drug monitored for toxicity and how it is monitored",
+    "Tests independently interpreted or discussed with another clinician",
+    "Tobacco use",
+    "The return interval",
+    "After a discharge: its date, the date of first contact, and the date medicines were reconciled"
+   ],
+   "basis": "CMS evaluation and management documentation guidance; Medicare Part B CY2021 volume by specialty; NAMCS; PRSB outpatient letter standard (UK)"
+  },
+  {
+   "id": "internal-medicine.hospital_progress_note",
+   "name": "Hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient already admitted or under observation is seen on daily rounds; covers the last day's events and today's plan, not the admission or the discharge.",
+   "sections": [
+    {
+     "title": "Hospital day and reason for stay",
+     "as": "text",
+     "holds": "The date, the hospital day and the main reason the patient is in the hospital."
+    },
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "What happened since the last note, overnight events and how the patient feels today."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Current",
+      "Range last 24 hours"
+     ],
+     "holds": "Each vital sign with its unit, and oxygen support when stated."
+    },
+    {
+     "title": "Intake and output",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount",
+      "Period"
+     ],
+     "holds": "Fluid in, urine and other losses, and weight, when dictated."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Today's findings by body system, only the systems examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "Unit"
+     ],
+     "holds": "Each result discussed, beside the earlier value when it is given."
+    },
+    {
+     "title": "Imaging, cultures and other studies",
+     "as": "text",
+     "holds": "New results and any study the doctor read personally."
+    },
+    {
+     "title": "Current hospital medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Day of therapy"
+     ],
+     "holds": "The active medicines dictated, including infusions and antibiotics."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem, most serious first: status, reasoning and today's plan."
+    },
+    {
+     "title": "Lines, tubes and prevention",
+     "as": "text",
+     "holds": "Catheters and lines still in place and why, clot prevention, diet and activity."
+    },
+    {
+     "title": "Code status",
+     "as": "text",
+     "holds": "The patient's resuscitation and treatment-limit wishes as stated."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "What still keeps the patient in the hospital, expected discharge and where to."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Why the patient still needs hospital care",
+    "Code status",
+    "Clot prevention",
+    "Reason for any urinary catheter or central line",
+    "Cause and acuity of conditions such as heart failure or kidney injury",
+    "Discussions with consultants or family",
+    "Expected discharge date and place"
+   ],
+   "basis": "CMS evaluation and management guidance; 42 CFR 482.24 medical record rules; Medicare Part B CY2021 volume; AoMRC/PRSB hospital record headings (UK)"
+  },
+  {
+   "id": "internal-medicine.admission_history_physical",
+   "name": "Hospital admission history and physical",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is being admitted or placed in observation by the admitting doctor and the full first hospital evaluation is dictated.",
+   "sections": [
+    {
+     "title": "Chief complaint and source of history",
+     "as": "text",
+     "holds": "The main reason for coming to the hospital, who gave the history and how reliable it is, when stated."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story of this illness in order of time, including care before arrival and in the emergency department."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "Each prior condition with its present state when given."
+    },
+    {
+     "title": "Past surgical history",
+     "as": "list",
+     "holds": "Each operation with its date when given."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each home medication as taken before admission, with what it is for."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Conditions in relatives that bear on this illness."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Living situation, function at baseline, work, tobacco, alcohol and drug use."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, present or denied, as dictated."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Each vital sign on evaluation with its unit, with oxygen support, height and weight when stated."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each admission result discussed, with its unit and date."
+    },
+    {
+     "title": "Imaging, tracings and other studies",
+     "as": "text",
+     "holds": "Each study and its result, and whether the doctor read it personally."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem, main reason for admission first: likely cause, reasoning, treatment and tests."
+    },
+    {
+     "title": "Prevention, diet and activity",
+     "as": "text",
+     "holds": "Clot prevention, diet, fluids and activity orders."
+    },
+    {
+     "title": "Code status and decision maker",
+     "as": "text",
+     "holds": "Treatment wishes and who speaks for the patient if unable."
+    },
+    {
+     "title": "Admission status and expected stay",
+     "as": "text",
+     "holds": "Inpatient or observation, level of care, and the expected length and medical reason for it."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Code status and the decision maker",
+    "Inpatient or observation status and the expected length of stay",
+    "Home medicines with doses and last dose of any blood thinner",
+    "Conditions present on admission, including skin wounds",
+    "Functional baseline before this illness",
+    "Tobacco, alcohol and drug use",
+    "Severity, acuity and cause of each main diagnosis"
+   ],
+   "basis": "42 CFR 482.22 and 482.24; CMS evaluation and management guidance; Medicare Part B CY2021 volume; AoMRC/PRSB admission record headings (UK)"
+  },
+  {
+   "id": "internal-medicine.nursing_facility_visit",
+   "name": "Nursing facility visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "The internist sees a resident of a skilled nursing or long-term care facility: the admission visit there, a routine required visit or a new problem.",
+   "sections": [
+    {
+     "title": "Facility and type of visit",
+     "as": "text",
+     "holds": "Where the patient was seen, short stay or long stay, and whether the visit is routine, for a new problem, or on admission."
+    },
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The concern raised by the patient, nursing staff or family, or the scheduled review."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Events since the last visit: symptoms, falls, intake, sleep, behavior, therapy progress and staff reports."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Conditions and operations, with the recent hospital stay, on an admission visit or when reviewed."
+    },
+    {
+     "title": "Function and cognition",
+     "as": "text",
+     "holds": "Mobility, help needed with daily activities, and thinking or behavior as described."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine reviewed, with what was done about it today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Vital signs and weight",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Blood pressure",
+      "Pulse",
+      "Temperature",
+      "Oxygen level",
+      "Weight"
+     ],
+     "holds": "Readings over time as dictated, newest first."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, including skin when examined."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: status, reasoning, orders and monitoring."
+    },
+    {
+     "title": "Goals of care and code status",
+     "as": "text",
+     "holds": "Treatment wishes, documents in place and the decision maker."
+    },
+    {
+     "title": "Communication and next visit",
+     "as": "text",
+     "holds": "What was discussed with staff and family, and when the patient will be seen next."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Weight trend",
+    "Falls since the last visit",
+    "Reason for and review of any psychotropic medicine",
+    "Skin condition and any pressure injury",
+    "Code status",
+    "Who was updated (nurse, family)"
+   ],
+   "basis": "42 CFR 483.30 physician visits; CMS evaluation and management guidance; Medicare Part B CY2021 volume; British Geriatrics Society care home guidance"
+  },
+  {
+   "id": "internal-medicine.discharge_summary",
+   "name": "Hospital discharge summary",
+   "kind": "visit",
+   "coded": true,
+   "when": "The hospital stay is ending and the doctor summarizes the whole stay, final diagnoses, discharge medicines and follow-up for the next doctor.",
+   "sections": [
+    {
+     "title": "Stay details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Admission date, discharge date, attending doctor, primary care doctor and discharge destination."
+    },
+    {
+     "title": "Reason for hospitalization",
+     "as": "text",
+     "holds": "Why the patient was admitted, in brief."
+    },
+    {
+     "title": "Discharge diagnoses",
+     "as": "list",
+     "holds": "The main diagnosis first, then the other conditions treated or affecting the stay."
+    },
+    {
+     "title": "Procedures",
+     "as": "list",
+     "holds": "Each procedure or operation with its date."
+    },
+    {
+     "title": "Consultations",
+     "as": "list",
+     "holds": "Each service that saw the patient."
+    },
+    {
+     "title": "Hospital course",
+     "as": "text",
+     "holds": "What was found, what was done and how the patient responded, by problem when the stay was complex."
+    },
+    {
+     "title": "Key results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "On admission",
+      "At discharge",
+      "Unit"
+     ],
+     "holds": "The results the next doctor needs, at the start and end of the stay."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "text",
+     "holds": "Significant study results, including incidental findings that need follow-up."
+    },
+    {
+     "title": "Condition at discharge",
+     "as": "text",
+     "holds": "Clinical state, last vital signs, examination, thinking and function on leaving."
+    },
+    {
+     "title": "Discharge medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Status",
+      "Reason for change"
+     ],
+     "holds": "Every medicine to take after discharge and those stopped, each marked new, changed, unchanged or stopped."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Results pending",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date sent",
+      "Who will follow up"
+     ],
+     "holds": "Tests without a final result at discharge."
+    },
+    {
+     "title": "Follow-up appointments",
+     "as": "table",
+     "columns": [
+      "With",
+      "When",
+      "Purpose"
+     ],
+     "holds": "Each visit, test or referral arranged or needed."
+    },
+    {
+     "title": "Actions for the next doctor",
+     "as": "list",
+     "holds": "What the receiving doctor is asked to do or decide."
+    },
+    {
+     "title": "Instructions to patient and family",
+     "as": "text",
+     "holds": "Diet, activity, wound or device care, warning signs and whom to call."
+    },
+    {
+     "title": "Code status",
+     "as": "text",
+     "holds": "Treatment wishes at discharge."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Time spent on discharge, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Condition at discharge",
+    "Tests still pending and who will follow them",
+    "Reason for each new, changed or stopped medicine",
+    "Incidental findings that need follow-up",
+    "Follow-up appointment dates",
+    "End date of antibiotics, steroids or blood thinners",
+    "Time spent on discharge"
+   ],
+   "basis": "Joint Commission discharge summary content; 42 CFR 482.24; Medicare Part B CY2021 volume; PRSB hospital discharge summary and AoMRC guidance (UK)"
+  },
+  {
+   "id": "internal-medicine.annual_wellness_visit",
+   "name": "Annual wellness visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A yearly Medicare or preventive visit built around health risks, screening and a prevention plan rather than a complaint.",
+   "sections": [
+    {
+     "title": "Type of visit",
+     "as": "text",
+     "holds": "First or later wellness visit, or other yearly preventive examination, as dictated."
+    },
+    {
+     "title": "Health risk assessment",
+     "as": "text",
+     "holds": "The patient's own report of health, habits, mood, pain, daily activities and safety."
+    },
+    {
+     "title": "Medical, family and social history",
+     "as": "text",
+     "holds": "Updates to past conditions, operations, relevant family illness, diet, activity, tobacco, alcohol and drug use."
+    },
+    {
+     "title": "Current doctors and suppliers",
+     "as": "list",
+     "holds": "Everyone who regularly provides care or equipment."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each medicine and supplement the patient takes."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Height, weight, body mass index, blood pressure and others taken."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system when an examination was done, only the systems examined."
+    },
+    {
+     "title": "Screening tools",
+     "as": "table",
+     "columns": [
+      "Screen",
+      "Tool used",
+      "Result"
+     ],
+     "holds": "Cognition, depression, alcohol and other screens done, with the score when stated."
+    },
+    {
+     "title": "Function and safety",
+     "as": "text",
+     "holds": "Daily activities, hearing, fall risk and home safety."
+    },
+    {
+     "title": "Opioid and substance use review",
+     "as": "text",
+     "holds": "Any opioid use, its risks and alternatives, and any substance use concern."
+    },
+    {
+     "title": "Prevention schedule",
+     "as": "table",
+     "columns": [
+      "Service",
+      "Last done",
+      "Next due",
+      "Plan"
+     ],
+     "holds": "Each vaccine and screening test with when it was done and is due."
+    },
+    {
+     "title": "Risk factors and conditions",
+     "as": "list",
+     "holds": "Each risk or condition found, with the advice or treatment for it."
+    },
+    {
+     "title": "Advance care planning",
+     "as": "text",
+     "holds": "What was discussed if the patient agreed to discuss it."
+    },
+    {
+     "title": "Problems addressed separately",
+     "as": "text",
+     "holds": "Any complaint or condition worked up beyond the wellness visit, with its own assessment and plan."
+    },
+    {
+     "title": "Personal prevention plan",
+     "as": "text",
+     "holds": "Advice, referrals and what the patient was given in writing."
+    }
+   ],
+   "ask": [
+    "Dates of last screenings and vaccines",
+    "The tool and score for depression and cognition",
+    "Fall risk",
+    "Whether advance care planning was offered, and time spent on it",
+    "Opioid and substance use review",
+    "Any separate problem addressed at the same visit"
+   ],
+   "basis": "42 CFR 410.15 and CMS wellness visit guidance; USPSTF; CDC adult vaccine schedule; NHS Health Check (UK)"
+  },
+  {
+   "id": "internal-medicine.new_patient_visit",
+   "name": "New patient internal medicine visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An adult is seen in the office for the first time by this practice, to establish care or for a first evaluation; a full history is dictated.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient came and who referred them, if anyone."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story of each current concern."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "Each condition with when it began and how it is treated."
+    },
+    {
+     "title": "Past surgical history",
+     "as": "list",
+     "holds": "Each operation with its date when given."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medication as dictated, with what it is for."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Illness in close relatives, with age at onset when given."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Home, work, tobacco, alcohol, drug use, activity and other social needs."
+    },
+    {
+     "title": "Preventive care",
+     "as": "table",
+     "columns": [
+      "Service",
+      "Last done",
+      "Next due"
+     ],
+     "holds": "Vaccines and screening tests known at this visit."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, present or denied, as dictated."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Each vital sign taken at this visit with its unit."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Outside records and other tests reviewed",
+     "as": "text",
+     "holds": "Prior notes, imaging and tracings seen today."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: status, reasoning, treatment, tests and referrals."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what is needed before then."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Dose and frequency of each medicine",
+    "Reaction for each allergy",
+    "Tobacco history in amount and years",
+    "Family history with age at onset",
+    "Dates of last vaccines and cancer screenings",
+    "Outside records reviewed or requested"
+   ],
+   "basis": "CMS evaluation and management documentation guidance; Medicare Part B CY2021 volume; NAMCS; PRSB record standard (UK)"
+  },
+  {
+   "id": "internal-medicine.electrocardiogram_report",
+   "name": "Electrocardiogram report",
+   "kind": "report",
+   "coded": true,
+   "when": "The doctor reads a 12-lead ECG and dictates a formal interpretation: rate, rhythm, intervals and ST-T findings.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the tracing was done."
+    },
+    {
+     "title": "Tracing details",
+     "as": "text",
+     "holds": "Date and time, number of leads, quality, and symptoms at the time when stated."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Unit"
+     ],
+     "holds": "Heart rate, PR, QRS and QT intervals, corrected QT and axis, as dictated."
+    },
+    {
+     "title": "Rhythm and conduction",
+     "as": "text",
+     "holds": "The rhythm, ectopic beats, and any block or pacing."
+    },
+    {
+     "title": "Waveform findings",
+     "as": "text",
+     "holds": "P waves, QRS shape and voltage, Q waves, ST segments, T waves, with the leads involved."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier tracing used, its date, and what changed."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time, and their clinical meaning."
+    }
+   ],
+   "ask": [
+    "The reason for the tracing",
+    "Comparison with an earlier tracing and its date",
+    "The leads in which a change is seen",
+    "The corrected QT interval",
+    "Date and time of the tracing"
+   ],
+   "basis": "AHA/ACCF/HRS ECG standardization and interpretation statements; Medicare Claims Processing Manual interpretation-and-report rule"
+  },
+  {
+   "id": "internal-medicine.medical_consultation",
+   "name": "Medical consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "Another doctor asked the internist or hospitalist for an opinion, including medical evaluation before surgery; ends with advice to that doctor.",
+   "sections": [
+    {
+     "title": "Requesting doctor and question",
+     "as": "text",
+     "holds": "Who asked, and the exact question or the planned operation and its date."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The current illness or the condition needing surgery, and the course so far."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Conditions and operations, including earlier problems with anesthesia or bleeding when stated."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medication as dictated, with what it is for."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "What bears on the question, including tobacco, alcohol and home support."
+    },
+    {
+     "title": "Functional capacity",
+     "as": "text",
+     "holds": "What exertion the patient manages and what limits it, when dictated."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, present or denied, as dictated."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Each vital sign taken at this visit with its unit."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Other tests and records reviewed",
+     "as": "text",
+     "holds": "Imaging, tracings and earlier notes."
+    },
+    {
+     "title": "Impression",
+     "as": "text",
+     "holds": "The answer to the question, with the reasoning and any risk estimate the doctor states."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Each piece of advice in order of importance, including tests and treatment."
+    },
+    {
+     "title": "Medication plan around surgery",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Before surgery",
+      "Day of surgery",
+      "After surgery"
+     ],
+     "holds": "For a preoperative request: what to do with each medicine at each stage."
+    },
+    {
+     "title": "Communication and follow-up",
+     "as": "text",
+     "holds": "How the advice reached the requesting doctor and whether the consultant will keep following."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "The requesting doctor's name and question",
+    "The planned operation and its date",
+    "Functional capacity",
+    "Plan for blood thinners, diabetes medicines and steroids",
+    "The risk tool used, if any",
+    "How the advice was sent back"
+   ],
+   "basis": "CMS evaluation and management guidance; ACC/AHA 2024 perioperative guideline; ESC 2022 non-cardiac surgery guideline (Europe); rank is judgment"
+  },
+  {
+   "id": "internal-medicine.critical_care_note",
+   "name": "Critical care note",
+   "kind": "visit",
+   "coded": true,
+   "when": "The doctor directly treats a hospital patient with a life-threatening failing organ and states the critical care time; not routine daily rounds.",
+   "sections": [
+    {
+     "title": "Reason for critical care",
+     "as": "text",
+     "holds": "The life-threatening condition, the organ systems failing or at risk, and why the patient could worsen quickly."
+    },
+    {
+     "title": "History and interval events",
+     "as": "text",
+     "holds": "What led to this state and what has happened since the last note, with who gave the history when the patient could not."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Current",
+      "Range"
+     ],
+     "holds": "Each vital sign with its unit, and how it moved during care."
+    },
+    {
+     "title": "Breathing and circulation support",
+     "as": "table",
+     "columns": [
+      "Support",
+      "Setting",
+      "Change made"
+     ],
+     "holds": "Oxygen, ventilator mode and settings, and any device supporting the heart or kidneys."
+    },
+    {
+     "title": "Drips and urgent medicines",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose or rate",
+      "Route",
+      "Response"
+     ],
+     "holds": "Drugs for blood pressure, sedation, rhythm and others, with fluids and blood given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Current",
+      "Previous",
+      "Unit"
+     ],
+     "holds": "Each result discussed, including blood gases, beside the earlier value when given."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "text",
+     "holds": "New results and any study the doctor read personally."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem or organ system, most urgent first: status, reasoning, treatment given and response, and next steps."
+    },
+    {
+     "title": "Procedures done",
+     "as": "list",
+     "holds": "Each procedure at the bedside, and whether it has its own note."
+    },
+    {
+     "title": "Discussions",
+     "as": "text",
+     "holds": "Talks with consultants, and with family when the patient could not take part, and what they decided."
+    },
+    {
+     "title": "Code status",
+     "as": "text",
+     "holds": "Treatment wishes and who speaks for the patient, as stated."
+    },
+    {
+     "title": "Critical care time",
+     "as": "text",
+     "holds": "Total time the doctor gave personally, and whether separately reported procedures and teaching were left out, as stated."
+    }
+   ],
+   "ask": [
+    "Total critical care time",
+    "Whether time for separate procedures was left out",
+    "Which organ systems were failing or at risk",
+    "What was done personally and how the patient responded",
+    "Why family had to be consulted for decisions, if they were",
+    "Code status"
+   ],
+   "basis": "CMS critical care services guidance; Medicare Part B CY2021 volume by specialty (counted above transitional care visits); rank is judgment"
+  }
+ ]
+}

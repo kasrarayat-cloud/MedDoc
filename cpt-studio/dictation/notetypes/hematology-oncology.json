@@ -1,0 +1,1296 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "hematology-oncology",
+ "name": "Hematology and oncology",
+ "types": [
+  {
+   "id": "hematology-oncology.oncology_follow_up",
+   "name": "Oncology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Return office visit for a known cancer: surveillance, scan review or long-term hormone therapy, not clearance for a treatment cycle.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, in a short statement."
+    },
+    {
+     "title": "Cancer diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, histology, grade, stage with the staging system, date of diagnosis and places of spread."
+    },
+    {
+     "title": "Treatment history",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Start",
+      "End",
+      "Response or reason stopped"
+     ],
+     "holds": "Every operation, drug regimen and radiation course so far, in date order."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What has changed since the last visit: symptoms, weight, appetite, pain, hospital stays and new diagnoses."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Performance status",
+     "as": "text",
+     "holds": "The performance status with the name of the scale used, and what the patient can do day to day."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, including lymph nodes, liver, spleen and the site of the primary."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "Previous date",
+      "Reference range"
+     ],
+     "holds": "Each result reviewed, beside the earlier value."
+    },
+    {
+     "title": "Tumor marker trend",
+     "as": "table",
+     "columns": [
+      "Marker",
+      "Date",
+      "Value"
+     ],
+     "holds": "Serum marker values by date."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Current state of the cancer and response to treatment, with the evidence used."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Each problem with its plan: treatment, tests, referrals, symptom care and other conditions managed."
+    },
+    {
+     "title": "Surveillance schedule",
+     "as": "table",
+     "columns": [
+      "Test or visit",
+      "How often",
+      "Next due"
+     ],
+     "holds": "Planned visits, blood tests and scans."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    },
+    {
+     "title": "Time and complexity",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, when the doctor states it."
+    }
+   ],
+   "ask": [
+    "The stage of the cancer",
+    "The performance status",
+    "Whether the disease is responding, stable, growing or not detectable",
+    "The aim of treatment: cure, control or comfort",
+    "Pain level and the plan for it",
+    "Which outside records or scans the doctor looked at personally",
+    "The date of the next scan or visit"
+   ],
+   "basis": "Medicare 2024 volume; CMS evaluation and management guidance; ASCO survivorship plan elements; judgment on section order"
+  },
+  {
+   "id": "hematology-oncology.on_treatment_visit",
+   "name": "Cancer treatment visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Visit just before or during a cycle of chemotherapy, immunotherapy or targeted drug: side effects, blood counts and the decision to treat.",
+   "sections": [
+    {
+     "title": "Diagnosis and aim of treatment",
+     "as": "text",
+     "holds": "The cancer, its stage and whether treatment aims at cure, control or comfort."
+    },
+    {
+     "title": "Current regimen",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Planned dose",
+      "Route",
+      "Days given",
+      "Dose change"
+     ],
+     "holds": "Each drug in the regimen as it is now given."
+    },
+    {
+     "title": "Cycle and day",
+     "as": "text",
+     "holds": "Cycle number, day of the cycle, date of the last dose and total cycles planned."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "How the patient has been since the last dose, with fevers, infections, hospital visits and missed oral doses."
+    },
+    {
+     "title": "Side effects",
+     "as": "table",
+     "columns": [
+      "Side effect",
+      "Grade",
+      "Change since last visit",
+      "Action"
+     ],
+     "holds": "Each treatment side effect with its grade and what was done about it."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Performance status",
+     "as": "text",
+     "holds": "The performance status with the name of the scale used, and what the patient can do day to day."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, including mouth, skin, nerves and the line or port site."
+    },
+    {
+     "title": "Laboratory results before treatment",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "Limit to treat"
+     ],
+     "holds": "Counts, kidney and liver tests and others needed before the dose."
+    },
+    {
+     "title": "Response so far",
+     "as": "text",
+     "holds": "Latest evidence of response from symptoms, markers or scans."
+    },
+    {
+     "title": "Treatment decision",
+     "as": "text",
+     "holds": "Whether to give, delay, reduce or stop the dose today, and the reason."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Supportive drugs, growth factor, tests, referrals and care of other conditions."
+    },
+    {
+     "title": "Safety instructions",
+     "as": "text",
+     "holds": "What the patient was told to watch for and how to reach the team."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "The cycle number and day",
+    "The grade of each side effect",
+    "The performance status",
+    "The reason for any dose change or delay",
+    "Weight today and change since last cycle",
+    "The monitoring needed because the drug can cause serious harm",
+    "The next cycle date"
+   ],
+   "basis": "ASCO-ONS 2024 antineoplastic safety standards; HSE Ireland pre-SACT assessment form; Medicare 2024 volume; CTCAE named for grades"
+  },
+  {
+   "id": "hematology-oncology.hematology_follow_up",
+   "name": "Hematology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Return office visit for a blood condition such as anemia, low platelets, a clot, a bleeding disorder or a myeloma precursor.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, in a short statement."
+    },
+    {
+     "title": "Hematologic diagnosis",
+     "as": "text",
+     "holds": "The blood condition, how and when it was diagnosed, and its cause or risk group."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Changes since the last visit: bleeding, clots, infections, fatigue, night sweats, weight and transfusions."
+    },
+    {
+     "title": "Treatment and transfusions",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Dose",
+      "Date",
+      "Response"
+     ],
+     "holds": "Iron, factor, transfusion, blood thinner or other treatment given, by date."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, including skin, lymph nodes, liver, spleen and legs."
+    },
+    {
+     "title": "Blood count trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Hemoglobin",
+      "White cells",
+      "Neutrophils",
+      "Platelets",
+      "Mean cell volume"
+     ],
+     "holds": "Blood counts by date, newest first."
+    },
+    {
+     "title": "Other laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Reference range"
+     ],
+     "holds": "Iron studies, vitamins, clotting, protein and hemolysis tests as reviewed."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Current state of the condition and the reasoning."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Each problem with treatment, tests, procedures and precautions."
+    },
+    {
+     "title": "Monitoring schedule",
+     "as": "table",
+     "columns": [
+      "Test or treatment",
+      "How often",
+      "Next due"
+     ],
+     "holds": "Planned blood tests, infusions and visits."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    },
+    {
+     "title": "Time and complexity",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, when the doctor states it."
+    }
+   ],
+   "ask": [
+    "The cause of the anemia or low count",
+    "For a clot: the site, side, and whether it was provoked",
+    "How long the blood thinner will continue",
+    "Bleeding risk and any recent bleeding",
+    "Date of the last transfusion or iron dose",
+    "Response to the last treatment"
+   ],
+   "basis": "Medicare 2024 volume; CMS evaluation and management guidance; ASH and British Society for Haematology practice; judgment on section order"
+  },
+  {
+   "id": "hematology-oncology.hospital_progress_note",
+   "name": "Hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "Daily follow-up of a hospital patient by hematology or oncology, after the first consultation or admission note.",
+   "sections": [
+    {
+     "title": "Hospital day and reason followed",
+     "as": "text",
+     "holds": "Day of stay, day of treatment or transplant where it applies, and the question being followed."
+    },
+    {
+     "title": "Events since last note",
+     "as": "text",
+     "holds": "Overnight events and how the patient feels now."
+    },
+    {
+     "title": "Current treatment",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "Day of treatment"
+     ],
+     "holds": "Cancer drugs, antibiotics, blood thinners and supportive drugs now in use."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Temperature",
+      "Heart rate",
+      "Blood pressure",
+      "Respiratory rate",
+      "Oxygen saturation"
+     ],
+     "holds": "Vital signs over the period reviewed, with the highest temperature."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings today by body area, including mouth, skin and line sites."
+    },
+    {
+     "title": "Blood counts and chemistry",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Yesterday",
+      "Two days ago"
+     ],
+     "holds": "Daily results side by side."
+    },
+    {
+     "title": "Blood products given",
+     "as": "table",
+     "columns": [
+      "Product",
+      "Units",
+      "Date",
+      "Reaction"
+     ],
+     "holds": "Each transfusion since the last note."
+    },
+    {
+     "title": "Cultures and imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Test",
+      "Result"
+     ],
+     "holds": "New or pending results reviewed."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Overall state today and what has changed."
+    },
+    {
+     "title": "Plan by problem",
+     "as": "list",
+     "holds": "Each active problem with today's plan."
+    },
+    {
+     "title": "Care goals and code status",
+     "as": "text",
+     "holds": "The treatment limits and goals as discussed."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "What must happen before leaving and the follow-up needed."
+    }
+   ],
+   "ask": [
+    "The neutrophil count and whether fever is present",
+    "The day of the cycle or transplant",
+    "Transfusion thresholds in use",
+    "Code status",
+    "Who else the plan was discussed with",
+    "Time spent, if the visit is based on time"
+   ],
+   "basis": "Medicare 2024 volume; CMS hospital visit guidance; AoMRC and PRSB hospital record standards"
+  },
+  {
+   "id": "hematology-oncology.new_patient_oncology",
+   "name": "New patient oncology consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First office visit for a new, suspected or second-opinion cancer: diagnosis, stage and choice of treatment.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "Why the patient was sent, and by whom."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "How the cancer was found and worked up, in date order, with present symptoms."
+    },
+    {
+     "title": "Cancer diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, histology, grade, stage with the staging system, date of diagnosis and places of spread."
+    },
+    {
+     "title": "Pathology",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen",
+      "Result"
+     ],
+     "holds": "Each biopsy or surgical specimen, with diagnosis, grade and margins where given."
+    },
+    {
+     "title": "Tumor markers and molecular results",
+     "as": "table",
+     "columns": [
+      "Marker",
+      "Result",
+      "Date",
+      "Specimen"
+     ],
+     "holds": "Each receptor, gene, protein or serum marker result."
+    },
+    {
+     "title": "Treatment history",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Start",
+      "End",
+      "Response or reason stopped"
+     ],
+     "holds": "Every operation, drug regimen and radiation course so far, in date order."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each other condition and each past operation, with dates where given."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Relevant illness in relatives, with who was affected and the age."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Home, work, tobacco, alcohol and drug use, and the support the patient has."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Performance status",
+     "as": "text",
+     "holds": "The performance status with the name of the scale used, and what the patient can do day to day."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Vital signs and findings by body area, including lymph nodes and measurable tumor."
+    },
+    {
+     "title": "Laboratory and imaging results",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Test",
+      "Result"
+     ],
+     "holds": "Each result and scan reviewed."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Diagnosis, stage, outlook and the reasoning behind the advice."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Treatment advised, further tests, referrals, genetic counseling, fertility, trials and symptom care."
+    },
+    {
+     "title": "Discussion and consent",
+     "as": "text",
+     "holds": "Aim, benefits, risks and choices discussed, who was present, the decision made and time spent."
+    }
+   ],
+   "ask": [
+    "The stage and the staging system used",
+    "The performance status",
+    "The aim of treatment: cure, control or comfort",
+    "Family history of cancer",
+    "Fertility wishes and pregnancy status where relevant",
+    "Hepatitis B screening before drug treatment",
+    "Who asked for the consultation",
+    "Which slides, scans or outside records were reviewed"
+   ],
+   "basis": "Medicare 2024 volume; ASCO-ONS 2024 safety standards; AJCC staging named only; CMS evaluation and management guidance"
+  },
+  {
+   "id": "hematology-oncology.inpatient_consultation",
+   "name": "Hospital consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First hematology or oncology visit with a hospital patient, asked for by another team, for a cancer or blood problem.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The question asked and the doctor or team who asked it."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The course that led to admission and the consultation, in date order."
+    },
+    {
+     "title": "Cancer or blood disorder history",
+     "as": "text",
+     "holds": "Known diagnosis, stage, and treatment so far, with the date of the last treatment."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each other condition and each past operation, with dates where given."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Hospital and home medicines, with blood thinners named."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Relevant illness in relatives, with who was affected and the age."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Home, work, tobacco, alcohol and drug use, and the support the patient has."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, including bleeding, bruising, lymph nodes, liver and spleen."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Now",
+      "On admission",
+      "Before admission"
+     ],
+     "holds": "Counts, clotting, chemistry and hemolysis tests over time."
+    },
+    {
+     "title": "Blood smear review",
+     "as": "text",
+     "holds": "What the consultant saw on the smear, by cell line."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Impression",
+     "as": "text",
+     "holds": "Direct answer to the question asked, with other causes considered."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Each piece of advice, most urgent first."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who was told, when, and who will carry out the advice."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation and the question asked",
+    "Whether the smear was reviewed personally",
+    "The performance status before admission",
+    "Recent heparin or other blood thinner exposure",
+    "Date of the last cancer treatment",
+    "Code status",
+    "Who received the recommendations"
+   ],
+   "basis": "Medicare 2024 volume; CMS hospital visit guidance; AoMRC and PRSB record standards; judgment on section order"
+  },
+  {
+   "id": "hematology-oncology.treatment_plan_schedule",
+   "name": "Cancer treatment plan and schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Setting out a new or changed drug regimen: drugs, doses, days, cycles, supportive medicines and tests, before it starts.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "The cancer or blood disorder being treated, with stage and key markers."
+    },
+    {
+     "title": "Aim and line of treatment",
+     "as": "text",
+     "holds": "Cure, control or comfort, and whether this is the first or a later treatment."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and earlier infusion reaction, and what happened."
+    },
+    {
+     "title": "Dosing measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Date"
+     ],
+     "holds": "Height, weight, body surface area, kidney function and others used to work out doses."
+    },
+    {
+     "title": "Regimen",
+     "as": "text",
+     "holds": "Name of the regimen, length of a cycle, number of cycles and planned start date."
+    },
+    {
+     "title": "Drug schedule",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "Days of cycle",
+      "Infusion time",
+      "Dose change"
+     ],
+     "holds": "Each cancer drug in the order it is given."
+    },
+    {
+     "title": "Supportive medicines",
+     "as": "table",
+     "columns": [
+      "Medicine",
+      "Dose",
+      "Route",
+      "When given",
+      "Purpose"
+     ],
+     "holds": "Medicines against nausea, reactions, infection and low counts."
+    },
+    {
+     "title": "Tests and limits before each cycle",
+     "as": "table",
+     "columns": [
+      "Test",
+      "When",
+      "Limit to treat"
+     ],
+     "holds": "Blood tests and other checks required before a dose."
+    },
+    {
+     "title": "Cycle calendar",
+     "as": "table",
+     "columns": [
+      "Cycle",
+      "Planned date",
+      "Treatment",
+      "Visit or test"
+     ],
+     "holds": "Dates of doses, visits and scans."
+    },
+    {
+     "title": "Dose change rules",
+     "as": "text",
+     "holds": "When to hold, reduce or stop, as the doctor sets it."
+    },
+    {
+     "title": "Access and place of treatment",
+     "as": "text",
+     "holds": "Vein, port or line, and where treatment is given."
+    },
+    {
+     "title": "Response checks",
+     "as": "text",
+     "holds": "Which scan or marker is used and after which cycle."
+    },
+    {
+     "title": "Consent and teaching",
+     "as": "text",
+     "holds": "Consent obtained, side effects explained, pregnancy precautions and emergency contact."
+    }
+   ],
+   "ask": [
+    "The number of cycles planned",
+    "Height, weight and which weight is used for dosing",
+    "Allergies and earlier infusion reactions",
+    "Hepatitis B status",
+    "Heart function when the drug can harm the heart",
+    "Pregnancy and fertility plan",
+    "When response will be checked"
+   ],
+   "basis": "ASCO-ONS 2024 antineoplastic safety standards; NHS England SACT policy; judgment on layout"
+  },
+  {
+   "id": "hematology-oncology.new_patient_hematology",
+   "name": "New patient hematology consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First office visit for an abnormal blood count, anemia, clot, bleeding, iron problem or abnormal protein, with no known cancer.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The blood problem or abnormal test, and who sent the patient."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "When the problem began, earlier counts, symptoms, diet, blood loss and treatment tried."
+    },
+    {
+     "title": "Bleeding and clotting history",
+     "as": "text",
+     "holds": "Bleeding with surgery, teeth or periods; past clots with site, side and what set them off."
+    },
+    {
+     "title": "Transfusion and iron history",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Product or drug",
+      "Amount",
+      "Response or reaction"
+     ],
+     "holds": "Earlier transfusions and iron treatment."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each other condition and each past operation, with dates where given."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Relevant illness in relatives, with who was affected and the age."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Home, work, tobacco, alcohol and drug use, and the support the patient has."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, including skin, lymph nodes, liver, spleen, joints and legs."
+    },
+    {
+     "title": "Blood count history",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Hemoglobin",
+      "White cells",
+      "Platelets",
+      "Mean cell volume"
+     ],
+     "holds": "Earlier and present counts by date."
+    },
+    {
+     "title": "Other results",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Test",
+      "Result"
+     ],
+     "holds": "Iron, vitamin, hemolysis, clotting, protein, genetic and imaging results."
+    },
+    {
+     "title": "Blood smear review",
+     "as": "text",
+     "holds": "What the doctor saw, by cell line."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Likely diagnosis, other causes considered and the reasoning."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests, treatment, procedures, precautions around surgery or pregnancy, and return visit."
+    },
+    {
+     "title": "Time and complexity",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Whether the smear was reviewed personally",
+    "Family history of bleeding, clots or blood disease",
+    "Medicines and supplements that affect counts or bleeding",
+    "Date and result of the last colon check in iron deficiency",
+    "For a clot: provoked or unprovoked, and the side",
+    "Alcohol use",
+    "Pregnancy status where relevant"
+   ],
+   "basis": "Medicare 2024 volume; CMS evaluation and management guidance; ASH and British Society for Haematology practice; judgment on section order"
+  },
+  {
+   "id": "hematology-oncology.bone_marrow_procedure",
+   "name": "Bone marrow aspiration and biopsy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The doctor has just taken a marrow aspirate, core biopsy or both from the hip bone or breastbone; the procedure, not the slide reading.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the marrow is being sampled."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Aspiration, core biopsy or both, with site and side."
+    },
+    {
+     "title": "Operator and assistants",
+     "as": "text",
+     "holds": "Who did the procedure and who helped."
+    },
+    {
+     "title": "Checks before the procedure",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Result or time"
+     ],
+     "holds": "Platelets, clotting tests, blood thinner last taken, and allergies."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, who gave it, and the check of patient, site and procedure."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Local anesthetic and any sedation, with who monitored."
+    },
+    {
+     "title": "Position and preparation",
+     "as": "text",
+     "holds": "Patient position, skin preparation, drapes and any image guidance."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Steps in order: needle, passes, aspirate quality, core taken and how bleeding was stopped."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Amount or length",
+      "Tests requested"
+     ],
+     "holds": "Each sample and where it was sent."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What the operator noted, such as a dry tap or bone quality."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Amount of blood lost."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any problem during or just after the procedure."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis as it stands once the procedure is done."
+    },
+    {
+     "title": "Condition and instructions",
+     "as": "text",
+     "holds": "State of the patient at the end, dressing care, activity, pain relief and when results are due."
+    }
+   ],
+   "ask": [
+    "The side and exact site",
+    "Whether both an aspirate and a core were taken",
+    "Length of the core",
+    "Whether spicules were seen",
+    "Blood thinners and when last taken",
+    "Blood loss",
+    "Complications",
+    "Tests requested on the samples"
+   ],
+   "basis": "Joint Commission operative report elements; ICSH 2008 bone marrow guideline; Medicare 2024 volume"
+  },
+  {
+   "id": "hematology-oncology.bone_marrow_report",
+   "name": "Bone marrow examination report",
+   "kind": "report",
+   "coded": true,
+   "when": "Marrow slides are being read: smear, aspirate, core biopsy, cell counts, stains and special tests, ending in a diagnosis.",
+   "sections": [
+    {
+     "title": "Clinical history and indication",
+     "as": "text",
+     "holds": "The question, the known diagnosis and treatment, and recent growth factor or transfusion."
+    },
+    {
+     "title": "Specimen",
+     "as": "text",
+     "holds": "Site, side, date taken, sample types and quality."
+    },
+    {
+     "title": "Blood count",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Value",
+      "Reference range"
+     ],
+     "holds": "Counts from the same day as the marrow."
+    },
+    {
+     "title": "Peripheral blood smear",
+     "as": "text",
+     "holds": "Red cells, white cells and platelets as seen on the smear."
+    },
+    {
+     "title": "Aspirate differential",
+     "as": "table",
+     "columns": [
+      "Cell type",
+      "Percent",
+      "Reference range"
+     ],
+     "holds": "Counted cells, with the total number counted."
+    },
+    {
+     "title": "Aspirate description",
+     "as": "text",
+     "holds": "Cellularity, each cell line, maturation, abnormal cells and the ratio of white to red precursors."
+    },
+    {
+     "title": "Core biopsy and clot section",
+     "as": "text",
+     "holds": "Core length, cellularity for age, architecture, infiltrates, bone and fibers."
+    },
+    {
+     "title": "Stains",
+     "as": "table",
+     "columns": [
+      "Stain",
+      "Result"
+     ],
+     "holds": "Iron, reticulin and other special stains."
+    },
+    {
+     "title": "Immunohistochemistry",
+     "as": "table",
+     "columns": [
+      "Marker",
+      "Result",
+      "Cells stained"
+     ],
+     "holds": "Each antibody used on the core or clot."
+    },
+    {
+     "title": "Flow cytometry",
+     "as": "text",
+     "holds": "Cell populations found and their markers."
+    },
+    {
+     "title": "Genetic and molecular tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Status"
+     ],
+     "holds": "Chromosome, FISH and gene tests, done or pending."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The final conclusion, with the classification system used."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "How the results fit together, limits of the sample and advice for more tests."
+    }
+   ],
+   "ask": [
+    "Specimen quality",
+    "The blast percentage and how it was counted",
+    "Cellularity in relation to age",
+    "The storage iron result",
+    "The grade of fibrosis",
+    "The classification system used",
+    "Results still pending"
+   ],
+   "basis": "ICSH 2008 bone marrow specimens and reports; ICSH 2015 marrow immunohistochemistry; WHO and ICC classifications named only"
+  }
+ ]
+}

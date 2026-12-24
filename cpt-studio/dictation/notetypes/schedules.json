@@ -1,0 +1,699 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "schedules",
+ "name": "Schedules and tables (any specialty)",
+ "types": [
+  {
+   "id": "schedules.medication_schedule",
+   "name": "Medication schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A list of all the medicines a patient takes and when to take each; no step-by-step rise or fall of a dose.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "Whom the schedule is for, the date it starts, and why it was made."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Daily medicines",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Times of day",
+      "For what",
+      "Start",
+      "Stop"
+     ],
+     "holds": "Each medicine taken on a regular basis, one per row. A start or stop date only if said."
+    },
+    {
+     "title": "Medicines taken only when needed",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "For what",
+      "How often at most"
+     ],
+     "holds": "Each as-needed medicine and the limit the doctor gave."
+    },
+    {
+     "title": "Medicines stopped",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Date stopped",
+      "Reason"
+     ],
+     "holds": "Each medicine the patient must no longer take."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "With or without food, spacing between medicines, missed doses, monitoring, and whom to call."
+    }
+   ],
+   "ask": [
+    "Dose and strength of each medicine",
+    "The time of day for each",
+    "What each medicine is for",
+    "The daily limit of each as-needed medicine",
+    "Medicines to stop"
+   ],
+   "basis": "AHRQ My Medicines List and universal medication schedule; Joint Commission NPSG.03.06.01; WHO High 5s medication reconciliation guide"
+  },
+  {
+   "id": "schedules.laboratory_results",
+   "name": "Laboratory results over time",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Laboratory values from two or more dates are read out to be set side by side.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "Why the results are followed, and the condition or treatment they belong to."
+    },
+    {
+     "title": "Results by date",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Unit",
+      "Reference range",
+      "Flag"
+     ],
+     "holds": "One row per test and date, grouped by test, oldest first. A range or flag only if said."
+    },
+    {
+     "title": "Treatment changes over the same time",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Change"
+     ],
+     "holds": "Dose changes or treatments the results are read against, if said."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "The trend and its meaning in the doctor's words."
+    },
+    {
+     "title": "Next tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "When due"
+     ],
+     "holds": "Each repeat or added test, with its timing as said."
+    }
+   ],
+   "ask": [
+    "The date of each result",
+    "The unit of each result",
+    "The target for the main test",
+    "When the next test is due"
+   ],
+   "basis": "42 CFR 493.1291 laboratory report content; AMA E/M guidelines 2023 (results reviewed); PRSB record headings (UK); common practice for the layout"
+  },
+  {
+   "id": "schedules.surveillance_follow_up",
+   "name": "Follow-up and surveillance schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Future visits, scans, scopes or screening tests are laid out with their timing after a diagnosis, a treatment or a finding.",
+   "sections": [
+    {
+     "title": "Reason for surveillance",
+     "as": "text",
+     "holds": "The diagnosis, finding or treatment being followed, with its date."
+    },
+    {
+     "title": "Schedule",
+     "as": "table",
+     "columns": [
+      "Visit or test",
+      "How often",
+      "Next due",
+      "Until when",
+      "Who arranges it"
+     ],
+     "holds": "Each visit, scan, scope, laboratory test or screening, one per row."
+    },
+    {
+     "title": "Already done",
+     "as": "table",
+     "columns": [
+      "Visit or test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Past tests the schedule starts from."
+    },
+    {
+     "title": "When to change the schedule",
+     "as": "list",
+     "holds": "Findings or symptoms that bring a test forward, space it out or end it, as said."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "What the patient should watch for, preparation for the tests, and whom to call."
+    }
+   ],
+   "ask": [
+    "The date the interval counts from",
+    "The interval for each test",
+    "Who orders and tracks each test",
+    "When surveillance ends",
+    "The guideline followed, if any"
+   ],
+   "basis": "ASCO survivorship care plan template (surveillance table); 42 CFR 410.15 written screening schedule; PRSB outpatient letter standard (UK)"
+  },
+  {
+   "id": "schedules.vital_signs",
+   "name": "Vital signs over time",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Repeated blood pressure, pulse, temperature, oxygen, weight or home readings from several times or dates are read out.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "Why the readings are followed, and where they were taken: home, office, hospital, or during a procedure."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Blood pressure",
+      "Pulse",
+      "Respiratory rate",
+      "Temperature",
+      "Oxygen saturation",
+      "Weight"
+     ],
+     "holds": "One row per reading, oldest first, with units as said. Only the measurements that were given."
+    },
+    {
+     "title": "Other readings",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Measurement",
+      "Value",
+      "Circumstances"
+     ],
+     "holds": "Glucose, pain score, level of alertness, oxygen given, intake or output, with position, arm or meal if said."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "The trend, the averages the doctor gave, and their meaning in his words."
+    },
+    {
+     "title": "Limits and actions",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Limit",
+      "What to do"
+     ],
+     "holds": "Each limit that calls for action, as said."
+    }
+   ],
+   "ask": [
+    "Date and time of each reading",
+    "Position and arm for blood pressure",
+    "Oxygen given when saturation was read",
+    "The target range",
+    "When to call"
+   ],
+   "basis": "RCP NEWS2 observation parameters (UK); AHA home blood pressure log; CDC blood pressure log"
+  },
+  {
+   "id": "schedules.immunization_record",
+   "name": "Immunization record",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Vaccines given, with dates and lots, or vaccines still due, are listed.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "Why the record is made: routine care, school, work, travel or a medical condition."
+    },
+    {
+     "title": "Vaccines given today",
+     "as": "table",
+     "columns": [
+      "Vaccine",
+      "Dose",
+      "Route",
+      "Site",
+      "Manufacturer",
+      "Lot number",
+      "Expiration date"
+     ],
+     "holds": "Each vaccine given at this visit, one per row."
+    },
+    {
+     "title": "Given by and information sheet",
+     "as": "text",
+     "holds": "Who gave the vaccines, with title and address, the Vaccine Information Statement (VIS) edition and the date it was given, as said."
+    },
+    {
+     "title": "Vaccines given before",
+     "as": "table",
+     "columns": [
+      "Vaccine",
+      "Date",
+      "Dose number",
+      "Source of record"
+     ],
+     "holds": "Each earlier vaccine, one row per dose."
+    },
+    {
+     "title": "Vaccines due",
+     "as": "table",
+     "columns": [
+      "Vaccine",
+      "When due",
+      "Dose number"
+     ],
+     "holds": "Each vaccine still needed."
+    },
+    {
+     "title": "Reactions and contraindications",
+     "as": "text",
+     "holds": "Past reactions, allergies, and each vaccine declined or deferred with the reason."
+    },
+    {
+     "title": "Proof of immunity",
+     "as": "table",
+     "columns": [
+      "Disease",
+      "Test or history",
+      "Date",
+      "Result"
+     ],
+     "holds": "Immunity shown by a blood test or past illness, if said."
+    }
+   ],
+   "ask": [
+    "Manufacturer and lot number",
+    "Site and side",
+    "Who gave it, with title",
+    "Vaccine Information Statement edition and the date given",
+    "Reaction or how the patient tolerated it",
+    "When the next dose is due"
+   ],
+   "basis": "CDC vaccination records page and National Childhood Vaccine Injury Act record items; CDC immunization system core data; WHO home-based records"
+  },
+  {
+   "id": "schedules.procedure_preparation",
+   "name": "Preparation schedule before a procedure",
+   "kind": "schedule",
+   "coded": false,
+   "when": "What a patient must do, take, hold and restart in the days and hours before and after a planned procedure.",
+   "sections": [
+    {
+     "title": "Planned procedure",
+     "as": "text",
+     "holds": "The procedure, its date, arrival time and place, as said."
+    },
+    {
+     "title": "Preparation steps",
+     "as": "table",
+     "columns": [
+      "When",
+      "What to do",
+      "Details"
+     ],
+     "holds": "Each step in time order: diet, bowel or skin preparation, tests, transport."
+    },
+    {
+     "title": "Medicines to hold or change",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "What to do",
+      "Last dose before",
+      "Restart"
+     ],
+     "holds": "Each blood thinner, diabetes medicine or other medicine to hold, change or keep."
+    },
+    {
+     "title": "Medicines to take for preparation",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "When"
+     ],
+     "holds": "Preparation solutions, antibiotics or premedication, one per row."
+    },
+    {
+     "title": "Eating and drinking",
+     "as": "table",
+     "columns": [
+      "Food or drink",
+      "Stop when"
+     ],
+     "holds": "Each fasting limit as said."
+    },
+    {
+     "title": "Tests and clearances needed",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Due by",
+      "Status"
+     ],
+     "holds": "Laboratory tests, consents and specialist clearances before the procedure."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "What to bring, who drives, and when to call or cancel."
+    }
+   ],
+   "ask": [
+    "Blood thinners: when to stop and restart",
+    "Diabetes and weight-loss injections: what to do",
+    "When to stop food and when to stop clear liquids",
+    "Allergies to latex, contrast or preparation solutions",
+    "Whether the patient has a ride home",
+    "The prescriber who agreed to hold a blood thinner"
+   ],
+   "basis": "CHEST 2022 perioperative antithrombotic guideline; ASA fasting guideline; common practice for the layout"
+  },
+  {
+   "id": "schedules.tapering_schedule",
+   "name": "Tapering schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The dose of one medicine goes down step by step until it stops or reaches a lower dose.",
+   "sections": [
+    {
+     "title": "Medicine and reason",
+     "as": "text",
+     "holds": "The medicine, the dose now, how long it was taken, and why it is reduced."
+    },
+    {
+     "title": "Taper steps",
+     "as": "table",
+     "columns": [
+      "Step",
+      "Start date",
+      "Dose",
+      "How often",
+      "For how long"
+     ],
+     "holds": "One row per step in order. A date only if said."
+    },
+    {
+     "title": "Goal",
+     "as": "text",
+     "holds": "The final dose, or that it stops, as said."
+    },
+    {
+     "title": "Withdrawal or relapse",
+     "as": "list",
+     "holds": "Signs to watch for, and what to do: hold, go back a step, or call."
+    },
+    {
+     "title": "Checks during the taper",
+     "as": "table",
+     "columns": [
+      "Visit or test",
+      "When"
+     ],
+     "holds": "Each visit, call or blood test planned."
+    },
+    {
+     "title": "Added or changed medicines",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Medicines that support the taper or replace the one reduced."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "Tablet strength to use, what to do about a missed dose, illness or an operation, and whom to call."
+    }
+   ],
+   "ask": [
+    "The dose the patient takes now",
+    "The tablet strength to use",
+    "How long each step lasts",
+    "The final dose, or stop",
+    "What to do if symptoms come back",
+    "What to do during illness, for a steroid"
+   ],
+   "basis": "ESE and Endocrine Society 2024 glucocorticoid guideline; ASAM-led joint 2025 benzodiazepine tapering guideline"
+  },
+  {
+   "id": "schedules.titration_schedule",
+   "name": "Dose titration schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The dose of a medicine goes up or is adjusted step by step toward a target dose, reading or effect.",
+   "sections": [
+    {
+     "title": "Medicine and reason",
+     "as": "text",
+     "holds": "The medicine, the condition treated, and the starting dose and date."
+    },
+    {
+     "title": "Titration steps",
+     "as": "table",
+     "columns": [
+      "Step",
+      "Start date",
+      "Dose",
+      "How often",
+      "For how long"
+     ],
+     "holds": "One row per step in order. A date only if said."
+    },
+    {
+     "title": "Adjustment by reading",
+     "as": "table",
+     "columns": [
+      "Reading",
+      "Range",
+      "Dose change"
+     ],
+     "holds": "Each range and what to do with the dose, for example by glucose or blood pressure."
+    },
+    {
+     "title": "Target",
+     "as": "text",
+     "holds": "The target dose, reading or effect, and the highest dose allowed, as said."
+    },
+    {
+     "title": "When not to go up",
+     "as": "list",
+     "holds": "Side effects or readings that mean stay, go down, stop or call."
+    },
+    {
+     "title": "Checks during titration",
+     "as": "table",
+     "columns": [
+      "Visit or test",
+      "When"
+     ],
+     "holds": "Each visit, call, blood test or home reading planned."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "How to take or inject it, what to do about a missed dose, and whom to call."
+    }
+   ],
+   "ask": [
+    "The starting dose and date",
+    "How long each step lasts",
+    "The target and the highest dose",
+    "When to stop going up",
+    "Blood tests needed between steps",
+    "What to do about a low reading"
+   ],
+   "basis": "Heart failure titration reviews (PMC9253962 and others); common practice for the layout"
+  },
+  {
+   "id": "schedules.infusion_schedule",
+   "name": "Infusion or injection schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A drug, not a vaccine, is given by infusion or injection on set dates or in cycles, with its doses, premedication and checks.",
+   "sections": [
+    {
+     "title": "Diagnosis and reason",
+     "as": "text",
+     "holds": "The diagnosis treated, and why this treatment was chosen."
+    },
+    {
+     "title": "Treatment order",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "Rate or duration",
+      "How often",
+      "Number of doses"
+     ],
+     "holds": "Each infused or injected drug, one per row, with the basis of the dose if said, such as weight."
+    },
+    {
+     "title": "Doses by date",
+     "as": "table",
+     "columns": [
+      "Dose number",
+      "Date",
+      "Drug",
+      "Dose given",
+      "Amount discarded",
+      "Start and stop time",
+      "Site"
+     ],
+     "holds": "Each dose planned or given. Mark planned or given only as said."
+    },
+    {
+     "title": "Premedication and hydration",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "When"
+     ],
+     "holds": "Each medicine or fluid given before, during or after."
+    },
+    {
+     "title": "Checks before a dose",
+     "as": "table",
+     "columns": [
+      "Test or check",
+      "When",
+      "Limit to hold"
+     ],
+     "holds": "Laboratory tests, weight, vital signs or screening needed first."
+    },
+    {
+     "title": "Reactions",
+     "as": "text",
+     "holds": "Any reaction, its severity and what was done, as said."
+    },
+    {
+     "title": "Reaction and hold plan",
+     "as": "list",
+     "holds": "When to slow, stop or hold a dose, and what to give."
+    },
+    {
+     "title": "Access and place",
+     "as": "text",
+     "holds": "The line or port used, and where treatment is given."
+    }
+   ],
+   "ask": [
+    "Weight used for the dose",
+    "Start and stop time of each infusion",
+    "Amount of drug discarded",
+    "Premedication",
+    "Screening tests done before the first dose",
+    "The reaction plan",
+    "When the order ends or is reviewed"
+   ],
+   "basis": "42 CFR 486.520 home infusion plan of care; Infusion Nurses Society 2024 standards (documentation standard); common practice for the layout"
+  },
+  {
+   "id": "schedules.measurements_over_time",
+   "name": "Measurements and scores over time",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Sizes, scores or function from several dates are compared: a wound, a mass, child growth, joint motion, a questionnaire; not vital signs or laboratory values.",
+   "sections": [
+    {
+     "title": "What is measured and why",
+     "as": "text",
+     "holds": "The wound, lesion, body part, test or questionnaire followed, with side and site, and the reason."
+    },
+    {
+     "title": "Measurements by date",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Site or item",
+      "Measurement",
+      "Value",
+      "Method or examiner"
+     ],
+     "holds": "One row per measurement and date, oldest first, with units as said."
+    },
+    {
+     "title": "Wound or lesion size",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Site",
+      "Length",
+      "Width",
+      "Depth",
+      "Appearance"
+     ],
+     "holds": "For a wound or lesion measured in more than one direction."
+    },
+    {
+     "title": "Treatment over the same time",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Treatment or change"
+     ],
+     "holds": "What was done between measurements, if said."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "The change and its meaning in the doctor's words."
+    },
+    {
+     "title": "Next measurement",
+     "as": "text",
+     "holds": "When and how it is measured again."
+    }
+   ],
+   "ask": [
+    "Site and side",
+    "The unit",
+    "The method, so that dates can be compared",
+    "Who measured",
+    "When it is measured next"
+   ],
+   "basis": "NHS wound assessment charts (Lothian, Greater Glasgow and Clyde); common practice for the layout"
+  }
+ ]
+}

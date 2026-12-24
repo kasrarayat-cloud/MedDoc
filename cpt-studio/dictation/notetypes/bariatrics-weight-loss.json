@@ -1,0 +1,1182 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "bariatrics-weight-loss",
+ "name": "Bariatrics and weight loss",
+ "types": [
+  {
+   "id": "bariatrics-weight-loss.weight_management_follow_up",
+   "name": "Weight management follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns for medical weight loss: a weight check, a weight-loss medicine continued or changed, or lifestyle counseling.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "What brings the patient today, such as a weight check, medicine change or a program visit required before surgery."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Progress since the last visit: weight course, appetite, eating, activity, sleep, mood, barriers, and other care received."
+    },
+    {
+     "title": "Weight and measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Today",
+      "Last visit",
+      "Baseline"
+     ],
+     "holds": "Weight, body mass index, waist, blood pressure and other measurements with units, and any weight change the doctor stated."
+    },
+    {
+     "title": "Weight-loss medicine",
+     "as": "table",
+     "columns": [
+      "Medicine",
+      "Dose now",
+      "Route",
+      "How often",
+      "Started",
+      "Missed doses",
+      "Side effects"
+     ],
+     "holds": "Each weight-loss medicine taken now or stopped since the last visit, as said."
+    },
+    {
+     "title": "Weight-related conditions",
+     "as": "table",
+     "columns": [
+      "Condition",
+      "Current status",
+      "Treatment"
+     ],
+     "holds": "Each weight-related condition the doctor named, such as diabetes, blood pressure, sleep apnea or reflux, with its control and treatment."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each other current medicine, supplement or over-the-counter product the doctor listed, one per row; weight-loss medicines go in their own table."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory result, image or outside record reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "The weight diagnosis and class as said, response to treatment, tolerance of the medicine, and the status of each related condition."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Medicine continued, started, changed or stopped with its dose, nutrition and activity goals, tests, referrals and next visit. What is planned stays planned."
+    },
+    {
+     "title": "Counseling",
+     "as": "text",
+     "holds": "What was discussed on food, activity, behavior and medicine risks, goals agreed, and minutes if said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Today's weight and body mass index",
+    "Weight change since the last visit and since starting treatment",
+    "The dose now and whether it changes today",
+    "Side effects, and how many doses were missed",
+    "The status of each weight-related condition",
+    "Pregnancy plans or contraception, when it applies",
+    "When the patient should return",
+    "Minutes of counseling or total time, if billed by time"
+   ],
+   "basis": "AHA/ACC/TOS 2013 obesity guideline; CMS NCD 210.12; NICE NG246 medicines guide; AMA E/M guidelines 2023"
+  },
+  {
+   "id": "bariatrics-weight-loss.post_surgery_follow_up",
+   "name": "Bariatric surgery follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient who already had a sleeve, bypass, band or other weight-loss procedure is seen for recovery, weight, nutrition or a late problem.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The operation, its date, who performed it, the follow-up time point as said, and any concern today."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Diet stage and tolerance, protein and fluids, vomiting, pain, swallowing, reflux, bowel habits, low-sugar or dumping symptoms, activity, mood, alcohol, and emergency or hospital care."
+    },
+    {
+     "title": "Weight course",
+     "as": "table",
+     "columns": [
+      "Date or time point",
+      "Weight",
+      "Body mass index",
+      "Weight change"
+     ],
+     "holds": "Weight before surgery, at earlier visits and today, with any change exactly as the doctor stated it."
+    },
+    {
+     "title": "Vitamins and supplements",
+     "as": "table",
+     "columns": [
+      "Supplement",
+      "Dose",
+      "How often",
+      "Taken as advised"
+     ],
+     "holds": "Each vitamin, mineral and protein supplement, one per row."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine or over-the-counter product the doctor listed, one per row; vitamins and supplements go in their own table."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Weight-related conditions",
+     "as": "table",
+     "columns": [
+      "Condition",
+      "Current status",
+      "Treatment"
+     ],
+     "holds": "Each weight-related condition the doctor named, such as diabetes, blood pressure, sleep apnea or reflux, with its control and treatment."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Abdomen, incisions, hernia, hydration, hair, skin and nerve findings, as said."
+    },
+    {
+     "title": "Nutrition and other results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Blood count, chemistry, iron, vitamins, minerals, diabetes and lipid tests, and imaging or endoscopy reviewed."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem, one at a time: weight outcome, nutrition, each related condition, and any complication, with its status."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Diet stage, supplements, medicine changes, tests due, imaging or endoscopy, referrals and next visit."
+    },
+    {
+     "title": "Follow-up testing schedule",
+     "as": "table",
+     "columns": [
+      "Test",
+      "When due",
+      "Reason"
+     ],
+     "holds": "Blood tests, bone density, endoscopy or visits the doctor set for the future, if given."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "The operation, its date and who did it",
+    "Weight today and change since surgery",
+    "Which vitamins and supplements are taken, with doses",
+    "Which nutrition tests were reviewed or ordered",
+    "Status of diabetes, blood pressure, sleep apnea and reflux since surgery",
+    "Use of anti-inflammatory pain medicines, tobacco or alcohol",
+    "Contraception, when it applies",
+    "Whether the visit is part of routine surgical aftercare or for another problem"
+   ],
+   "basis": "AACE/TOS/ASMBS/OMA/ASA 2019 guideline; BOMSS 2020 (UK) monitoring guideline; ACS MBSAQIP 2026 follow-up; CMS global surgery booklet"
+  },
+  {
+   "id": "bariatrics-weight-loss.weight_management_new_patient",
+   "name": "Weight management new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen for the first time for medical treatment of weight: history, causes, related conditions and a treatment plan without surgery.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Who referred the patient, the main concern and the patient's goals."
+    },
+    {
+     "title": "Weight history",
+     "as": "text",
+     "holds": "Age at onset, course over time, highest and lowest adult weight, triggers, and medicines or conditions that affect weight."
+    },
+    {
+     "title": "Past weight-loss attempts",
+     "as": "table",
+     "columns": [
+      "Method",
+      "When",
+      "Duration",
+      "Result",
+      "Why stopped"
+     ],
+     "holds": "Each diet, program, medicine or procedure tried, one per row."
+    },
+    {
+     "title": "Weight-related conditions",
+     "as": "table",
+     "columns": [
+      "Condition",
+      "Current status",
+      "Treatment"
+     ],
+     "holds": "Each weight-related condition the doctor named, such as diabetes, blood pressure, sleep apnea or reflux, with its control and treatment."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "text",
+     "holds": "Other conditions and operations, including pancreatitis, gallbladder, thyroid, kidney, eating disorder and mental health history, as said."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Weight, diabetes, heart disease and thyroid or endocrine tumors in relatives, as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Diet, activity and lifestyle",
+     "as": "text",
+     "holds": "Eating pattern, drinks, activity, sleep, tobacco, alcohol, work, support, and readiness to change."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory result, image or outside record reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "The weight diagnosis with its class, likely causes, each related condition, and which treatments fit and why."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Nutrition, activity and behavior plan, weight goal, medicine chosen with dose, tests, referrals, surgery discussion and next visit."
+    },
+    {
+     "title": "Counseling",
+     "as": "text",
+     "holds": "Risks, benefits and alternatives of the medicine discussed, goals agreed, and minutes if said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Height, weight and body mass index today",
+    "Past supervised programs, with dates and results",
+    "Weight-related conditions and their treatment",
+    "Personal or family history of medullary thyroid cancer or MEN 2, before a GLP-1 medicine",
+    "History of pancreatitis or gallbladder disease",
+    "Pregnancy plans or contraception, when it applies",
+    "The weight goal agreed",
+    "Total time, if billed by time"
+   ],
+   "basis": "AHA/ACC/TOS 2013; AACE obesity guideline 2016; NICE NG246; MBSAQIP 2026 Standard 5.6; medicine labels; AMA E/M guidelines 2023"
+  },
+  {
+   "id": "bariatrics-weight-loss.surgery_consultation",
+   "name": "Bariatric surgery consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A surgeon sees a patient to decide on a first or repeat weight-loss operation: candidacy, choice of procedure, risks and preparation.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "Who asked for the visit, the patient's goals and the procedure of interest."
+    },
+    {
+     "title": "Weight history",
+     "as": "text",
+     "holds": "Course over time, highest weight, and factors that affect weight."
+    },
+    {
+     "title": "Past weight-loss attempts",
+     "as": "table",
+     "columns": [
+      "Method",
+      "When",
+      "Duration",
+      "Result"
+     ],
+     "holds": "Each supervised program, medicine, endoscopic procedure or operation tried, one per row."
+    },
+    {
+     "title": "Weight-related conditions",
+     "as": "table",
+     "columns": [
+      "Condition",
+      "Current status",
+      "Treatment"
+     ],
+     "holds": "Each weight-related condition the doctor named, such as diabetes, blood pressure, sleep apnea or reflux, with its control and treatment."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "text",
+     "holds": "Other conditions, abdominal or stomach operations, clots, heart and lung disease, anesthesia problems and daily function."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Psychosocial and lifestyle history",
+     "as": "text",
+     "holds": "Eating behavior, mood, tobacco, alcohol, drugs, activity, sleep, support, and understanding of lifelong follow-up."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said, including reflux and swallowing."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "General, heart, lungs, abdomen, scars, hernias and other findings, as said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory result, image or outside record reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Assessment and surgical candidacy",
+     "as": "text",
+     "holds": "The weight diagnosis, related conditions, and why the patient is or is not a candidate, as the doctor said."
+    },
+    {
+     "title": "Procedure options and risk discussion",
+     "as": "text",
+     "holds": "Procedures offered, benefits, risks and alternatives of each, questions, and the choice made."
+    },
+    {
+     "title": "Preparation before surgery",
+     "as": "table",
+     "columns": [
+      "Requirement",
+      "Status",
+      "Date or due date"
+     ],
+     "holds": "Nutrition, psychology, sleep, heart, lab, endoscopy, imaging, tobacco and insurance program steps, done or still needed."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Procedure planned, medicine changes before surgery, referrals and next visit. What is planned stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Height, weight and body mass index",
+    "Weight-related conditions and their treatment",
+    "Past supervised weight-loss attempts, with dates",
+    "Reflux symptoms and any endoscopy findings",
+    "Tobacco or nicotine use",
+    "Blood thinners and GLP-1 medicine, with the last dose or plan",
+    "Which operation was chosen and why",
+    "Whether the decision to operate was made at this visit"
+   ],
+   "basis": "ASMBS/IFSO 2022 indications; AACE/TOS/ASMBS/OMA/ASA 2019 preoperative checklist; CMS NCD 100.1; MBSAQIP 2026; AMA E/M guidelines 2023"
+  },
+  {
+   "id": "bariatrics-weight-loss.sleeve_gastrectomy",
+   "name": "Sleeve gastrectomy operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A first sleeve gastrectomy was done: most of the stomach was stapled along a sizing tube and removed.",
+   "sections": [
+    {
+     "title": "Date and operative times",
+     "as": "text",
+     "holds": "The date of surgery, and the start and end times if said."
+    },
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation, with the body mass index and weight-related conditions as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, as said, with anything newly found."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with the approach (laparoscopic, robotic, open or converted), main procedure first, and any hernia repair or endoscopy done with it."
+    },
+    {
+     "title": "Surgical team",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Role",
+      "Tasks done"
+     ],
+     "holds": "Surgeon, assistants, residents and anesthesia clinician, and significant tasks done by anyone other than the main surgeon."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, and any block or local anesthetic with drug and amount."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Weight history, body mass index, conditions, earlier treatment, and the consent talk if said."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was found: liver, hiatus, stomach, adhesions and anything unexpected."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, time-out, ports, liver retraction, division of the greater curve, sizing tube, start and end of stapling, reinforcement, hiatus, leak test, removal of the stomach, counts and closure, in order."
+    },
+    {
+     "title": "Sleeve details",
+     "as": "table",
+     "columns": [
+      "Detail",
+      "Value"
+     ],
+     "holds": "Sizing tube size, distance from the pylorus and from the esophagus, stapler and loads used, reinforcement and leak test, each as said."
+    },
+    {
+     "title": "Implants and devices",
+     "as": "table",
+     "columns": [
+      "Device or material",
+      "Size",
+      "Site",
+      "Lot or serial number"
+     ],
+     "holds": "Mesh, staple line reinforcement or other material left in the patient, and any device removed."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Sent for"
+     ],
+     "holds": "Each tissue removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as said, with any blood given."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain or tube left in place and where it lies."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each complication and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end, and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Orders and instructions: diet stage, clot prevention, acid reducer, nausea and pain control, tests, follow-up."
+    }
+   ],
+   "ask": [
+    "The approach, and whether it was converted",
+    "Size of the sizing tube (bougie)",
+    "Distance from the pylorus where stapling began",
+    "Whether the hiatus was checked and any hernia repaired",
+    "Leak test: method and result",
+    "What each assistant did",
+    "Specimen sent to pathology",
+    "Estimated blood loss and complications, or that there were none"
+   ],
+   "basis": "ASMBS 2023 procedure estimate; Joint Commission operative report elements; 42 CFR 482.51(b)(6); ACS MBSAQIP registry fields"
+  },
+  {
+   "id": "bariatrics-weight-loss.gastric_bypass",
+   "name": "Gastric bypass operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A first gastric bypass was done: a small stomach pouch was made and joined to the small bowel (Roux-en-Y or one-anastomosis).",
+   "sections": [
+    {
+     "title": "Date and operative times",
+     "as": "text",
+     "holds": "The date of surgery, and the start and end times if said."
+    },
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation, with the body mass index and weight-related conditions as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, as said, with anything newly found."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with the approach (laparoscopic, robotic, open or converted), type of bypass, main procedure first, and any hernia repair or endoscopy done with it."
+    },
+    {
+     "title": "Surgical team",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Role",
+      "Tasks done"
+     ],
+     "holds": "Surgeon, assistants, residents and anesthesia clinician, and significant tasks done by anyone other than the main surgeon."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, and any block or local anesthetic with drug and amount."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Weight history, body mass index, conditions, earlier treatment, and the consent talk if said."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was found: liver, hiatus, stomach, bowel, adhesions and anything unexpected."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, time-out, ports, liver retraction, pouch, division of bowel, each limb, how each connection was made, closure of mesenteric spaces, leak test, counts and closure, in order."
+    },
+    {
+     "title": "Bypass measurements",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Length or size",
+      "How made"
+     ],
+     "holds": "Stomach pouch, biliopancreatic limb, Roux or alimentary limb, common channel if measured, and each connection, as said."
+    },
+    {
+     "title": "Leak test and mesenteric closure",
+     "as": "text",
+     "holds": "How the connection was tested and the result, and which mesenteric spaces were closed and with what."
+    },
+    {
+     "title": "Implants and devices",
+     "as": "table",
+     "columns": [
+      "Device or material",
+      "Size",
+      "Site",
+      "Lot or serial number"
+     ],
+     "holds": "Mesh, staple line reinforcement or other material left in the patient, and any device removed."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Sent for"
+     ],
+     "holds": "Each tissue removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as said, with any blood given."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain or tube left in place and where it lies."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each complication and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end, and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Orders and instructions: diet stage, clot prevention, acid reducer, nausea and pain control, tests, follow-up."
+    }
+   ],
+   "ask": [
+    "The approach, and whether it was converted",
+    "Length of the Roux limb",
+    "Length of the biliopancreatic limb",
+    "Pouch size",
+    "Whether each mesenteric space was closed",
+    "Leak test: method and result",
+    "What each assistant did",
+    "Estimated blood loss and complications, or that there were none"
+   ],
+   "basis": "ASMBS 2023 procedure estimate; Joint Commission operative report elements; 42 CFR 482.51(b)(6); ACS MBSAQIP fields; Canadian bypass report quality indicators"
+  },
+  {
+   "id": "bariatrics-weight-loss.upper_endoscopy",
+   "name": "Upper endoscopy report in a bariatric patient",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An upper endoscopy was done before a weight-loss operation or to check a sleeve, bypass, band or their complications.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The endoscopy done, with any biopsy, dilation or other treatment."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why it was done: planned operation, or symptoms, bleeding or weight regain after an operation."
+    },
+    {
+     "title": "Bariatric history",
+     "as": "text",
+     "holds": "The earlier or planned operation, its date, and known anatomy."
+    },
+    {
+     "title": "Consent and history",
+     "as": "text",
+     "holds": "Consent and risks discussed, relevant history, anesthesia risk class, blood thinners and GLP-1 medicine, as said."
+    },
+    {
+     "title": "Sedation or anesthesia",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "Given by"
+     ],
+     "holds": "Each sedation or anesthesia drug; name the type and the clinician if doses were not given."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Scope used, extent reached, landmarks seen, view quality and how the patient tolerated it."
+    },
+    {
+     "title": "Landmarks and measurements",
+     "as": "table",
+     "columns": [
+      "Landmark",
+      "Distance or size"
+     ],
+     "holds": "Squamocolumnar junction, hiatus, hernia, pouch, connection and sleeve measurements, each with its unit, as said."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Finding",
+      "Size or grade",
+      "Treatment or biopsy"
+     ],
+     "holds": "Esophagus, stomach or pouch, connection, sleeve, bowel limb or duodenum: each finding as said."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Sent for"
+     ],
+     "holds": "Each biopsy and why it was taken."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss, only as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each adverse event and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The endoscopist's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Medicines, pathology follow-up, blood thinner restart, repeat endoscopy, effect on the planned operation, and next visit."
+    }
+   ],
+   "ask": [
+    "The earlier bariatric operation and its date",
+    "Size of any hiatal hernia",
+    "Pouch length and width of the connection, after a bypass",
+    "Ulcer, stricture, twist or fistula: present or not",
+    "Grade of esophagitis",
+    "Whether biopsies were taken for H. pylori",
+    "When blood thinners restart, if taken",
+    "Complications, or that there were none"
+   ],
+   "basis": "ASGE/SAGES/ASMBS 2015 endoscopy in the bariatric patient; IFSO endoscopy position; ASGE/ACG quality indicators 2024"
+  },
+  {
+   "id": "bariatrics-weight-loss.revision_surgery",
+   "name": "Revision bariatric surgery operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An earlier weight-loss operation was changed, converted to another type, repaired or reversed, or a band was removed.",
+   "sections": [
+    {
+     "title": "Date and operative times",
+     "as": "text",
+     "holds": "The date of surgery, and the start and end times if said."
+    },
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation, with the body mass index and weight-related conditions as said."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, as said, with anything newly found."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, whether it is a revision, conversion, reversal or removal, and the approach, main procedure first."
+    },
+    {
+     "title": "Surgical team",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Role",
+      "Tasks done"
+     ],
+     "holds": "Surgeon, assistants, residents and anesthesia clinician, and significant tasks done by anyone other than the main surgeon."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, and any block or local anesthetic with drug and amount."
+    },
+    {
+     "title": "Earlier bariatric operations",
+     "as": "table",
+     "columns": [
+      "Operation",
+      "Date",
+      "Surgeon or hospital",
+      "Problem since"
+     ],
+     "holds": "Each earlier weight-loss operation or endoscopic procedure, one per row."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Why it was revised, such as weight regain, reflux, ulcer, stricture, fistula or band problem, the work-up done, and the consent talk if said."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "The anatomy found from the earlier operation, adhesions, and anything unexpected."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, time-out, access, freeing of adhesions, takedown or removal of the earlier work, each new pouch, limb and connection, leak test, counts and closure, in order."
+    },
+    {
+     "title": "New anatomy and measurements",
+     "as": "table",
+     "columns": [
+      "Part",
+      "Length or size",
+      "How made"
+     ],
+     "holds": "Pouch or sleeve, each limb, common channel if measured, each connection, and the leak test with its result, as said."
+    },
+    {
+     "title": "Implants and devices",
+     "as": "table",
+     "columns": [
+      "Device or material",
+      "Size",
+      "Site",
+      "Lot or serial number"
+     ],
+     "holds": "Mesh, staple line reinforcement or other material left in the patient, and any device removed."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Sent for"
+     ],
+     "holds": "Each tissue removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as said, with any blood given."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain or tube left in place and where it lies."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each complication and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end, and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Orders and instructions: diet stage, clot prevention, acid reducer, nausea and pain control, tests, follow-up."
+    }
+   ],
+   "ask": [
+    "The earlier operation and its date",
+    "The reason for the revision",
+    "The approach, and whether it was converted",
+    "Revision, conversion, reversal or removal only",
+    "What was removed, and what was left",
+    "Limb lengths, when bowel was joined",
+    "Extent of adhesions and extra time they took",
+    "Estimated blood loss and complications, or that there were none"
+   ],
+   "basis": "ASMBS 2023 procedure estimate; Joint Commission operative report elements; 42 CFR 482.51(b)(6); ACS MBSAQIP registry fields"
+  },
+  {
+   "id": "bariatrics-weight-loss.endoscopic_sleeve",
+   "name": "Endoscopic sleeve gastroplasty report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The stomach was made smaller from inside with an endoscope and full-thickness stitches, without removing any stomach.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The procedure planned and done, with each added treatment, and the date and times if said."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "text",
+     "holds": "The diagnosis before and after the procedure, as said."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Body mass index, weight-related conditions, earlier treatment, and why an endoscopic procedure was chosen."
+    },
+    {
+     "title": "Consent and history",
+     "as": "text",
+     "holds": "Consent, risks and alternatives discussed, relevant history, examination, blood thinners and GLP-1 medicine, as said."
+    },
+    {
+     "title": "Team",
+     "as": "text",
+     "holds": "The endoscopist, assistants and anesthesia clinician, and what each did if said."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia and who gave it."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Scope, first inspection, suturing device, marking, stitch pattern and order, tightening, final inspection and check for bleeding."
+    },
+    {
+     "title": "Suture details",
+     "as": "table",
+     "columns": [
+      "Detail",
+      "Value"
+     ],
+     "holds": "Number of sutures, stitches per suture, start and end of the sleeve, and sleeve length, each as said."
+    },
+    {
+     "title": "Findings",
+     "as": "list",
+     "holds": "Each finding in the esophagus, stomach and duodenum, one at a time."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Sent for"
+     ],
+     "holds": "Each biopsy and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss, only as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each adverse event and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end, and where the patient went."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Diet stages, nausea and pain control, acid reducer, blood thinner restart, warning signs, and the follow-up program."
+    }
+   ],
+   "ask": [
+    "Body mass index",
+    "Number of sutures placed",
+    "From where to where the sleeve was made",
+    "Whether the patient had earlier stomach surgery",
+    "When blood thinners restart, if taken",
+    "Complications, or that there were none",
+    "Who will follow diet and weight afterwards"
+   ],
+   "basis": "ASGE-ESGE 2024 endoscopic bariatric guideline; ASMBS 2023 procedure estimate; ASGE/ACG quality indicators 2024"
+  },
+  {
+   "id": "bariatrics-weight-loss.medicine_dose_schedule",
+   "name": "Weight-loss medicine dose schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The doctor sets out the step-by-step doses of a weight-loss medicine for the patient: which dose, from when and for how long.",
+   "sections": [
+    {
+     "title": "Medicine and purpose",
+     "as": "text",
+     "holds": "The medicine, why it is given, how and where it is taken, and the day of the week if weekly."
+    },
+    {
+     "title": "Dose steps",
+     "as": "table",
+     "columns": [
+      "Step",
+      "Dose",
+      "How often",
+      "Start date",
+      "For how long"
+     ],
+     "holds": "Each dose step in order, exactly as the doctor gave it."
+    },
+    {
+     "title": "When to hold or step back",
+     "as": "text",
+     "holds": "What to do for side effects, a missed dose or an upcoming procedure, as the doctor said."
+    },
+    {
+     "title": "Checks during treatment",
+     "as": "table",
+     "columns": [
+      "Check",
+      "When due"
+     ],
+     "holds": "Weight, blood pressure, blood tests and visits planned during the steps."
+    },
+    {
+     "title": "Warning signs",
+     "as": "list",
+     "holds": "Symptoms for which the patient should call or seek care, as the doctor said."
+    },
+    {
+     "title": "Contact and next visit",
+     "as": "text",
+     "holds": "Who to call and when the patient returns."
+    }
+   ],
+   "ask": [
+    "The starting dose and each step after it",
+    "How long each step lasts",
+    "What to do after a missed dose",
+    "What to do with diabetes medicines, if taken",
+    "When to stop before a procedure or a planned pregnancy",
+    "Date of the next visit"
+   ],
+   "basis": "Medicine labels (step dosing); NICE NG246 medicines guide; AHA/ACC/TOS 2013"
+  }
+ ]
+}

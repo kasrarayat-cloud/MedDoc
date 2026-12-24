@@ -229,50 +229,17 @@ EVENT_LABELS = {
     'dictation.speech_sending': 'Dictation sent for transcription',
     'dictation.speech_finished': 'Dictation transcription ended',
     'dictation.transcript_confirmed': 'Dictation words confirmed',
-    # lane B's B2 (Auto mode, D777): the doctor chose the note type of a dictation started in Auto, ids only
+    'dictation.type_heard': 'Dictation note type heard in what was said',
     'dictation.type_chosen': 'Dictation note type chosen by the doctor',
     'dictation.note_counting': 'Dictated note: token count requested',
     'dictation.note_sending': 'Dictated note: request sent',
     'dictation.note_finished': 'Dictated note: request ended',
-    # D700: the writer answered an empty note, and the stage asked it once more by itself (dictation.note.stage)
-    'dictation.note_empty_retry': 'Dictated note: empty answer, written again once',
-    'dictation.note_edited': 'Dictated note edited',
-    # D609: the check of the fixed lines the doctor chose, before Sign (dictation.note.linecheck), ids and counts only
-    'dictation.lines_check_requested': 'Dictated note: check of the chosen lines requested',
-    # lane B's B6o (the lead's D903 (3), D908): written for the line check's read AND the table checker's and the
-    # referee's (dictation.note.labels._send_one) - words true of every read that writes them, its `read` saying which
-    'dictation.lines_counting': 'Dictated note check: token count requested',
-    'dictation.lines_count_failed': 'Dictated note check: token count failed',
-    'dictation.lines_sending': 'Dictated note check: read sent',
-    'dictation.lines_finished': 'Dictated note check: read ended',
-    'dictation.lines_checked': 'Dictated note lines: checked',
-    # lane B's B6n (the lead's D899, round 15's R15-GATE-4): true of every way a table check ends - checked, not checked
-    # with its kind, a bound's 'waited' (recorded) or LOST (not recorded): each row's kind, state and recorded say which
-    'dictation.table_checked': 'Dictated note table rows: double-check ended',
-    # lane B's B6m (the lead's D896 Q3, round 14's R14-IDEN-1): the owner's one automatic re-check (D894, lane B's B6l) -
-    # a read made that failed sent once more (its row says which read: RESENT_DETAIL_KEYS), a lost check queued once more
-    'dictation.table_check_resent': 'Dictated note table rows: a read sent once more',
-    # lane B's B6n (R15-IDEN-1, R15-GATE-3): written only once the re-send WAS sent; one refused says so in its own row
-    'dictation.table_check_resend_refused': 'Dictated note table rows: a failed read not sent once more',
-    'dictation.table_check_requeued': 'Dictated note table rows: a lost check queued once more',
-    # and release 4.2's four that had no words (R14-IDEN-1's class): every dictation audit event in plain words
-    # lane B's B6n (R15-IDEN-2, R15-GATE-4): written for both arms of linecheck.end_unclaimed - a check no thread took up
-    # in time, and one a thread took up and lost with its loop: words true of both, its state_was says which
-    'dictation.lines_check_waited': 'Dictated note lines: check ended unfinished at its time limit',
     'dictation.note_count_failed': 'Dictated note: token count failed',
     'dictation.note_drafted': 'Dictated note: draft stored',
-    # lane B's B6o (the lead's D906 (3)): a labelled table draft's sources counted by kind, and those whose labels failed
-    'dictation.note_labels_counted': "Dictated note: the writer's sources counted, and those whose labels failed",
+    'dictation.note_checked': 'Dictated note checked against what was said',
+    'dictation.note_edited': 'Dictated note edited',
+    'dictation.check_asked': 'Dictated note: another check asked for',
     'dictation.reconciled': 'Dictation send of unknown outcome settled by an operator',
-    # lane B's B2 (Auto mode, D777): the reads of an Auto dictation's note type (dictation.note.pick), ids only
-    'dictation.type_counting': 'Dictation note type: token count requested',
-    'dictation.type_count_failed': 'Dictation note type: token count failed',
-    'dictation.type_sending': 'Dictation note type: read sent',
-    'dictation.type_finished': 'Dictation note type: read ended',
-    'dictation.type_read_again': 'Dictation note type: read again to confirm it',
-    'dictation.type_picked': 'Dictation note type chosen from what was said',
-    'dictation.type_asked': 'Dictation note type: the doctor is asked to choose it',
-    'dictation.type_waits': 'Dictation note type: a read waits for an operator',
     'dictation.write_again': 'Dictated note written again',
     'dictation.transcribe_again': 'Dictation sent to be transcribed again',
     'dictation.coding_waits': 'Dictated note signed; its coding waits for uploads to start again',
@@ -312,28 +279,17 @@ DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username',
                'check', 'chosen', 'drawn', 'entered', 'since_redraw_ms', 'since_fill_ms', 'input', 'pointer', 'repeat',
                # ... and a bring-back's milliseconds since its leave-out (the lead's D820 Q2)
                'since_left_out_ms')
-# Lane B's B6m (R14-IDEN-1): a table check's re-send row says which read was sent once more (the checker's or the
-# referee's) - for that event only, so no other event's data shows anything it did not before
-RESENT_DETAIL_KEYS = ('read',)
-# Lane B's B6n (the lead's D899, round 15's R15-IDEN-1/-2, R15-GATE-3/-4): an event written for more than one way a thing
-# ends says which by its own small value - a re-send's read, a refused one's read and what refused it, the line check's
-# bound whether its check had been taken up (state_was), the table check's bound whether it recorded its end - for those
-# events only, so no other event's data shows anything it did not before
+# A dictation's note is written, checked and corrected by several agents through the same events: each row says which
+# (`read`) - for those events only, so no other event's data shows anything it did not before
+READ_DETAIL_KEYS = ('read',)
 EVENT_DETAIL_KEYS = {
-    'dictation.table_check_resent': RESENT_DETAIL_KEYS,
-    'dictation.table_check_resend_refused': RESENT_DETAIL_KEYS + ('refused',),
-    'dictation.lines_check_waited': ('state_was',),
-    # lane B's B6o (the lead's D908, R16-IDEN-1): and whether the bound's check had been taken up, as the line check's
-    'dictation.table_checked': ('recorded', 'state_was'),
-    # lane B's B6o (the lead's D903 (3)): which read a check's narrow read row is - table_check, table_referee (none: the
-    # line check's own)
-    'dictation.lines_counting': RESENT_DETAIL_KEYS,
-    'dictation.lines_count_failed': RESENT_DETAIL_KEYS,
-    'dictation.lines_sending': RESENT_DETAIL_KEYS,
-    'dictation.lines_finished': RESENT_DETAIL_KEYS,
-    # lane B's B6o (the lead's D906 (3)): the counts of a labelled table draft's sources, every one by kind
-    'dictation.note_labels_counted': ('cells', 'cells_failed', 'sentences', 'sentences_failed', 'set_aside',
-                                      'set_aside_failed', 'kept_copies', 'kept_copies_failed', 'facts', 'facts_failed'),
+    'dictation.note_counting': READ_DETAIL_KEYS,
+    'dictation.note_count_failed': READ_DETAIL_KEYS,
+    'dictation.note_sending': READ_DETAIL_KEYS,
+    'dictation.note_finished': READ_DETAIL_KEYS,
+    'dictation.note_drafted': READ_DETAIL_KEYS,
+    'dictation.note_checked': ('findings', 'correcting'),
+    'dictation.note_edited': ('act',),
 }
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events

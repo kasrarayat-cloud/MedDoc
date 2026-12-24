@@ -19,24 +19,11 @@ author passes dictation.access.on_for (the global switch, the practice's access,
 dictate, and V1-D-23's fifth condition); any other job stays queued. A closed practice's queued job is cancelled. One
 job of a dictation runs at a time.
 
-AUTO'S PICK READ (lane B's B2: the lead's D777; BUILD-PLAN 4.6). A `pick_type` job is one Fable read of an Auto
-dictation's note type (dictation.note.pick), run here as the other stages are; its record (the read, its run, the types
-it named, its outcome, the ids offered the doctor) is the job's result, and every other job's result is what it was.
-The dictation is `writing` throughout its reads (STAGE_STATE), so a pick job that dies, or that the stale sweep settles,
-fails its dictation as a dead note job does, never leaving it writing - unless its read's end was already applied with
-its record (B2's repair, MONEY-1: dictation.note.pick.applied_end), when the sweep ends the job as that end ended it
-and leaves the dictation as the end left it; the sweep settles a pick run as a note run (a note send: never a speech
-copy). A queued pick is claimed after a queued check of a doctor's lines and ahead of the
-rest: its doctor waits at "Writing the note" for one short read.
-
-THE TABLE CHECK (lane B's B6k: the owner's D889). A `check_table` job - the table checker's note-blind read of a table
-note's dictation and, for the cells it disagrees with, the referee's (dictation.note.labels.check_table) - is queued by
-lane T's write_note with the draft it checks, and claimed with a check of a doctor's lines, ahead of the rest: the doctor
-reads the note meanwhile, and every answer of his and Sign wait for it. The dictation is in review throughout, so a check_table job that dies
-leaves it in review; its runs are swept as a note run's, and the draft then reads its check as ended with no record -
-every row the doctor's to check (never a silent pass) - unless (lane B's B6l: the owner's D894 (ii)) the tick's
-lost_checks step, or a route's read, queues it ONCE more (dictation.note.labels.requeue_lost_check): only while no act of
-the doctor's stands on the draft and no send of the dictation has an unknown outcome; never twice for one draft.
+THE AGENTS' STEPS (dictation.agents.steps; the owner's D1304): `pick_type`, `write_note`, `check_note` and `fix_note` run
+here, each its own job that ends itself and queues the next in one transaction. The dictation is `writing` throughout. A
+step that dies, or that the stale sweep settles, leaves its dictation as a step without an answer does
+(steps.abandon): the doctor chooses the kind, or reads the note as it stands, or tries again. A note that was begun is
+finished before another is written: the steps after the first are claimed ahead of the rest.
 
 THE TRANSCRIPTION JOB (SPEC 3.4's send discipline, step by step): the dictation read; the live gate (a live engine
 only: dictation.speech.client.live_gate); the WAV built from the stored segments in index order, each opened by its
@@ -98,10 +85,7 @@ from studio import models as house
 
 from . import access, audio_store, handoff, jobs, sweeps
 from . import models as dm
-from .note import labels
-from .note import linecheck
-from .note import pick
-from .note import stage as note_stage
+from .agents import steps
 from .speech import audio, client, contract, elevenlabs, pricing
 # The live sender, loaded at the worker's start (DS-18), as run_worker loads the coder's: a release that cannot load it
 # stops here, never at a dictation. The web never imports this module (tests/test_web_process.py).
@@ -128,9 +112,6 @@ ORPHANED_SENDING = ('The stage that sent this request ended without recording it
 ORPHANED_RESERVATION = 'Nothing was sent: the stage that reserved this request ended before sending it.'
 IN_FLIGHT_SENDING = 'The worker stopped while the request was in flight.'
 IN_FLIGHT_RESERVED = 'The worker stopped before sending.'
-# B2 (D777): an Auto dictation is `writing` throughout the reads of its note type (BUILD-PLAN 4.1)
-STAGE_STATE = {Job.TRANSCRIBE: dm.Dictation.TRANSCRIBING, Job.WRITE_NOTE: dm.Dictation.WRITING,
-               Job.PICK_TYPE: dm.Dictation.WRITING}
 
 
 class StorageProblem(Exception):
@@ -232,11 +213,8 @@ def _membership(dictation):
 
 
 def claim_next(now=None):
-    """Claim the oldest claimable queued DictationJob (see the module), or None - a check of a doctor's lines first.
-
-    D622 (the lead's decision before round 5): a queued check_lines job is claimed ahead of every other queued dictation
-    job - its doctor waits at Sign, and it is one short Fable read - then (B2, D777) a queued pick_type job, Auto's read
-    of a note type, whose doctor waits at "Writing the note" for one short read, then the rest oldest first; one job of
+    """Claim the next claimable queued DictationJob (see the module), or None: a check or a correction of a note already
+    written first, then the short reading of a kind of document, then the rest oldest first; one job of
     a dictation at a time, the switch and the closed-practice rule hold for every candidate alike. D640 (2): a closed
     practice's queued work is cancelled first, whatever its switch, so V2's switch filter never hides work from the
     closed-practice rule and the practice's disposal never waits on it."""
@@ -250,7 +228,7 @@ def claim_next(now=None):
         switch = Subquery(access.switch_rows(OuterRef('dictation__workspace_id')).values('on')[:1])
         candidates = list(Job.objects.select_for_update(skip_locked=True, of=('self',)).filter(state=Job.QUEUED)
                           .annotate(switch_on=switch).filter(switch_on=True)
-                          .order_by(Case(When(kind__in=(Job.CHECK_LINES, Job.CHECK_TABLE), then=Value(0)),
+                          .order_by(Case(When(kind__in=(Job.CHECK_NOTE, Job.FIX_NOTE), then=Value(0)),
                                          When(kind=Job.PICK_TYPE, then=Value(1)), default=Value(2)),
                                     'created_at', 'id')
                           [:CLAIM_BATCH])
@@ -272,50 +250,23 @@ def claim_next(now=None):
     return None
 
 
-def _job_end(result):
-    """(state, error, result) of a stage's return: a dict (or None) is success; lane T's stage may return an Outcome or
-    a DictationJob state instead. Auto's pick (B2: dictation.note.pick) returns a PickOutcome, whose record is the job's
-    result; every other outcome has no record, and its job's result stays {} as it always was."""
-    if result is None or isinstance(result, dict):
-        return Job.SUCCEEDED, '', result or {}
-    if isinstance(result, str) and result in Job.TERMINAL:
-        return result, '', {}
-    record = getattr(result, 'record', None)
-    kept = dict(record) if isinstance(record, dict) else {}
-    state = getattr(result, 'state', None)
-    if state == jobs.SUCCEEDED:
-        return Job.SUCCEEDED, '', kept
-    if state == jobs.UNKNOWN:
-        return Job.UNKNOWN, getattr(result, 'error', '') or '', kept
-    if state in (jobs.FAILED, jobs.NOT_SENT):
-        return Job.FAILED, getattr(result, 'error', '') or '', kept
-    if state == Job.CANCELLED:  # D4BFAIL-2 (round 4): a stage that did nothing - nothing to check, nothing sent - is
-        return Job.CANCELLED, getattr(result, 'error', '') or '', kept  # recorded so, with its own sentence
-    return Job.SUCCEEDED, '', kept
-
-
 def run_job(job, *, now=None):
-    """Run one claimed job and record how it ended (only the worker's columns)."""
+    """Run one claimed job and record how it ended (only the worker's columns). A step of the agents ends its own job;
+    what is recorded here is then the end of a job nothing else ended."""
     now = now or timezone.now()
     queued_again = False
+    state, error, result = Job.SUCCEEDED, '', {}
     try:
         if job.kind == Job.TRANSCRIBE:
-            outcome = stage_transcribe(job, now=now)
-        elif job.kind == Job.WRITE_NOTE:
-            outcome = note_stage.write_note(job, now=now)
-        elif job.kind == Job.CHECK_LINES:  # D609: the dictation stays in review whatever the check's end
-            outcome = linecheck.check_lines(job, now=now)
-        elif job.kind == Job.PICK_TYPE:  # B2 (D777): a read of an Auto dictation's note type; its end moves it on
-            outcome = pick.pick_type(job, now=now)
-        elif job.kind == Job.CHECK_TABLE:  # lane B's B6k (D889): the table check; the dictation stays in review
-            outcome = labels.check_table(job, now=now)
+            result = stage_transcribe(job, now=now)
+        elif job.kind in steps.STEPS:
+            steps.run(job)
         else:
             raise jobs.StageFailure(jobs.FAILED_KIND, 'This job names no dictation stage.')
-        state, error, result = _job_end(outcome)
     except jobs.Requeue as exc:
-        state, error, result, queued_again = Job.QUEUED, '', {'requeued': str(exc)}, True
+        state, result, queued_again = Job.QUEUED, {'requeued': str(exc)}, True
     except jobs.StageCancelled as exc:
-        state, error, result = Job.CANCELLED, str(exc), {}
+        state, error = Job.CANCELLED, str(exc)
     except jobs.StageFailure as exc:
         state = Job.UNKNOWN if exc.kind == jobs.UNKNOWN_KIND else Job.FAILED
         error, result = exc.text, {'failure_kind': exc.kind}
@@ -323,11 +274,9 @@ def run_job(job, *, now=None):
         # the error's type only, never its message or traceback: a database error's message can carry the statement's
         # literals, the dictated words among them (ACC-2 of the review repair)
         log.error('dictation job %s failed unexpectedly (%s)', job.pk, type(exc).__name__)
-        state, error, result = Job.FAILED, UNEXPECTED_ERROR.format(kind=job.kind), {}
+        state, error = Job.FAILED, UNEXPECTED_ERROR.format(kind=job.kind)
         _abandon(job, jobs.FAILED_KIND)
-    # D5FAIL-2 of round 5 (D627): only while the job is still this thread's - a check the server's bound already ended
-    # (linecheck.end_unclaimed: lost with its loop) keeps the end the doctor was shown; a late verdict is its own record
-    mine = Job.objects.filter(pk=job.pk, state=Job.RUNNING)
+    mine = Job.objects.filter(pk=job.pk, state=Job.RUNNING)  # only while the job is still this thread's to end
     if queued_again:
         mine.update(state=Job.QUEUED, started_at=None, attempts=max(job.attempts - 1, 0), result=result)
         time.sleep(REQUEUE_SECONDS)
@@ -337,11 +286,13 @@ def run_job(job, *, now=None):
 
 
 def _abandon(job, kind):
-    """The dictation of a job that ended without settling it, still in its stage's state, failed with ``kind``."""
-    expected = STAGE_STATE.get(job.kind)
-    if expected:
-        dm.Dictation.objects.filter(pk=job.dictation_id, state=expected).update(state=dm.Dictation.FAILED,
-                                                                               failure_kind=kind)
+    """The dictation of a job that ended without settling it, still in its stage's state: failed with ``kind``, or, of an
+    agent's step, as that step without an answer leaves it."""
+    if job.kind == Job.TRANSCRIBE:
+        dm.Dictation.objects.filter(pk=job.dictation_id, state=dm.Dictation.TRANSCRIBING).update(
+            state=dm.Dictation.FAILED, failure_kind=kind)
+    elif job.kind in steps.STEPS:
+        steps.abandon(job, kind)
 
 
 # --- the transcription stage ----------------------------------------------------------------------------------------------
@@ -632,16 +583,6 @@ def mark_stale(*, now=None, startup=False) -> dict:
                                                                          beat_at=None):
                     swept += 1
                 continue
-            ended = pick.applied_end(job) if job.kind == Job.PICK_TYPE and not sending else None
-            if ended is not None:
-                # MONEY-1 (B2's repair, the lead's D795): the read's end was applied with its record in one transaction
-                # (dictation.note.pick._apply) before the loop could mark the job - read 2 queued, the type stored and
-                # its write queued, the doctor asked, or the send waiting for an operator: the job is ended as that end
-                # ended it, and its dictation is left as the end left it, never failed here
-                if Job.objects.filter(pk=job.pk, state=Job.RUNNING).update(state=ended[0], error=ended[1],
-                                                                         finished_at=now):
-                    swept += 1
-                continue
             changed = Job.objects.filter(pk=job.pk, state=Job.RUNNING).update(
                 state=Job.UNKNOWN if sending else Job.FAILED, finished_at=now,
                 error=('The worker stopped while this stage was sending.' if sending else
@@ -717,12 +658,6 @@ def tick(now, *, claims=True, startup=False, should_stop=None, engine=None, betw
              ('stale', lambda: mark_stale(now=now, startup=startup)),
              # FAIL-1: the signed notes whose coding waited for the practice's uploads (dictation.handoff)
              ('handoffs', lambda: handoff.hand_off_waiting(now)),
-             # D622: a check no thread took up within its bound ends - so one nobody can claim (its practice switched off
-             # meanwhile) never sits at the head of the claim for ever; the page's reads end the rest in an outage
-             ('checks', lambda: linecheck.end_unclaimed_all(now=now)),
-             # lane B's B6l (the owner's D894 (ii)): a table check lost with its job (a switch-back, a crash) queued once
-             # more - after the stale sweep above has ended what a dead thread left
-             ('lost_checks', lambda: labels.requeue_lost_checks(now=now)),
              ('drain', lambda: drain_vendor_copies(engine if engine is not None else client.engine(), now=now,
                                                    between=between)))
     for name, step in steps:

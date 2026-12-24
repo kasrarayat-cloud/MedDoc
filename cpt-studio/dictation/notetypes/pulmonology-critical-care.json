@@ -1,0 +1,1152 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "pulmonology-critical-care",
+ "name": "Pulmonology and critical care",
+ "types": [
+  {
+   "id": "pulmonology-critical-care.follow_up_visit",
+   "name": "Pulmonology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An office visit with a known lung patient: COPD, asthma, interstitial disease, nodule or sleep apnea reviewed since last time.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit, in the patient's words where given."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since the last visit: breathlessness, cough, sputum, exacerbations, steroid or antibiotic courses, emergency visits and admissions."
+    },
+    {
+     "title": "Smoking and exposures",
+     "as": "text",
+     "holds": "Current tobacco or vaping status, pack-years, quit date, and any work, home or bird exposure."
+    },
+    {
+     "title": "Inhalers and medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each inhaler, biologic and other medicine, with any change made today."
+    },
+    {
+     "title": "Inhaler technique and adherence",
+     "as": "text",
+     "holds": "How the inhalers are used, technique seen, and barriers to taking them."
+    },
+    {
+     "title": "Home oxygen and devices",
+     "as": "table",
+     "columns": [
+      "Device",
+      "Setting or flow",
+      "When used"
+     ],
+     "holds": "Oxygen, positive airway pressure, home ventilator or airway clearance device, with settings and use."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each allergy or intolerance with the reaction named."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with oxygen saturation and the oxygen flow or room air it was taken on."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, only those examined."
+    },
+    {
+     "title": "Lung function results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Z-score or % predicted",
+      "Previous",
+      "Previous date"
+     ],
+     "holds": "Each lung function value given, beside the earlier value where dictated."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "Each chest image reviewed, with its date, what it showed, comparison with earlier images, and whether the doctor looked at it personally."
+    },
+    {
+     "title": "Other results",
+     "as": "text",
+     "holds": "Laboratory, sputum, walk test or outside records reviewed, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Vaccines and lung cancer screening",
+     "as": "text",
+     "holds": "Vaccines given, due or declined, and lung cancer screening status."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Number of exacerbations and steroid courses since the last visit",
+    "Smoking status and pack-years",
+    "Oxygen flow or room air with the saturation",
+    "Inhaler technique reviewed",
+    "Whether images were personally reviewed",
+    "Date of the next chest scan when a nodule is followed"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; GOLD COPD report; GINA asthma strategy; PRSB (UK) outpatient letter standard"
+  },
+  {
+   "id": "pulmonology-critical-care.hospital_progress_note",
+   "name": "Pulmonology hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A daily follow-up of a hospital inpatient by the lung team, without critical care time being claimed.",
+   "sections": [
+    {
+     "title": "Reason for following",
+     "as": "text",
+     "holds": "The lung problem the team is following and the hospital day."
+    },
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "Events overnight and since the last note, and how the patient feels."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with oxygen saturation and the oxygen flow or room air it was taken on."
+    },
+    {
+     "title": "Respiratory support",
+     "as": "table",
+     "columns": [
+      "Support",
+      "Setting",
+      "Saturation"
+     ],
+     "holds": "Oxygen device, flow or fraction, pressure support, and saturation on it, with change since the last note."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, only those examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous"
+     ],
+     "holds": "Blood count, chemistry, blood gas and markers dictated, newest first."
+    },
+    {
+     "title": "Cultures and microbiology",
+     "as": "list",
+     "holds": "Each culture or viral test with source, date and result or pending status."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "Each chest image reviewed, with its date, what it showed, comparison with earlier images, and whether the doctor looked at it personally."
+    },
+    {
+     "title": "Current lung and antibiotic treatment",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Day or stop date"
+     ],
+     "holds": "Bronchodilators, steroids, antibiotics, diuretics and anticoagulants, with day of treatment."
+    },
+    {
+     "title": "Tubes and drains",
+     "as": "text",
+     "holds": "Any chest tube or other drain, its output, air leak and date placed."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Discharge needs",
+     "as": "text",
+     "holds": "Home oxygen, devices, inhaler teaching, pulmonary rehabilitation, repeat imaging and follow-up needed before leaving."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Oxygen device and flow with the saturation",
+    "Day of antibiotic treatment and planned stop date",
+    "Chest tube output and air leak",
+    "Results still pending",
+    "Follow-up imaging after discharge"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; CMS hospital visit rules; AoMRC/PRSB (UK) record standards"
+  },
+  {
+   "id": "pulmonology-critical-care.critical_care_note",
+   "name": "Critical care note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A critically ill patient managed in the ICU or elsewhere, by organ system, with life support and critical care time.",
+   "sections": [
+    {
+     "title": "Critical illness",
+     "as": "text",
+     "holds": "Which organ is failing or at risk of failing, and why the patient needs critical care now."
+    },
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "What happened since the last note, with ICU day and response to treatment."
+    },
+    {
+     "title": "Vital signs and hemodynamics",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Time"
+     ],
+     "holds": "Temperature, heart rate, blood pressure, mean pressure, breathing rate, saturation and other monitored values."
+    },
+    {
+     "title": "Ventilator and gas exchange",
+     "as": "table",
+     "columns": [
+      "Setting or measurement",
+      "Value",
+      "Time"
+     ],
+     "holds": "Mode, tidal volume, rate, oxygen fraction, PEEP, plateau pressure and blood gas values, or noninvasive support settings."
+    },
+    {
+     "title": "Infusions",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Rate",
+      "Goal"
+     ],
+     "holds": "Each vasoactive, sedative, pain, insulin or other continuous infusion with rate and target."
+    },
+    {
+     "title": "Fluid balance",
+     "as": "table",
+     "columns": [
+      "Period",
+      "Intake",
+      "Output",
+      "Net"
+     ],
+     "holds": "Intake, urine and other output, and net balance for each period dictated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Findings including level of consciousness, sedation and delirium scale values where given."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous"
+     ],
+     "holds": "Lactate, blood count, chemistry, clotting and other values dictated."
+    },
+    {
+     "title": "Imaging and bedside ultrasound",
+     "as": "text",
+     "holds": "Images reviewed and ultrasound done at the bedside, with what each showed."
+    },
+    {
+     "title": "Lines, tubes and drains",
+     "as": "table",
+     "columns": [
+      "Device",
+      "Site",
+      "Date placed",
+      "Still needed"
+     ],
+     "holds": "Each airway, line, catheter and drain, with the reason to keep or remove it."
+    },
+    {
+     "title": "Assessment and plan by system",
+     "as": "list",
+     "holds": "Neurologic, lung, heart, kidney, gut and nutrition, infection, blood, endocrine and skin: status and plan for each one dictated."
+    },
+    {
+     "title": "Preventive care",
+     "as": "text",
+     "holds": "Clot and ulcer prevention, sedation and breathing trials, head of bed, nutrition, mobility, as dictated."
+    },
+    {
+     "title": "Goals of care and family",
+     "as": "text",
+     "holds": "Code status, decision maker, who was spoken with and what was decided."
+    },
+    {
+     "title": "Procedures today",
+     "as": "list",
+     "holds": "Each separately documented procedure, by name."
+    },
+    {
+     "title": "Critical care time",
+     "as": "text",
+     "holds": "Total minutes given personally, what they covered, and whether separately reported procedures and teaching were left out."
+    }
+   ],
+   "ask": [
+    "Total critical care minutes",
+    "Whether time for separate procedures was excluded",
+    "The organ failure or threat that makes this critical care",
+    "Code status and decision maker",
+    "Date each line was placed and whether it is still needed",
+    "Ventilator settings with the blood gas",
+    "Why family discussion was needed for treatment decisions"
+   ],
+   "basis": "CMS Claims Processing Manual ch. 12 critical care; CMS Medicare by Provider and Service 2024; SCCM ICU liberation bundle"
+  },
+  {
+   "id": "pulmonology-critical-care.pulmonary_function_test",
+   "name": "Pulmonary function test report",
+   "kind": "report",
+   "coded": true,
+   "when": "Spirometry, lung volumes or diffusing capacity from the lung function laboratory is being interpreted.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The question asked and the diagnosis or symptom behind it."
+    },
+    {
+     "title": "Patient data",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value"
+     ],
+     "holds": "Age, sex, height, weight, smoking history, hemoglobin where used, and last bronchodilator dose."
+    },
+    {
+     "title": "Test quality",
+     "as": "text",
+     "holds": "Effort, acceptability, repeatability and quality grade for each test, and anything that limits the reading."
+    },
+    {
+     "title": "Spirometry",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Before",
+      "Percent predicted",
+      "Z-score",
+      "LLN",
+      "After",
+      "Change"
+     ],
+     "holds": "FEV1, FVC, their ratio and other flows, before and after bronchodilator where done."
+    },
+    {
+     "title": "Lung volumes",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percent predicted",
+      "Z-score",
+      "LLN",
+      "ULN"
+     ],
+     "holds": "Total lung capacity, residual volume, functional residual capacity and their ratios, with the method used."
+    },
+    {
+     "title": "Diffusing capacity",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percent predicted",
+      "Z-score",
+      "LLN"
+     ],
+     "holds": "Diffusing capacity, transfer coefficient and alveolar volume, with any hemoglobin correction."
+    },
+    {
+     "title": "Other tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Value",
+      "Percent predicted"
+     ],
+     "holds": "Respiratory muscle pressures, resistance, exhaled nitric oxide or challenge results where done."
+    },
+    {
+     "title": "Reference equations",
+     "as": "text",
+     "holds": "The reference set used for each test."
+    },
+    {
+     "title": "Trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "FEV1",
+      "FVC",
+      "DLCO"
+     ],
+     "holds": "Earlier results beside today's."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "Pattern, severity, bronchodilator response, gas transfer and change over time, one conclusion at a time."
+    },
+    {
+     "title": "Recommendation",
+     "as": "text",
+     "holds": "Further tests or clinical correlation advised."
+    }
+   ],
+   "ask": [
+    "Test quality or effort",
+    "Bronchodilator given, and medicines held beforehand",
+    "Reference equations used",
+    "Hemoglobin correction of diffusing capacity",
+    "Comparison with the earlier test"
+   ],
+   "basis": "ATS 2017 standardized pulmonary function report; ATS/ERS 2019 spirometry; ERS/ATS 2022 interpretation; CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "pulmonology-critical-care.new_patient_visit",
+   "name": "Pulmonology new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first office visit or outside referral to the lung clinic, with a full history of symptoms, smoking and exposures.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Who referred the patient and the question asked."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset and course of breathlessness, cough, sputum, blood, wheeze, chest pain, weight loss and sleep symptoms, with limits on activity."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "Each past or ongoing condition named."
+    },
+    {
+     "title": "Past surgical history",
+     "as": "list",
+     "holds": "Each operation, chest procedure or anesthesia problem."
+    },
+    {
+     "title": "Tobacco, work and other exposures",
+     "as": "table",
+     "columns": [
+      "Exposure",
+      "Amount",
+      "Years",
+      "Current or past"
+     ],
+     "holds": "Tobacco with pack-years, vaping, cannabis, dust, asbestos, birds, mold, travel and tuberculosis contact."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Lung disease, cancer, clotting and inherited conditions in relatives."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine named, with dose, route, how often, and whether it was started, changed or stopped."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each allergy or intolerance with the reaction named."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms by body system, only those asked about."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with oxygen saturation and the oxygen flow or room air it was taken on."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, only those examined."
+    },
+    {
+     "title": "Lung function results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Z-score or % predicted",
+      "Previous",
+      "Previous date"
+     ],
+     "holds": "Each lung function value given, beside the earlier value where dictated."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "Each chest image reviewed, with its date, what it showed, comparison with earlier images, and whether the doctor looked at it personally."
+    },
+    {
+     "title": "Outside records and laboratory results",
+     "as": "text",
+     "holds": "Notes, blood tests, pathology and heart tests reviewed, with source and date."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Counseling",
+     "as": "text",
+     "holds": "Smoking cessation, inhaler teaching, vaccines and shared decisions discussed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Pack-years and quit date",
+    "Work and home exposures",
+    "Oxygen flow or room air with the saturation",
+    "Who asked for the visit",
+    "Whether images were personally reviewed",
+    "Smoking cessation counseling and its time"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; CMS office visit rules; PRSB (UK) outpatient letter standard; GOLD; GINA"
+  },
+  {
+   "id": "pulmonology-critical-care.inpatient_consultation",
+   "name": "Pulmonary and critical care consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first hospital evaluation: a new inpatient consult or ICU admission history, not a daily follow-up and with no critical care time claimed.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The question asked, who asked it, and when the patient was seen."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The course before and during this admission, treatment given, response, and the source of the history."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "Each past or ongoing condition named."
+    },
+    {
+     "title": "Social history and exposures",
+     "as": "text",
+     "holds": "Tobacco with pack-years, alcohol, drugs, work, living situation and baseline function."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Relevant illness in relatives."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Home or hospital"
+     ],
+     "holds": "Home medicines and hospital medicines relevant to the problem."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each allergy or intolerance with the reaction named."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, or why they could not be obtained."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with oxygen saturation and the oxygen flow or room air it was taken on."
+    },
+    {
+     "title": "Respiratory support",
+     "as": "table",
+     "columns": [
+      "Support",
+      "Setting",
+      "Saturation"
+     ],
+     "holds": "Oxygen device, ventilator or noninvasive support with its settings."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, only those examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Value",
+      "Date"
+     ],
+     "holds": "Blood gas, blood count, chemistry, markers and cultures dictated."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "Each chest image reviewed, with its date, what it showed, comparison with earlier images, and whether the doctor looked at it personally."
+    },
+    {
+     "title": "Other studies",
+     "as": "text",
+     "holds": "Heart ultrasound, lung function and earlier pathology reviewed."
+    },
+    {
+     "title": "Impression and recommendations",
+     "as": "list",
+     "holds": "Each problem with the likely causes, reasoning and clear recommendations, most urgent first."
+    },
+    {
+     "title": "Goals of care",
+     "as": "text",
+     "holds": "Code status, decision maker and any discussion of limits."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who was told the recommendations and when, and whether the team will keep following."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Who requested the consultation",
+    "Source of the history when the patient cannot speak",
+    "Baseline oxygen use and function at home",
+    "Code status",
+    "Who was told the recommendations"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; CMS hospital visit rules; AoMRC/PRSB (UK) admission record headings"
+  },
+  {
+   "id": "pulmonology-critical-care.six_minute_walk_test",
+   "name": "Six-minute walk test report",
+   "kind": "report",
+   "coded": true,
+   "when": "A timed walk with distance, oxygen saturation and breathlessness, including walks to set the oxygen flow.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Diagnosis and the reason for the walk."
+    },
+    {
+     "title": "Test conditions",
+     "as": "text",
+     "holds": "Course, walking aid, oxygen device and flow at the start, medicines taken beforehand, and whether it is a first or repeat walk."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Rest",
+      "Lowest or peak",
+      "End",
+      "Recovery"
+     ],
+     "holds": "Saturation, heart rate, blood pressure, and Borg breathlessness and leg fatigue at each stage."
+    },
+    {
+     "title": "Distance",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Distance walked, percent predicted with the equation used, number of stops and time stopped."
+    },
+    {
+     "title": "Oxygen titration",
+     "as": "table",
+     "columns": [
+      "Oxygen flow",
+      "Activity",
+      "Saturation"
+     ],
+     "holds": "Saturation at rest, walking without oxygen and walking with oxygen, at each flow tried."
+    },
+    {
+     "title": "Reason for stopping",
+     "as": "text",
+     "holds": "Any stop or early end, with symptoms and events."
+    },
+    {
+     "title": "Comparison",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Distance",
+      "Lowest saturation",
+      "Oxygen flow"
+     ],
+     "holds": "Earlier walks beside this one."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "Exercise capacity, desaturation, change from before and oxygen need, one at a time."
+    },
+    {
+     "title": "Recommendation",
+     "as": "text",
+     "holds": "Oxygen prescription, rehabilitation or further tests advised."
+    }
+   ],
+   "ask": [
+    "Saturation at rest on room air",
+    "Saturation walking without oxygen",
+    "Saturation walking with oxygen and the flow that corrected it",
+    "Lowest saturation during the walk",
+    "Number and length of stops",
+    "Borg scores"
+   ],
+   "basis": "ERS/ATS 2014 field walking test standard; Medicare home oxygen coverage rules; CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "pulmonology-critical-care.bronchoscopy",
+   "name": "Bronchoscopy report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A flexible or rigid look into the airways, with washing, brushing, biopsy or suctioning, without ultrasound node sampling.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why it was done, with the target lobe or lesion."
+    },
+    {
+     "title": "Diagnosis before and after",
+     "as": "list",
+     "holds": "The diagnosis before and the diagnosis after the procedure."
+    },
+    {
+     "title": "Operator and assistants",
+     "as": "text",
+     "holds": "Who did the procedure, who assisted, and who gave the sedation with its start and stop times."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with lobe and side."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and whether it was an emergency."
+    },
+    {
+     "title": "Preparation and time-out",
+     "as": "text",
+     "holds": "Identity and site check, blood thinner status, and fasting."
+    },
+    {
+     "title": "Sedation and local anesthetic",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route"
+     ],
+     "holds": "Each sedative and local anesthetic given."
+    },
+    {
+     "title": "Scope and route",
+     "as": "text",
+     "holds": "Scope used, and entry by nose, mouth, tube or tracheostomy."
+    },
+    {
+     "title": "Airway findings",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Side",
+      "Finding"
+     ],
+     "holds": "Cords, trachea, carina and each bronchus described, with secretions, narrowing or lesion."
+    },
+    {
+     "title": "Sampling",
+     "as": "table",
+     "columns": [
+      "Method",
+      "Lobe or segment",
+      "Side",
+      "Number or volume"
+     ],
+     "holds": "Each washing, lavage, brushing, needle pass and biopsy; lavage volume in and out."
+    },
+    {
+     "title": "Guidance and confirmation",
+     "as": "text",
+     "holds": "Fluoroscopy, navigation, radial ultrasound or on-site pathology used, and what it confirmed."
+    },
+    {
+     "title": "Treatment",
+     "as": "text",
+     "holds": "Mucus removal, bleeding control, dilation, stent, valve or tumor removal done."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Tests requested"
+     ],
+     "holds": "Each specimen taken, where it came from and what it was sent for."
+    },
+    {
+     "title": "Blood loss",
+     "as": "text",
+     "holds": "The estimated blood loss."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication dictated and how it was managed."
+    },
+    {
+     "title": "Condition and aftercare",
+     "as": "text",
+     "holds": "Condition at the end, chest image after biopsy, recovery and instructions."
+    },
+    {
+     "title": "Impression and plan",
+     "as": "list",
+     "holds": "What was found, results awaited and next steps."
+    }
+   ],
+   "ask": [
+    "Lobe and side of each sample",
+    "Lavage volume put in and returned",
+    "Number of biopsies",
+    "Sedation start and stop times and who gave it",
+    "Blood loss",
+    "Blood thinner status",
+    "Chest image after a lung biopsy"
+   ],
+   "basis": "Joint Commission operative report elements; BTS bronchoscopy safety standards (LocSSIPs); CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "pulmonology-critical-care.ebus_bronchoscopy",
+   "name": "Endobronchial ultrasound (EBUS) report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Bronchoscopy with ultrasound-guided needle sampling of chest lymph nodes or a central mass, for diagnosis or staging.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Diagnosis or staging, with the scan findings that led to it."
+    },
+    {
+     "title": "Diagnosis before and after",
+     "as": "list",
+     "holds": "The diagnosis before and the diagnosis after the procedure."
+    },
+    {
+     "title": "Operator and assistants",
+     "as": "text",
+     "holds": "Who did the procedure, and who assisted."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and whether it was an emergency."
+    },
+    {
+     "title": "Preparation and time-out",
+     "as": "text",
+     "holds": "Identity check, blood thinner status and fasting."
+    },
+    {
+     "title": "Sedation or anesthesia",
+     "as": "text",
+     "holds": "Type of sedation or anesthesia, drugs with dose where dictated, who gave it, airway device, and start and stop times."
+    },
+    {
+     "title": "Airway findings",
+     "as": "text",
+     "holds": "What the airway inspection showed before ultrasound."
+    },
+    {
+     "title": "Lymph node stations",
+     "as": "table",
+     "columns": [
+      "Station",
+      "Short axis size",
+      "Appearance",
+      "Sampled",
+      "Needle",
+      "Passes",
+      "On-site result"
+     ],
+     "holds": "Every station examined in the order looked at, sampled or not, with ultrasound features."
+    },
+    {
+     "title": "Mass or other target",
+     "as": "table",
+     "columns": [
+      "Target",
+      "Size",
+      "Needle",
+      "Passes",
+      "On-site result"
+     ],
+     "holds": "Any mass or lesion sampled that is not a lymph node."
+    },
+    {
+     "title": "Staging approach",
+     "as": "text",
+     "holds": "Order of examination, stations not seen and why, and whether the far side was examined."
+    },
+    {
+     "title": "Other procedures",
+     "as": "text",
+     "holds": "Any lavage, brushing or biopsy done in the same session, with lobe and side."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Tests requested"
+     ],
+     "holds": "Each specimen taken, where it came from and what it was sent for."
+    },
+    {
+     "title": "Blood loss",
+     "as": "text",
+     "holds": "The estimated blood loss."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication dictated and how it was managed."
+    },
+    {
+     "title": "Condition and aftercare",
+     "as": "text",
+     "holds": "Condition at the end, recovery and instructions."
+    },
+    {
+     "title": "Impression and plan",
+     "as": "list",
+     "holds": "Findings, results awaited, and how they will be discussed and acted on."
+    }
+   ],
+   "ask": [
+    "Whether for staging or diagnosis",
+    "Stations examined but not sampled",
+    "Size of each node",
+    "Needle size and passes at each station",
+    "Whether tissue was sent for tumor marker testing",
+    "Sedation times and who gave it",
+    "Blood loss"
+   ],
+   "basis": "BTS EBUS national audit data items; ACCP/CHEST staging guideline; Joint Commission operative report elements; CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "pulmonology-critical-care.central_line_placement",
+   "name": "Central venous catheter placement note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A central line or dialysis catheter was put into a large vein at the bedside, usually in the ICU.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why central access was needed, and whether it was urgent."
+    },
+    {
+     "title": "Operator and supervision",
+     "as": "text",
+     "holds": "Who placed it, who assisted, and the supervising doctor's presence."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and whether it was an emergency."
+    },
+    {
+     "title": "Time-out",
+     "as": "text",
+     "holds": "Identity, procedure and site check."
+    },
+    {
+     "title": "Site and side",
+     "as": "text",
+     "holds": "Vein and side, and why that site was chosen."
+    },
+    {
+     "title": "Sterile technique",
+     "as": "text",
+     "holds": "Hand cleaning, skin preparation, drape, gown, gloves, mask and cap, as dictated."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Local anesthetic and any sedation, with dose."
+    },
+    {
+     "title": "Ultrasound guidance",
+     "as": "text",
+     "holds": "Vein checked for patency, needle entry seen in real time, and whether an image was saved."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Steps in order: vein entry, wire, dilation, catheter placement, wire removal, blood return and securing."
+    },
+    {
+     "title": "Catheter",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Type, number of lumens, size, length and depth at the skin."
+    },
+    {
+     "title": "Confirmation",
+     "as": "text",
+     "holds": "How position and vein entry were confirmed, and what the chest image showed."
+    },
+    {
+     "title": "Blood loss",
+     "as": "text",
+     "holds": "The estimated blood loss."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication dictated and how it was managed."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Clearance for use, daily review of need, and care instructions."
+    }
+   ],
+   "ask": [
+    "Side and vein",
+    "Real-time ultrasound and a saved image",
+    "Full barrier precautions",
+    "Wire removed and accounted for",
+    "Tip position on the chest image",
+    "Number of attempts",
+    "Blood loss",
+    "Supervising doctor's presence"
+   ],
+   "basis": "CDC and SHEA line infection prevention guidance; ASA central access guideline; Joint Commission; CMS Medicare by Provider and Service 2024"
+  }
+ ]
+}

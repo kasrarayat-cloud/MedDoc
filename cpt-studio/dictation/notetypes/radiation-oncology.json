@@ -1,0 +1,1123 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "radiation-oncology",
+ "name": "Radiation oncology",
+ "types": [
+  {
+   "id": "radiation-oncology.on_treatment_visit",
+   "name": "Weekly radiation treatment visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Weekly check of a patient in the middle of a radiation course: dose so far, side effects, set-up and whether to continue.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area being treated."
+    },
+    {
+     "title": "Dose to date",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Dose per fraction",
+      "Dose given",
+      "Dose planned",
+      "Fractions given",
+      "Fractions planned"
+     ],
+     "holds": "Progress for each treated area."
+    },
+    {
+     "title": "Concurrent treatment",
+     "as": "text",
+     "holds": "Chemotherapy, hormone or other drug given with radiation, and its timing."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "How the patient feels since the last check, with pain, eating, skin and energy."
+    },
+    {
+     "title": "Side effects",
+     "as": "table",
+     "columns": [
+      "Side effect",
+      "Grade",
+      "Change since last visit",
+      "Action"
+     ],
+     "holds": "Each treatment side effect with its grade and what was done about it."
+    },
+    {
+     "title": "Weight and vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Today",
+      "Last week",
+      "At start"
+     ],
+     "holds": "Weight and vital signs over the course."
+    },
+    {
+     "title": "Performance status",
+     "as": "text",
+     "holds": "The performance status with the name of the scale used, and what the patient can do day to day."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings in the treated area and elsewhere as examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "text",
+     "holds": "Blood tests reviewed this week."
+    },
+    {
+     "title": "Image and set-up review",
+     "as": "text",
+     "holds": "Port films or image guidance reviewed, and any shift or change."
+    },
+    {
+     "title": "Chart and dose review",
+     "as": "text",
+     "holds": "Review of the dose record, prescription and treatment delivery."
+    },
+    {
+     "title": "Missed treatments",
+     "as": "text",
+     "holds": "Breaks, the reason and how they will be made up."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "How treatment is being tolerated and the response seen."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Continue, change or stop treatment; symptom care; tests; new planning if needed."
+    }
+   ],
+   "ask": [
+    "The number of fractions given and planned",
+    "The dose so far",
+    "The grade of each side effect",
+    "Weight change since the start",
+    "That images and set-up were reviewed",
+    "Reason for any missed treatment",
+    "The date the patient was seen face to face"
+   ],
+   "basis": "ACR-ARS 2023 communication parameter; Royal College of Radiologists on-treatment clinic audit; Medicare 2024 volume"
+  },
+  {
+   "id": "radiation-oncology.follow_up_visit",
+   "name": "Radiation oncology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Visit after radiation is finished, to check recovery, late effects and control of the cancer.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, in a short statement."
+    },
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area that was treated."
+    },
+    {
+     "title": "Radiation received",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Technique",
+      "Dose",
+      "Fractions",
+      "Start",
+      "End"
+     ],
+     "holds": "Each completed course."
+    },
+    {
+     "title": "Other cancer treatment",
+     "as": "text",
+     "holds": "Surgery and drug treatment, before, with and since radiation."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Time since treatment ended, recovery and new symptoms."
+    },
+    {
+     "title": "Late and lasting side effects",
+     "as": "table",
+     "columns": [
+      "Side effect",
+      "Grade",
+      "Change",
+      "Treatment"
+     ],
+     "holds": "Each effect that may come from radiation."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Performance status",
+     "as": "text",
+     "holds": "The performance status with the name of the scale used, and what the patient can do day to day."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings in the treated area, lymph nodes and elsewhere."
+    },
+    {
+     "title": "Laboratory and marker trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Value"
+     ],
+     "holds": "Markers and other results by date."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Cancer control and recovery from treatment, with the evidence used."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Symptom care, tests, referrals and other treatment."
+    },
+    {
+     "title": "Surveillance schedule",
+     "as": "table",
+     "columns": [
+      "Test or visit",
+      "How often",
+      "Next due",
+      "Who arranges"
+     ],
+     "holds": "Planned scans, blood tests and visits."
+    }
+   ],
+   "ask": [
+    "Time since radiation ended",
+    "The grade of each late effect",
+    "The performance status",
+    "The dose and site treated",
+    "Whether there is any sign of cancer return",
+    "Which scans were viewed personally",
+    "Who does the next follow-up"
+   ],
+   "basis": "ACR-ARS 2023 communication parameter; Medicare 2024 volume; CTCAE named for grades; judgment on section order"
+  },
+  {
+   "id": "radiation-oncology.planning_note",
+   "name": "Radiation treatment planning note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The doctor sets the treatment approach and prescription before planning: aim, targets, dose, organs to spare and technique.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area being treated."
+    },
+    {
+     "title": "Aim of treatment",
+     "as": "text",
+     "holds": "Cure, control, before or after surgery, or comfort."
+    },
+    {
+     "title": "Information reviewed",
+     "as": "text",
+     "holds": "Scans, pathology, operation notes and earlier radiation used in planning."
+    },
+    {
+     "title": "Previous radiation",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Dose",
+      "Fractions",
+      "Dates",
+      "Facility"
+     ],
+     "holds": "Each earlier radiation course and any overlap with the present area."
+    },
+    {
+     "title": "Target volumes",
+     "as": "table",
+     "columns": [
+      "Volume",
+      "What it covers",
+      "Margin"
+     ],
+     "holds": "Gross tumor, clinical and planning volumes as the doctor defines them."
+    },
+    {
+     "title": "Dose and fractionation schedule",
+     "as": "table",
+     "columns": [
+      "Site or phase",
+      "Total dose",
+      "Dose per fraction",
+      "Fractions",
+      "How often"
+     ],
+     "holds": "The prescription for each area and boost."
+    },
+    {
+     "title": "Organ dose limits",
+     "as": "table",
+     "columns": [
+      "Organ",
+      "Limit",
+      "Priority"
+     ],
+     "holds": "Limits set for each nearby organ."
+    },
+    {
+     "title": "Technique and energy",
+     "as": "text",
+     "holds": "Beam type, energy, technique chosen and why it is needed."
+    },
+    {
+     "title": "Position and immobilization",
+     "as": "text",
+     "holds": "Position, devices, bladder or bowel preparation and motion control."
+    },
+    {
+     "title": "Image guidance",
+     "as": "text",
+     "holds": "Type of imaging, how often and what it is matched to."
+    },
+    {
+     "title": "Drug treatment with radiation",
+     "as": "text",
+     "holds": "Drugs planned with radiation and their timing."
+    },
+    {
+     "title": "Special considerations",
+     "as": "text",
+     "holds": "Heart devices, pregnancy, tissue disease and other factors that change the plan."
+    },
+    {
+     "title": "Physics and dosimetry requests",
+     "as": "text",
+     "holds": "Calculations, devices and special checks asked for."
+    }
+   ],
+   "ask": [
+    "The aim of treatment",
+    "Earlier radiation to the area",
+    "Total dose, dose per fraction and number of fractions",
+    "Why a more complex technique is needed",
+    "A pacemaker or other implanted device",
+    "Pregnancy status where relevant",
+    "How often image guidance is done"
+   ],
+   "basis": "ACR-ARS radiation oncology parameters; ASTRO 2019 minimum data elements; RCR dose fractionation guidance 2024; ICRU volume terms; Medicare 2024 volume"
+  },
+  {
+   "id": "radiation-oncology.simulation_note",
+   "name": "Radiation simulation note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Set-up session before treatment: position, immobilization, marks and the planning scan. No treatment is given.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area being treated."
+    },
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "First simulation, repeat simulation, boost or a set-up check, and the area."
+    },
+    {
+     "title": "Consent and patient check",
+     "as": "text",
+     "holds": "Consent obtained, identity, site and side checked."
+    },
+    {
+     "title": "Position",
+     "as": "text",
+     "holds": "How the patient was placed, with arms, legs, head and comfort."
+    },
+    {
+     "title": "Immobilization and devices",
+     "as": "table",
+     "columns": [
+      "Device",
+      "Detail or setting"
+     ],
+     "holds": "Mask, cushion, board, bolus, spacer or other device used."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Bladder, bowel or stomach preparation and any skin wires or markers."
+    },
+    {
+     "title": "Contrast given",
+     "as": "table",
+     "columns": [
+      "Contrast",
+      "Amount",
+      "Route",
+      "Reaction"
+     ],
+     "holds": "Each contrast agent."
+    },
+    {
+     "title": "Motion control",
+     "as": "text",
+     "holds": "Method used for breathing or organ motion and what was measured."
+    },
+    {
+     "title": "Planning scan",
+     "as": "table",
+     "columns": [
+      "Scan",
+      "Area covered",
+      "Slice thickness"
+     ],
+     "holds": "Each scan taken for planning."
+    },
+    {
+     "title": "Isocenter and marks",
+     "as": "text",
+     "holds": "Where the isocenter or reference point was set, and tattoos or other marks."
+    },
+    {
+     "title": "Scans to be combined",
+     "as": "text",
+     "holds": "MRI, PET or other scans to be matched to the planning scan."
+    },
+    {
+     "title": "Doctor review and approval",
+     "as": "text",
+     "holds": "What the doctor checked and approved, and when."
+    },
+    {
+     "title": "Tolerance and next steps",
+     "as": "text",
+     "holds": "How the patient managed, planned start date and planning requests."
+    }
+   ],
+   "ask": [
+    "The side treated",
+    "The immobilization device and why it is needed",
+    "Contrast and any reaction",
+    "Bladder or bowel preparation",
+    "The motion method, if breathing matters",
+    "Pregnancy check where relevant",
+    "That the doctor reviewed the set-up"
+   ],
+   "basis": "ACR-ARS radiation oncology and informed consent parameters; Medicare 2024 volume"
+  },
+  {
+   "id": "radiation-oncology.new_patient_consultation",
+   "name": "Radiation oncology consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First visit to decide whether radiation should be given, for a new cancer, a return, a metastasis or a benign condition.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The question asked and who sent the patient."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "How the cancer was found and treated, in date order, with present symptoms."
+    },
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area considered for radiation."
+    },
+    {
+     "title": "Pathology and markers",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen or marker",
+      "Result"
+     ],
+     "holds": "Each biopsy, operation specimen and marker."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Previous radiation",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Dose",
+      "Fractions",
+      "Dates",
+      "Facility"
+     ],
+     "holds": "Each earlier radiation course and any overlap with the present area."
+    },
+    {
+     "title": "Factors that affect radiation",
+     "as": "text",
+     "holds": "Heart device, pregnancy, connective tissue or bowel disease, and earlier drug treatment."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each other condition and each past operation, with dates where given."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Cancer in relatives, tobacco, alcohol, work, travel to treatment and support."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Performance status",
+     "as": "text",
+     "holds": "The performance status with the name of the scale used, and what the patient can do day to day."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Vital signs and findings, with tumor size and lymph nodes in the area."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Whether radiation is advised, its aim and the reasoning."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Dose approach, technique, timing with other treatment, tests and referrals."
+    },
+    {
+     "title": "Consent and discussion",
+     "as": "text",
+     "holds": "What was explained: aim, benefits, risks, other choices and questions; who was present and the decision made."
+    },
+    {
+     "title": "Time and complexity",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Earlier radiation, with site and dose",
+    "A pacemaker or other implanted device",
+    "The stage and staging system",
+    "The performance status",
+    "Pain level",
+    "Pregnancy and fertility where relevant",
+    "Tobacco use",
+    "Who asked for the consultation"
+   ],
+   "basis": "ACR-ARS 2023 communication and informed consent parameters; ASTRO 2019 minimum data elements; Medicare 2024 volume"
+  },
+  {
+   "id": "radiation-oncology.completion_summary",
+   "name": "Radiation treatment completion summary",
+   "kind": "report",
+   "coded": false,
+   "when": "The radiation course is over: what was given, dates, how it was tolerated, response and follow-up plan.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area that was treated."
+    },
+    {
+     "title": "Brief history",
+     "as": "text",
+     "holds": "Why radiation was given and other treatment before or with it."
+    },
+    {
+     "title": "Aim of treatment",
+     "as": "text",
+     "holds": "Cure, control, before or after surgery, or comfort."
+    },
+    {
+     "title": "Radiation delivered",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Technique and energy",
+      "Dose per fraction",
+      "Fractions given",
+      "Total dose",
+      "Start",
+      "End"
+     ],
+     "holds": "What was delivered to each area."
+    },
+    {
+     "title": "Planned and delivered dose",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Planned dose",
+      "Delivered dose",
+      "Planned fractions",
+      "Delivered fractions"
+     ],
+     "holds": "Plan beside delivery, with the reason for any difference."
+    },
+    {
+     "title": "Drug treatment with radiation",
+     "as": "text",
+     "holds": "Drugs given during the course and their dates."
+    },
+    {
+     "title": "Breaks in treatment",
+     "as": "text",
+     "holds": "Days missed, the reason and how they were handled."
+    },
+    {
+     "title": "Side effects during treatment",
+     "as": "table",
+     "columns": [
+      "Side effect",
+      "Highest grade",
+      "State at end",
+      "Treatment"
+     ],
+     "holds": "Each side effect."
+    },
+    {
+     "title": "Response",
+     "as": "text",
+     "holds": "Response seen by the end of treatment."
+    },
+    {
+     "title": "Condition at completion",
+     "as": "text",
+     "holds": "Performance status, weight and symptoms at the end."
+    },
+    {
+     "title": "Instructions and medicines",
+     "as": "list",
+     "holds": "Skin, diet, pain and other care, with medicines at the end."
+    },
+    {
+     "title": "Follow-up schedule",
+     "as": "table",
+     "columns": [
+      "Visit or test",
+      "When",
+      "With whom"
+     ],
+     "holds": "Planned visits, scans and blood tests."
+    },
+    {
+     "title": "Copies",
+     "as": "text",
+     "holds": "Doctors who receive the summary."
+    }
+   ],
+   "ask": [
+    "Start and end dates",
+    "Planned and delivered dose for each site",
+    "Reason for any early stop or break",
+    "Highest grade of side effects",
+    "Drugs given with radiation",
+    "The follow-up date and who arranges scans"
+   ],
+   "basis": "ASTRO 2019 minimum data elements; ACR-ARS 2023 communication parameter; UK IR(ME)R end-of-treatment letter guidance"
+  },
+  {
+   "id": "radiation-oncology.imrt_plan_report",
+   "name": "Intensity modulated radiation plan report",
+   "kind": "report",
+   "coded": true,
+   "when": "A finished IMRT or arc plan is being reviewed and approved: target coverage, organ doses and why this technique is needed.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area being treated."
+    },
+    {
+     "title": "Prescription",
+     "as": "text",
+     "holds": "Area, total dose, dose per fraction, fractions and the coverage asked for."
+    },
+    {
+     "title": "Need for this technique",
+     "as": "text",
+     "holds": "Why a simpler technique would not meet the goals."
+    },
+    {
+     "title": "Planning images and volumes",
+     "as": "text",
+     "holds": "Scans used, volumes drawn and who approved them."
+    },
+    {
+     "title": "Beam arrangement",
+     "as": "text",
+     "holds": "Beams or arcs, energy, calculation method and devices."
+    },
+    {
+     "title": "Target coverage",
+     "as": "table",
+     "columns": [
+      "Target",
+      "Volume",
+      "Goal",
+      "Result"
+     ],
+     "holds": "Dose coverage of each target."
+    },
+    {
+     "title": "Organ doses",
+     "as": "table",
+     "columns": [
+      "Organ",
+      "Limit",
+      "Result",
+      "Met"
+     ],
+     "holds": "Dose to each organ beside its limit."
+    },
+    {
+     "title": "Plan comparison",
+     "as": "text",
+     "holds": "Other plans considered and why this one was chosen."
+    },
+    {
+     "title": "Dose from earlier radiation",
+     "as": "text",
+     "holds": "Combined dose where areas overlap."
+    },
+    {
+     "title": "Limits not met",
+     "as": "text",
+     "holds": "Any goal missed and the reason it was accepted."
+    },
+    {
+     "title": "Quality checks",
+     "as": "text",
+     "holds": "Physics check, measurement and its result."
+    },
+    {
+     "title": "Image guidance plan",
+     "as": "text",
+     "holds": "Imaging, how often and the limits for a shift."
+    },
+    {
+     "title": "Approval",
+     "as": "text",
+     "holds": "Doctor who approved the plan and the date."
+    }
+   ],
+   "ask": [
+    "Why this technique is needed over a simpler one",
+    "The limits set for each organ",
+    "Any limit not met and why it was accepted",
+    "Earlier radiation nearby",
+    "The result of the plan measurement check",
+    "Who approved the plan and when"
+   ],
+   "basis": "ICRU 83 reporting terms; ACR-ARS external beam parameters; ASTRO 2019 minimum data elements; Medicare 2024 volume"
+  },
+  {
+   "id": "radiation-oncology.special_treatment_note",
+   "name": "Special radiation treatment procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Explains extra doctor work for a course: chemotherapy with radiation, repeat radiation, total body or another unusual treatment.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area being treated."
+    },
+    {
+     "title": "Radiation course",
+     "as": "text",
+     "holds": "Area, technique, dose and dates planned."
+    },
+    {
+     "title": "Special circumstance",
+     "as": "text",
+     "holds": "What makes this course need extra work, in this patient."
+    },
+    {
+     "title": "Drug treatment with radiation",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "Schedule"
+     ],
+     "holds": "Each drug given with radiation."
+    },
+    {
+     "title": "Previous radiation",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Dose",
+      "Fractions",
+      "Dates",
+      "Facility"
+     ],
+     "holds": "Each earlier radiation course and any overlap with the present area."
+    },
+    {
+     "title": "Added risks",
+     "as": "text",
+     "holds": "Extra side effects expected and the organs at risk."
+    },
+    {
+     "title": "Extra work performed",
+     "as": "text",
+     "holds": "The review, planning, coordination and care done by the doctor beyond the usual."
+    },
+    {
+     "title": "Monitoring schedule",
+     "as": "table",
+     "columns": [
+      "Check or test",
+      "How often",
+      "Action limit"
+     ],
+     "holds": "Blood tests, weight, visits and other checks."
+    },
+    {
+     "title": "Coordination with other doctors",
+     "as": "text",
+     "holds": "Who was contacted and what was agreed."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "What will be done, including when to pause or change treatment."
+    }
+   ],
+   "ask": [
+    "The special circumstance in this patient",
+    "The drug names and timing with radiation",
+    "Earlier radiation dose and overlap",
+    "The extra work the doctor did",
+    "The monitoring plan",
+    "The date the work was done"
+   ],
+   "basis": "Medicare 2024 volume; ACR-ARS radiation oncology parameters; content outline is judgment"
+  },
+  {
+   "id": "radiation-oncology.stereotactic_treatment_note",
+   "name": "Stereotactic radiation treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The doctor attends focused high-dose radiation in one or a few sessions, to the brain, spine or body (SRS or SBRT).",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area being treated."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why focused high-dose treatment was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, and the check of patient, site, side and plan."
+    },
+    {
+     "title": "Targets and prescription",
+     "as": "table",
+     "columns": [
+      "Target",
+      "Size",
+      "Dose per fraction",
+      "Fractions",
+      "Prescription isodose line"
+     ],
+     "holds": "Each lesion treated."
+    },
+    {
+     "title": "Immobilization and motion control",
+     "as": "text",
+     "holds": "Frame, mask or body device, and the way breathing or motion was handled."
+    },
+    {
+     "title": "Image guidance",
+     "as": "text",
+     "holds": "Imaging used, matching, shifts and the doctor's approval."
+    },
+    {
+     "title": "Session record",
+     "as": "table",
+     "columns": [
+      "Session",
+      "Date",
+      "Dose given",
+      "Total to date",
+      "Shift"
+     ],
+     "holds": "Each session delivered."
+    },
+    {
+     "title": "Plan quality and organ doses",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Limit",
+      "Result"
+     ],
+     "holds": "Coverage and dose to each nearby organ."
+    },
+    {
+     "title": "Medicines given",
+     "as": "text",
+     "holds": "Steroid, sedative or other medicine for the session."
+    },
+    {
+     "title": "Team present",
+     "as": "text",
+     "holds": "Doctor, physicist, surgeon and others, with their part."
+    },
+    {
+     "title": "Description of treatment",
+     "as": "text",
+     "holds": "What was done in order, with the machine and technique."
+    },
+    {
+     "title": "Tolerance and complications",
+     "as": "text",
+     "holds": "How the patient managed and any problem."
+    },
+    {
+     "title": "Plan and follow-up",
+     "as": "text",
+     "holds": "Next session, medicines, scans and visits."
+    }
+   ],
+   "ask": [
+    "The session number and total planned",
+    "The side and exact site",
+    "The number of lesions and size of each",
+    "Who was present, including the physicist",
+    "Image guidance and the shift made",
+    "Earlier radiation to the area",
+    "When the next scan is due"
+   ],
+   "basis": "ICRU 91 stereotactic reporting; AAPM Task Group 101; ACR practice parameters; Medicare 2024 volume"
+  },
+  {
+   "id": "radiation-oncology.hdr_brachytherapy_note",
+   "name": "High dose rate brachytherapy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A radioactive source is placed through an applicator or needles for a short session, such as cervix, vagina, prostate, breast or skin.",
+   "sections": [
+    {
+     "title": "Diagnosis and stage",
+     "as": "text",
+     "holds": "Primary site, side, histology, stage with staging system, and the area being treated."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why brachytherapy is given and how it fits with other radiation."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Type of insertion, area and session number."
+    },
+    {
+     "title": "Team present",
+     "as": "text",
+     "holds": "Doctor, physicist and others in the room or at the console."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, and the check of patient, site, plan and written directive."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route"
+     ],
+     "holds": "Each drug, with who monitored."
+    },
+    {
+     "title": "Examination and findings",
+     "as": "text",
+     "holds": "Tumor size and anatomy seen before insertion."
+    },
+    {
+     "title": "Applicator",
+     "as": "table",
+     "columns": [
+      "Applicator or needle",
+      "Size",
+      "Number",
+      "Position"
+     ],
+     "holds": "Each device placed."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Steps in order: preparation, insertion, packing, imaging check and removal."
+    },
+    {
+     "title": "Prescription and session record",
+     "as": "table",
+     "columns": [
+      "Session",
+      "Date",
+      "Dose",
+      "Prescribed to",
+      "Source and activity",
+      "Treatment time"
+     ],
+     "holds": "What was prescribed and delivered."
+    },
+    {
+     "title": "Organ doses",
+     "as": "table",
+     "columns": [
+      "Organ",
+      "Limit",
+      "Dose this session",
+      "Total"
+     ],
+     "holds": "Dose to each nearby organ."
+    },
+    {
+     "title": "Radiation safety",
+     "as": "text",
+     "holds": "Survey of patient and room after treatment, and return of the source."
+    },
+    {
+     "title": "Blood loss and complications",
+     "as": "text",
+     "holds": "Amount of blood lost and any problem."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis as it stands once the procedure is done."
+    },
+    {
+     "title": "Condition and plan",
+     "as": "text",
+     "holds": "State at the end, instructions, next session and follow-up."
+    }
+   ],
+   "ask": [
+    "The session number and total planned",
+    "The applicator type and size",
+    "The dose and where it is prescribed to",
+    "The source used",
+    "The radiation survey result after treatment",
+    "Dose from external beam already given",
+    "Blood loss and complications"
+   ],
+   "basis": "ACR-ABS-ASTRO HDR brachytherapy parameter; Joint Commission operative report elements; ICRU 89 terms; Medicare 2024 volume"
+  }
+ ]
+}

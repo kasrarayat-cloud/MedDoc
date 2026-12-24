@@ -1,0 +1,916 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "urgent-care",
+ "name": "Urgent care",
+ "types": [
+  {
+   "id": "urgent-care.illness_visit",
+   "name": "Urgent care illness visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A walk-in patient is seen for a new illness, such as a cough, sore throat, fever, rash, ear or urinary problem. No injury.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for coming."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, course, severity, related symptoms, exposure, and what was tried at home."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Other symptoms asked about."
+    },
+    {
+     "title": "Past history",
+     "as": "text",
+     "holds": "Medical, surgical and social history that bears on today."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each home medicine as the doctor gave it."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "The readings taken today."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings by part of the body examined."
+    },
+    {
+     "title": "Tests done today",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Rapid tests, urine test and other results."
+    },
+    {
+     "title": "ECG and imaging",
+     "as": "text",
+     "holds": "What was done, who read it, and what it showed."
+    },
+    {
+     "title": "Treatments given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug, injection or breathing treatment given here."
+    },
+    {
+     "title": "Medical decision making",
+     "as": "text",
+     "holds": "Causes considered, danger signs looked for, and the reasoning."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each diagnosis with its treatment."
+    },
+    {
+     "title": "Prescriptions",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "How long"
+     ],
+     "holds": "Each new prescription."
+    },
+    {
+     "title": "Follow-up and return precautions",
+     "as": "text",
+     "holds": "Who to see and when, and what should send the patient to the emergency department."
+    }
+   ],
+   "ask": [
+    "Whether the patient has been seen in this practice in the last three years",
+    "When the symptoms began",
+    "Exposure to sick people",
+    "Pregnancy status, when it matters",
+    "Test results read today",
+    "Why an antibiotic was or was not given",
+    "When to go to the emergency department"
+   ],
+   "basis": "CMS office visit rules (2021 onward); JUCM urgent care chart data; Urgent Care Association competencies; NHS urgent treatment centre standards"
+  },
+  {
+   "id": "urgent-care.injury_visit",
+   "name": "Urgent care injury visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A walk-in patient is seen for a new injury that is not work related, such as a sprain, fall, cut, burn or bite.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The injury and the side."
+    },
+    {
+     "title": "Injury details",
+     "as": "text",
+     "holds": "How, where and when it happened, force, and what was felt at the time."
+    },
+    {
+     "title": "Symptoms since injury",
+     "as": "text",
+     "holds": "Pain, swelling, use of the part, numbness, and care already given."
+    },
+    {
+     "title": "Past history",
+     "as": "text",
+     "holds": "Earlier injury to the part, medical history, blood thinners, and tetanus status."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each home medicine as the doctor gave it."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "The readings taken today."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "The injured part: look, tenderness, movement and stability, with the joints above and below and any other injury."
+    },
+    {
+     "title": "Neurovascular checks",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Right",
+      "Left"
+     ],
+     "holds": "Pulse, feeling and strength past the injury."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "What was taken, who read it, and what it showed; or why none was needed."
+    },
+    {
+     "title": "Procedures and supplies",
+     "as": "text",
+     "holds": "Repair, splint, brace or crutches; a procedure has its own note."
+    },
+    {
+     "title": "Treatments given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each drug given during the care, in time order."
+    },
+    {
+     "title": "Medical decision making",
+     "as": "text",
+     "holds": "Injuries considered, danger signs looked for, and the reasoning."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each injury with its treatment and medicines."
+    },
+    {
+     "title": "Activity restrictions",
+     "as": "text",
+     "holds": "Weight bearing, sport, school and work."
+    },
+    {
+     "title": "Follow-up and return precautions",
+     "as": "text",
+     "holds": "Recheck, specialist visit, and warning signs."
+    }
+   ],
+   "ask": [
+    "The side",
+    "How, where and when it happened",
+    "Whether it happened at work or in a vehicle",
+    "Feeling, movement and blood flow past the injury",
+    "Head strike or loss of consciousness",
+    "Tetanus status",
+    "Hand used most, for arm injuries"
+   ],
+   "basis": "CMS office visit rules (2021 onward); JUCM chart data (injury codes near a third of visits); NHS urgent treatment centre standards"
+  },
+  {
+   "id": "urgent-care.xray_interpretation",
+   "name": "X-ray interpretation",
+   "kind": "report",
+   "coded": true,
+   "when": "The urgent care clinician reads a plain x-ray, such as a chest, hand, foot or ankle film, and reports it.",
+   "sections": [
+    {
+     "title": "Exam",
+     "as": "text",
+     "holds": "The part, the side, the views and the date."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptom or injury."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Older films used, with dates, or that none were available."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Bones, joints and soft tissue; or lungs, heart and chest wall for a chest film."
+    },
+    {
+     "title": "Limits of the study",
+     "as": "text",
+     "holds": "Anything that made the film hard to read."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, most important first."
+    },
+    {
+     "title": "Final reading",
+     "as": "text",
+     "holds": "Whether a radiologist will read it, and how a difference will reach the patient."
+    },
+    {
+     "title": "Action",
+     "as": "text",
+     "holds": "What was done because of the reading."
+    }
+   ],
+   "ask": [
+    "The side",
+    "The number of views",
+    "Comparison with older films",
+    "Whether a radiologist will read it too"
+   ],
+   "basis": "ACR communication practice parameter; ACEP x-ray and EKG FAQ; Medicare 2024 volume"
+  },
+  {
+   "id": "urgent-care.work_school_letter",
+   "name": "Work or school note",
+   "kind": "letter",
+   "coded": false,
+   "when": "A short letter to an employer or school says the patient was seen, and when they can return. Not a workers' compensation report.",
+   "sections": [
+    {
+     "title": "Addressed to",
+     "as": "text",
+     "holds": "The employer, school or team."
+    },
+    {
+     "title": "Visit",
+     "as": "text",
+     "holds": "The date the patient was seen."
+    },
+    {
+     "title": "Time away",
+     "as": "text",
+     "holds": "The first and last day the patient should be away."
+    },
+    {
+     "title": "Return",
+     "as": "text",
+     "holds": "The date the patient may go back, and any condition for it."
+    },
+    {
+     "title": "Limits on activity",
+     "as": "list",
+     "holds": "Each limit and how long it lasts."
+    },
+    {
+     "title": "Contact",
+     "as": "text",
+     "holds": "Who wrote it and how the clinic can be reached."
+    }
+   ],
+   "ask": [
+    "The first and last day away",
+    "The date of return",
+    "Any limits, and how long they last",
+    "Whether the patient agreed to share a diagnosis"
+   ],
+   "basis": "Common US urgent care practice; HIPAA Privacy Rule; UK fit note guidance (DWP)"
+  },
+  {
+   "id": "urgent-care.physical_exam_form",
+   "name": "Sports, school or work physical",
+   "kind": "visit",
+   "coded": true,
+   "when": "A well person is examined for clearance to play a sport, attend school or camp, or start a job. No illness or injury today.",
+   "sections": [
+    {
+     "title": "Purpose of exam",
+     "as": "text",
+     "holds": "The sport, school or job, and who asked for the exam."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Illnesses, operations, hospital stays, asthma, seizures, heat illness and concussion."
+    },
+    {
+     "title": "Cardiac history",
+     "as": "text",
+     "holds": "Symptoms with exercise, murmur, high blood pressure, and earlier heart tests."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Early sudden death and inherited heart disease."
+    },
+    {
+     "title": "Musculoskeletal history",
+     "as": "text",
+     "holds": "Earlier injuries and present trouble."
+    },
+    {
+     "title": "Mental health and habits",
+     "as": "text",
+     "holds": "Mood, sleep, eating, tobacco, alcohol, drugs and supplements."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each home medicine as the doctor gave it."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Vaccines",
+     "as": "text",
+     "holds": "Status and what is due."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Height, weight, blood pressure, pulse and other readings."
+    },
+    {
+     "title": "Vision and hearing",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right",
+      "Left",
+      "Both"
+     ],
+     "holds": "Results, and whether glasses or aids were used."
+    },
+    {
+     "title": "Physical exam",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Findings"
+     ],
+     "holds": "One row for each part examined, heart sounds lying and standing included."
+    },
+    {
+     "title": "Tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Urine, drug, tuberculosis or other tests asked for."
+    },
+    {
+     "title": "Clearance",
+     "as": "text",
+     "holds": "The decision, any limits, and what is needed before clearance."
+    },
+    {
+     "title": "Advice and follow-up",
+     "as": "list",
+     "holds": "Advice given and care arranged."
+    }
+   ],
+   "ask": [
+    "The sport or job",
+    "Fainting or chest pain with exercise",
+    "Sudden death or heart disease in a young relative",
+    "Past concussion",
+    "Vision, with or without glasses",
+    "The clearance decision and any limits",
+    "Parent consent for a minor"
+   ],
+   "basis": "Preparticipation Physical Evaluation monograph, 5th ed. (AAP, AAFP, AMSSM); AHA athlete heart screening; UCA 2023 white paper"
+  },
+  {
+   "id": "urgent-care.work_injury_visit",
+   "name": "Work injury visit and work status report",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen for an injury or illness from work, under workers' compensation, and the employer needs a work status.",
+   "sections": [
+    {
+     "title": "Claim details",
+     "as": "text",
+     "holds": "Employer, job, claim number, date of injury, and first or later visit."
+    },
+    {
+     "title": "Mechanism of injury",
+     "as": "text",
+     "holds": "The patient's account: task, place, time, and to whom it was reported."
+    },
+    {
+     "title": "Present symptoms",
+     "as": "text",
+     "holds": "Pain, use of the part, and change since the injury or last visit."
+    },
+    {
+     "title": "Past history",
+     "as": "text",
+     "holds": "Earlier injury or trouble in the same part, medical history, and other jobs."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each home medicine as the doctor gave it."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "The readings taken today."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "The injured part, with nerve and blood flow checks and other areas examined."
+    },
+    {
+     "title": "Tests and imaging",
+     "as": "text",
+     "holds": "What was done and what it showed."
+    },
+    {
+     "title": "Treatment given",
+     "as": "text",
+     "holds": "Procedures, medicines and supplies given today."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "list",
+     "holds": "Each diagnosis, with the side."
+    },
+    {
+     "title": "Causation",
+     "as": "text",
+     "holds": "The doctor's opinion on the link to work, and the reason."
+    },
+    {
+     "title": "Treatment plan",
+     "as": "list",
+     "holds": "Medicines, therapy, referral and tests asked for."
+    },
+    {
+     "title": "Work status",
+     "as": "text",
+     "holds": "Full duty, limited duty or off work, with start and end dates."
+    },
+    {
+     "title": "Work restrictions",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Limit",
+      "Until"
+     ],
+     "holds": "One row for each limit: lifting, pushing, standing, reaching, driving."
+    },
+    {
+     "title": "Prognosis",
+     "as": "text",
+     "holds": "Expected time to full duty, whether maximum medical improvement has been reached, and whether lasting effects are expected."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "The date of recheck."
+    }
+   ],
+   "ask": [
+    "The date and time of injury",
+    "The side",
+    "The doctor's opinion on whether work caused it",
+    "Exact limits: lifting, standing, reaching",
+    "How long the limits last",
+    "Earlier injury to the same part",
+    "The next visit date",
+    "Claim number and employer"
+   ],
+   "basis": "ACOEM practice guidance; state workers' compensation work status reports; UCA 2023 white paper and 2018 benchmark data"
+  },
+  {
+   "id": "urgent-care.recheck_visit",
+   "name": "Urgent care recheck visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient returns to urgent care for the same illness, injury or wound that was treated here before. Not a work injury.",
+   "sections": [
+    {
+     "title": "Reason for recheck",
+     "as": "text",
+     "holds": "The problem and the date of the first visit."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since then, treatment taken, side effects, and new symptoms."
+    },
+    {
+     "title": "Results since last visit",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Cultures, final x-ray readings and other results."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines taken now."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction to it."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "The readings taken today."
+    },
+    {
+     "title": "Focused exam",
+     "as": "text",
+     "holds": "The part or problem being rechecked."
+    },
+    {
+     "title": "Wound check",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Size",
+      "Drainage",
+      "Redness",
+      "Healing"
+     ],
+     "holds": "One row for each wound, when a wound is rechecked."
+    },
+    {
+     "title": "Care given today",
+     "as": "text",
+     "holds": "Stitch or packing removal, dressing, splint change, or new treatment."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem, its progress, and the plan."
+    },
+    {
+     "title": "Activity restrictions",
+     "as": "text",
+     "holds": "Changes to work, school or sport limits."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "The next visit, referral, or release from care."
+    }
+   ],
+   "ask": [
+    "What was done at the first visit, and when",
+    "Whether the problem is better, the same or worse",
+    "Whether the medicine was taken as told",
+    "Results that came back since",
+    "Stitches or packing removed, and how many"
+   ],
+   "basis": "CMS office visit and global surgery rules; IDSA skin infection guideline; rank by judgment"
+  },
+  {
+   "id": "urgent-care.splint_application",
+   "name": "Splint or brace application note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A splint, brace or walking boot was put on for a fracture or sprain at the urgent care visit.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The injury, with the bone or joint and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "How the injury happened and why support was needed."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "X-ray findings before, and after when repeated."
+    },
+    {
+     "title": "Reduction",
+     "as": "text",
+     "holds": "If a bone or joint was put back: consent, pain relief or sedation, method, attempts and result."
+    },
+    {
+     "title": "Splint or brace",
+     "as": "text",
+     "holds": "The kind, material, part and side covered, joint position, padding, and who put it on."
+    },
+    {
+     "title": "Neurovascular checks",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Before",
+      "After"
+     ],
+     "holds": "Pulse, color, movement and feeling past the injury."
+    },
+    {
+     "title": "Skin",
+     "as": "text",
+     "holds": "Condition of the skin under the splint."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Instructions and follow-up",
+     "as": "list",
+     "holds": "Weight bearing, elevation, splint care, warning signs, pain relief and who to see."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Nerve and blood flow checks before and after",
+    "Whether the splint was made to fit or ready-made",
+    "Who put it on",
+    "Weight-bearing status",
+    "Follow-up with orthopedics"
+   ],
+   "basis": "College of Urgent Care Medicine competencies; Medicare 2024 volume; NHS urgent treatment centre standards"
+  },
+  {
+   "id": "urgent-care.laceration_repair",
+   "name": "Laceration repair procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A cut was closed at the urgent care visit with stitches, staples, glue or strips.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "How and when the wound happened."
+    },
+    {
+     "title": "Wound findings",
+     "as": "text",
+     "holds": "Site, side, shape, depth, dirt, and any foreign body, tendon, bone or joint involvement."
+    },
+    {
+     "title": "Neurovascular and tendon exam",
+     "as": "text",
+     "holds": "Movement, strength, feeling and blood flow past the wound, before numbing."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Local, topical or nerve block, with the drug, strength and amount."
+    },
+    {
+     "title": "Wound preparation",
+     "as": "text",
+     "holds": "Cleaning, washing out, exploring, trimming, and removal of any foreign body."
+    },
+    {
+     "title": "Repairs",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Length",
+      "Depth",
+      "Closure",
+      "Material",
+      "Number"
+     ],
+     "holds": "One row for each wound: final length, layers closed, thread or glue, and stitch or staple count."
+    },
+    {
+     "title": "Result",
+     "as": "text",
+     "holds": "How the edges came together, bleeding control, and dressing."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Tetanus and antibiotics",
+     "as": "text",
+     "holds": "Tetanus status, any vaccine given, and any antibiotic with the reason."
+    },
+    {
+     "title": "Aftercare",
+     "as": "list",
+     "holds": "Wound care, activity, signs of infection, and the date to return for stitch or staple removal."
+    }
+   ],
+   "ask": [
+    "The length of each repair",
+    "The side",
+    "How deep, and how many layers were closed",
+    "Feeling and movement checked past the wound",
+    "Whether a foreign body was looked for",
+    "Tetanus status",
+    "When stitches come out"
+   ],
+   "basis": "College of Urgent Care Medicine competencies; ACEP wound repair FAQ; JUCM laceration data; Medicare 2024 volume"
+  },
+  {
+   "id": "urgent-care.abscess_drainage",
+   "name": "Abscess incision and drainage note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A skin abscess, boil or infected nail fold was cut open and drained at the urgent care visit.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The kind of collection, the site and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "How long, symptoms, earlier infections, and why drainage was needed."
+    },
+    {
+     "title": "Abscess details",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Size",
+      "Surrounding redness",
+      "Depth"
+     ],
+     "holds": "One row for each collection."
+    },
+    {
+     "title": "Ultrasound",
+     "as": "text",
+     "holds": "What was seen, if ultrasound was used."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Who gave consent, what was discussed, and the check of patient, procedure and side before the start."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The drug, strength and amount, or the block used."
+    },
+    {
+     "title": "Procedure details",
+     "as": "text",
+     "holds": "Skin preparation, cut and its length, what drained and how much, breaking up pockets, washing out, and packing or drain."
+    },
+    {
+     "title": "Culture",
+     "as": "text",
+     "holds": "Whether a sample was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication the doctor named, and what was done for it."
+    },
+    {
+     "title": "Antibiotics",
+     "as": "text",
+     "holds": "The drug, dose and length, or the decision not to give one, with the reason."
+    },
+    {
+     "title": "Aftercare",
+     "as": "list",
+     "holds": "Dressing, packing removal, recheck date, and warning signs."
+    }
+   ],
+   "ask": [
+    "The size and the site",
+    "One pocket or several",
+    "Whether pockets were broken up",
+    "Whether packing was placed",
+    "Whether a culture was sent",
+    "When the wound will be rechecked"
+   ],
+   "basis": "College of Urgent Care Medicine competencies; IDSA skin infection guideline; Medicare 2024 volume"
+  }
+ ]
+}

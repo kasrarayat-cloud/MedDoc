@@ -1,0 +1,996 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "allergy-immunology",
+ "name": "Allergy and immunology",
+ "types": [
+  {
+   "id": "allergy-immunology.follow_up_visit",
+   "name": "Allergy and immunology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A return visit for known allergic rhinitis, asthma, eczema, hives, food allergy or immune deficiency.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit, in the patient's words where given."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms since last time by condition, triggers, reactions, infections, and response to treatment."
+    },
+    {
+     "title": "Asthma control",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Result"
+     ],
+     "holds": "Day and night symptoms, rescue use, steroid courses, emergency visits and control test score."
+    },
+    {
+     "title": "Immunotherapy or biologic status",
+     "as": "text",
+     "holds": "Treatment, current stage, doses missed, reactions and benefit so far."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Inhalers, nasal sprays, antihistamines, creams, biologics and others, with any change today."
+    },
+    {
+     "title": "Epinephrine",
+     "as": "text",
+     "holds": "Device and strength carried, expiry, training and any use since last visit."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each allergen, drug or food with the reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with height and weight for a child and peak flow where taken."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, only those examined."
+    },
+    {
+     "title": "Lung function results",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Today",
+      "Percent predicted",
+      "Previous"
+     ],
+     "holds": "Spirometry, peak flow or exhaled nitric oxide values, beside earlier ones."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Skin tests, specific IgE, immune tests and other results, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Avoidance and education",
+     "as": "text",
+     "holds": "Avoidance advice, technique teaching and written action plans given."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Asthma control score",
+    "Oral steroid courses since the last visit",
+    "Epinephrine device in date and carried",
+    "Benefit from immunotherapy and why it should continue",
+    "Inhaler or nasal spray technique",
+    "Smoke exposure"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; GINA; ARIA rhinitis guideline; AAAAI/ACAAI practice parameters; PRSB (UK) outpatient letter standard"
+  },
+  {
+   "id": "allergy-immunology.immunotherapy_injection",
+   "name": "Allergen immunotherapy injection record",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Allergy shots given today from the patient's own vials, with dose, arm and reaction check.",
+   "sections": [
+    {
+     "title": "Check before injection",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Finding"
+     ],
+     "holds": "Current illness, asthma symptoms, peak flow, new medicines, pregnancy, and reaction to the last dose."
+    },
+    {
+     "title": "Injections given",
+     "as": "table",
+     "columns": [
+      "Vial",
+      "Allergens",
+      "Dilution or color",
+      "Dose",
+      "Arm and site",
+      "Time"
+     ],
+     "holds": "Each injection given today, one row per vial."
+    },
+    {
+     "title": "Schedule stage",
+     "as": "text",
+     "holds": "Build-up or maintenance, days since the last dose, and any dose change with its reason."
+    },
+    {
+     "title": "Observation",
+     "as": "text",
+     "holds": "Time watched after the injection and condition on leaving."
+    },
+    {
+     "title": "Reaction",
+     "as": "table",
+     "columns": [
+      "Arm or body area",
+      "Reaction",
+      "Size",
+      "Time",
+      "Treatment"
+     ],
+     "holds": "Any local or general reaction, with onset, grade if given and treatment."
+    },
+    {
+     "title": "Epinephrine",
+     "as": "text",
+     "holds": "Whether the patient has their own device and is required to carry it."
+    },
+    {
+     "title": "Staff and supervision",
+     "as": "text",
+     "holds": "Who gave the injection, who checked the vial, and the supervising clinician on site."
+    },
+    {
+     "title": "Next dose",
+     "as": "text",
+     "holds": "Planned dose and date, and instructions for a late reaction."
+    }
+   ],
+   "ask": [
+    "Vial number and dilution",
+    "Dose volume and arm for each injection",
+    "Reaction to the last dose",
+    "Asthma symptoms today",
+    "Minutes watched after the injection",
+    "Supervising clinician on site",
+    "Vial beyond-use date"
+   ],
+   "basis": "AAAAI/ACAAI immunotherapy practice parameter (2011; 2026 draft update) administration record; CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "allergy-immunology.new_patient_visit",
+   "name": "Allergy and immunology new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first visit for possible allergy, asthma, hives, food or drug reaction, or repeated infections, with full history.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Who referred the patient and the question asked."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Symptoms by condition: onset, season, triggers, severity, treatment tried and effect on life."
+    },
+    {
+     "title": "Reactions to foods, drugs or stings",
+     "as": "table",
+     "columns": [
+      "Trigger",
+      "Date",
+      "Time to onset",
+      "Symptoms",
+      "Treatment"
+     ],
+     "holds": "Each past reaction, with amount taken and treatment needed."
+    },
+    {
+     "title": "Infection history",
+     "as": "text",
+     "holds": "Number, site and severity of infections, antibiotics and hospital stays."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "Each past or ongoing condition named."
+    },
+    {
+     "title": "Environment",
+     "as": "table",
+     "columns": [
+      "Exposure",
+      "Detail"
+     ],
+     "holds": "Home, pets, dust, mold, smoke, work, school and hobbies."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Allergy, asthma, eczema, immune deficiency and swelling disorders in relatives."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine named, with dose, route, how often, and whether it was started, changed or stopped."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each listed drug, food, latex or other allergy with the reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms by body system, only those asked about."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with height and weight for a child and peak flow where taken."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Eyes, ears, nose, throat, lungs, skin and other areas examined."
+    },
+    {
+     "title": "Lung function results",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Today",
+      "Percent predicted",
+      "Previous"
+     ],
+     "holds": "Spirometry, peak flow or exhaled nitric oxide values, beside earlier ones."
+    },
+    {
+     "title": "Tests today and earlier results",
+     "as": "text",
+     "holds": "Tests done today by name, with outside results reviewed; a full skin test report stands on its own."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Avoidance and education",
+     "as": "text",
+     "holds": "Avoidance advice, device teaching, action plan and shared decisions."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Time from exposure to reaction",
+    "Treatment each reaction needed, including epinephrine",
+    "Last antihistamine dose",
+    "Smoke and pet exposure",
+    "Epinephrine prescribed and taught",
+    "Time spent, when billing by time"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; AAAAI/ACAAI practice parameters; EAACI food allergy guideline 2023; PRSB (UK) outpatient letter standard"
+  },
+  {
+   "id": "allergy-immunology.allergy_skin_test",
+   "name": "Allergy skin test report",
+   "kind": "report",
+   "coded": true,
+   "when": "Prick or intradermal skin tests to pollens, dust, animals, molds, foods or venom are being recorded and read.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and history that led to testing, and the allergens in question."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Last antihistamine and other interfering medicines, asthma status, skin condition and consent."
+    },
+    {
+     "title": "Method",
+     "as": "text",
+     "holds": "Device, test site, extract source and strength, and minutes to reading."
+    },
+    {
+     "title": "Controls",
+     "as": "table",
+     "columns": [
+      "Control",
+      "Wheal (mm)",
+      "Flare (mm)"
+     ],
+     "holds": "The positive and negative controls, for each method used."
+    },
+    {
+     "title": "Prick test results",
+     "as": "table",
+     "columns": [
+      "Allergen",
+      "Group",
+      "Wheal (mm)",
+      "Flare (mm)",
+      "Result"
+     ],
+     "holds": "Each allergen pricked, grouped by trees, grasses, weeds, molds, animals, dust, foods or venom."
+    },
+    {
+     "title": "Intradermal test results",
+     "as": "table",
+     "columns": [
+      "Allergen",
+      "Strength",
+      "Wheal (mm)",
+      "Flare (mm)",
+      "Result"
+     ],
+     "holds": "Each allergen injected into the skin."
+    },
+    {
+     "title": "Test counts",
+     "as": "text",
+     "holds": "Number of prick tests and number of intradermal tests done."
+    },
+    {
+     "title": "Reaction to testing",
+     "as": "text",
+     "holds": "Any general or large local reaction and its treatment."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "Which allergens are positive and whether each fits the history."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Avoidance, medicines, further tests or immunotherapy advised."
+    },
+    {
+     "title": "Performed and read by",
+     "as": "text",
+     "holds": "Who placed the tests, who read them, and the supervising doctor."
+    }
+   ],
+   "ask": [
+    "Number of prick and of intradermal tests",
+    "Size of both controls",
+    "Last antihistamine dose",
+    "Wheal and flare in millimeters",
+    "How each positive fits the history",
+    "Who read the tests"
+   ],
+   "basis": "AAAAI/ACAAI allergy testing parameter and test forms; EAACI skin prick test standard 2013; ASCIA (Australia) guide 2024; CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "allergy-immunology.spirometry",
+   "name": "Spirometry report",
+   "kind": "report",
+   "coded": true,
+   "when": "Breathing test in the allergy office, before and after bronchodilator, with exhaled nitric oxide if done.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Diagnosis or symptom and the reason for testing today."
+    },
+    {
+     "title": "Patient data",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value"
+     ],
+     "holds": "Age, sex, height, weight and last inhaler dose."
+    },
+    {
+     "title": "Test quality",
+     "as": "text",
+     "holds": "Effort, acceptable and repeatable tries, and quality grade."
+    },
+    {
+     "title": "Spirometry",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Before",
+      "Percent predicted",
+      "Z-score",
+      "After",
+      "Change"
+     ],
+     "holds": "FEV1, FVC, their ratio and mid flows, before and after bronchodilator where done."
+    },
+    {
+     "title": "Bronchodilator",
+     "as": "text",
+     "holds": "Drug, dose, device and time between tests."
+    },
+    {
+     "title": "Exhaled nitric oxide",
+     "as": "text",
+     "holds": "Value and how the reader interprets it."
+    },
+    {
+     "title": "Trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "FEV1",
+      "FVC",
+      "Ratio"
+     ],
+     "holds": "Earlier results beside today's."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "Pattern, severity, bronchodilator response and change from before, as separate conclusions."
+    },
+    {
+     "title": "Effect on treatment",
+     "as": "text",
+     "holds": "How the result changes the plan."
+    }
+   ],
+   "ask": [
+    "Effort or quality grade",
+    "Bronchodilator drug and dose",
+    "Last inhaler use before the test",
+    "Comparison with the earlier test",
+    "Effect of the result on treatment"
+   ],
+   "basis": "ATS/ERS 2019 spirometry standard; ERS/ATS 2022 interpretation; ATS 2017 report format; GINA; CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "allergy-immunology.biologic_injection",
+   "name": "Biologic injection visit note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A biologic such as omalizumab, mepolizumab, tezepelumab or dupilumab is given in the office.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Diagnosis treated and why this biologic was chosen."
+    },
+    {
+     "title": "Check before the dose",
+     "as": "text",
+     "holds": "Illness, new medicines, pregnancy, asthma status and reaction to earlier doses."
+    },
+    {
+     "title": "Dosing basis",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value",
+      "Date"
+     ],
+     "holds": "Weight, IgE, eosinophil count or other values that set the dose or eligibility."
+    },
+    {
+     "title": "Drug given",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route and site",
+      "Lot number",
+      "Expiry",
+      "Amount discarded",
+      "Time"
+     ],
+     "holds": "Each injection given, one row per site, with any amount discarded."
+    },
+    {
+     "title": "Observation",
+     "as": "text",
+     "holds": "Time watched, readings taken and condition on leaving."
+    },
+    {
+     "title": "Reaction and treatment",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Symptoms",
+      "Treatment",
+      "Dose",
+      "Response"
+     ],
+     "holds": "Any reaction, with onset, severity grade if given, each medicine given and the outcome."
+    },
+    {
+     "title": "Response to treatment",
+     "as": "text",
+     "holds": "Symptoms, flares, steroid use and scores since starting."
+    },
+    {
+     "title": "Epinephrine and education",
+     "as": "text",
+     "holds": "Device carried, warning signs and self-injection teaching."
+    },
+    {
+     "title": "Plan and next dose",
+     "as": "text",
+     "holds": "Date and dose due next, and whether treatment continues."
+    },
+    {
+     "title": "Staff and supervision",
+     "as": "text",
+     "holds": "Who gave the injection and the supervising clinician."
+    }
+   ],
+   "ask": [
+    "Lot number and expiry",
+    "Amount discarded, or that none was",
+    "Site and side of each injection",
+    "Minutes watched afterwards",
+    "Weight and IgE for omalizumab",
+    "Benefit since starting",
+    "Who supplied the drug: office or specialty pharmacy"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024 (biologic drugs and injections); FDA product labels; CMS discarded drug rules; GINA; EAACI biologics guideline"
+  },
+  {
+   "id": "allergy-immunology.immunotherapy_schedule",
+   "name": "Allergen immunotherapy plan and dosing schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The prescription for allergy shots: which extracts, vial strengths, build-up doses and maintenance.",
+   "sections": [
+    {
+     "title": "Diagnosis and reason",
+     "as": "text",
+     "holds": "Condition treated, symptoms, treatment tried and why immunotherapy was chosen."
+    },
+    {
+     "title": "Test evidence",
+     "as": "table",
+     "columns": [
+      "Allergen",
+      "Test",
+      "Result",
+      "Fits history"
+     ],
+     "holds": "Each allergen included and the test that supports it."
+    },
+    {
+     "title": "Extract formula",
+     "as": "table",
+     "columns": [
+      "Vial",
+      "Allergen",
+      "Manufacturer",
+      "Strength",
+      "Volume"
+     ],
+     "holds": "Each extract in each vial, with diluent and total volume."
+    },
+    {
+     "title": "Vial set",
+     "as": "table",
+     "columns": [
+      "Vial number",
+      "Color",
+      "Dilution",
+      "Beyond-use date"
+     ],
+     "holds": "Each dilution in the set, from weakest to maintenance."
+    },
+    {
+     "title": "Build-up schedule",
+     "as": "table",
+     "columns": [
+      "Visit or week",
+      "Vial",
+      "Dilution",
+      "Dose",
+      "Interval"
+     ],
+     "holds": "Each planned dose in order until maintenance."
+    },
+    {
+     "title": "Maintenance",
+     "as": "text",
+     "holds": "Target dose, interval and planned length of treatment."
+    },
+    {
+     "title": "Dose adjustments",
+     "as": "list",
+     "holds": "What to do for late doses, large local or general reactions, new vials, pollen season, illness and pregnancy."
+    },
+    {
+     "title": "Safety requirements",
+     "as": "text",
+     "holds": "Asthma check, observation time, epinephrine, medicines of concern and place of injection."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "Risks, benefits and choices discussed, and signed consent."
+    },
+    {
+     "title": "Review",
+     "as": "text",
+     "holds": "Date of the next review and how benefit will be judged."
+    },
+    {
+     "title": "Prescriber and preparer",
+     "as": "text",
+     "holds": "Who ordered the extract, who mixed it, and the dates."
+    }
+   ],
+   "ask": [
+    "Allergens in each vial",
+    "Maintenance target dose and interval",
+    "Rule for late doses",
+    "Asthma control when prescribed",
+    "Beta blocker or ACE inhibitor use",
+    "Beyond-use date",
+    "Signed consent",
+    "Epinephrine prescribed"
+   ],
+   "basis": "AAAAI/ACAAI immunotherapy practice parameter (2011; 2026 draft update); USP 797 allergen extracts; EAACI immunotherapy guidelines"
+  },
+  {
+   "id": "allergy-immunology.oral_food_challenge",
+   "name": "Oral food challenge report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A suspected food is eaten in rising, timed doses under watch to prove or rule out food allergy.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Food tested, past reaction, and why a challenge was chosen."
+    },
+    {
+     "title": "Earlier tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Skin test, specific IgE and component results."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "Who gave consent, and the risks, benefits and choices discussed."
+    },
+    {
+     "title": "Readiness",
+     "as": "text",
+     "holds": "Health today, asthma and eczema control, medicines held, fasting and examination before starting."
+    },
+    {
+     "title": "Challenge method",
+     "as": "text",
+     "holds": "Open or blinded, food form and preparation, total planned amount, access and emergency medicines ready."
+    },
+    {
+     "title": "Dose record",
+     "as": "table",
+     "columns": [
+      "Dose number",
+      "Time",
+      "Amount",
+      "Total so far",
+      "Symptoms"
+     ],
+     "holds": "Each dose in order, with the food or protein amount."
+    },
+    {
+     "title": "Vital signs during the test",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Heart rate",
+      "Blood pressure",
+      "Saturation",
+      "Peak flow or FEV1"
+     ],
+     "holds": "Each set of readings, from before the first dose to discharge."
+    },
+    {
+     "title": "Reaction and treatment",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Symptoms",
+      "Treatment",
+      "Dose",
+      "Response"
+     ],
+     "holds": "Any reaction, with onset, severity grade if given, each medicine given and the outcome."
+    },
+    {
+     "title": "Observation and discharge",
+     "as": "text",
+     "holds": "Start and end times, time watched after the last dose, and condition on leaving."
+    },
+    {
+     "title": "Result",
+     "as": "text",
+     "holds": "Passed, failed or not conclusive, as the doctor states it, with the highest dose tolerated."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Adding or avoiding the food, epinephrine, action plan and follow-up."
+    },
+    {
+     "title": "Staff and supervision",
+     "as": "text",
+     "holds": "Who gave the doses and the supervising doctor."
+    }
+   ],
+   "ask": [
+    "Start and end times",
+    "Total amount eaten",
+    "Antihistamine last taken",
+    "Dose and time of the first symptom",
+    "Time watched after the last dose",
+    "Plan for eating the food at home",
+    "Epinephrine available at home"
+   ],
+   "basis": "AAAAI-EAACI PRACTALL food challenge update 2024; EAACI food allergy guideline 2023; CMS Medicare by Provider and Service 2024 (challenge testing)"
+  },
+  {
+   "id": "allergy-immunology.drug_allergy_test",
+   "name": "Drug allergy test and challenge report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Penicillin or another drug is skin tested or given in graded doses to confirm or remove a drug allergy label.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Drug in question and why an answer is needed."
+    },
+    {
+     "title": "Reaction history",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Date",
+      "Time to onset",
+      "Symptoms",
+      "Treatment",
+      "Used since"
+     ],
+     "holds": "Each past reaction, with later use of the same or a related drug."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "Who gave consent, and the risks, benefits and choices discussed."
+    },
+    {
+     "title": "Readiness",
+     "as": "text",
+     "holds": "Health today, asthma status, medicines held and examination before starting."
+    },
+    {
+     "title": "Skin tests",
+     "as": "table",
+     "columns": [
+      "Reagent",
+      "Strength",
+      "Method",
+      "Wheal (mm)",
+      "Flare (mm)",
+      "Result"
+     ],
+     "holds": "Each prick and intradermal test, with both controls."
+    },
+    {
+     "title": "Drug challenge",
+     "as": "table",
+     "columns": [
+      "Step",
+      "Time",
+      "Drug",
+      "Dose",
+      "Route",
+      "Symptoms"
+     ],
+     "holds": "Each dose given, in order."
+    },
+    {
+     "title": "Vital signs during the test",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Heart rate",
+      "Blood pressure",
+      "Saturation",
+      "Peak flow or FEV1"
+     ],
+     "holds": "Each set of readings, from before the first dose to discharge."
+    },
+    {
+     "title": "Reaction and treatment",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Symptoms",
+      "Treatment",
+      "Dose",
+      "Response"
+     ],
+     "holds": "Any reaction, with onset, severity grade if given, each medicine given and the outcome."
+    },
+    {
+     "title": "Observation and discharge",
+     "as": "text",
+     "holds": "Start and end times, time watched and condition on leaving."
+    },
+    {
+     "title": "Result",
+     "as": "text",
+     "holds": "Whether allergy was confirmed, not found or unclear, as the doctor states it."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Drugs that may be used, drugs to avoid, and late reactions to watch for."
+    },
+    {
+     "title": "Record update",
+     "as": "text",
+     "holds": "Whether the allergy label was changed, and who was told: patient, family doctor and pharmacy."
+    },
+    {
+     "title": "Staff and supervision",
+     "as": "text",
+     "holds": "Who gave the tests and doses, and the supervising doctor."
+    }
+   ],
+   "ask": [
+    "Time from dose to the past reaction",
+    "Same or related drug taken since",
+    "Size of the controls",
+    "Start and end times",
+    "Drugs that are safe to use",
+    "Whether the allergy list was updated",
+    "Who was told of the result"
+   ],
+   "basis": "AAAAI/ACAAI drug allergy practice parameter 2022; EAACI/ENDA drug provocation paper 2024; ACAAI drug skin test forms; CMS Medicare by Provider and Service 2024"
+  },
+  {
+   "id": "allergy-immunology.patch_test",
+   "name": "Patch test report",
+   "kind": "report",
+   "coded": true,
+   "when": "Contact allergens taped to the skin and read on later days, for suspected contact dermatitis.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Site and course of the rash, and suspected products, work or metal exposure."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Steroids, immune medicines and sun exposure before testing, and skin condition."
+    },
+    {
+     "title": "Method",
+     "as": "text",
+     "holds": "Series used, number of allergens, chamber type, site, and dates placed and removed."
+    },
+    {
+     "title": "Readings",
+     "as": "table",
+     "columns": [
+      "Allergen",
+      "Strength and base",
+      "First reading",
+      "Second reading",
+      "Late reading",
+      "Relevance"
+     ],
+     "holds": "Each allergen that reacted, with its grade on each day read."
+    },
+    {
+     "title": "Patient's own products",
+     "as": "list",
+     "holds": "Each personal product tested, how it was prepared and the result."
+    },
+    {
+     "title": "Allergens with no reaction",
+     "as": "text",
+     "holds": "Series or allergens that did not react, as dictated."
+    },
+    {
+     "title": "Test problems",
+     "as": "text",
+     "holds": "Lost patches, irritant reactions, angry back or other limits."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "Each meaningful allergen, where it is found, and whether it explains the rash."
+    },
+    {
+     "title": "Avoidance and plan",
+     "as": "list",
+     "holds": "Products to avoid, safe product list, treatment and follow-up."
+    }
+   ],
+   "ask": [
+    "Number of allergens placed",
+    "Date of each reading",
+    "Relevance of each positive",
+    "Steroid or immune medicine use during testing",
+    "Work exposure",
+    "Avoidance list given"
+   ],
+   "basis": "ESCD patch test guideline 2015; ACDS and NACDG practice; AAAAI/ACAAI contact dermatitis parameter; CMS Medicare by Provider and Service 2024"
+  }
+ ]
+}

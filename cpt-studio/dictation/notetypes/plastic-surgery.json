@@ -1,0 +1,1025 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "plastic-surgery",
+ "name": "Plastic surgery",
+ "types": [
+  {
+   "id": "plastic-surgery.follow_up_visit",
+   "name": "Plastic surgery follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A known patient returns after plastic surgery or an injection, or to recheck a wound, a scar, an implant or a plan.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is back, with the operation, its date and the days or weeks since."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Pain, fever, drainage, swelling, function, satisfaction and any concern since the last visit."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with blood thinners and immune-suppressing drugs included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex, adhesive and anesthetic allergies with the reaction, as said."
+    },
+    {
+     "title": "Drain output",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Drain site",
+      "Output",
+      "Color"
+     ],
+     "holds": "Drain amounts by day, when the patient has drains."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Incisions, flap or graft, swelling, fluid collection, symmetry, scar, sensation and motion, by site and side."
+    },
+    {
+     "title": "Pathology and other results",
+     "as": "text",
+     "holds": "Results reviewed, with dates and what they mean for the plan."
+    },
+    {
+     "title": "Procedures today",
+     "as": "text",
+     "holds": "Anything done at the visit, such as suture or drain removal, fluid aspiration or expander filling, with amounts."
+    },
+    {
+     "title": "Photographs",
+     "as": "text",
+     "holds": "Whether photographs were taken, and the views."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status and plan: wound care, scar care, garments, therapy, medicines and further surgery."
+    },
+    {
+     "title": "Activity and work",
+     "as": "text",
+     "holds": "Limits on lifting, exercise, driving and work, with dates."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and which signs should prompt a call."
+    }
+   ],
+   "ask": [
+    "Date of surgery and the time since",
+    "Whether the visit is part of routine care after surgery or for a new problem",
+    "Pathology result given to the patient",
+    "Drain output for the last days",
+    "Amount aspirated or filled, by side",
+    "Work and activity limits, with dates",
+    "Tobacco or nicotine use"
+   ],
+   "basis": "CMS Medicare plastic surgery volume 2024; common US postoperative visit layout; RCS England Good Surgical Practice; judgment on order"
+  },
+  {
+   "id": "plastic-surgery.new_patient_consultation",
+   "name": "Plastic surgery consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A new or referred patient is evaluated for reconstructive or cosmetic surgery and the choices are discussed. No operation is reported.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The concern in the patient's words, who referred the patient, and whether the aim is function, repair or appearance."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Start, course, symptoms, effect on function, earlier treatment and its result, and the patient's goals."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Illnesses, operations, implants, anesthesia problems, bleeding or clotting history and scarring."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with blood thinners and immune-suppressing drugs included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex, adhesive and anesthetic allergies with the reaction, as said."
+    },
+    {
+     "title": "Social and family history",
+     "as": "text",
+     "holds": "Tobacco and nicotine, work, home support, pregnancy plans, and family cancer or clotting history."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The symptoms asked about and the answers the doctor gives."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Height, weight, and the examined area with skin quality, scars, sensation, motion and symmetry."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Measurements that guide the plan, such as breast distances, eyelid measures or defect size."
+    },
+    {
+     "title": "Imaging and results",
+     "as": "text",
+     "holds": "Studies and reports reviewed, with dates."
+    },
+    {
+     "title": "Photographs",
+     "as": "text",
+     "holds": "Whether photographs were taken, the views and the patient's consent."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each diagnosis with the options, the recommended operation, tests, clearance and approval by the insurer."
+    },
+    {
+     "title": "Risks and alternatives discussed",
+     "as": "text",
+     "holds": "What was explained, including no surgery, and the patient's questions and decision."
+    }
+   ],
+   "ask": [
+    "Tobacco or nicotine use and the quit date",
+    "Height, weight and recent weight change",
+    "Symptoms that make the surgery medically needed",
+    "Conservative treatments tried and for how long",
+    "Personal or family history of blood clots",
+    "Dominant hand for a hand problem",
+    "Whether photographs were taken with consent",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS Medicare plastic surgery volume 2024; Medicare cosmetic and reconstructive surgery policies; RCS England; judgment on order"
+  },
+  {
+   "id": "plastic-surgery.cosmetic_injection",
+   "name": "Cosmetic injection treatment record",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A neuromodulator or a soft tissue filler is injected in the face or neck for lines or lost volume, with units or syringes by site.",
+   "sections": [
+    {
+     "title": "Reason for treatment",
+     "as": "text",
+     "holds": "The areas of concern and the patient's goals."
+    },
+    {
+     "title": "Treatment history",
+     "as": "text",
+     "holds": "Earlier injections with product, date, result and any reaction."
+    },
+    {
+     "title": "Health review",
+     "as": "text",
+     "holds": "Allergies, nerve or muscle disease, pregnancy or nursing, blood thinners, cold sores and recent dental work or vaccines."
+    },
+    {
+     "title": "Examination before treatment",
+     "as": "text",
+     "holds": "Lines at rest and in motion, volume loss, asymmetry and brow or lid position."
+    },
+    {
+     "title": "Consent and photographs",
+     "as": "text",
+     "holds": "Risks and choices discussed, consent, and photographs taken."
+    },
+    {
+     "title": "Products used",
+     "as": "table",
+     "columns": [
+      "Product",
+      "Lot number",
+      "Expiration date",
+      "Dilution or syringe size",
+      "Total used"
+     ],
+     "holds": "One row for each product."
+    },
+    {
+     "title": "Injection sites",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Side",
+      "Product",
+      "Amount",
+      "Depth",
+      "Needle or cannula"
+     ],
+     "holds": "One row for each area, with units or volume."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Skin preparation, numbing, injection method and any aspiration or massage."
+    },
+    {
+     "title": "Response and complications",
+     "as": "text",
+     "holds": "The immediate result, skin color and refill, and any reaction and its treatment."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "text",
+     "holds": "Instructions, warning signs, and when to review or repeat."
+    }
+   ],
+   "ask": [
+    "Lot number and expiration date",
+    "Units or volume at each site and in total",
+    "Dilution of the neuromodulator",
+    "Filler name and depth of injection",
+    "Pregnancy, nursing and nerve or muscle disease",
+    "Photographs before treatment",
+    "Warning signs of a blocked vessel explained"
+   ],
+   "basis": "ASPS statistics 2025; ISAPS global survey 2024; College of Physicians and Surgeons of British Columbia injection standard; judgment on layout"
+  },
+  {
+   "id": "plastic-surgery.liposuction",
+   "name": "Liposuction operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Fat is suctioned from one or more body areas for contour and no skin is removed.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with side and site."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant and what the assistant did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The kind of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications and consent",
+     "as": "text",
+     "holds": "The contour concern, the areas agreed, earlier weight change, the risks and choices discussed, and consent."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Markings, position, skin preparation, warming, clot prevention and antibiotics."
+    },
+    {
+     "title": "Areas treated",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Side",
+      "Fluid infiltrated",
+      "Fat aspirated",
+      "Total aspirated"
+     ],
+     "holds": "One row for each area, with volumes."
+    },
+    {
+     "title": "Wetting solution",
+     "as": "text",
+     "holds": "What the solution contained and the total numbing medicine given, with the patient's weight."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Fat quality, scarring, hernia or asymmetry seen."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Incision sites, infiltration, device and cannulas, layers treated, end point, any fat transfer, closure and garment."
+    },
+    {
+     "title": "Fluids and urine output",
+     "as": "text",
+     "holds": "Fluids given and urine output, as said."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen removed, its label and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Garment, activity, walking and clot prevention, medicines, fluids, warning signs and follow-up."
+    }
+   ],
+   "ask": [
+    "Total volume aspirated, and the fat portion",
+    "Total dose of local anesthetic for body weight",
+    "Volume for each area and side",
+    "Clot prevention used",
+    "Fluids given and urine output",
+    "Whether the patient stayed overnight after a large volume",
+    "Any fat transferred, with site and volume"
+   ],
+   "basis": "Joint Commission operative report elements; ASPS liposuction practice advisory; ASPS statistics 2025; ISAPS global survey 2024"
+  },
+  {
+   "id": "plastic-surgery.breast_augmentation",
+   "name": "Breast augmentation operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Implants are placed or exchanged to enlarge the breasts for appearance, not to rebuild a breast after cancer surgery.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with side and site."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant and what the assistant did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The kind of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications and consent",
+     "as": "text",
+     "holds": "The patient's goals, implant choice, risks and choices discussed, including later surgery, and consent."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Markings, position, skin preparation, antibiotics and clot prevention."
+    },
+    {
+     "title": "Implant details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Right breast",
+      "Left breast"
+     ],
+     "holds": "For each side: maker, model, fill, surface, shape, volume, final fill, serial number and lot number."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Chest wall, tissue thickness, asymmetry and, in a revision, the old capsule and implant."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Incision, pocket plane and dissection, sizers, washing of the pocket, implant handling, position check, bleeding control and closure."
+    },
+    {
+     "title": "Drains and dressings",
+     "as": "text",
+     "holds": "Any drains with their sites, dressings and support garment."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen removed, its label and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Garment, activity, medicines, implant follow-up and imaging advice, warning signs and visits."
+    }
+   ],
+   "ask": [
+    "Implant serial and lot number for each side",
+    "Implant volume and final fill for each side",
+    "Pocket plane and incision site",
+    "Pocket washing solution and antibiotics",
+    "What was done with the old capsule and implant in a revision",
+    "Whether the implants were registered and the card given",
+    "Whether the patient decision checklist was reviewed and signed before surgery"
+   ],
+   "basis": "Joint Commission operative report elements; ICOBRA breast device minimum dataset; Australian Breast Device Registry; ASPS statistics 2025; ISAPS 2024"
+  },
+  {
+   "id": "plastic-surgery.breast_reduction_lift",
+   "name": "Breast reduction or lift operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Breast tissue or skin is removed and the nipple is moved up to make the breasts smaller or lift them, with no implant as the main step.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with side and site."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant and what the assistant did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The kind of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications and consent",
+     "as": "text",
+     "holds": "Symptoms such as back, neck or shoulder pain or rashes, treatments tried, goals, risks and choices discussed, and consent."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Markings, position, skin preparation, antibiotics and clot prevention."
+    },
+    {
+     "title": "Breast measurements and tissue removed",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Right breast",
+      "Left breast"
+     ],
+     "holds": "For each side: notch to nipple distance, nipple move, pedicle, weight removed by site, total weight and drain."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Tissue quality, masses, asymmetry, and nipple color and bleeding."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Skin pattern, pedicle, removal by area, shaping, nipple setting, blood supply check, any liposuction, and closure."
+    },
+    {
+     "title": "Drains and dressings",
+     "as": "text",
+     "holds": "Any drains with their sites, dressings and support garment."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen removed, its label and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Drain and wound care, garment, activity, medicines, pathology review, warning signs and visits."
+    }
+   ],
+   "ask": [
+    "Weight removed from each breast, in grams",
+    "Height and weight, for the insurer",
+    "Symptoms and the treatments tried before surgery",
+    "Date of the last mammogram",
+    "Pedicle and skin pattern",
+    "Nipple blood supply at the end",
+    "That tissue from each side was labeled and sent separately"
+   ],
+   "basis": "Joint Commission operative report elements; Novitas cosmetic surgery article; Medicare reduction mammaplasty policy; ASPS statistics 2025"
+  },
+  {
+   "id": "plastic-surgery.hand_surgery",
+   "name": "Hand surgery operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An operation on the hand or wrist, such as carpal tunnel or trigger finger release, tendon or nerve repair, or removal of a ganglion.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with side and site."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant and what the assistant did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The kind of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications and consent",
+     "as": "text",
+     "holds": "Symptoms or injury with its date, dominant hand, tests, treatments tried, risks and choices discussed, and consent."
+    },
+    {
+     "title": "Tourniquet",
+     "as": "text",
+     "holds": "Site, pressure and total time."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "The nerve, tendon, vessel, bone or mass as seen, and the degree of injury or compression."
+    },
+    {
+     "title": "Structures treated",
+     "as": "table",
+     "columns": [
+      "Digit or site",
+      "Structure",
+      "Finding",
+      "Repair or release"
+     ],
+     "holds": "One row for each structure, when more than one was treated."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Open or endoscopic approach, incision, structures protected, release or repair with materials, motion and blood flow check, and closure."
+    },
+    {
+     "title": "Implants and materials",
+     "as": "text",
+     "holds": "Pins, plates, anchors or grafts with size, and lot numbers when said."
+    },
+    {
+     "title": "Dressing and splint",
+     "as": "text",
+     "holds": "The dressing, the splint and the position held."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen removed, its label and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Elevation, motion or splint plan, hand therapy, medicines, suture removal, work limits and follow-up."
+    }
+   ],
+   "ask": [
+    "Side and digit",
+    "Dominant hand and occupation",
+    "Tourniquet time",
+    "Failed treatments and nerve test results before a release",
+    "Zone of a tendon injury and the kind of repair",
+    "Blood flow to the finger after the tourniquet is released",
+    "When motion or hand therapy starts"
+   ],
+   "basis": "Joint Commission operative report elements; RCS England operation note guidance; ASPS statistics 2025; BAPRAS workforce survey 2022"
+  },
+  {
+   "id": "plastic-surgery.skin_cancer_excision",
+   "name": "Skin lesion excision and repair report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A skin cancer or other skin or soft tissue lump is removed and the wound is closed in layers, with no flap or graft.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with side and site."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant and what the assistant did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The kind of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications and consent",
+     "as": "text",
+     "holds": "The lesion, biopsy result and date, symptoms or growth, risks and choices discussed, and consent."
+    },
+    {
+     "title": "Lesions and repairs",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Lesion size",
+      "Margin",
+      "Excised size",
+      "Repair type",
+      "Repair length"
+     ],
+     "holds": "One row for each lesion, measured before the cut."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Depth, capsule, tissue plane and any deep extension seen."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Incision, depth of removal, marking of the specimen, undermining, bleeding control and closure by layer."
+    },
+    {
+     "title": "Frozen section",
+     "as": "text",
+     "holds": "Margin results reported during the operation, when done."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen removed, its label and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Wound care, activity, suture removal, pathology review, plan if margins are involved, and skin checks."
+    }
+   ],
+   "ask": [
+    "Lesion size and narrowest margin, measured before the cut",
+    "Deepest layer removed",
+    "Final repair length and layers closed",
+    "Extent of undermining",
+    "How the specimen was marked for orientation",
+    "Biopsy result and date",
+    "Plan if the margins are positive"
+   ],
+   "basis": "Joint Commission operative report elements; Medicare lesion removal policy; UK audit of skin cancer excisions by plastic surgeons; ASPS statistics 2025"
+  },
+  {
+   "id": "plastic-surgery.flap_graft_reconstruction",
+   "name": "Flap or skin graft operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A wound or defect, for example after cancer removal or injury, is covered with a local flap, a regional flap or a skin graft.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with side and site."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant and what the assistant did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The kind of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications and consent",
+     "as": "text",
+     "holds": "The cause of the defect, why simple closure will not do, risks and choices discussed, and consent."
+    },
+    {
+     "title": "Defect and repair size",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Defect size",
+      "Flap or graft",
+      "Size of flap or graft",
+      "Donor site"
+     ],
+     "holds": "One row for each defect covered."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "The wound bed, exposed structures, margins and the quality of nearby tissue."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Preparation of the bed, flap design, blood supply and movement, or graft thickness, taking and fixing, then setting and closure."
+    },
+    {
+     "title": "Donor site",
+     "as": "text",
+     "holds": "How the donor site was closed or dressed."
+    },
+    {
+     "title": "Flap or graft check",
+     "as": "text",
+     "holds": "Color, refill, bleeding or signal at the end of the operation."
+    },
+    {
+     "title": "Drains and dressings",
+     "as": "text",
+     "holds": "Any drains, bolster, vacuum dressing or splint."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen removed, its label and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Flap or graft checks, positioning, dressing change dates, activity, medicines, donor care and follow-up."
+    }
+   ],
+   "ask": [
+    "Defect size, and total area including the donor area",
+    "Kind and design of the flap, or thickness of the graft",
+    "Donor site and how it was closed",
+    "Whether the lesion was removed in the same operation, and by whom",
+    "Blood flow of the flap at the end",
+    "Tobacco or nicotine use",
+    "Date of the first dressing change"
+   ],
+   "basis": "Joint Commission operative report elements; RCS England operation note guidance; ASPS statistics 2025; CMS Medicare plastic surgery volume 2024"
+  },
+  {
+   "id": "plastic-surgery.abdominoplasty",
+   "name": "Abdominoplasty operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Loose skin and fat of the abdomen are removed, often with muscle tightening, as in a tummy tuck or a panniculectomy.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with side and site."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant and what the assistant did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The kind of anesthesia and who gave it."
+    },
+    {
+     "title": "Indications and consent",
+     "as": "text",
+     "holds": "The concern, weight history, rashes or function problems, risks including clots, choices discussed, and consent."
+    },
+    {
+     "title": "Preparation",
+     "as": "text",
+     "holds": "Markings, position, skin preparation, antibiotics, warming and clot prevention."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Extent of loose skin, muscle separation, hernia and old scars."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Incision, flap elevation, muscle repair, any hernia repair, removal of skin, navel handling, position for closure and closure by layer."
+    },
+    {
+     "title": "Tissue removed and liposuction",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Tissue weight",
+      "Fluid infiltrated",
+      "Volume aspirated"
+     ],
+     "holds": "Weight of tissue removed, and volumes for any area suctioned."
+    },
+    {
+     "title": "Drains and dressings",
+     "as": "text",
+     "holds": "Drain number and sites, or tension sutures, dressings and binder."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen removed, its label and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Walking, posture, clot prevention, drain care, binder, activity limits, medicines, warning signs and visits."
+    }
+   ],
+   "ask": [
+    "Clot risk score and the prevention used",
+    "Weight of tissue removed",
+    "Whether muscle was tightened or a hernia repaired",
+    "Weight loss history and stable weight, for the insurer",
+    "Rashes and the treatments tried, for a panniculectomy",
+    "Number and position of drains",
+    "Volume of any liposuction"
+   ],
+   "basis": "Joint Commission operative report elements; ASPS statistics 2025; Medicare cosmetic and reconstructive surgery policies; judgment on layout"
+  }
+ ]
+}
