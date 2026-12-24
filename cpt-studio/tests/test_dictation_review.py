@@ -399,18 +399,21 @@ class TheCheckersFindingsTests(ReviewCase):
 
     def test_an_older_page_answers_no_finding_of_a_newer_check(self):
         """Two windows: the doctor opens the wrong size in one and has the document checked again in the other. What the
-        first one then saves, or keeps, names its own finding and never the newer check's about the same row."""
+        first one then saves, or keeps, names its own finding and never the newer check's about the same row. A doubt that
+        waits on is the same one in both, so the edit opened from it answers it."""
         dictation, row = self.found(a.WRONG_SIZE), ['Ascending colon', '6 mm', 'Sessile', 'Cold snare']
         shape = {**self.NO_FIX, 'kind': 'unclear', 'line': 'N2', 'note': 'Sessile or pedunculated?'}
-        # a check that finds nothing gives no number back; a doubt waits on, renumbered
-        for checks, ids in (([], []), ([shape], ['F2']), ([], ['F3']), ([a.WRONG_SIZE], ['F4', 'F5'])):
+        # a check that finds nothing gives no number back; a doubt keeps its own, said again or not
+        for checks, ids in (([], []), ([shape], ['F2']), ([], ['F2']), ([a.WRONG_SIZE, shape], ['F3', 'F2'])):
             with self.subTest(ids=ids), a.answering({a.CHECK: [{'findings': checks}]}):
                 self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code, 200)
                 self.assertEqual(a.loop(), [(a.CHECK, Job.SUCCEEDED)])
                 self.assertEqual(self.review(dictation)['open'], {'findings': ids} if ids else {})
                 self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F1', 'as': 'kept'}), 'gone')
         after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': row, 'finding': 'F1'})
-        self.assertEqual((said(after)[1], after['open']), (('N2', row, 'doctor'), {'findings': ['F4', 'F5']}))
+        self.assertEqual((said(after)[1], after['open']), (('N2', row, 'doctor'), {'findings': ['F3', 'F2']}))
+        after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': [*row[:2], 'Pedunculated', row[3]], 'finding': 'F2'})
+        self.assertEqual(([one['answered'] for one in after['check']['findings']], after['open']), (['', 'edited'], {'findings': ['F3']}))
 
     def test_a_second_finding_about_a_tables_heading_waits_for_the_heading(self):
         heading = {**self.NO_FIX, 'line': 'T2', 'note': 'They were lesions.', 'do': 'replace', 'fix': 'Lesions'}
@@ -689,8 +692,8 @@ class WrittenAgainTests(ReviewCase):
         self.assertNotIn('Answered already.', read)
         after = self.review(dictation)
         self.assertEqual([(one['id'], one['note'], one['line']) for one in after['check']['findings']],
-                         [('F2', a.DOUBT['note'], 'N3')])
-        self.assertEqual((after['changed'], after['open']), (None, {'findings': ['F2']}))
+                         [('F1', a.DOUBT['note'], 'N3')])
+        self.assertEqual((after['changed'], after['open']), (None, {'findings': ['F1']}))
 
     def test_the_note_it_had_stays_until_there_is_a_new_one(self):
         """A send that failed, was cut or was lost: the note, the doctor's own edits and the document it is all stand."""

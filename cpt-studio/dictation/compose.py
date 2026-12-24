@@ -53,8 +53,8 @@ class Current:
     """A draft as it stands now. ``revision`` counts its acts; ``checked`` is '' before a check, else 'done' or
     'failed'; ``asked`` a change the doctor asked for that made no newer draft; ``decided`` what the doctor decided about
     the note against the dictation or a finding, in the sentences the agents are told; ``last`` the highest number a
-    finding of this draft has had: a newer check numbers on from it, so an answer to an older finding, from a page that
-    still shows it, is never one to another."""
+    finding of this draft has had: a newer check numbers what it raises on from it, so an answer to an older finding, from
+    a page that still shows it, is never one to another."""
     draft: object
     kind: object
     note: dict

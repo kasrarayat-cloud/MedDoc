@@ -251,12 +251,14 @@ class ReadFindingsTests(SimpleTestCase):
                              [('Dear Dr. Example,', False), ('She denies chest pain.', True), ('Sincerely,', True)])
 
     def test_a_doubt_only_the_doctor_ends_stays_until_answered(self):
-        """Raised again in the same words it is asked once; another doubt about the same line never takes its place."""
+        """Raised again in the same words it is asked once; another doubt about the same line never takes its place. Each keeps
+        its number, and no number is given twice, whatever an agent says twice."""
         side = {**self.read(kind='unclear', said=['S1', 'S4']), 'note': 'Right hip first, left hip later: which side?'}
-        heard = self.read(kind='unclear', said=['S1'], note='"Standing hide" was probably misheard.')
-        found = notes.with_doubts([self.read(), heard], [side, heard])
+        heard = {**self.read(kind='unclear', said=['S1'], note='"Standing hide" was probably misheard.'), 'id': 'F2'}
+        found = notes.with_doubts([self.read(), {**heard, 'id': 'F1'}], [side, heard], 3)
         self.assertEqual([(one['id'], one['note']) for one in found],
-                         [('F1', a.WRONG_SIZE['note']), ('F2', heard['note']), ('F3', side['note'])])
+                         [('F3', a.WRONG_SIZE['note']), ('F2', heard['note']), ('F1', side['note'])])
+        self.assertEqual([one['id'] for one in notes.with_doubts([heard, heard], [side, heard], 3)], ['F2', 'F3', 'F1'])
         other = {**heard, 'line': 'N3'}  # the same question about another line is another doubt
         self.assertEqual([one['line'] for one in notes.with_doubts([heard], [heard, other])], ['N2', 'N3'])
 
