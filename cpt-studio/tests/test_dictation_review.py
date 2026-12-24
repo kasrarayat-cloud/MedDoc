@@ -287,12 +287,12 @@ class TheCheckersFindingsTests(ReviewCase):
                          [('F1', 'replace', ''), ('F2', 'remove', ''), ('F3', 'add', ''), ('F4', '', '')])
         self.assertEqual((shown['open'], shown['can_sign']), ({'findings': ['F1', 'F2', 'F3', 'F4']}, False))
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F4', 'as': 'used'}), 'gone')
-        after = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'},   # the row corrected
+        after = self.act(dictation, {'op': 'finding', 'id': 'F3', 'as': 'used'},   # what was left out, in: only while nothing changed
+                         {'op': 'finding', 'id': 'F1', 'as': 'used'},              # the row corrected
                          {'op': 'finding', 'id': 'F2', 'as': 'used'},              # the line that was not said, out
-                         {'op': 'finding', 'id': 'F3', 'as': 'used'},              # what was left out, in
                          {'op': 'finding', 'id': 'F4', 'as': 'kept'})
         self.assertEqual(said(after), [
-            ('N1', 'Average risk screening.', 'agent'), ('D5', 'Average risk.', 'doctor'),
+            ('N1', 'Average risk screening.', 'agent'), ('D3', 'Average risk.', 'doctor'),
             ('N2', ['Ascending colon', '6 mm', 'Sessile', 'Cold snare'], 'doctor'),
             ('N3', ['Sigmoid colon', '4 mm', '', 'Cold forceps'], 'agent')])
         self.assertEqual(([one['answered'] for one in after['check']['findings']], after['open'], after['can_sign']),
@@ -318,17 +318,6 @@ class TheCheckersFindingsTests(ReviewCase):
                           for section in after['note']['sections']],
                          [('Right knee', ['Full motion.']), ('Left knee', ['Aspirate today.', 'A large effusion.'])])
         self.assertEqual(after['open'], {'findings': ['F2', 'F3']})  # the doctor still says what they think of these
-
-    def test_a_line_changed_for_another_reason_can_still_be_moved_as_it_now_stands(self):
-        dictation = self.found({'kind': 'misplaced', 'line': 'N2', 'said': ['S2'], 'note': 'The effusion was said of the left knee.',
-                                'do': 'move', 'section': 'T2', 'after': '', 'fix': ''}, answer=self.KNEES)
-        after = self.act(dictation, {'op': 'line', 'id': 'N2', 'text': 'A large, tense effusion.'})
-        self.assertEqual([(one['answered'], one['do'], one['section'], one['earlier']) for one in after['check']['findings']],
-                         [('', 'move', 'T2', True)])
-        after = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
-        self.assertEqual([[line['text'] for line in section['lines']] for section in after['note']['sections']],
-                         [['Full motion.'], ['Aspirate today.', 'A large, tense effusion.']])
-        self.assertTrue(after['can_sign'])
 
     def test_a_correction_that_does_not_fit_its_row_never_takes_the_row_out(self):
         """A row whose suggested cells do not fit is a finding without a correction, whatever its kind."""
@@ -396,7 +385,8 @@ class TheCheckersFindingsTests(ReviewCase):
         shown = self.review(dictation)['check']['findings']
         self.assertEqual([one['do'] for one in shown], ['replace', 'add', '', 'move', 'remove'])  # T2's are in another order
         after = self.act(dictation, {'op': 'columns', 'section': 'T1', 'cells': ['Test', 'Near', 'Far']})
-        self.assertEqual([one['do'] for one in after['check']['findings']], ['', '', '', '', 'remove'])
+        self.assertEqual([(one['do'], one['earlier']) for one in after['check']['findings']],
+                         [('', True), ('', True), ('', False), ('', True), ('remove', False)])  # the third never had one
         self.assertEqual(after['open'], {'findings': ['F1', 'F2', 'F3', 'F4', 'F5']})
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F2', 'as': 'used'}), 'gone')
 
@@ -414,29 +404,32 @@ class TheCheckersFindingsTests(ReviewCase):
         self.assertEqual(([one['do'] for one in after['check']['findings']], after['open']), (['', ''], {'findings': ['F2']}))
         self.assertTrue(self.act(dictation, {'op': 'heading', 'section': 'T2', 'text': 'Lesions, left colon', 'finding': 'F2'})['can_sign'])
 
-    def test_of_two_lines_left_out_at_one_place_the_second_goes_where_another_check_says(self):
-        """"A stent was placed in it", said of the left ureter, names the wrong one behind the right one's line: once the first is
-        in, no code says where the second belongs. The check is asked again and names the line it goes behind."""
-        right, closed = 'The right ureter was identified.', 'The wound was closed.'
+    def test_what_is_still_open_goes_to_the_agent_that_corrects(self):
+        """"A stent was placed in it", said of the left ureter, names the wrong one behind the right one's line: once the first
+        line is in, no code says where the second belongs. All that is open, a wrong size too, goes to the correcting agent as it
+        was found, so none of it is lost; a doubt only the doctor can settle stays theirs."""
         left, stent = 'The left ureter was opened.', 'A stent was placed in it.'
-        answer = a.note(sections=[{'title': 'Procedure', 'as': 'text', 'lines': [{'text': right}, {'text': closed}]}])
-        for after in ('N1', ''):
-            with self.subTest(after=after):
-                findings = [{**self.MISSING, 'after': after, 'fix': fix, 'note': f'Left out: {fix}'} for fix in (left, stent)]
-                dictation = self.found(*findings, answer=answer)
-                shown = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
-                self.assertEqual([(one['do'], one['earlier'], one['answered']) for one in shown['check']['findings']],
-                                 [('', False, 'used'), ('', True, '')])
-                self.assertEqual(shown['open'], {'findings': ['F2']})
-                self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F2', 'as': 'used'}), 'gone')
-                put_in, = (line['id'] for line in shown['note']['sections'][0]['lines'] if line['text'] == left)
-                with a.answering({a.CHECK: [{'findings': [{**findings[1], 'after': put_in}]}]}):
-                    self.assertEqual(self.post(dictation, 'check-again', {'draft': shown['draft']}).status_code, 200)
-                    a.loop()
-                shown = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
-                self.assertEqual([line['text'] for line in shown['note']['sections'][0]['lines']],
-                                 [right, left, stent, closed] if after else [right, closed, left, stent])
-                self.assertTrue(shown['can_sign'])
+        answer = a.note(sections=[a.sectioned('Procedure', 'The right ureter was identified.', 'The incision was 9 cm.')])
+        right = a.note(sections=[a.sectioned('Procedure', 'The right ureter was identified.', left, stent, 'The incision was 6 cm.')])
+        size = {**self.NO_FIX, 'line': 'N2', 'note': 'You said 6 cm.', 'do': 'replace', 'fix': 'The incision was 6 cm.'}
+        dictation = self.found(*({**self.MISSING, 'fix': fix, 'note': f'Left out: {fix}'} for fix in (left, stent)), size,
+                               {**self.NO_FIX, 'kind': 'unclear', 'note': 'Which stent was it?'}, answer=answer)
+        shown = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
+        self.assertEqual([(one['do'], one['earlier'], one['answered']) for one in shown['check']['findings']],
+                         [('', False, 'used'), ('', True, ''), ('replace', False, ''), ('', False, '')])
+        self.assertEqual(shown['open'], {'findings': ['F2', 'F3', 'F4']})
+        with a.answering({a.FIX: [right], a.CHECK: [a.NOTHING_WRONG]}) as sender:
+            self.act(dictation, {'op': 'ask', 'text': 'Correct what the check found.'})
+            self.assertEqual(a.loop(), [(a.FIX, Job.SUCCEEDED), (a.CHECK, Job.SUCCEEDED)])
+        read, = sender.read_by(a.FIX)
+        for words in (f"not in the document | missing | said in S2 | Left out: {stent}\n",
+                      'N2 | changed | said in S2 | You said 6 cm. | suggested: write: The incision was 6 cm.',
+                      'THE DOCTOR ASKS\nCorrect what the check found.'):
+            self.assertIn(words, read)
+        self.assertNotIn('Which stent was it?', read)
+        shown = self.review(dictation)
+        self.assertEqual([one['note'] for one in shown['check']['findings']], ['Which stent was it?'])
+        self.assertEqual((len(shown['changed']['lines']), shown['changed']['gone']), (2, ['The incision was 9 cm.']))
 
     def test_a_check_that_was_not_made_offers_no_correction_again_that_was_not_offered_any_more(self):
         dictation = self.found({**self.MISSING, 'fix': 'One.'}, {**self.MISSING, 'fix': 'Two.'}, answer=self.KNEES)
@@ -446,19 +439,6 @@ class TheCheckersFindingsTests(ReviewCase):
             a.loop()
         shown = self.review(dictation)['check']
         self.assertEqual((shown['state'], [(one['do'], one['earlier']) for one in shown['findings']]), ('failed', [('', True)]))
-
-    def test_a_line_to_add_goes_behind_the_line_it_was_found_after_or_nowhere(self):
-        knee, tender, other = 'The right knee is swollen.', 'It is tender.', 'The left knee has full motion.'
-        answer = a.note(sections=[{'title': 'Exam', 'as': 'text', 'lines': [{'text': knee}, {'text': other}]}])
-        found = [{**self.ADDED, 'line': 'N1'}, {**self.MISSING, 'after': 'N1', 'fix': tender}]
-        typed = 'The right knee has a large effusion.'
-        dictation = self.found(*found, answer=answer)  # the same line in other words
-        shown = self.act(dictation, {'op': 'line', 'id': 'N1', 'text': typed}, {'op': 'finding', 'id': 'F2', 'as': 'used'})
-        self.assertEqual([line['text'] for line in shown['note']['sections'][0]['lines']], [typed, tender, other])
-        for act in ({'op': 'finding', 'id': 'F1', 'as': 'used'}, {'op': 'add', 'section': 'T1', 'text': typed, 'after': 'N1'},
-                    {'op': 'remove', 'id': 'N2'}):
-            shown = self.act(self.found(*found, answer=answer), act)
-            self.assertEqual([(one['do'], one['earlier']) for one in shown['check']['findings']][1], ('', True), act)
 
     def test_an_edit_opened_from_a_finding_answers_it_and_so_does_taking_its_line_out(self):
         dictation = self.found(a.WRONG_SIZE, self.ADDED)

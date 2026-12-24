@@ -53,6 +53,11 @@ def note(**changes):
     return {**copy.deepcopy(NOTE), **changes}
 
 
+def sectioned(title, *texts):
+    """A section of ``texts``, each a line of its own."""
+    return {'title': title, 'as': 'text', 'lines': [{'text': text, 'from': ['S3']} for text in texts]}
+
+
 def wrong_note():
     """The note with the first polyp's size wrong."""
     made = note()

@@ -304,21 +304,6 @@ def corrected(note, found, number=0):
     return after if told(after) != told(note) else None
 
 
-def beside(found, note) -> tuple:
-    """The lines a correction that puts one in was made for: the id it goes behind (a section's own: its beginning) and the
-    one behind that, then what is printed right behind the line it moves; '' where nothing is. () for any other correction."""
-    if found['do'] not in (ADD, MOVE):
-        return ()
-    row = isinstance(found['fix'], list) or (not found['fix'] and any(
-        'cells' in item for _section, item in lines(note) if item['id'] == found['line']))
-    into = next(([section['id'], *(item['id'] for item in section['rows' if row else 'lines'])]
-                 for section in note['sections'] if section['id'] == found['section']), [])
-    at = into.index(found['after']) if found['after'] in into else len(into) - 1  # '' names the end
-    order = [item['id'] for _section, item in lines(note)]
-    left = order[order.index(found['line']) + 1:] if found['line'] in order else []
-    return *[*into[at:at + 2], '', ''][:2], *[*left, ''][:1]
-
-
 def with_doubts(found, doubts) -> list:
     """``found`` with every earlier one of ``doubts``, but one it raises of the same line in the same words, all numbered
     anew: only the doctor ends a doubt."""

@@ -1517,6 +1517,7 @@ const EDIT_OPEN_TEXT = 'Save or cancel the change you are making first.';
 const ASK_OPEN_TEXT = 'You wrote a change to ask for and did not send it. Send it or empty that box, then sign.';
 const ASK_WAITS_TEXT = 'You wrote a change to ask for, and it cannot be sent yet. Empty that box, then sign.';
 const ASK_EMPTY_TEXT = 'Write what should change first.';
+const CORRECT_TEXT = 'Correct what the check found.';
 const DATE_PART_TEXT = 'Type the whole date, or cancel.';
 const EDIT_LOST_TEXT = 'The part you were changing is no longer there, so your change was not kept. You had typed:';
 const REDRAWN_TEXT = 'The document changed while the Sign box was open, so nothing was signed. Read it again, then press Sign.';
@@ -1558,11 +1559,13 @@ const wordsOf = line => text(line?.text) || strings(line?.cells).filter(Boolean)
 const partOf = (what, id = '') => ({ what, id, to: what === 'title' ? 'docTitle' : `${what}-${id}` });
 
 // The part a finding is about. One about a section replaces its heading; without a correction, on a table, it is about the
-// column titles. A heading that does not print has no editor, only its section's place; so has a line that is missing.
+// column titles. A heading that does not print has no editor, only its section's place; a line that is missing has the place
+// of the line it would go after, or its section's.
 function placeOf(review, finding) {
   const { line: id } = finding;
   if (id === 'title') return partOf('title');
   if (lineOf(review, id)) return partOf('line', id);
+  if (lineOf(review, finding.after)) return { to: partOf('line', finding.after).to };
   const section = sectionOf(review, id) || sectionOf(review, finding.section);
   if (!section) return {};
   if (section.id === id && items(section.rows).length && !finding.do) return partOf('columns', id);
@@ -1606,7 +1609,8 @@ function whereTo(review, { section: id, line: moved, after }, row) {
   const first = after && !behind ? staying(row ? section?.rows : section?.lines)[0] : null;
   const line = wordsOf(behind || first);
   const named = line.length > 70 ? `${line.slice(0, 60).replace(/\s+\S*$/, '')}…` : line;
-  return (title ? ` under “${title}”,` : '') + (line ? ` ${behind ? 'after' : 'before'} “${named}”` : after ? ' under the table' : ` at the end${row ? ' of the table' : ''}`);
+  return (title ? ` under “${title}”,` : '') + (line ? ` ${behind ? 'after' : 'before'} “${named}”` : !after ? ` at the end${row ? ' of the table' : ''}`
+    : !row && items(section?.rows).length ? ' under the table' : ' at the beginning');
 }
 
 // What a finding's correction does (`do`): it takes a line away, or it replaces, adds or moves one, drawn as it would
@@ -1655,7 +1659,8 @@ function checkView(detail) {
       + (waits ? '' : button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' })) + button('compared', 'I compared it myself') + '</div></section>')
     + (open.length ? '<section class="check-list" aria-labelledby="checkTitle"><h2 id="checkTitle">Please check</h2>'
         + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol>`
-        + (made && !waits && open.some(finding => finding.earlier) ? `<p>Something here was found before the last change. ${button('check-again', 'Check the document again', { look: 'link' })}</p>` : '') + '</section>'
+        + (made && !waits && open.some(finding => finding.earlier && finding.kind !== 'unclear')
+          ? `<p>Something here was found before the last change. ${button('correct', 'Have it corrected', { look: 'link' })}</p>` : '') + '</section>'
       : made ? '<p class="quiet" id="checkDone" tabindex="-1">Checked against your words.</p>'
       : review.check?.compared ? '<p class="quiet" id="checkDone" tabindex="-1">You compared it with your words yourself.</p>' : '');
 }
@@ -3522,6 +3527,9 @@ const DOCUMENT_ACTS = {
   },
   compared: () => act({ op: 'compared' }, { focus: nextFinding }),
   'check-again': () => editorHolds() || send('check-again', { draft: page.dictation.review.draft }),
+  // all that was found and not answered goes to the correcting agent, which reads the document as it now stands; the words
+  // name what was found and nothing else, for a line the doctor typed need not be in what they dictated
+  correct: () => editorHolds() || act({ op: 'ask', text: CORRECT_TEXT }),
   ask: askChange,
   rewrite: data => rewrite(data.as),
   'write-as': () => writeAs('write-again'),
@@ -3801,7 +3809,7 @@ if (typeof module === 'object' && module.exports) {
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,
-    CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
+    CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, CORRECT_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();
