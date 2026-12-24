@@ -4,9 +4,11 @@ While FILES_ENCRYPTION is on every file and report is sealed as it is stored (st
 dictation.audio_store). What was stored before stays plain, and is read so, until this act seals it: a practice's
 originals and converted PDFs, its reports in the database, and its dictations' segments, recordings and signed files.
 
-    run(write=False, workspace_id=None, limit=None)   the act: one practice or all; it counts, and with ``write`` seals
-    unopened_keys()                                   the practices whose file key this site's key does not open
-    sealed_now()                                      how many originals and reports stand sealed, told without a key
+    run(write=False, workspace_id=None, limit=None, by='')   the act: one practice or all; it counts, and with
+                                                             ``write`` seals
+    unopened_keys()                                          the practices whose file key this site's key does not open
+    sealed_now()                                             whether an original or a report stands sealed, told without
+                                                             a key (the installer asks both before it starts a pair)
 
 One file at a time, so a run can be stopped anywhere, or killed, and run again:
 1. the key the file is sealed with is made, and COMMITTED, before anything is sealed with it (make_key; a recording's own
@@ -38,7 +40,8 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import BinaryField, F
+from django.db.models.functions import Substr
 
 from dictation import audio_store, recording_key
 from dictation import models as dm
@@ -189,9 +192,10 @@ def _check_it_runs() -> None:
                      f'{", ".join(unopened)}. Put the right one back.')
 
 
-def run(*, write=False, workspace_id=None, limit=None) -> Run:
+def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
     """The act on one practice, or on every one (see the module). It seals nothing unless ``write``, and at most ``limit``
-    files. A run that writes leaves one SecurityEvent with its counts and the ids of the problems, stopped or not."""
+    files. A run that writes leaves one SecurityEvent with its counts, the ids of the problems and who ran it (``by``),
+    stopped or not."""
     _check_it_runs()
     done, keyed = Run(), set()
     practices = [workspace_id] if workspace_id is not None else list(
@@ -210,7 +214,7 @@ def run(*, write=False, workspace_id=None, limit=None) -> Run:
                 break
     finally:
         if write:
-            security_events.record(EVENT, workspace_id=workspace_id, more=done.more,
+            security_events.record(EVENT, actor_label=by, workspace_id=workspace_id, more=done.more,
                                    **{outcome: done.of(outcome) for outcome in (SEALED, ALREADY, HELD, *PROBLEMS)},
                                    problems=[list(problem) for problem in done.problems[:security_events.DATA_ITEMS]])
     if done.counts['report', SEALED]:
@@ -226,14 +230,19 @@ def _stored(practice):
 
 
 def sealed_now() -> dict:
-    """{'originals', 'reports'}: how many stored originals and converted PDFs, and reports, stand sealed - what a release
-    that reads only plain ones could not read. Told by their own bytes, without a key (storage.is_sealed); an OSError for
-    a file that is there and cannot be read: then nobody can say."""
+    """{'originals', 'reports'}: whether any stored original or converted PDF, and any report, stands sealed - what a
+    release that reads only plain ones could not read. Told by their own bytes, without a key (storage.is_sealed), up to
+    the first one found; an OSError for a file that is there and cannot be read: then nobody can say. While no practice
+    ever had a file key (a destroyed one's row stands) nothing is sealed, and no file is read."""
+    if not FileKey.objects.exists():
+        return {'originals': False, 'reports': False}
     files = {**dict(SourceFile.objects.values_list('storage_name', 'sha256')),
              **dict(CodingRound.objects.filter(view_pdf_storage_name__gt='')
                     .values_list('view_pdf_storage_name', 'view_pdf_sha256'))}
-    originals = sum(storage.lies_sealed(SimpleNamespace(storage_name=name, sha256=sha256))
-                    for name, sha256 in files.items())
-    reports = sum(storage.is_sealed(bytes(content), sha256)
-                  for content, sha256 in ExportArtifact.objects.values_list('content', 'sha256').iterator(chunk_size=20))
-    return {'originals': originals, 'reports': reports}
+    begin_so = ExportArtifact.objects.annotate(head=Substr(
+        'content', 1, len(file_crypto.MAGIC), output_field=BinaryField())).filter(head=file_crypto.MAGIC)
+    return {'originals': any(storage.lies_sealed(SimpleNamespace(storage_name=name, sha256=sha256))
+                             for name, sha256 in files.items()),
+            'reports': any(storage.is_sealed(bytes(content), sha256)
+                           for pk in list(begin_so.order_by('pk').values_list('pk', flat=True))
+                           for content, sha256 in begin_so.filter(pk=pk).values_list('content', 'sha256'))}

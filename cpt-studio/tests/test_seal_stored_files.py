@@ -40,6 +40,7 @@ from tests.test_legal_hold import another_can, hold
 from tests.test_sealed_files import LOOKALIKE, PDF, SENTENCE, Sealing, kek_text
 
 KINDS = ('original', 'converted', 'report', 'segment', 'recording', 'note')
+BY = 'Synthetic Operator'  # who runs an act that writes
 Event = models.SecurityEvent
 
 
@@ -130,14 +131,14 @@ class StoredCase(Sealing):
 
     def act(self, *args) -> str:
         out = io.StringIO()
-        call_command('seal_stored_files', *args, stdout=out)
+        call_command('seal_stored_files', *args, *(('--by', BY) if '--write' in args else ()), stdout=out)
         return out.getvalue()
 
     def refused(self, *args) -> tuple:
         """(what it printed, what it was refused with)."""
         out = io.StringIO()
         with self.assertRaises(CommandError) as refusal:
-            call_command('seal_stored_files', *args, stdout=out)
+            call_command('seal_stored_files', *args, *(('--by', BY) if '--write' in args else ()), stdout=out)
         return out.getvalue(), str(refusal.exception)
 
 
@@ -190,6 +191,15 @@ class RefusedTests(StoredCase, TestCase):
         for args in (('--write', '--limit', '0'), ('--limit', '3')):
             self.assertIn('--limit is a whole number', self.assertUntouched(*args))
 
+    def test_sealing_names_the_person_who_runs_it(self):
+        self.practice()
+        self.turn('on')
+        rows, files = snapshot(), self.on_disk()
+        for by in ((), ('--by', 'Platform operator')):  # nobody, and a role
+            with self.assertRaisesRegex(CommandError, '--by'):
+                call_command('seal_stored_files', '--write', *by, stdout=io.StringIO())
+        self.assertEqual((changed_rows(rows, snapshot()), self.on_disk()), (set(), files))
+
 
 class CountTests(StoredCase, TestCase):
     def test_a_run_without_write_counts_and_writes_nothing(self):
@@ -234,6 +244,7 @@ class SealTests(StoredCase, TestCase):
         event = Event.objects.get(event=sealing.EVENT)
         self.assertEqual(event.data, {'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'failed': 0,
                                       'more': False, 'problems': []})
+        self.assertEqual(event.actor_label, BY)
         self.turn('off')  # a read never asks the switch
         self.assertEqual(self.reads(made), reads)
 
@@ -273,24 +284,49 @@ class SealTests(StoredCase, TestCase):
         f.upload(encounter, user, data=LOOKALIKE, filename='note.txt', media_type='text/plain')
         file = encounter.files.get()
         self.turn('on')
-        self.assertEqual(sealing.sealed_now(), {'originals': 0, 'reports': 0})
+        sealing.make_key(encounter.workspace_id)
+        self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': False})
         self.assertIn('Sealed now: 1 (', self.act('--write'))
         self.assertNotIn(SENTENCE, storage.stored_path(file.storage_name).read_bytes())
         self.assertEqual(storage.read_original(file), LOOKALIKE)
-        self.assertEqual(sealing.sealed_now(), {'originals': 1, 'reports': 0})
+        self.assertEqual(sealing.sealed_now(), {'originals': True, 'reports': False})
 
     def test_what_a_way_back_must_know_is_told_without_a_key(self):
-        made = self.practice()
-        self.assertEqual(sealing.sealed_now(), {'originals': 0, 'reports': 0})
+        """studio.sealing.sealed_now, which the installer asks before it starts a pair (ops/install.py)."""
+        made, none = self.practice(), {'originals': False, 'reports': False}
+        with mock.patch.object(storage, '_read_bytes', side_effect=AssertionError('no file is read')):
+            self.assertEqual(sealing.sealed_now(), none)  # no practice ever had a key
         self.turn('on')
+        sealing.make_key(made.ws.pk)
+        with mock.patch.object(storage, '_read_bytes', wraps=storage._read_bytes) as reads:
+            self.assertEqual(sealing.sealed_now(), none)
+        self.assertEqual({call.args for call in reads.call_args_list},  # a plain file is known by its first bytes
+                         {(made.paths[kind], 37) for kind in ('original', 'converted')})
         self.act('--write')
         self.turn('off')
         self.kek(None)
-        self.assertEqual(sealing.sealed_now(), {'originals': 2, 'reports': 1})
+        self.assertEqual(sealing.sealed_now(), {'originals': True, 'reports': True})
         with mock.patch.object(storage, '_read_bytes', side_effect=PermissionError), self.assertRaises(PermissionError):
             sealing.sealed_now()  # there and unreadable: nobody can say, so nobody does
         made.paths['original'].unlink()
-        self.assertEqual(sealing.sealed_now(), {'originals': 1, 'reports': 1})
+        self.assertEqual(sealing.sealed_now(), {'originals': True, 'reports': True})  # the converted PDF
+        made.paths['converted'].unlink()
+        self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': True})
+        with override_settings(ORIGINALS_DIR=self.state / 'lost'):  # the whole store gone, as a restore can find it
+            self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': True})
+            self.assertFalse((self.state / 'lost').exists())
+
+    def test_a_report_that_only_begins_as_a_sealed_one_does_is_plain(self):
+        made = self.practice()
+        with connection.cursor() as cursor:
+            cursor.execute('UPDATE studio_exportartifact SET content = %s, sha256 = %s WHERE id = %s',
+                           [LOOKALIKE, hashlib.sha256(LOOKALIKE).hexdigest(), made.pks['report']])
+        self.turn('on')
+        sealing.make_key(made.ws.pk)
+        self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': False})
+        self.act('--write')
+        self.assertEqual(sealing.sealed_now(), {'originals': True, 'reports': True})
+        self.assertEqual(self.reads(made)['report'], LOOKALIKE)
 
 
 class LeftAloneTests(StoredCase, TestCase):

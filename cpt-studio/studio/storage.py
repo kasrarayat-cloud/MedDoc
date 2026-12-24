@@ -256,9 +256,10 @@ def in_practice_folder(workspace_id, storage_name) -> bool:
     return True
 
 
-def _read_bytes(path: Path) -> bytes:
-    """Every byte of the stored file at ``path``, opened through its folder without following a symbolic link at either
-    step (one put there after the checks is refused, ELOOP). The store's one read of a stored file: the tests count it."""
+def _read_bytes(path: Path, size=-1) -> bytes:
+    """Every byte of the stored file at ``path``, or its first ``size``, opened through its folder without following a
+    symbolic link at either step (one put there after the checks is refused, ELOOP). The store's one read of a stored
+    file: the tests count it."""
     nofollow = getattr(os, 'O_NOFOLLOW', 0)
     folder = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | nofollow)
     try:
@@ -266,7 +267,7 @@ def _read_bytes(path: Path) -> bytes:
     finally:
         os.close(folder)
     with os.fdopen(fd, 'rb') as handle:
-        return handle.read()
+        return handle.read(size)
 
 
 def _as_recorded(path: Path, sha256) -> tuple:
@@ -315,10 +316,14 @@ SEALING_SUFFIX = '.sealing'
 
 
 def lies_sealed(source_file) -> bool:
-    """Whether a stored file lies sealed on the disk (is_sealed), told without a key; False for one that is not there. An
-    OSError, the file being there and unreadable, is raised: nobody can say."""
+    """Whether a stored file lies sealed on the disk (is_sealed), told without a key, and by its first bytes unless they
+    are a sealed one's; False for one that is not there. An OSError, the file being there and unreadable, is raised:
+    nobody can say."""
     try:
-        return is_sealed(_read_bytes(_checked_path(_named(source_file.storage_name))), source_file.sha256)
+        os.stat(settings.ORIGINALS_DIR)  # no store, so none of its files: asking never makes one
+        path = _checked_path(_named(source_file.storage_name))
+        return (file_crypto.is_sealed(_read_bytes(path, file_crypto.HEADER_BYTES + file_crypto.TAG_BYTES))
+                and is_sealed(_read_bytes(path), source_file.sha256))
     except (StoreRefused, FileNotFoundError):
         return False
 
