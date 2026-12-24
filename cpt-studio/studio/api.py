@@ -719,9 +719,10 @@ def create_report(request, encounter_id):
 @api_view(contract=False)
 @read_audit.phi_read(read_audit.MEMBER_REPORT_DOWNLOAD)
 def download_report(request, report_id):
-    """A stored export of the caller's workspace, exactly as stored (no hash header), recorded as
+    """A stored export of the caller's workspace, exactly as it was made (exports.download; no hash header), recorded as
     member.report_download (the report and its document); anything else answers 404 - another practice's report with a
-    refused row."""
+    refused row. A sealed one that does not open, or whose key cannot be had, answers as a stored file does then: 409,
+    and nothing recorded."""
     try:
         export = models.ExportArtifact.objects.select_related('encounter').get(pk=report_id)
     except (models.ExportArtifact.DoesNotExist, ValueError, ValidationError):
@@ -733,7 +734,10 @@ def download_report(request, report_id):
         _refused_read(request, read_audit.MEMBER_REPORT_DOWNLOAD, workspace_id=workspace_id,
                       encounter_ids=[export.encounter_id], export_id=export.pk)
         raise
-    content, content_type, filename = exports.download(export)
+    try:
+        content, content_type, filename = exports.download(export)
+    except (OriginalCorrupted, OSError):
+        raise ApiError(409, STORAGE_TEXT)
     _recorded(request, read_audit.MEMBER_REPORT_DOWNLOAD, workspace_id=workspace_id, encounter_ids=[export.encounter_id],
               export_id=export.pk)
     response = HttpResponse(content, content_type=content_type)

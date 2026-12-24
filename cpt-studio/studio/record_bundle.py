@@ -96,7 +96,7 @@ from django.utils import timezone
 
 from dictation import export as dictation_export
 
-from . import ama, customer, models, state
+from . import ama, customer, exports, models, state
 from .storage import read_own_original
 
 FORMAT = 'cpt-studio-record-bundle@1'
@@ -220,10 +220,11 @@ def record_json(encounter, membership, *, now=None) -> dict:
 def document_files(encounter, *, every_report=False) -> list:
     """[(path in the bundle, bytes)] of ``encounter``'s files: its original (the pasted text for a paste, and a dictated
     note's signed PDF and Word file), the converted
-    PDF of a Word document, and the latest report PDF (with ``every_report``, every stored export as stored). Every stored
+    PDF of a Word document, and the latest report PDF (with ``every_report``, every stored export). Every stored
     file is read through storage.read_own_original for the document's practice: storage.OriginalCorrupted - before any
     byte is read - for a name that is not one of that practice's own stored files (another practice's, a '..' path, a
-    symbolic link), or when the bytes no longer match; OSError when it cannot be read."""
+    symbolic link), or when the bytes no longer match; OSError when it cannot be read. Every report is read through
+    exports.stored_bytes, as it was made; a sealed one raises the same two."""
     files = []
     source = customer.original_file(encounter)
     if source is not None:
@@ -244,14 +245,15 @@ def document_files(encounter, *, every_report=False) -> list:
         for fmt in ('pdf', 'docx') if signature is not None else ():  # a dictated note, as it was signed
             row, data = customer.signed_file(signature, fmt)
             files.append((f'original/{customer.safe_name(row.download_name, f"note.{fmt}")}', data))
-    exports = Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
+    reports = Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
     if not every_report:
-        exports = exports.filter(fmt='pdf')[:1]
-    for export in exports:
+        reports = reports.filter(fmt='pdf')[:1]
+    for export in reports:
         name = customer.safe_name(export.filename, 'report')
         # every stored report in a practice export: two can share a name made in the same second, so each is named by
         # its id too
-        files.append((f'reports/{export.pk}-{name}' if every_report else f'reports/{name}', bytes(export.content)))
+        files.append((f'reports/{export.pk}-{name}' if every_report else f'reports/{name}',
+                      exports.stored_bytes(encounter.workspace_id, export)))
     return files
 
 
