@@ -63,7 +63,7 @@ NO_TRANSCRIPT = 'Confirm the words before the document is written.'
 IDENTITY_LINE = ('A line of the document reads exactly like its patient or date of birth line, which the text sent for coding '
                  'may not hold. Change or delete that line, then sign.')
 TOO_LONG = ('This document would print on more than 30 pages, the most one can print, so nothing was signed. Make it '
-            'shorter, or discard it and dictate it as two.')
+            'shorter, or dictate it as two.')
 
 # the doctor's acts, each with exactly the keys it may have besides `op` (dictation.compose: a `check` is nobody's)
 ACTS = {'title': ({'text'},), 'heading': ({'section', 'text'},), 'columns': ({'section', 'cells'},),

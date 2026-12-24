@@ -1781,8 +1781,8 @@ test('PAGE-7, FAIL-5: a failed dictation says why in its kind\'s own words and o
   const note = kind => failed(kind, { text: 'w' });
   assert.match(note('ceiling'), /This dictation has reached its limit, so nothing more can be written from it\./);
   assert.match(note('hold'), /Writing documents is paused on this installation\./);
-  assert.match(note('too_long'), /The document could not be finished because it became too long\. Try again, or discard it\./);
-  assert.match(note('declined'), /The document was not written from these words\. Try again, or discard it\./);
+  assert.match(note('too_long'), /The document could not be finished because it became too long\. Try again\./);
+  assert.match(note('declined'), /The document was not written from these words\. Try again\./);
   for (const kind of ['unavailable', 'hold', 'busy', 'unreadable', 'declined', 'too_long', 'failed', 'a kind of a later version']) {
     assert.match(note(kind), /data-action="try-again">Try again</, kind);
   }
@@ -4637,6 +4637,15 @@ test('while the practice must keep all its records no screen offers Discard', ()
       assert.ok(!held || dom(drawn).all('[data-action="list"]').length === 1, `a way back: ${drawn.slice(0, 80)}`);
     }
   }
+  // nor does a sentence advise it: why something failed, with the words confirmed or not, and why a recording stopped
+  const failures = [...Object.keys(D.NOTE_FAILURES), ...Object.keys(D.TRANSCRIPTION_FAILURES), 'one-nobody-knows'];
+  for (const failure_kind of failures) {
+    for (const transcript of [words.transcript, { machine: null, doctor: null }]) {
+      const said = dom(D.failedView({ ...signable(), transcript, failure_kind, held: true }, SHELL)).text;
+      assert.doesNotMatch(said, /discard/i, failure_kind);
+    }
+  }
+  for (const sentence of [D.CAP_TEXT, D.FULL_TEXT]) assert.doesNotMatch(sentence, /discard/i);
 });
 
 test('a letter and a schedule are said not to go to coding, before they are signed and after', () => {

@@ -62,9 +62,9 @@ const SYNTHETIC_TEXT = 'This dictation is synthetic. It contains no real patient
 const AUTO = 'auto';
 const AUTO_TITLE = 'Automatic (heard from what you say)';
 const PICK_TITLE = 'Choose the kind of document';
-const CAP_TEXT = 'Recording stopped at 15:00, the most one dictation can hold. Finish it, or discard it; the rest is a new dictation.';
+const CAP_TEXT = 'Recording stopped at 15:00, the most one dictation can hold. Finish it; the rest is a new dictation.';
 // PAGE-6 (the review repair): the pieces run out before 15:00 when pauses each sealed a short one (lane A takes 60)
-const FULL_TEXT = 'Recording stopped: this dictation holds the most pieces one dictation can. Finish it, or discard it; the rest is a new dictation.';
+const FULL_TEXT = 'Recording stopped: this dictation holds the most pieces one dictation can. Finish it; the rest is a new dictation.';
 // FAIL-2: a segment that cannot be sent stops the recording, so no more than what waits here can ever be lost
 const UNSENT_TEXT = 'The recording is not reaching the server. Recording stopped; what you said is kept on this page and sent when the connection is back. Do not leave or reload this page.';
 const SENT_AGAIN_TEXT = 'The recording reached the server. You can go on.';
@@ -111,19 +111,20 @@ const TRANSCRIPTION_FAILURES = {
   too_long: ['This dictation is longer than 15 minutes. Record the rest as a new dictation.', false],
 };
 // What a doctor reads of a document that could not be written, by the server's `failure_kind`, and whether Try again is
-// offered: never while someone must look at what was sent first, nor once its limit is reached.
+// offered: never while someone must look at what was sent first, nor once its limit is reached. No sentence speaks of
+// Discard: its button stands beside, but not while the practice must keep all its records.
 const NOTE_FAILURES = {
-  unavailable: ['Writing the document is not available right now. Try again later, or discard it.', true],
-  hold: ['Writing documents is paused on this installation. Try again later, or discard it.', true],
+  unavailable: ['Writing the document is not available right now. Try again later.', true],
+  hold: ['Writing documents is paused on this installation. Try again later.', true],
   ceiling: ['This dictation has reached its limit, so nothing more can be written from it.', false],
-  busy: ['Writing the document is busy. Try again in a few minutes, or discard it.', true],
-  unreadable: ['The document that came back could not be read. Try again, or discard it.', true],
-  declined: ['The document was not written from these words. Try again, or discard it.', true],
-  too_long: ['The document could not be finished because it became too long. Try again, or discard it.', true],
+  busy: ['Writing the document is busy. Try again in a few minutes.', true],
+  unreadable: ['The document that came back could not be read. Try again.', true],
+  declined: ['The document was not written from these words. Try again.', true],
+  too_long: ['The document could not be finished because it became too long. Try again.', true],
   unknown: ['Writing the document was interrupted, and whether it finished is not known. It can be tried again once it has been checked.', false],
   reconcile: ['Writing the document was interrupted, and whether it finished is not known. It can be tried again once it has been checked.', false],
-  settled: ['Writing the document was interrupted. That has been looked at since. Try again, or discard it.', true],  // an `unknown` one, once it was
-  failed: ['The document could not be written from this dictation. Try again, or discard it.', true],
+  settled: ['Writing the document was interrupted. That has been looked at since. Try again.', true],  // an `unknown` one, once it was
+  failed: ['The document could not be written from this dictation. Try again.', true],
 };
 // Why the document was not checked or not changed, where the doctor can use the reason. The limit is judged for each step
 // by itself: only the one that reached it is spoken of, and only that one is not offered again.
@@ -1902,11 +1903,10 @@ function whyFailed(rows, detail) {
 const noteFailure = detail => whyFailed(NOTE_FAILURES, detail) || NOTE_FAILURES.failed;
 
 // The doctor asked for the document to be written again and no new one could be made: why, over the one they had, which
-// is theirs to keep: nothing is said here of discarding it. A check or a change that was not made says so in its own place.
+// is theirs to keep. A check or a change that was not made says so in its own place.
 function keptWords(detail) {
-  const why = noteFailure(detail)[0].replace(', or discard it.', '.');
   return text(detail.failure_kind) && !['check_note', 'fix_note'].includes(lastStep(detail))
-    ? `It could not be written again. ${why} This is the document you had.` : '';
+    ? `It could not be written again. ${noteFailure(detail)[0]} This is the document you had.` : '';
 }
 
 function reviewView(detail, shell = page.shell) {
@@ -1943,7 +1943,7 @@ function chooseView(detail, shell = page.shell) {
 function failedView(detail, shell = page.shell) {
   const written = Boolean(detail?.transcript?.doctor);
   const [sentence, again] = written ? noteFailure(detail)
-    : whyFailed(TRANSCRIPTION_FAILURES, detail) || ['This recording could not be transcribed. Discard it, and dictate again.', false];
+    : whyFailed(TRANSCRIPTION_FAILURES, detail) || ['This recording could not be transcribed. Record it again.', false];
   const pick = written && !text(detail.template?.id);
   return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle" tabindex="-1">${escapeHtml(dictationTitle(detail))}</h1>`
     + `<p class="refusal" role="status">${escapeHtml(sentence)}</p>` + (pick ? typeSelect(shell, 'newType', { chosen: page.typed.newType }) : '')
