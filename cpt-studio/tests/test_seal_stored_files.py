@@ -16,8 +16,10 @@ import hashlib
 import io
 import os
 import re
+import signal
 import stat
 import tempfile
+import threading
 import traceback
 import uuid
 from datetime import timedelta
@@ -625,6 +627,60 @@ class KilledTests(StoredCase, TransactionTestCase):
                 self.turn('on')
                 self.killed(made, *patches())
                 self.assertFinishes(made, reads, sealed=sealed)
+
+    def stopped(self) -> int:
+        """The status the act ends with when a signal ends it."""
+        with self.assertRaises(SystemExit) as ended:
+            call_command('seal_stored_files', '--write', '--by', BY, stdout=io.StringIO(), stderr=io.StringIO())
+        return ended.exception.code
+
+    def test_a_stop_signal_ends_it_with_every_file_whole_and_its_run_recorded(self):
+        """The installer's docker stop, at its ceiling; a terminal that went away; Ctrl-C."""
+        # the test runner's own Ctrl-C handler is set aside: a command has Python's
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
+        real = os.replace
+        for number, status in ((signal.SIGTERM, 143), (signal.SIGHUP, 129), (signal.SIGINT, 130)):
+            with self.subTest(number.name):
+                self.turn('off')
+                made = self.practice()
+                reads = self.reads(made)
+                self.turn('on')
+                replaced = []
+
+                def replace(*args, **kwargs):
+                    if replaced:  # the second file's copy is written and checked, and does not take the name
+                        signal.raise_signal(number)
+                    replaced.append(args)
+                    return real(*args, **kwargs)
+                handlers = [signal.getsignal(name) for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)]
+                with mock.patch.object(os, 'replace', replace):
+                    self.assertEqual(self.stopped(), status)
+                self.assertEqual([signal.getsignal(name) for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)],
+                                 handlers)
+                event = Event.objects.filter(event=sealing.EVENT).latest('created_at')
+                self.assertEqual((event.data['sealed'], event.data['more'], event.actor_label), (1, True, BY))
+                self.assertFinishes(made, reads, sealed=('original',), copies=len(self.copies()))
+                self.assertIs(Event.objects.filter(event=sealing.EVENT).latest('created_at').data['more'], False)
+
+    def test_a_stop_signal_while_the_database_is_waited_for_ends_it_and_is_recorded_too(self):
+        made = self.practice()
+        reads = self.reads(made)
+        self.turn('on')
+        real, timers = legal_hold.is_held, []
+
+        def waits(practice):
+            if len(timers) == 1:  # in the first file's own transaction
+                timers.append(threading.Timer(0.3, os.kill, (os.getpid(), signal.SIGTERM)))
+                timers[-1].start()
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT pg_sleep(30)')
+            timers.append(None)
+            return real(practice)
+        with mock.patch.object(legal_hold, 'is_held', waits):
+            self.assertEqual(self.stopped(), 143)
+        event = Event.objects.get(event=sealing.EVENT)
+        self.assertEqual((event.data['sealed'], event.data['more']), (0, True))
+        self.assertFinishes(made, reads, sealed=())
 
     def test_a_recordings_own_key_is_committed_before_its_first_file_is_sealed(self):
         made = self.practice()

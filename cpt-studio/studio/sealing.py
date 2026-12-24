@@ -98,7 +98,7 @@ KINDS = (
 @dataclass
 class Run:
     """What a run found and did: ``counts`` {(kind, outcome): files}, ``problems`` [(outcome, kind, row id)], and ``more``
-    when it stopped at its limit with files still to look at."""
+    when it ended - at its limit, or where it was stopped - with files still to look at."""
     counts: Counter = field(default_factory=Counter)
     problems: list = field(default_factory=list)
     more: bool = False
@@ -197,7 +197,7 @@ def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
     files. A run that writes leaves one SecurityEvent with its counts, the ids of the problems and who ran it (``by``),
     stopped or not."""
     _check_it_runs()
-    done, keyed = Run(), set()
+    done, keyed, at_limit = Run(more=True), set(), False
     practices = [workspace_id] if workspace_id is not None else list(
         Workspace.objects.order_by('created_at', 'pk').values_list('pk', flat=True))
     try:
@@ -205,13 +205,14 @@ def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
             held = legal_hold.is_held(practice)
             for kind, pk, lock_id in _stored(practice):
                 if limit is not None and done.of(SEALED) >= limit:
-                    done.more = True
+                    at_limit = True
                     break
                 outcome = HELD if held else _step(kind, practice, pk, lock_id, write, keyed)
                 if outcome != GONE:
                     done.add(kind.name, outcome, pk)
-            if done.more:
+            if at_limit:
                 break
+        done.more = at_limit
     finally:
         if write:
             security_events.record(EVENT, actor_label=by, workspace_id=workspace_id, more=done.more,

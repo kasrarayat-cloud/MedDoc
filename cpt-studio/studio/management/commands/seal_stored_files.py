@@ -3,11 +3,12 @@
     manage.py seal_stored_files [--workspace-id <uuid>] [--write --by <person> [--limit <files>]]
 
 Without --write it reads every stored file and counts: nothing is written. With --write it seals the plain ones, one at a
-time, so a run can be stopped and run again; --limit bounds how many one run seals, and --by names the person who runs
-it, for the run's SecurityEvent. The output is counts, and the ids of the rows whose file was left because its bytes are
-not the recorded ones, or it is missing, or it cannot be read or sealed now: then the command answers an error. It is
-refused while FILES_ENCRYPTION is off. Run through the installer, as `--phase manage --command seal-stored-files`
-(ops/install.py).
+time, so a run can be stopped and run again - by Ctrl-C or a stop signal, which leave the file under way as it was or
+sealed, and end the command with 128 + the signal's number once the run's SecurityEvent is written (dispose.Stopped);
+--limit bounds how many one run seals, and --by names the person who runs it, for that event. The output is counts, and
+the ids of the rows whose file was left because its bytes are not the recorded ones, or it is missing, or it cannot be
+read or sealed now: then the command answers an error. It is refused while FILES_ENCRYPTION is off. Run through the
+installer, as `--phase manage --command seal-stored-files` (ops/install.py).
 """
 import uuid
 
@@ -16,6 +17,7 @@ from django.core.management.base import BaseCommand, CommandError
 from studio import sealing
 from studio.models import Workspace
 
+from .dispose import signal_status, stop_signals_raise
 from .grant_operator import named_person
 
 KINDS = {'original': 'originals', 'converted': 'converted PDFs', 'report': 'reports', 'segment': 'recording segments',
@@ -48,9 +50,13 @@ class Command(BaseCommand):
             if not Workspace.objects.filter(pk=workspace_id).exists():
                 raise CommandError(f'No practice has the id {workspace_id}; nothing was read.')
         try:
-            done = sealing.run(write=write, workspace_id=workspace_id, limit=limit, by=by)
+            with stop_signals_raise():
+                done = sealing.run(write=write, workspace_id=workspace_id, limit=limit, by=by)
         except sealing.NotNow as exc:
             raise CommandError(f'{exc} Nothing was changed.')
+        except KeyboardInterrupt as exc:
+            self.stderr.write('Stopped: what was sealed stays sealed, and nothing is lost. Run it again for the rest.')
+            raise SystemExit(signal_status(exc)) from exc
         found = sealing.SEALED if write else sealing.PLAIN
         kinds = ', '.join(f'{label} {done.counts[kind, found]}' for kind, label in KINDS.items())
         self.stdout.write(f'{"Sealed now" if write else "Counted, nothing written. Still plain"}: {done.of(found)} '
