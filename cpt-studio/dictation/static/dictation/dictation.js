@@ -1452,7 +1452,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     + `<p class="press-line">${escapeHtml(PRESS_TEXT)}</p>`
     + `<p class="browser-line">${escapeHtml(BROWSER_TEXT)}</p>`
     + '<p class="form-error" id="dictateError" role="alert" hidden></p>'
-    + `<div class="actions">${discardButton(resume || shell)}`
+    + `<div class="actions">${discardOrBack(resume || shell)}`
     + '<button type="button" class="button primary" data-action="finish" id="finishButton" disabled>Finish</button></div></section>';
 }
 
@@ -1503,7 +1503,7 @@ function wordsView(detail, typedText, machine) {
     + '</p><div class="field"><label for="fixText">Fix the words by typing. Nothing rewrites your words.</label>'
     + `<textarea id="fixText" rows="10" ${inputAttrs()}>${escapeHtml(typedText)}</textarea></div>`
     + '<p class="form-error" id="wordsError" role="alert" hidden></p>'
-    + `<div class="actions">${discardButton(detail)}`
+    + `<div class="actions">${discardOrBack(detail)}`
     + '<button type="button" class="button primary" data-action="confirm-words">Confirm the words</button></div></section>';
 }
 
@@ -1551,6 +1551,8 @@ function button(action, words, { look = 'button', data = {}, id = '', label = ''
 // Not offered while the practice must keep all its records (`held`: the server would refuse it, after the page let go of
 // what had not reached it yet).
 const discardButton = at => (at?.held === true ? '' : button('discard', 'Discard'));
+// Where Discard is the only way off a screen, the way back to the list stands in its place then.
+const discardOrBack = at => discardButton(at) || button('list', 'Your dictations');
 
 const tag = (words, look = '') => ` <span class="tag${look ? ` ${look}` : ''}">${escapeHtml(words)}</span>`;
 const sectionsOf = review => items(review?.note?.sections);
@@ -1949,7 +1951,7 @@ function failedView(detail, shell = page.shell) {
     + (!again ? '' : pick ? button('write-as', 'Write it', { look: 'button primary' })
       : button(written ? 'try-again' : 'transcribe-again', 'Try again', { look: 'button primary' }))
     + (written ? button('by-hand', 'Write it yourself', { look: again ? 'button' : 'button primary' }) : '')
-    + discardButton(detail) + '</div></section>';
+    + discardOrBack(detail) + '</div></section>';
 }
 
 // Whether the signed text goes on to coding, in words: the server says which kinds do.

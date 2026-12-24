@@ -4634,6 +4634,7 @@ test('while the practice must keep all its records no screen offers Discard', ()
       D.statusView(detail, 'Transcribing'), D.wordsView(detail, 'The cecum.', []), D.chooseView(detail, SHELL), D.failedView(detail, SHELL),
       D.reviewView(detail, SHELL)]) {
       assert.equal(dom(drawn).all('[data-action="discard"]').length, held ? 0 : 1, drawn.slice(0, 80));
+      assert.ok(!held || dom(drawn).all('[data-action="list"]').length === 1, `a way back: ${drawn.slice(0, 80)}`);
     }
   }
 });
