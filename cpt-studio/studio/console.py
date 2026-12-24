@@ -60,6 +60,8 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from dictation import jobs as dictation_jobs
+
 from . import audit, dates, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
 from .fable import pricing
 from .management.commands import provision
@@ -1083,6 +1085,42 @@ def upload_figures(runs) -> dict:
             'left_out': len(unknown), 'documents_left_out': len(unknown_documents & coded)}
 
 
+def dictation_spending(first_day, range_label) -> dict:
+    """What Dictation's sends have cost, apart from the coding runs' figures: the speech, the agents and both over the
+    range (``first_day``, None for every day), and since the start for each practice; and what one dictation cost over the
+    range, one with a send of unknown cost left out. A run counts as a coding run does - sent, being sent or of unknown
+    outcome, on the day it was sent - and its cost is dictation.jobs.run_spend's. No title and no word of a dictation is
+    read."""
+    Sent = dictation_jobs.Run
+    runs = (Sent.objects.filter(Q(sent=True) | Q(state__in=(Sent.SENDING, Sent.UNKNOWN)))
+            .select_related('dictation__workspace')
+            .only('state', 'sent', 'account', 'cost_units', 'worst_case_units', 'http_status', 'usage', 'created_at',
+                  'started_at', 'dictation__workspace__name').order_by('created_at', 'pk'))
+    speech, agents, both, practices, each, unknown = _bucket(), _bucket(), _bucket(), {}, {}, set()
+    of = {id(bucket): set() for bucket in (speech, agents, both)}
+    for run in runs.iterator(chunk_size=500):
+        spent = dictation_jobs.run_spend(run)
+        workspace = run.dictation.workspace
+        entry = practices.setdefault(workspace.pk, {'workspace': workspace.name, 'seen': set(), **_bucket()})
+        entry['seen'].add(run.dictation_id)
+        _add(entry, spent)
+        if first_day is not None and spend.run_day(run) < first_day:
+            continue
+        for bucket in (speech if run.account == Sent.ELEVENLABS else agents, both):
+            _add(bucket, spent)
+            of[id(bucket)].add(run.dictation_id)
+        if spent[0] is None:
+            unknown.add(run.dictation_id)
+        else:
+            each[run.dictation_id] = each.get(run.dictation_id, Decimal(0)) + spent[0]
+    rows = [{'label': f'{range_label}: {what}', 'workspace': '', 'dictations': len(of[id(bucket)]), **_shown(bucket)}
+            for what, bucket in (('speech to words', speech), ('the AI agents', agents), ('both', both))]
+    rows += [{**_shown(entry), 'label': 'Since the start', 'dictations': len(entry['seen'])}
+             for entry in sorted(practices.values(), key=lambda item: (-(item['cost'] + item['worst']), item['workspace']))]
+    return {'rows': rows if practices else [], 'left_out': len(unknown),
+            'each': _figure([cost for key, cost in each.items() if key not in unknown])}
+
+
 def spending(now=None, range_=DEFAULT_RANGE) -> dict:
     """Every run of spend.SPENDING_PURPOSES - the coder's sends (jobs.PURPOSES), every bulk upload's date read, and from
     D572 the specialty check's reads - that was sent, is being sent or has an unknown
@@ -1157,6 +1195,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
                         ('Each answers round: after answers or a date correction', figures['answers']),
                         ('A retry', figures['retry']),
                         ('One document: its runs in this range', figures['document'])],
+        'dictation': dictation_spending(first_day, RANGE_LABELS.get(range_, RANGE_LABELS[DEFAULT_RANGE])),
     }
 
 
@@ -1192,7 +1231,8 @@ def csv_cell(value) -> str:
 
 def spending_rows(figures) -> list:
     """The Spending page's figures as CSV rows (SPENDING_CSV_HEADER): the range's total, each day of it with a run, each
-    workspace and each listed document (by reference) since the start - the page's own rows, nothing more."""
+    workspace and each listed document (by reference) since the start, and Dictation's own rows - the page's own rows,
+    nothing more."""
     rows = [('Range ' + figures['range_label'], '', '', '', figures['recent']['runs'], figures['recent']['cost_text'],
              figures['recent']['unpriced'], figures['recent']['worst_text']),
             ('Since the start', '', '', '', figures['total']['runs'], figures['total']['cost_text'],
@@ -1203,6 +1243,8 @@ def spending_rows(figures) -> list:
              for row in figures['workspaces']]
     rows += [('Document', '', row['encounter'].workspace.name, row['reference'], row['runs'], row['cost_text'],
               row['unpriced'], row['worst_text']) for row in figures['documents']]
+    rows += [('Dictation. ' + row['label'], '', row['workspace'], '', row['runs'], row['cost_text'], row['unpriced'],
+              row['worst_text']) for row in figures['dictation']['rows']]
     return rows
 
 

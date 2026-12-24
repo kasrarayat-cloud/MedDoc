@@ -3,6 +3,7 @@
 
 The agents' steps (dictation.agents.steps) call these too, so one ceiling covers a dictation's speech and note sends.
 - spent_usd(dictation): what the dictation's runs have cost (Decimal US dollars), a run of unknown cost at its reserve;
+- run_spend(run): one run's known cost, or its worst case while that is not known (the operator's Spending page);
 - reserve_run(dictation, purpose, worst, ...): under the dictation's lock, refused while another run of it is reserved
   or sending (SendInFlight), while an `unknown` run of it waits for an operator (ReconcileFirst), while a hold of the
   purpose's vendor account stands (HoldStands), or when the spend so far plus ``worst`` passes DICTATION_CEILING_USD
@@ -186,15 +187,15 @@ def ceiling_units() -> int:
     return int((Decimal(str(settings.DICTATION_CEILING_USD)) * UNITS_PER_USD).to_integral_value(rounding=ROUND_FLOOR))
 
 
-def held_units(run) -> int:
-    """What ``run`` counts against its dictation's ceiling, in units: nothing for a run that sent nothing (not sent,
+def known_units(run) -> Optional[int]:
+    """What ``run`` cost, in units, or None while that is not known: nothing for a run that sent nothing (not sent,
     cancelled, or settled without a send: the fake, a replay); its priced cost when it has one; nothing for an answered
     failure with no usage - any status of 400 or more, a 5xx overload included, which the vendors do not bill (the
-    coder's own reading, studio/jobs.py `_held_cost`, which SPEC 3.10 names; FAIL-3 of the review repair); otherwise -
-    unknown, still reserved or sending, a success that could not be priced - the worst case it was reserved at, or the
-    whole ceiling when none is known. An error event inside a note's stream (an overload arrives so, its status the
-    stream's 200) is priced from the usage the stream reported before it - nothing when it produced nothing - by the
-    agents' own sender (dictation.agents.steps.Sender), so it holds that cost and not its worst case."""
+    coder's own reading, studio/jobs.py `_held_cost`, which SPEC 3.10 names; FAIL-3 of the review repair). An error
+    event inside a note's stream (an overload arrives so, its status the stream's 200) is priced from the usage the
+    stream reported before it - nothing when it produced nothing - by the agents' own sender
+    (dictation.agents.steps.Sender), so its cost is known. Not known: an unknown outcome, a run still reserved or
+    sending, a success that could not be priced."""
     if run.state in (Run.NOT_SENT, Run.CANCELLED):
         return 0
     if run.state in (Run.SUCCEEDED, Run.FAILED) and not run.sent:
@@ -203,9 +204,23 @@ def held_units(run) -> int:
         return int(run.cost_units)
     if run.state == Run.FAILED and run.http_status is not None and run.http_status >= 400 and not run.usage:
         return 0  # the coder's reading (studio/jobs.py `_held_cost`, SPEC 3.10): an answered failure with no usage, 5xx too
-    if run.worst_case_units is not None:
-        return int(run.worst_case_units)
-    return ceiling_units()
+    return None
+
+
+def held_units(run) -> int:
+    """What ``run`` counts against its dictation's ceiling, in units: its known cost, else the worst case it was reserved
+    at, or the whole ceiling when none is known."""
+    known = known_units(run)
+    if known is not None:
+        return known
+    return int(run.worst_case_units) if run.worst_case_units is not None else ceiling_units()
+
+
+def run_spend(run):
+    """(cost, None) in US dollars when ``run``'s cost is known, else (None, its worst case): studio.spend.run_spend's form,
+    which the Spending page adds up."""
+    held = Decimal(held_units(run)) / UNITS_PER_USD
+    return (None, held) if known_units(run) is None else (held, None)
 
 
 def spent_units(dictation) -> int:

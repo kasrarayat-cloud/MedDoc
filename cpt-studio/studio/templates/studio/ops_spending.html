@@ -54,6 +54,25 @@
   {% if upload.left_out or upload.documents_left_out %}<p class="muted">Left out for a run of unknown cost: {{ upload.left_out }} round{{ upload.left_out|pluralize }}, {{ upload.documents_left_out }} document{{ upload.documents_left_out|pluralize }}.</p>{% endif %}
 </section>
 
+<section class="card" aria-labelledby="dictation-title">
+  <h2 id="dictation-title">Dictation</h2>
+{% if dictation.rows %}
+  <p class="muted">What turning the recordings into words, and the AI agents that write and check the documents, have cost, from each finished send's recorded usage. None of it is in the figures above or in the tables below.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>What</th><th class="num">Dictations</th><th class="num">Sends</th><th class="num">Cost (USD, estimated)</th><th class="num">Not priced</th></tr></thead>
+    <tbody>
+    {% for row in dictation.rows %}
+      <tr><td>{{ row.label }}{% if row.workspace %}: {{ row.workspace }}{% endif %}</td><td class="num">{{ row.dictations }}</td><td class="num">{{ row.runs }}</td><td class="num mono">{{ row.cost_text }}</td>
+          <td class="num">{% if row.unpriced %}<span class="flag warn">{{ row.unpriced }}, up to ${{ row.worst_text }} more</span>{% else %}0{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if dictation.each.count %}<p class="muted">One dictation, over the same days: ${{ dictation.each.low }} at the lowest, ${{ dictation.each.median }} in the middle, ${{ dictation.each.high }} at the highest{% if dictation.left_out %}; {{ dictation.left_out }} with a send of unknown cost left out{% endif %}.</p>{% endif %}
+{% else %}
+  <p class="muted">Nothing has been sent for a dictation yet.</p>
+{% endif %}
+</section>
+
 <h2>By workspace</h2>
 <p class="muted">Since the start.</p>
 <div class="table-card scroll">
