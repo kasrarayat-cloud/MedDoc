@@ -12,12 +12,11 @@ These are descriptions for the operator, compared with nothing: no product decis
 
 OWED = (
     'the legal hold (V1-D-10)',
-    'dictation_export, the leaving practice\'s export (V1-D-10)',
     'the key per recording, which makes a deletion a cryptographic erase (V1-D-11)',
     'the accuracy harness and its re-run on the pinned model (DS-33)',
-    'Zero Retention Mode, with enable_logging=false on every speech send (SPEC 6.7 item 3)',
+    'Zero Retention Mode seen to work on the vendor\'s enterprise account: every speech send asks for it once real '
+    'patients are allowed, and what it answers for a copy to delete is not known (SPEC 6.7 item 3)',
     'a fresh second factor at signing (V1-D-11)',
-    'the malware scan\'s scope for audio, decided and wired into the segment route if in scope (V1-D-11)',
     'the pre-roll and the post-roll settled from the pilot\'s counts (V1-D-12 (c), V1-D-24)',
     'how two notes of one session code moderate sedation once on a real claim (V1-D-26)',
 )

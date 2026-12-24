@@ -1,0 +1,113 @@
+"""D448: a leaving practice's export (export_workspace) holds each signed dictation, coded or not - its files, its text, the
+words the doctor confirmed, the note as data -, no recording, and of what is not signed only the count. Synthetic data
+only."""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import tempfile
+from pathlib import Path
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase
+
+from dictation import audio_store
+from dictation import models as dm
+from studio import models as house
+from tests import dictation_agent_support as a
+from tests import dictation_support as ds
+from tests.test_dictation_review import NAME, PATIENT, ReviewCase
+
+UNSIGNED, HEARD = 'ZZ-UNSIGNED-WORDS-ZZ', b'ZZ-A-RECORDING-ZZ'  # in no export: another's words, and any recording
+
+
+class TheExportHoldsWhatWasSignedTests(ReviewCase):
+    def setUp(self):
+        super().setUp()
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.scratch = Path(scratch.name)
+        (self.scratch / 'reason.txt').write_text('Synthetic: the practice ended its contract.', encoding='utf-8')
+
+    def signed(self, **more):
+        dictation = self.in_review(**more)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.sign(dictation).status_code, 200)
+        return dictation
+
+    def export(self, practice=None, name='export'):
+        out = io.StringIO()
+        call_command('export_workspace', '--workspace', str((practice or self.practice).pk), '--out',
+                     str(self.scratch / name), '--by', 'Synthetic Operator', '--reason-file',
+                     str(self.scratch / 'reason.txt'), stdout=out)
+        folder = self.scratch / name
+        return folder, json.loads((folder / 'manifest.json').read_text(encoding='utf-8')), out.getvalue()
+
+    def test_each_signed_dictation_is_there_whole_and_nothing_else_of_dictation_is(self):
+        letter, note = self.signed(kind=a.LETTER), self.signed()
+        self.in_review(kind=a.LETTER, said=(*a.SAID[:4], f'Say nothing yet of {UNSIGNED}.'))
+        self.assertTrue(dm.TranscriptVersion.objects.filter(text__contains=UNSIGNED).exists(), 'the control')
+        for dictation in (letter, note):
+            audio_store.store_wav(dictation, HEARD)
+        folder, manifest, receipt = self.export()
+        encounter = dm.DictationLink.objects.get(dictation=note).revision.encounter_id
+        self.assertEqual([(row['id'], row['document'], row['signed_by']) for row in manifest['dictations']],
+                         [(str(letter.pk), None, NAME), (str(note.pk), str(encounter), NAME)])
+        self.assertEqual(manifest['unsigned_dictations'], 1)
+        self.assertEqual({path.name for path in (folder / 'dictations').iterdir()}, {str(letter.pk), str(note.pk)})
+        for dictation, row in zip((letter, note), manifest['dictations']):
+            signature, home = dm.NoteSignature.objects.get(dictation=dictation), folder / row['folder']
+            files = {one.download_name: one.sha256 for one in signature.files.all()}
+            held = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in home.iterdir()}
+            self.assertEqual(set(held), {*files, 'signed-text.txt', 'confirmed-words.txt', 'record.json'})
+            self.assertEqual({name: held[name] for name in files}, files, 'the files are the ones signed')
+            self.assertEqual({item['path'].rsplit('/', 1)[1]: item['sha256'] for item in row['files']}, held)
+            self.assertEqual(held['signed-text.txt'], signature.text_sha256)
+            self.assertEqual((home / 'confirmed-words.txt').read_text(encoding='utf-8'), signature.draft.transcript.text)
+            record = json.loads((home / 'record.json').read_text(encoding='utf-8'))
+            self.assertEqual((record['id'], record['document'], record['signed_by'], record['fields']['date_of_service'],
+                              record['note']['title'], record['note']['identity'][0]['text']),
+                             (row['id'], row['document'], NAME, '2027-01-14', row['title'], PATIENT))
+            self.assertEqual(len(record['note']['sections']), len(signature.draft.answer['note']['sections']))
+        with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:
+            self.assertEqual([(row['id'], row['title'], row['document']) for row in csv.DictReader(handle)],
+                             [(row['id'], row['title'], row['document'] or '') for row in manifest['dictations']])
+        sums = dict(reversed(line.split('  ', 1)) for line in (folder / 'SHA256SUMS').read_text().splitlines())
+        everything = {str(path.relative_to(folder)): path.read_bytes() for path in folder.rglob('*') if path.is_file()}
+        self.assertEqual(sums, {path: hashlib.sha256(data).hexdigest() for path, data in everything.items()
+                                if path != 'SHA256SUMS'})
+        self.assertEqual([path for path, data in everything.items() if UNSIGNED.encode() in data or HEARD in data], [])
+        event = house.DisposalEvent.objects.get(stage=house.DisposalEvent.EXPORTED)
+        self.assertEqual((event.counts['dictations'], event.counts['unsigned_dictations']), (2, 1))
+        self.assertIn('2 signed dictation(s) (1 not signed, left out)', receipt)
+        for name in (PATIENT, NAME, manifest['dictations'][0]['title']):
+            self.assertNotIn(name, receipt)
+
+    def test_another_practice_gets_none_of_it(self):
+        self.signed(kind=a.LETTER)
+        folder, manifest, _ = self.export(ds.practice('Another synthetic practice'))
+        self.assertEqual((manifest['dictations'], manifest['unsigned_dictations']), ([], 0))
+        self.assertEqual(list((folder / 'dictations').iterdir()), [])
+
+    def test_a_stored_file_that_is_not_the_one_signed_ends_the_export_and_nothing_is_kept(self):
+        self.signed(kind=a.LETTER)
+        names = {row.stored_name for row in dm.NoteFile.objects.filter(fmt='docx')}
+        for entry in audio_store.stored_entries(self.practice.pk):
+            if entry.name in names:
+                entry.path.write_bytes(entry.path.read_bytes() + b' ')
+        with self.assertRaisesMessage(CommandError, 'the export was abandoned and nothing was kept'):
+            self.export()
+        self.assertEqual([path.name for path in self.scratch.iterdir()], ['reason.txt'])
+        self.assertFalse(house.DisposalEvent.objects.exists())
+
+    def test_a_draft_this_release_cannot_read_leaves_its_files_and_its_text(self):
+        letter = self.signed(kind=a.LETTER)
+        dm.NoteEdit.objects.create(draft=dm.NoteSignature.objects.get().draft, op={'op': 'line', 'id': 'N99', 'text': 'x'})
+        folder, manifest, _ = self.export()
+        home = folder / 'dictations' / str(letter.pk)
+        self.assertEqual((manifest['dictations'][0]['title'], len(list(home.iterdir()))), (None, 5))
+        record = json.loads((home / 'record.json').read_text(encoding='utf-8'))
+        self.assertEqual((record['note'], record['fields'], record['signed_by']), (None, None, NAME))

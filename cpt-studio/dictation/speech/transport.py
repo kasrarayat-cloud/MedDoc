@@ -6,8 +6,9 @@ never at a dictation.
 
 - One host, `https://api.elevenlabs.io`, and two paths: `POST /v1/speech-to-text` and
   `DELETE /v1/speech-to-text/transcripts/<one quoted id>`. Every request is checked against them before anything opens:
-  another method, host, scheme, port, path, query or fragment sends nothing. This is the egress bound on a host with no
-  network control (the web and the worker share a plain bridge).
+  another method, host, scheme, port, path, query or fragment sends nothing, and neither does a recording whose address
+  is not the one in force (elevenlabs.create_url: Zero Retention Mode for real patients). This is the egress bound on a
+  host with no network control (the web and the worker share a plain bridge).
 - httpx2 directly (already pinned as the Anthropic SDK's transport: no vendor SDK, no new pin): no retries
   (HTTPTransport(retries=0)), no redirects (a 3xx is an answer, and an unknown outcome), the proxy environment ignored
   (trust_env off), TLS verified. Timeouts: connect 20 s, write 120 s, read SPEECH_READ_TIMEOUT_SECONDS (300) for a
@@ -35,7 +36,6 @@ log = logging.getLogger(__name__)
 
 HOST = elevenlabs.HOST
 HOSTNAME = 'api.elevenlabs.io'
-CREATE_PATH = elevenlabs.CREATE_PATH
 DELETE_PATH = elevenlabs.DELETE_PATH
 MAX_ANSWER_BYTES = 8 * 1024 * 1024
 CONNECT_SECONDS, WRITE_SECONDS, POOL_SECONDS = 20, 120, 20
@@ -52,14 +52,15 @@ class TransportRefused(Exception):
 
 
 def checked_url(request: contract.Request) -> str:
-    """``request``'s URL when it is exactly the create URL (POST) or one delete URL (DELETE); TransportRefused else."""
+    """``request``'s URL when it is exactly the create URL in force (POST) or one delete URL (DELETE); TransportRefused
+    else."""
     url = request.url if isinstance(request.url, str) else ''
+    if request.method == 'POST' and url == elevenlabs.create_url():
+        return url
     parts = urlsplit(url)
     if (parts.scheme != 'https' or parts.netloc != HOSTNAME or parts.query or parts.fragment
             or url != f'https://{HOSTNAME}{parts.path}'):
         raise TransportRefused('A speech request names another host or form; nothing was sent.')
-    if request.method == 'POST' and parts.path == CREATE_PATH:
-        return url
     if request.method == 'DELETE' and parts.path.startswith(DELETE_PATH):
         ident = request.stored.get('transcription_id') if isinstance(request.stored, dict) else None
         if (isinstance(ident, str) and ident and '/' not in parts.path[len(DELETE_PATH):]

@@ -17,11 +17,11 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
-from studio import api, file_crypto, paging, read_audit
+from studio import api, customer, paging, read_audit
 from studio.access import active_membership
+from studio.storage import OriginalCorrupted
 
-from . import audio_store, compose, printzone, reads, views
-from .agents import note as notes
+from . import compose, printzone, reads, views
 from .models import DictationLink, NoteSignature
 
 PAGE_ROWS = 50
@@ -35,12 +35,12 @@ def documents(workspace):
 
 
 def _row(signature) -> dict:
-    """A document as the list shows it. One of an earlier release, whose draft nothing here reads, shows its signer only:
-    its files hold the rest."""
+    """A document as the list shows it. One whose draft this release cannot read (compose.signed) shows its signer only: its
+    files hold the rest."""
     row = {'id': signature.dictation_id, 'signed': printzone.stamp(signature.signed_at),
            'clinician': signature.print_name.name}
-    if signature.draft.answer.get('schema') == notes.SCHEMA:
-        current = compose.read(signature.dictation, signature.draft)
+    current = compose.signed(signature)
+    if current is not None:
         row.update({name: compose.shown(name, current.fields[name]) for name in compose.REQUIRED},
                    title=current.note['title'], waits=current.coded)
     return row
@@ -84,8 +84,7 @@ def index(request):
 @read_audit.phi_read(read_audit.DICTATION_FILE)
 def signed_file(request, dictation_id, fmt):
     signature = NoteSignature.objects.select_related('dictation').filter(dictation_id=dictation_id).first()
-    row = signature and signature.files.filter(fmt=fmt).first()
-    if not row:
+    if signature is None:
         raise Http404()
     dictation = signature.dictation
     try:
@@ -94,8 +93,8 @@ def signed_file(request, dictation_id, fmt):
         reads.refused(request, reads.FILE, dictation, signed='practice', format=fmt)
         raise
     try:
-        data = audio_store.read_note_file(dictation, row.stored_name, row.sha256)
-    except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError):
+        row, data = customer.signed_file(signature, fmt)
+    except (OriginalCorrupted, OSError):
         return _page(request, 409, problem=UNREADABLE)
     # a note coded since its list was drawn: its document is read too
     coded = DictationLink.objects.filter(dictation=dictation).values_list('revision__encounter_id', flat=True)

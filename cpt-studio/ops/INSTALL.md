@@ -2644,7 +2644,7 @@ it requires). It runs
 as the application's user with the files volume, the declaration passed as
 `--authorization-ref <declaration>@<commit>`. `--command export-workspace
 --workspace-id <id> --reason-file <file> --by <person>` writes one practice's
-documents and manifests into a new folder of its own: the installer makes
+documents, signed dictations and manifests into a new folder of its own: the installer makes
 `/var/lib/cpt-studio-exports/<id>-<UTC>/` for the application's user, mounts it
 at `/run/cpt-export`, and the command makes `--out /run/cpt-export/<id>-<UTC>`
 inside it (Lane 4's command refuses a folder that exists; the files volume is

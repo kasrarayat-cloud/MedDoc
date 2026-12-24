@@ -75,6 +75,10 @@ release 2's columns. Every other round's rows are main 2a9ff087's - the three ke
 set aside (plain_rows) - so a document of a live category gives main's record.json and bundle byte for byte
 (tests/test_live_category_parity.py). They cost no document its bundle either: the cap sets them aside with the rest
 (ANESTHESIA_LINE_KEYS).
+
+Dictation Studio (D448, D452): a practice's export holds each signed dictation too, coded or not, in a folder of its own
+under dictations/ (dictation.export), lists them in dictations.csv and its manifest, and counts those that are not signed,
+which are their authors' alone. No recording is in it.
 """
 from __future__ import annotations
 
@@ -89,6 +93,8 @@ from types import SimpleNamespace
 
 from django.conf import settings
 from django.utils import timezone
+
+from dictation import export as dictation_export
 
 from . import ama, customer, models, state
 from .storage import read_own_original
@@ -234,9 +240,9 @@ def document_files(encounter, *, every_report=False) -> list:
         pasted = customer.view_content(encounter)  # a paste is viewed as its text: the document itself
         if pasted is not None:
             files.append(('original/pasted-text.txt', pasted[0]))
-        link = customer.signed_note(encounter)
-        for fmt in ('pdf', 'docx') if link is not None else ():  # a dictated note, as it was signed
-            row, data = customer.signed_file(link, fmt)
+        signature = customer.signed_note(encounter)
+        for fmt in ('pdf', 'docx') if signature is not None else ():  # a dictated note, as it was signed
+            row, data = customer.signed_file(signature, fmt)
             files.append((f'original/{customer.safe_name(row.download_name, f"note.{fmt}")}', data))
     exports = Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
     if not every_report:
@@ -481,7 +487,8 @@ def _audit_trail(workspace) -> list:
 def export_practice(workspace, folder, *, now=None) -> dict:
     """Write ``workspace``'s export into ``folder`` (module docstring), which must not exist yet (its parent must):
     {'documents', 'files', 'bytes', 'manifest_sha256', 'encounter_ids', 'destroyed', 'reports', 'decisions', 'answers',
-    'audit_rows', 'diagnoses', 'found_answers'}. ExportRefused when the folder cannot be made."""
+    'audit_rows', 'diagnoses', 'found_answers', 'dictations', 'unsigned_dictations'}. ExportRefused when the folder
+    cannot be made."""
     now = now or timezone.now()
     root = Path(folder)
     if not root.is_absolute():
@@ -527,6 +534,22 @@ def discard_export(root) -> None:
         pass  # gone already, or still there: said below
     if os.path.lexists(root):
         raise ExportKept(EXPORT_KEPT)
+
+
+def _dictations_into(workspace, root: Path, every_file) -> list:
+    """The practice's signed dictations (dictation.export), each in a folder of its own: the manifest's rows of them."""
+    rows = []
+    (root / 'dictations').mkdir(mode=0o700)
+    for signature in dictation_export.signed(workspace):
+        record, folder = dictation_export.record(signature), f'dictations/{signature.dictation_id}'
+        (root / folder).mkdir(mode=0o700)
+        written = {f'{folder}/{name}': _write(root / folder / name, data) for name, data in
+                   (*dictation_export.files(signature), ('record.json', _json_bytes(record)))}
+        every_file.update(written)
+        rows.append({'id': record['id'], 'folder': folder, 'title': record['note'] and record['note']['title'],
+                     'signed_by': record['signed_by'], 'signed_at': record['signed_at'], 'document': record['document'],
+                     'files': [{'path': path, **item} for path, item in written.items()]})
+    return rows
 
 
 def _export_into(workspace, root: Path, now) -> dict:
@@ -593,6 +616,7 @@ def _export_into(workspace, root: Path, now) -> dict:
                                   'decided_at': (row['decision'] or {}).get('at')})
             for row in round_['found_answers']:
                 found_answers.append({'document': str(encounter.pk), 'round': round_['number'], **row})
+    dictations, unsigned = _dictations_into(workspace, root, every_file), dictation_export.unsigned(workspace)
     trail = _audit_trail(workspace)
     tables = {
         'documents.csv': (documents, ['id', 'folder', 'title', 'created_at', 'state', 'service_date', 'insurance']),
@@ -606,6 +630,7 @@ def _export_into(workspace, root: Path, now) -> dict:
                                       'checked_on_read', 'decision', 'decided_by', 'decided_at']),
         'found_answers.csv': (found_answers, ['document', 'round', 'id', 'question', 'state', 'quotes', 'reading',
                                               'acts']),
+        'dictations.csv': (dictations, ['id', 'folder', 'title', 'signed_by', 'signed_at', 'document']),
     }
     for name, (rows, fields) in tables.items():
         every_file[name] = {'path': name, **_write(root / name, _csv(rows, fields))}
@@ -615,6 +640,7 @@ def _export_into(workspace, root: Path, now) -> dict:
                 'workspace': {'id': str(workspace.pk), 'name': workspace.name},
                 'documents': documents, 'destroyed_documents': destroyed, 'codes': codes, 'decisions': decisions,
                 'answers': answers, 'audit_trail': trail, 'diagnoses': diagnoses, 'found_answers': found_answers,
+                'dictations': dictations, 'unsigned_dictations': unsigned,
                 'files': [{'path': path, 'bytes': item['bytes'], 'sha256': item['sha256']}
                           for path, item in sorted(every_file.items())]}
     manifest_bytes = _json_bytes(manifest)
@@ -626,4 +652,4 @@ def _export_into(workspace, root: Path, now) -> dict:
             'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
             'reports': sum(1 for path in every_file if '/reports/' in path), 'decisions': len(decisions),
             'answers': len(answers), 'audit_rows': len(trail), 'diagnoses': len(diagnoses),
-            'found_answers': len(found_answers)}
+            'found_answers': len(found_answers), 'dictations': len(dictations), 'unsigned_dictations': unsigned}

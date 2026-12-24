@@ -48,3 +48,20 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
 - *DA-9. What Dictation costs is shown* on the operator's Spending page, apart from what coding costs, and stays there when a dictation is
   discarded or deleted. One that an operator destroys (`studio/disposal.py`, with its document or its whole practice) does not count any
   more, as the coding of a destroyed document never has.
+
+**Added 2026-12-24, with the pull request that begins the real-patient work (the wording above stands as it was written).**
+
+- *DA-10. Every signed document opens for the practice*, not only the coded ones: a letter, a schedule, another kind that is never coded, or
+  a note whose coding waits stands on a page of its own (`/signed/`) for every member, open while the practice's Dictation is off, each page
+  and each file recorded as read before it is served. This ends DA-8's second sentence. The recording, its words and an unsigned document
+  stay their doctor's alone.
+- *DA-11. A leaving practice's export holds its signed dictations* (the owner's D448): the files, the text, the words the doctor confirmed
+  and the note as data, coded or not. No recording; of what is not signed, the count. They go into the one export CPT Studio already makes,
+  not into a command of its own as the design's DS-D-34 had it: one act, one record of it, nothing an operator can forget to run.
+- *DA-12. A real recording is sent only where the vendor keeps nothing.* The moment an installation allows real patients, the address a
+  recording goes to asks for Zero Retention Mode, and the sender refuses any other. An account without the vendor's enterprise contract is
+  refused by the vendor. What such an answer says of a copy to delete is seen only on that account, so the item stays in `owed.py`.
+- *DA-13. A recording is not scanned for malware.* It arrives as bare sound samples, at most 15 seconds in a piece, and is never opened
+  as a file of any kind: CPT Studio writes its own header before the samples, sends them to the speech service, and returns them to
+  the doctor who made them alone, as bytes their browser plays as sound. A scanner reads file formats, and there is none to read. The scan
+  of uploaded documents (D5) is another question and still open.

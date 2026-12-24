@@ -126,6 +126,17 @@ def read(dictation, draft) -> Current:
     return current
 
 
+def signed(signature):
+    """What ``signature`` signed, or None where this release cannot read its draft: an earlier release's, or one holding
+    an act this release does not take. The signed files and text hold it all the same."""
+    if signature.draft.answer.get('schema') != notes.SCHEMA:
+        return None
+    try:
+        return read(signature.dictation, signature.draft)
+    except notes.Refused:
+        return None
+
+
 def field_acts(draft) -> list:
     """[(op, who)] of the typed header's edits: a newer draft keeps them."""
     return [(op, by) for op, by in dm.NoteEdit.objects.filter(draft_id=draft.pk).order_by('id')

@@ -1189,7 +1189,9 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -
   stands on a page of its own, `/signed/` (`dictation/practice.py`): for every member and outside Dictation's gate, so it
   opens while the practice's Dictation is off. The recording, the words and an unsigned document stay with the doctor
-  who dictated.
+  who dictated. When a practice leaves (D448), its export holds each signed dictation, coded or not, with its files, its
+  text, the words the doctor confirmed and the note as data (`dictation/export.py`); no recording, and of what is not
+  signed only the count.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
   deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).

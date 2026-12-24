@@ -918,19 +918,19 @@ DICTATED = 'Dictated note'  # what a document made from a signed dictation is ca
 
 
 def signed_note(encounter):
-    """The signed dictation a pasted document was made from (dictation.handoff: its DictationLink, with the dictation), or
-    None for any other document."""
-    return (dictation_models.DictationLink.objects.select_related('dictation')
-            .filter(revision__encounter_id=encounter.pk).first())
+    """The signature, with its dictation, a pasted document was made from (dictation.handoff's DictationLink), or None for
+    any other document."""
+    return (dictation_models.NoteSignature.objects.select_related('dictation')
+            .filter(link__revision__encounter_id=encounter.pk).first())
 
 
-def signed_file(link, fmt) -> tuple:
-    """(the NoteFile, its bytes) of the signed note ``link`` names, as printed at signing, 'pdf' or 'docx': the practice's
-    record, for each of its members and its exports (D452). storage.OriginalCorrupted when the stored file is not the one
-    signed, OSError when it cannot be read."""
-    row = dictation_models.NoteFile.objects.get(signature_id=link.signature_id, fmt=fmt)
+def signed_file(signature, fmt) -> tuple:
+    """(the NoteFile, its bytes) of what ``signature`` signed, as printed then, 'pdf' or 'docx': the practice's record, for
+    each of its members and its exports (D452). storage.OriginalCorrupted when the stored file is not the one signed,
+    OSError when it cannot be read."""
+    row = dictation_models.NoteFile.objects.get(signature_id=signature.pk, fmt=fmt)
     try:
-        return row, dictation_store.read_note_file(link.dictation, row.stored_name, row.sha256)
+        return row, dictation_store.read_note_file(signature.dictation, row.stored_name, row.sha256)
     except (dictation_store.StoreRefused, file_crypto.FileCryptoError):
         raise OriginalCorrupted('A signed note\'s stored file cannot be read as it was signed.') from None
 
@@ -1089,10 +1089,10 @@ def download_content(encounter, *, original=False, recorded=False) -> Optional[D
     ``recorded`` (the operator's console), the record's, by converted_view."""
     source = original_file(encounter)
     if source is None:
-        link = None if recorded else signed_note(encounter)
-        if link is None:
+        signature = None if recorded else signed_note(encounter)
+        if signature is None:
             return None
-        row, data = signed_file(link, 'docx' if original else 'pdf')
+        row, data = signed_file(signature, 'docx' if original else 'pdf')
         return Download(data, ALLOWED_SUFFIXES[f'.{row.fmt}'], safe_name(row.download_name, f'note.{row.fmt}'),
                         f'signed_{row.fmt}', row.sha256, row.fmt)
     if source.media_type in WORD_TYPES and not original:

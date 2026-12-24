@@ -170,11 +170,14 @@ class SignedDocumentsTests(ReviewCase):
     def test_a_note_signed_under_an_earlier_release_shows_who_signed_it_and_its_files(self):
         letter = self.signed(kind=a.LETTER)
         draft = dm.NoteSignature.objects.get().draft
-        dm.NoteDraft.objects.filter(pk=draft.pk).update(answer={'schema': 'an earlier release'})
-        page = self.shown()
-        self.assertIn(f'/signed/{letter.pk}/pdf', page)
-        self.assertIn('Signed document</h2>', page)
-        self.assertIn(NAME, page)
+        other = self.signed(kind=a.LETTER)
+        for spoil in (lambda: dm.NoteEdit.objects.create(draft=draft, op={'op': 'line', 'id': 'N99', 'text': 'Gone.'}),
+                      lambda: dm.NoteDraft.objects.filter(pk=draft.pk).update(answer={'schema': 'an earlier release'})):
+            spoil()  # an act this release does not take, then a form of draft it does not read
+            page = self.shown()
+            self.assertEqual([page.count(f'/signed/{one.pk}/pdf') for one in (letter, other)], [1, 1])
+            self.assertEqual((page.count('Signed document<'), page.count(f'<span>{PATIENT}<br>'), page.count(NAME)),
+                             (1, 1, 2))
 
     def test_the_page_signs_itself_out_with_the_apps_tabs(self):
         page = self.shown()
