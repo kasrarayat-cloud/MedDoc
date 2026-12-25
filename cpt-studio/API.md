@@ -541,7 +541,8 @@ before anything is read.
  permissions: {can_review},
  document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion,
             page_check: {state, pages | null, text | null, warnings: [{kind, pages[], text}]} | null,
-            addenda: [{id, signed | null}] (or absent)},
+            addenda: [{id, signed | null}] (or absent), addenda_coded: [{id, signed | null}] (or absent),
+            can_code_addenda: true (or absent)},
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
@@ -847,6 +848,11 @@ round).
   (`/signed/<id>/pdf`, `/signed/<id>/docx`, for every member, each opening recorded); `signed` is the day it was signed
   as Dictation Studio prints it, null while no day can be told. One that is not signed is its doctor's alone and is not
   among them.
+- `document.addenda_coded` (ruling DA-18): the signed addenda its codes are made with, once the note was coded again with
+  them (`POST /api/encounters/<id>/addenda`), told as `addenda` tells the others; absent while there are none. The text
+  shown is then the note's and after it that of each of them. `document.can_code_addenda` is true where that is offered:
+  to an owner or reviewer, for a document with `addenda` whose latest coding review runs no more and that the specialty
+  check did not stop, and to no automated agent on real documents. It is absent everywhere else.
 - `document.view_conversion` (integrated refutation rounds 1 and 2, viewer-0 and viewer-1) names the stored conversion
   a Word document's view serves: a UUID derived with the site's key from the document and the stored file's name -
   never the file's bytes, a hash of them or any words. It is that of the newest round that stored one, none once a
@@ -857,7 +863,9 @@ round).
   whole when `view_conversion` changes: its kept copy is asked for with its `ETag` (`304` the same bytes, `200` the new
   ones). A later round that reads back the same stored file (a clean Word file's answers or retry round) names the same
   conversion, and the page keeps its viewer, its zoom and its place. So a round's codes are never drawn beside another
-  round's conversion (only a finished round has codes, and it recorded its own view).
+  round's conversion (only a finished round has codes, and it recorded its own view). A dictated note coded again with
+  its addenda has another text at the same `view_url` from then on: for it alone among the pastes the key is not null and
+  names that text (its revision's id), so the page redraws its viewer. Nothing was converted: `converted` stays false.
 - `codes[]` is one row per line: its `decision`, `quotes` and `allowed_actions` are that line's; `decision.id` is what
   an undo names. `units` is the whole number the coding review wrote (0 included: it writes 0 on a code it does not
   support), or null when it gave none; `modifiers` are its modifiers as written (a blank item, which carries nothing,
@@ -983,6 +991,19 @@ in as yourself to choose."` for an automated agent; `409 "This document is not w
 document not stopped by the check (a second click included); `409` for a document busy or destroyed; `404` for another
 practice's. Reads and answers no document.
 
+### `POST /api/encounters/<id>/addenda` (owner or reviewer; ruling DA-18)
+
+`{"round": 1, "addenda": ["<id>", ...]}` - the round number the page shows and the ids of its `document.addenda` - has a
+dictated note coded again together with every addendum signed to it: `201 {"round": {...}}`, the document's next round
+(trigger `retry`). It reads the note and then each addendum, oldest first, as they were signed, and so does every round
+after it. Decisions stay with the round they were made on, as after a Retry, and the document is not charged again.
+Refused, with nothing written: `409 "This coding review has changed. Reload to see the latest."` when the latest round or
+the addenda its codes were made without are others by now (a second press too), or there are none; `409` as an answer is
+refused (a job that runs, a request whose outcome is not known yet, a document the specialty check stopped or the
+practice chose not to code, a closed practice, billing's own reasons); `409` with a sentence of its own when the texts
+are too long together, or when a release before addenda coded one of them as a document of its own; `403` for a viewer,
+and for an automated agent on real documents: `"On real documents a person codes a note again with its addendum."`
+
 ### `POST /api/encounters/<id>/reports` (any member)
 
 `{"kind": "draft|approved", "fmt": "pdf|xlsx", "round": 2}` - `round` is the round number the page shows ->
@@ -1037,6 +1058,10 @@ the latest round offers of the answers found only with the answer step on for th
 - Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, on the first
   page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027. The codes in this report were
   made without it." Several are said in one sentence, each day once; no day is named while one of them cannot be told.
+- A report of a coding review that read the note with its addenda says so in the same place: "The codes in this report
+  were made from the note and its addendum signed on 14 Jan 2027, 9:30 PM PST." Then follows the sentence above for one
+  signed since. Its review scope names the source "Dictated note with its addendum · revision 2" and the coding review
+  "Review 2, with the addendum".
 - Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
   order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
   evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked

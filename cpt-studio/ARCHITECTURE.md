@@ -663,11 +663,12 @@ the counter is never held under the document's lock; the request has then been c
 report made, the copy another request made meanwhile, a report that cannot be made (EXCEL-SPEC D-X-28) or a refusal
 (409) found under the lock. A refusal found by the first read (409) is never counted.
 
-An addendum signed to the dictated note a document was made of (ruling DA-18; 5.14) is read by no coding round, so the
-reports say it: one made from then on carries one sentence above its codes, with the day, and the state it was made from
-names the addenda (`customer.MADE_FROM`). A report stored before is then no longer current: it stays listed, marked
-earlier, and the next request makes it again. A report of any other document, its state and the statements that make it
-are what they were.
+An addendum signed to the dictated note a document was made of (ruling DA-18; 5.14) is read by no coding round until a
+person has the note coded again with it, and the reports say which it is. One made while it is not carries one sentence
+above its codes, with when it was signed, and the state it was made from names the addenda (`customer.MADE_FROM`). A
+report stored before is then no longer current: it stays listed, marked earlier, and the next request makes it again.
+One of a round that read the note with its addenda says that (`customer.addenda_coded`); those are the round's own, so no
+state names them. A report of any other document, its state and the statements that make it are what they were.
 
 `exports.stored_bytes` is the one reader of a stored report, for the download, the record bundle and a practice's
 export: each gives the file as it was made, compared with the sha256 its row records, as a stored file is. One that is
@@ -1275,15 +1276,21 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   document, its reference and its signing are the page's, and neither the doctor nor an agent changes any of them. No
   kind is heard. WRITE, CHECK and FIX read the signed document and its signed addenda before the dictation, without
   their headers, and one paragraph more in their instruction (`instructions.WRITE_ADDENDUM`, `CHECK_ADDENDUM`); every
-  other document's requests are byte for byte what they were. An addendum is never coded: the page of the coded document
-  says when one was signed and that the codes are made without it (`customer.addenda`), at its head and in the review
-  dialog. So does whatever leads the person who bills to that document or away from it: its row in every list, the
-  Overview for those signed since their previous sign-in (`customer.added_to_since`), and each report made from then on
-  (5.8). None of it changes a code or refuses an act: the practice decides. Dictation Studio and `/signed/`
+  other document's requests are byte for byte what they were. An addendum is never coded by itself: the page of the
+  coded document says when one was signed and that the codes are made without it (`customer.addenda`), at its head and in
+  the review dialog. So does whatever leads the person who bills to that document or away from it: its row in every
+  list, the Overview for those signed since their previous sign-in (`customer.added_to_since`), and each report made
+  from then on (5.8). None of it changes a code or refuses an act: the practice decides. Dictation Studio and `/signed/`
   lead from either to the other, and the page of a signed document names to its doctor alone the addenda they have begun
   and not signed. A disposal of the document takes every addendum to it, signed or not, under the locks
   of their rows, for one may be worked on still (`disposal.dictation_ids`, `destroy`); one that a release before addenda
   coded as a document of its own is disposed of first. A leaving practice's export holds each in its document's folder.
+- *A note coded again with its addenda* (`handoff.code_with_addenda`, `POST /api/encounters/<id>/addenda`; ruling
+  DA-18): a person who may start a coding presses for it, never the app. The document gets its next revision, a paste of
+  the signed texts as they stand, the note's first and then the addenda's, oldest first, each held to its signature's
+  sha256, and a round of the trigger `retry` that reads it, as every later round of the document does. No agent is told
+  anything new, and the document is charged once. Each addendum taken in then has a `DictationLink` of its own, to the
+  revision it first came in with: wherever codes are said to be made with an addendum or without it, that link says so.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no

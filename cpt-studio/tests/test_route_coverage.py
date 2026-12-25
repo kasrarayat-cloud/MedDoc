@@ -92,6 +92,7 @@ NO_PHI_ROUTES = {
     'studio.api.stop': ACT,
     'studio.api.resume': ACT,
     'studio.api.retry': ACT,
+    'studio.api.addenda': f'{ACT} (a dictated note coded again with its signed addenda; it answers the new round)',
     # D572: a member's choice not to code a document the specialty check stopped (studio.specialty.leave)
     'studio.api.not_coded': f"{ACT} (a member's choice not to code a document the specialty check stopped; it answers "
                             "the new state)",

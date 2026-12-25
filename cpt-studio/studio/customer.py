@@ -87,6 +87,7 @@ from datetime import date as dt_date, timedelta, timezone as dt_timezone
 from types import SimpleNamespace
 from typing import NamedTuple, Optional
 
+from django.conf import settings
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db import DatabaseError, connection, transaction
 from django.db.models import (BooleanField, Case, CharField, Count, Exists, ExpressionWrapper, F, Func, IntegerField,
@@ -1010,6 +1011,23 @@ def addenda(encounter) -> list:
             for one in signed_addenda(**{ADDED_TO: encounter.pk})]
 
 
+def addenda_coded(encounter) -> list:
+    """The signed addenda the document's codes were made with (dictation.handoff.code_with_addenda: each then has a link of
+    its own to a later revision of the document), told as ``addenda`` tells the others."""
+    return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at)}
+            for one in signed_addenda(adds_to__isnull=False, link__revision__encounter_id=encounter.pk)]
+
+
+def addenda_word(count) -> str:
+    return 'addendum' if count == 1 else 'addenda'
+
+
+def agent_on_real_documents(user) -> bool:
+    """Whether ``user`` is the automated agent on a site that holds real documents, where a person codes a note again with
+    its addenda (dictation.handoff.code_with_addenda, which refuses it there, and the page, which then offers it none)."""
+    return not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT
+
+
 # why Dictation's store refuses a file that says nothing against it (dictation.audio_store.REASONS): an OSError, as for an
 # original. Any other reason is a file that is not the one signed
 _NOT_READ_NOW = {'no_key': StoreKeyUnavailable, 'missing': FileNotFoundError, 'unreadable': OSError}
@@ -1226,8 +1244,11 @@ def document_json(encounter, page_facts=None) -> dict:
     7, C8) serves another PDF at the same view_url, so the page redraws its viewer whole when this changes (integrated
     refutation round 1, viewer-0) - and only then: a later round that reads back the same file names the same
     conversion, so the page keeps its viewer, its zoom and its place (integrated refutation round 2, viewer-1).
-    shown_view is read once, as before: no statement is added. ``addenda``: the signed addenda to a dictated note (one
-    statement asks for them); a document with none is served without the key, as before."""
+    shown_view is read once, as before: no statement is added. ``addenda``: the signed addenda to a dictated note its codes
+    were made without (one statement asks for them); a document with none is served without the key, as before. Once a note
+    was coded with its addenda, ``addenda_coded`` names those (one statement, asked of no other document), the text shown
+    is the note's and then theirs, and ``view_conversion`` names that text by its revision, so the page redraws its viewer
+    when it changes."""
     base = f'/api/encounters/{encounter.pk}/original'
     source = original_file(encounter)
     if source is None:
@@ -1235,12 +1256,15 @@ def document_json(encounter, page_facts=None) -> dict:
         text = revision.pasted_text if revision is not None and revision.kind == Revision.PASTE else None
         # a dictated note: its text is shown and coded, and its download is the note as signed
         dictated = made_by_dictation(encounter)
-        added = addenda(encounter) if dictated else []
+        joined = dictated and revision.number > 1  # its text is the note's and then its addenda's
+        told = {'addenda': addenda(encounter) if dictated else [],
+                'addenda_coded': addenda_coded(encounter) if joined else []}
         return {'name': DICTATED if dictated else None, 'media_type': TEXT,
                 'size': len(text.encode('utf-8')) if text is not None else None, 'kind': Revision.PASTE,
                 'original_url': base if dictated else None, 'view_url': f'{base}?view=1' if text is not None else None,
-                'view_media_type': TEXT if text is not None else None, 'converted': False, 'view_conversion': None,
-                'page_check': pagecheck.page_check(page_facts), **({'addenda': added} if added else {})}
+                'view_media_type': TEXT if text is not None else None, 'converted': False,
+                'view_conversion': str(revision.pk) if joined else None,
+                'page_check': pagecheck.page_check(page_facts), **{key: rows for key, rows in told.items() if rows}}
     view_type, converted, conversion = None, False, None
     if source.media_type in (PDF, TEXT):
         view_type = source.media_type
@@ -2989,6 +3013,8 @@ def _activity_text(event, numbers, members, dictated=False) -> str:
         if data.get('automatic') is True:  # release 3 (R3-12): written with no actor, never a member's act
             return AUTOMATIC_ROUND_TEXT
         return f'{who} asked for the coding review again.' if data.get('trigger') == Round.RETRY else ''
+    if name == 'encounter.addenda_added':
+        return f'{who} added the signed {addenda_word(data.get("count"))} to the text that is coded.'
     if name == 'answers.recorded' and type(data.get('count')) is int:
         return f'{who} answered {_plural(data["count"], "question", "questions")}.'
     if name in RELEASE_3_EVENTS:
@@ -3032,7 +3058,8 @@ def _activity_text(event, numbers, members, dictated=False) -> str:
 # into the page. Reads of the document are AccessRecords, in their own table, and never reach it.
 ACTIVITY_EVENTS = ('encounter.created', 'coding.round_queued', 'answers.recorded', 'coding.round_done',
                    'coding.round_failed', 'decision.recorded', 'export.created', 'pipeline.stopped', 'pipeline.resumed',
-                   *RELEASE_3_EVENTS, 'specialty.code_it', 'specialty.not_coded')  # D572: the practice's choices
+                   *RELEASE_3_EVENTS, 'specialty.code_it', 'specialty.not_coded',  # D572: the practice's choices
+                   'encounter.addenda_added')
 
 
 class ActivityRead(NamedTuple):
@@ -3143,6 +3170,12 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     codes, diagnoses = coded_rows(round_, current, can_review, user=user, withdrawn=withdrawn, page_facts=page_facts)
     dates_shown = icd10_on or round_icd10_mode(round_) is not None  # a round coded with ICD-10 on keeps its date
     document = document_json(encounter, page_facts)
+    # what a send that starts the next round is offered for, but for the date's own ICD-10
+    restarts = (can_review and round_ is not None and not running
+                and value not in (state.OTHER_SPECIALTY, state.NOT_CODED))  # D572: Code it first
+    # coding the note again with the addenda its codes were made without: to who opens the page, in no record
+    if restarts and 'addenda' in document and user is not None and not agent_on_real_documents(user):
+        document['can_code_addenda'] = True
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),
         'updated_at': iso(encounter.updated_at), 'state': value, 'state_label': ROW_STATE_LABELS.get(value, value),
@@ -3172,8 +3205,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'date_read': bulk.date_read_json(encounter) if bulk.is_bulk(encounter) else None,
         # the correction goes into the next round, which codes the latest round's revision (D-X-64): an earlier review
         # has none, and lane A's endpoint refuses it there (decisions.record_changes; refutation round 1, truth-1)
-        'can_correct_date': (can_review and icd10_on and round_ is not None and not running
-                             and value not in (state.OTHER_SPECIALTY, state.NOT_CODED)),  # D572: Code it first
+        'can_correct_date': restarts and icd10_on,
     }
 
 

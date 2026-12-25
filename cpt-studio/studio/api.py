@@ -25,6 +25,8 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
                                                     line of the round the page shows; an undo names the decision it
                                                     undoes (409 when the round or that decision changed)
     POST /api/encounters/<id>/stop | resume | retry
+    POST /api/encounters/<id>/addenda               {round, addenda: [ids]}: ruling DA-18, a dictated note coded again
+                                                    with every addendum signed to it -> a new round
     POST /api/encounters/<id>/not-coded              D572: "Don't code it" for a document the specialty check stopped
                                                     (studio.specialty.leave): final, never charged; its "Code it" is
                                                     retry
@@ -54,6 +56,8 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
+
+from dictation import handoff
 
 from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
 from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty
@@ -667,6 +671,20 @@ def retry(request, encounter_id):
                                                agent=getattr(request.user, 'actor_kind', None) == models.User.AGENT))
     with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
         round_ = decisions.retry(encounter, request.user)
+    return JsonResponse({'round': customer.round_json(round_)}, status=201)
+
+
+@require_POST
+@api_view
+def addenda(request, encounter_id):
+    """{round: the round number the page shows, addenda: the ids of the signed addenda it says the codes were made
+    without} -> 201 {round}: the note is coded again with every addendum signed to it, a new round of the document
+    (dictation.handoff.code_with_addenda, which refuses it; ruling DA-18)."""
+    data = _payload(request)
+    encounter, membership = scoped_encounter(request.user, encounter_id)
+    _require_reviewer(membership)
+    with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
+        round_ = handoff.code_with_addenda(encounter, request.user, data.get('round'), data.get('addenda'))
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
 
 

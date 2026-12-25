@@ -30,8 +30,9 @@ sc = load('cpt_contract_v2_scan', OPS / 'scan_customer.py')
 CONTRACT = json.loads((HERE / 'customer-contract.json').read_text(encoding='utf-8'))
 ENCOUNTER = CONTRACT['encounter']['keys']
 PLACES = {'places': {'items': {'items': 'integer', 'nullable': True}}}  # release 5.1's: a page note's optional key
-# ruling DA-18's: the document block's optional key, a list row's
-ADDENDA = {'addenda': {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}}
+# ruling DA-18's: the document block's optional keys, a list row's
+SIGNED_ADDENDA = {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}
+ADDENDA = {'addenda': SIGNED_ADDENDA, 'addenda_coded': SIGNED_ADDENDA, 'can_code_addenda': 'boolean'}
 ADDENDUM_SIGNED = {'addendum_signed': 'string?'}
 SINCE_DAYS = {'since_days': 'integer?'}  # and the answer's of ?list=addenda
 
@@ -250,18 +251,20 @@ class ContractTests(unittest.TestCase):
         self.assertIn('document.page_check', CONTRACT['about'])
 
     def test_an_addendum_adds_its_address_and_its_time_to_the_document_it_adds_to(self):
-        # ruling DA-18: served on a dictated note with signed addenda, and on no other document
+        # ruling DA-18: served on a dictated note with signed addenda, those its codes were made without and those they
+        # were made with, and on no other document; the offer to code it with them only where it is made
         self.assertEqual(ENCOUNTER['document']['optional'], ADDENDA)
-        self.assertNotIn('addenda', ENCOUNTER['document']['keys'])
-        addenda = ADDENDA['addenda']
+        self.assertFalse(set(ADDENDA) & set(ENCOUNTER['document']['keys']))
+        addenda = SIGNED_ADDENDA
         one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'signed': '14 Jan 2027, 11:00 PM PST'}
         for given in ([], [one], [one, {**one, 'signed': None}]):
             self.assertEqual(sc.shape_problems(given, addenda), [])
         self.assertTrue(sc.shape_problems([{**one, 'title': 'Addendum'}], addenda))
         self.assertTrue(sc.shape_problems(None, addenda))
         denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
-        self.assertFalse({'addenda', 'signed'} & set(denylist['forbidden_keys']))
-        self.assertIn('document.addenda', CONTRACT['about'])
+        self.assertFalse({*ADDENDA, 'signed'} & set(denylist['forbidden_keys']))
+        for key in ADDENDA:
+            self.assertIn(f'document.{key} ', CONTRACT['about'])
 
     def test_an_addendum_adds_its_time_to_the_row_of_the_document_it_adds_to(self):
         # ruling DA-18: served on the row of a dictated note with signed addenda, and on no other row

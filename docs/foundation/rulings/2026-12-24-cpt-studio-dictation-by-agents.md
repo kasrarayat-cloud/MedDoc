@@ -110,6 +110,13 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   coded document says that its codes are made without it, and coding a document again together with its addenda is not built. Who destroys
   the document destroys its addenda with it, a legal hold keeps all of it, and a leaving practice's export holds each addendum in its
   document's folder.
+  *Added 2026-12-25, with the change that codes a note again with its addenda:* it is built now, and the sentence that says it is not no
+  longer stands. A member who may start a coding presses "Code again with the addendum" on the coded note's page; nothing starts by itself,
+  and on real documents the automated agent cannot press it. The next coding review of the same document reads the note and every signed
+  addendum to it, one after the other, exactly as they were signed: no code composes, marks or reads them, and the agents that code are told
+  nothing new. Approvals stay with the review they were given on, so the new codes need their own. It is the same document, charged once.
+  Afterwards the page, the report and the Excel file say the codes were made from the note and its addendum, and only an addendum signed
+  later is told of as left out.
 - *DA-19. A signed document carries its practice's letterhead, and an owner of the account sets it.* Under the practice's name, on page 1 of
   the PDF and the Word file, stand its address (at most three lines), its phone and its fax, each only where one is given; a logo is not
   built. Every change is kept as a new entry: the latest is in force, each signature names the entry it printed, and a document already signed

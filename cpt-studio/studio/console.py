@@ -137,7 +137,9 @@ KINDS = {
                                   'specialty.checked', 'specialty.code_it', 'specialty.not_coded',
                                   'specialty.template',
                                   # release 4.7 (R47-5): the quote check's step event
-                                  'quotes.checked')),
+                                  'quotes.checked',
+                                  # ruling DA-18: a dictated note coded again with its addenda
+                                  'encounter.addenda_added')),
     'decisions': ('Approvals and rejections', ('decision.recorded',)),
     'answers': ('Answers', ('answers.recorded',)),
     'downloads': ('Reports made', ('export.created',)),
@@ -179,6 +181,7 @@ EVENT_LABELS = {
     'provider.count_failed': 'Token count failed',
     'provider.reconciled': 'Unknown run reconciled',
     'answers.recorded': 'Answers sent',
+    'encounter.addenda_added': 'Signed addenda added to the coded text',
     'export.created': 'Report made',
     'operator.viewed': 'Record viewed by an operator',
     'operator.member_added': 'Person added',

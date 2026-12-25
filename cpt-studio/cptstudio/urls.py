@@ -30,6 +30,7 @@ urlpatterns = [
     path('api/encounters/<uuid:encounter_id>/resume', api.resume),
     path('api/encounters/<uuid:encounter_id>/retry', api.retry),
     path('api/encounters/<uuid:encounter_id>/not-coded', api.not_coded),  # D572: a member's "Don't code it"
+    path('api/encounters/<uuid:encounter_id>/addenda', api.addenda),  # DA-18: a note coded again with its addenda
     path('api/encounters/<uuid:encounter_id>/reports', api.create_report),
     path('api/encounters/<uuid:encounter_id>/original', api.original),
     path('api/reports/<uuid:report_id>/download', api.download_report),

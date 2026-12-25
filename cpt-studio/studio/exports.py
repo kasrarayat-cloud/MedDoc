@@ -628,11 +628,16 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         # the next request make it again (customer.changed_since)
         made_from = customer.report_state(locked.pk, round_, fmt)  # release 4.5: a PDF's names its page check
         added = customer.addenda(locked) if locked.dictated else []
+        coded = customer.addenda_coded(locked) if locked.dictated and round_.revision.number > 1 else []
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
         made_from['offers'] = snap['release_3']['offers']
         if added:  # what the report says of them and what its state names: the one reading above
             snap['addenda'], made_from['addenda'] = added, [one['id'] for one in added]
+        if coded:  # those the round read: its revision's, so no state names them
+            snap['addenda_coded'] = coded
+            if round_.trigger == Round.RETRY:
+                snap['trigger'] = f', with the {customer.addenda_word(len(coded))}'
         content = (render_xlsx if fmt == XLSX else render_pdf)(snap, locked, round_)
         stamp = now.astimezone(dt_timezone.utc).strftime('%Y%m%dT%H%M%S')
         export_id = uuid.uuid4()  # named before the row is written: a sealed report is sealed for it
