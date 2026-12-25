@@ -79,9 +79,11 @@ HEADER = 'X-CPT-Studio-Client'
 # check or a correction was not made, from the failure the server now keeps with a note in review, and offers no Discard
 # while the practice must keep all its records. A page of release 6.0 left open across that install would have read that
 # failure as a note that could not be written again, so it was told to reload.
-# customer-2026-12-26 (the passkey at signing; V1-D-11): each Sign says which passkey approved it, or that none was asked
-# for. A page of release 6.1 left open across this install says neither, so it is told to reload.
-VERSION = 'customer-2026-12-26'
+# The build of 2026-12-26 (the passkey at signing; V1-D-11): each Sign says which passkey approved it, or that none was
+# asked for. A page of release 6.1 left open across this install says neither, so it is told to reload.
+# customer-2026-12-27 (the practice's letterhead): Dictation's page draws the address, the phone and the fax that print
+# over what a doctor signs. An older page would have them sign a letterhead it does not show, so it is told to reload.
+VERSION = 'customer-2026-12-27'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 
