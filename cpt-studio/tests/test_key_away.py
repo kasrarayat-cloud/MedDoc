@@ -81,6 +81,7 @@ class WebTests(KeyAwayCase):
         shown, drawn = self.review(to_sign)['shown_sha256'], self.drawn(to_sign)
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.sign(signed).status_code, 200)
+        text = dm.NoteSignature.objects.get(dictation=signed).text
         dictated = models.Encounter.objects.get(workspace=self.practice)  # the document that signature made
         played = self.recorded(queue=False)
         worker._the_wav(played, now=timezone.now())
@@ -123,6 +124,9 @@ class WebTests(KeyAwayCase):
                 self.assertEqual(found.pop('an upload').status_code, 500)
                 self.assertEqual({place: (answer.status_code, sentence(answer)) for place, answer in found.items()},
                                  said)
+                # the signed text is no stored file: Copy text gives it all the same
+                copied = self.doctor.get(f'/signed/{signed.pk}/text')
+                self.assertEqual((copied.status_code, copied.content.decode('utf-8')), (200, text))
                 self.assertEqual((models.Encounter.objects.count(), sorted(self.stored())), (documents, files))
         for place, (_, words) in said.items():
             self.assertIn('ry again', words, place)
