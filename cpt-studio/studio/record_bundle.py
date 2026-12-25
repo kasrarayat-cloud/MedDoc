@@ -77,8 +77,8 @@ set aside (plain_rows) - so a document of a live category gives main's record.js
 (ANESTHESIA_LINE_KEYS).
 
 Dictation Studio (D448, D452): a practice's export holds each signed dictation too, coded or not, in a folder of its own
-under dictations/ (dictation.export), lists them in dictations.csv and its manifest, and counts those that are not signed,
-which are their authors' alone. No recording is in it.
+under dictations/ (dictation.export), an addendum's inside that of the document it adds to, lists them in dictations.csv and
+its manifest, and counts those that are not signed, which are their authors' alone. No recording is in it.
 """
 from __future__ import annotations
 
@@ -289,7 +289,8 @@ def _zipped(entries, now) -> bytes:
 
 RELEASE_4_ROUND_KEYS = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: release 4's keys in the round block
 LATER_DOCUMENT_KEYS = ('date_read',)  # the bulk upload (the lead's D630): a key the document block took after release 3
-LATER_BLOCK_KEYS = ('page_check',)  # release 4.5: a key the document's own block (record.document.document) took
+# keys the document's own block (record.document.document) took: release 4.5's page_check, a dictated note's addenda
+LATER_BLOCK_KEYS = ('page_check', 'addenda')
 LATER_LINE_KEYS = ('page_note',)  # release 4.5: a key every code and diagnosis row took, the document's and each round's
 # the anesthesia build's S6: the keys every code row took (customer.code_json), the document's and each round's
 ANESTHESIA_LINE_KEYS = (customer.fable_result.ANESTHESIA_BLOCK, 'second_check_anesthesia', 'base_units')
@@ -544,14 +545,14 @@ def _dictations_into(workspace, root: Path, every_file) -> list:
     rows = []
     (root / 'dictations').mkdir(mode=0o700)
     for signature in dictation_export.signed(workspace):
-        record, folder = dictation_export.record(signature), f'dictations/{signature.dictation_id}'
+        record, folder = dictation_export.record(signature), f'dictations/{dictation_export.folder(signature)}'
         (root / folder).mkdir(mode=0o700)
         written = {f'{folder}/{name}': _write(root / folder / name, data) for name, data in
                    (*dictation_export.files(signature), ('record.json', _json_bytes(record)))}
         every_file.update(written)
         rows.append({'id': record['id'], 'folder': folder, 'title': record['note'] and record['note']['title'],
                      'signed_by': record['signed_by'], 'signed_at': record['signed_at'], 'document': record['document'],
-                     'files': [{'path': path, **item} for path, item in written.items()]})
+                     'adds_to': record['adds_to'], 'files': [{'path': path, **item} for path, item in written.items()]})
     return rows
 
 
@@ -633,7 +634,7 @@ def _export_into(workspace, root: Path, now) -> dict:
                                       'checked_on_read', 'decision', 'decided_by', 'decided_at']),
         'found_answers.csv': (found_answers, ['document', 'round', 'id', 'question', 'state', 'quotes', 'reading',
                                               'acts']),
-        'dictations.csv': (dictations, ['id', 'folder', 'title', 'signed_by', 'signed_at', 'document']),
+        'dictations.csv': (dictations, ['id', 'folder', 'title', 'signed_by', 'signed_at', 'document', 'adds_to']),
     }
     for name, (rows, fields) in tables.items():
         every_file[name] = {'path': name, **_write(root / name, _csv(rows, fields))}

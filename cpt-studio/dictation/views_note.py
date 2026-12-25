@@ -63,6 +63,7 @@ WRITING = 'The document is already being written.'
 OPERATOR = 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.'
 NO_TEMPLATE = 'That kind of document is not available.'
 NO_TRANSCRIPT = 'Confirm the words before the document is written.'
+NO_FIRST = 'The signed document this addendum adds to was not found, so nothing was signed. Reload the page.'
 IDENTITY_LINE = ('A line of the document reads exactly like its patient or date of birth line, which the text sent for coding '
                  'may not hold. Change or delete that line, then sign.')
 TOO_LONG = ('This document would print on more than 30 pages, the most one can print, so nothing was signed. Make it '
@@ -242,7 +243,7 @@ def _made_anew(request, dictation_id, data, ready, *states):
     current = _drawn(dictation, data['draft'], data['revision'])
     same = data['template'] == dictation.template_id
     kind = compose.kind_of(dictation) if same and dictation.template_id else library.find(data['template'])
-    if kind is None:
+    if kind is None or dictation.adds_to_id and not same:  # an addendum stays one
         raise _refused(NO_TEMPLATE, 'template')
     ready(dictation)
     dm.Dictation.objects.filter(pk=dictation.pk).update(
@@ -275,6 +276,7 @@ def by_hand(request, dictation_id):
     with transaction.atomic():
         dictation, kind, same, transcript, current = _made_anew(request, dictation_id, data, _idle, dm.Dictation.CHOOSING)
         made = notes.own_words(kind.name, transcript.text, transcript.segments)
+        made['note']['title'] = compose.own_title(dictation) or kind.name
         draft = compose.keep(dictation, {**made, 'by_hand': True}, kind, transcript=transcript,
                              run=dm.TranscriptVersion.objects.select_related('run').filter(
                                  dictation_id=dictation.pk, kind=dm.TranscriptVersion.MACHINE).latest('id').run,
@@ -401,7 +403,13 @@ def _ready(dictation, membership, user, shown):
         raise _refused(NAME_TO_PRINT, 'name_to_print')
     if still:
         raise _refused(OPEN_ITEMS, 'open', open=sorted(still))
-    composed = compose.composition(current, row.name)
+    if dictation.adds_to_id and compose.first_locked(dictation.adds_to_id, dictation.workspace_id,
+                                                     dictation.author_id) is None:
+        raise _refused(NO_FIRST, 'adds_to')
+    try:
+        composed = compose.composition(current, row.name)
+    except printzone.ZoneUnavailable:
+        raise _refused(printzone.ZONE_UNAVAILABLE, 'zone') from None
     if note_text.shown_digest(composed) != shown['shown_sha256']:
         raise _refused(CHANGED, 'changed')
     identity, body = note_text.shown(composed)

@@ -34,11 +34,16 @@ def documents(workspace):
     return NoteSignature.objects.filter(dictation__workspace=workspace, dictation__link__isnull=True)
 
 
-def _row(signature) -> dict:
-    """A document as the list shows it. One whose draft this release cannot read (compose.signed) shows its signer only: its
-    files hold the rest."""
+def _row(signature, addenda) -> dict:
+    """A document as the list shows it, with the document it adds to or its own addenda (views.addenda). One whose draft
+    this release cannot read (compose.signed) shows its signer only: its files hold the rest."""
     row = {'id': signature.dictation_id, 'signed': printzone.stamp(signature.signed_at),
-           'clinician': signature.print_name.name}
+           'clinician': signature.print_name.name, 'addenda': addenda.get(signature.dictation_id)}
+    first = signature.dictation.adds_to
+    if first is not None:
+        link = getattr(first, 'link', None)
+        row['adds_to'] = {'title': compose.signed_title(first.signature), 'signed': printzone.stamp(first.signed_at),
+                          'href': f'/#doc/{link.revision.encounter_id}' if link else f'/signed/{first.pk}/pdf'}
     current = compose.signed(signature)
     if current is not None:
         row.update({name: compose.shown(name, current.fields[name]) for name in compose.REQUIRED},
@@ -64,11 +69,13 @@ def index(request):
     found, before = paging.older_than(documents(workspace), request.GET.get('before'))
     if found is None:
         raise Http404()
-    found = list(found.select_related('dictation', 'draft', 'print_name').prefetch_related('draft__edits')
+    found = list(found.select_related('draft', 'print_name', 'dictation__adds_to__signature',
+                                      'dictation__adds_to__link__revision').prefetch_related('draft__edits')
                  .order_by('-created_at', '-pk')[:PAGE_ROWS + 1])
     shown = found[:PAGE_ROWS]
     try:
-        rows = [_row(signature) for signature in shown]
+        addenda = views.addenda([signature.dictation_id for signature in shown])
+        rows = [_row(signature, addenda) for signature in shown]
         _recorded(request, reads.LIST, workspace.pk, {
             'before': before, 'dictations': [str(row['id']) for row in rows]}, count=len(rows), as_of=as_of)
     except printzone.ZoneUnavailable:

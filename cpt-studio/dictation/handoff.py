@@ -83,7 +83,7 @@ from studio import models as studio_models
 from studio.fable import document as fable_document
 
 from . import access, compose, printzone
-from .models import Dictation, DictationLink, NoteDraft, NoteEdit, NoteSignature
+from .models import Dictation, DictationLink, NoteDraft, NoteSignature
 from .render import note_document
 
 log = logging.getLogger(__name__)
@@ -277,15 +277,10 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
 
 
 def coding_context(dictation, signature) -> tuple:
-    """(service_date, insurance) of a signed note, as they stood at signing (V1-D-19: the typed form as started with every
-    `field` act applied, in their order): the dictation's typed form and the signed draft's acts are append-only, so they
-    read the same at any later tick."""
-    typed = dict(dictation.typed or {})
-    for op in NoteEdit.objects.filter(draft_id=signature.draft_id).order_by('id').values_list('op', flat=True):
-        if isinstance(op, dict) and op.get('op') == 'field' and op.get('field') in compose.FIELDS:
-            typed[op['field']] = op.get('value', '')
-    service = typed.get('date_of_service', '')
-    return (service if not compose.field_problem('date_of_service', service) else ''), typed.get('insurance', '')
+    """(service_date, insurance) of a signed note, as they stood at signing (V1-D-19; compose.signed_fields)."""
+    typed = compose.signed_fields(dictation, signature)
+    service = typed['date_of_service']
+    return (service if not compose.field_problem('date_of_service', service) else ''), typed['insurance']
 
 
 def _able_doctor():

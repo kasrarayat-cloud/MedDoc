@@ -12,7 +12,7 @@ doctor's applied. It holds:
                 page 1 and in every running header of the PDF and the Word file, and never in the coding text;
     'header'    the lines under the title, each {'key', 'label', 'text'}, its key one of HEADER_KEYS, each at most once,
                 the date of service and the clinician required; the clinician's text is the name to print and nothing
-                else;
+                else; 'addendum_to', an addendum's alone, names the signed document it adds to;
     'sections'  the body in order, each {'title', 'numbered', 'columns', 'rows', 'items'}: 'columns' its table's column
                 titles and 'rows' that table's rows, each a list of one text per column, '' an empty cell (both empty
                 where it holds no table); then 'items', the paragraphs printed after the table, numbered from 1 when
@@ -54,7 +54,7 @@ from .. import printzone
 VERSION = 'note-document@4'
 NOTE_VERSION = 1  # the signed note's own version: a signed note is never changed
 IDENTITY_KEYS = ('patient', 'date_of_birth')
-HEADER_KEYS = ('date_of_service', 'place_of_service', 'clinician', 'referring_clinician')
+HEADER_KEYS = ('date_of_service', 'place_of_service', 'clinician', 'referring_clinician', 'addendum_to')
 REQUIRED_HEADER_KEYS = ('date_of_service', 'clinician')
 ROW_SEPARATOR = '; '  # between a row line's cells
 NAME_TO_PRINT_MAX = 120
@@ -109,7 +109,7 @@ class NoteDocument:
     letterhead: str  # Workspace.name
     title: str
     identity: tuple  # (Line patient, Line date_of_birth): page 1 and every running header; never the coding text
-    header: tuple  # Lines: date of service, place of service, clinician, referring clinician (as composed)
+    header: tuple  # Lines: date of service, place of service, clinician, referring clinician, addendum to (as composed)
     sections: tuple
     signature_line: str  # "Electronically signed by <name to print> on 14 Jan 2027 at 9:30 PM PST"
     signed_day: str  # "14 Jan 2027": the print zone's date of the signing (the footers' date)
