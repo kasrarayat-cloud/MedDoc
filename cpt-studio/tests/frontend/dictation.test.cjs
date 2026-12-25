@@ -5565,12 +5565,17 @@ test('one Save at a time: no box takes typing while it is out, and what came of 
     await answered(answer);
     assert.equal(flow.said('passkeysError'), words);
   }
-  await at('#practice');
-  type(flow, 'fax', '7');
-  enterIn(flow, 'fax');
-  await settle(20);
-  await answered({ status: 401, body: { error: 'signed_out', reason: 'idle' } });
-  assert.deepEqual([flow.screen.main.innerHTML, D.page.notice, asksToStay()], ['', '', false]);
+  for (const screen of ['#practice', '#passkeys']) {
+    const ended = await atPractice();
+    type(ended, 'fax', '7');
+    ended.answer = () => ({ hold: true });
+    enterIn(ended, 'fax');
+    await settle(20);
+    await at(screen);
+    ended.status.textContent = '';
+    await answered({ status: 401, body: { error: 'signed_out', reason: 'idle' } });
+    assert.deepEqual([ended.screen.main.innerHTML, D.page.notice, ended.status.textContent, asksToStay()], ['', '', '', false], screen);
+  }
 });
 
 test('what is typed in Practice details and not saved is kept, asked about, and never takes back what another window set', async () => {
