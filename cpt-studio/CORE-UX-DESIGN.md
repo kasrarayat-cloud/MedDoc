@@ -401,8 +401,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   not name when it was opened - or, of an act without a dialog, the page it was pressed on. A document's row, in every
   list: "Addendum signed {when}", drawn by the stylesheet from `data-addendum` as the upload time is from `data-uploaded`,
   so no search reads it. The Overview's `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the
-  shell has `#signedNav`: how many documents have an addendum signed in the last 7 days, or since the member's previous
-  sign-in where that is longer ago, the newest five and when each was signed; nothing when there is none. Both notices open
+  shell has `#signedNav`: how many documents have an addendum signed in the last {n} days, the newest five and when each was
+  signed; nothing when there is none. It looks back to the member's newest sign-in at least seven days old, or seven days
+  where there is none, so each is told of for seven days from their first sign-in after it was signed. Both notices open
   the others they were given ("and 4 more") in a `<details>` beside their `role="status"`, never in it, or all would be
   spoken at once; what is beyond those is a number, for the addenda with a link to `/signed/`. The export dialog of a
   dictated note reads the document again as it opens, so a report made before an addendum is not handed out as the current

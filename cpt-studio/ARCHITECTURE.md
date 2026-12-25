@@ -1282,8 +1282,8 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   other document's requests are byte for byte what they were. An addendum is never coded by itself: the page of the
   coded document says when one was signed and that the codes are made without it (`customer.addenda`), at its head and in
   the review dialog. So does whatever leads the person who bills to that document or away from it: its row in every
-  list, the Overview for those signed in the last seven days, or since their previous sign-in where that is longer ago
-  (`customer.addenda_since`, `added_to_since`: one read of the addenda, and the rows by the ids it gives), and each report
+  list, the Overview for seven days from their first sign-in after it was signed (`customer.addenda_since`,
+  `added_to_since`: one read of the addenda, and the rows by the ids it gives), and each report
   made from then on (5.8). None of it changes a code or refuses an act: the practice decides. Of one the codes were made
   with, by the act below, none of that is said any more (`customer.addenda_left_out`). Dictation Studio and `/signed/`
   lead from either to the other, and the page of a signed document names to its doctor alone the addenda they have begun

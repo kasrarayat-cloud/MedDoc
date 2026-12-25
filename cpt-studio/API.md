@@ -176,10 +176,11 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
   running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
 - `addenda` (an addendum to a signed document, ruling DA-18): the documents to whose dictated note an addendum was signed
-  in the last seven days, or since that same previous sign-in where that is longer ago, whatever their coding rounds did
-  since: the one with the newest addendum first, one page of at most 50 rows, its total always given. The answer has one
-  key more, `since_days`: 7, or null where it goes back to the previous sign-in. The Overview asks for it where the
-  practice has signed documents.
+  since the member's newest sign-in at least seven days old, or in the last seven days where there is none, whatever
+  their coding rounds did since: the one with the newest addendum first, one page of at most 50 rows, its total always
+  given. So each addendum is told of for seven days from the member's first sign-in after it was signed. The answer has
+  one key more, `since_days`: in how many days all of it was signed, seven or more, a day begun counted as one. The
+  Overview asks for it where the practice has signed documents.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
   whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
   or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.

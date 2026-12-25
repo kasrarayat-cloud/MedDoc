@@ -1585,10 +1585,10 @@ function finishedMarkup(rows, total) {
   return sinceMarkup('circle-check', rows, total, count => `${count === 1 ? 'One coding review' : `${count} coding reviews`} finished since your previous sign-in.`);
 }
 
-// The documents to whose dictated note an addendum was signed (list=addenda), with when the newest was: in the server's
-// `days`, or since the previous sign-in where it says none. The practice's signed documents name every one.
+// The documents to whose dictated note an addendum was signed (list=addenda) in the server's `days`, seven or more, with
+// when the newest was. The practice's signed documents name every one.
 function addendaMarkup(rows, total, days) {
-  const time = Number.isInteger(days) ? `in the last ${plural(days, 'day', 'days')}` : 'since your previous sign-in';
+  const time = `in the last ${days} days`;
   const states = objects(rows).map(row => row.state);
   const coded = states.some(name => name === 'reviewed' || QUEUE_STATES.has(name));
   return sinceMarkup('info', rows, total, count => (count === 1

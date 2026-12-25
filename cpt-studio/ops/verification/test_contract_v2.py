@@ -35,7 +35,7 @@ SIGNED_ADDENDA = {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}
 ADDENDA = {'addenda': SIGNED_ADDENDA, 'addenda_coded': SIGNED_ADDENDA, 'can_code_addenda': 'boolean',
            'own_note': 'string'}
 ADDENDUM_SIGNED = {'addendum_signed': 'string?'}
-SINCE_DAYS = {'since_days': 'integer?'}  # and the answer's of ?list=addenda
+SINCE_DAYS = {'since_days': 'integer'}  # and the answer's of ?list=addenda
 
 
 def literal(path, name):
@@ -287,13 +287,14 @@ class ContractTests(unittest.TestCase):
         self.assertIn('adds addendum_signed', CONTRACT['about'])
 
     def test_the_list_of_the_addenda_says_how_far_it_looks_back(self):
-        # ruling DA-18: its days, or null for since the previous sign-in; no other list is served the key
+        # ruling DA-18: its days, always a number; no other list is served the key
         page = {'encounters': [], 'next': None, 'total': 0, 'workspace': 'fa000000-0000-4000-8000-000000000002'}
         self.assertEqual(CONTRACT['list']['optional'], SINCE_DAYS)
         self.assertNotIn('since_days', CONTRACT['list']['keys'])
-        for more in ({}, {'since_days': 7}, {'since_days': None}):
+        for more in ({}, {'since_days': 7}, {'since_days': 15}):
             self.assertEqual(sc.shape_problems({**page, **more}, CONTRACT['list']), [], more)
-        self.assertTrue(sc.shape_problems({**page, 'since_days': '7'}, CONTRACT['list']))
+        for wrong in ('7', None):
+            self.assertTrue(sc.shape_problems({**page, 'since_days': wrong}, CONTRACT['list']), wrong)
         denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
         self.assertNotIn('since_days', denylist['forbidden_keys'])
         for named in ('?list=addenda', 'since_days'):

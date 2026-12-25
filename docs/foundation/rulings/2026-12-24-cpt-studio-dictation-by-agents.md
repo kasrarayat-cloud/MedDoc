@@ -124,7 +124,8 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   nothing new. Approvals stay with the review they were given on, so the new codes need their own. It is the same document, charged once.
   Afterwards the page, the report and the Excel file say the codes were made from the note and its addendum, and only an addendum signed
   later is told of as left out. Where the coding asks a question, the note's own doctor reads beside it that an answer can also go into the
-  record of the note, by an addendum.
+  record of the note, by an addendum. The start page's time is this from now on: it tells a member of an addendum for seven days from their
+  first sign-in after it was signed, so nobody who comes back after a longer absence is told only once.
 - *DA-19. A signed document carries its practice's letterhead, and an owner of the account sets it.* Under the practice's name, on page 1 of
   the PDF and the Word file, stand its address (at most three lines), its phone and its fax, each only where one is given; a logo is not
   built. Every change is kept as a new entry: the latest is in force, each signature names the entry it printed, and a document already signed

@@ -393,10 +393,11 @@ def encounters(request):
                 raise ApiError(400, LIST_CURSOR_UNREADABLE)
         if before is not None:
             _later_page_counted(request, membership)
-        # release 4 (lane SV; CONTRACT J7): the finished list's bound - and the addenda's, where it is the earlier one
-        since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request))
-                 if which in customer.LISTS_SINCE else None)
         as_of = timezone.now()
+        # release 4 (lane SV; CONTRACT J7): the finished list's bound - and the addenda's, a sign-in some days old
+        by = as_of - timedelta(days=customer.ADDENDA_DAYS) if which == customer.LIST_ADDENDA else None
+        since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request), by)
+                 if which in customer.LISTS_SINCE else None)
         page = customer.list_page(membership, which, before, since=since, now=as_of, state=state,
                                   sort=sort or customer.DEFAULT_SORT, position=position)
         shown = [row['id'] for row in page['encounters']]

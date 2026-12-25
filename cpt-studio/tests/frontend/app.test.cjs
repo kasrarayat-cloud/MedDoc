@@ -11160,10 +11160,10 @@ test('the Overview names the documents an addendum was signed to of late: how ma
   assert.deepEqual(texts(box, 'details'), [...said(rows.slice(5)), 'and 2 more in Signed documents']);
   assert.deepEqual(box.all('li a').map(link => link.attr('href')), [...rows.map(row => `#doc/${row.id}`), '/signed/'], 'each leads there; the signed documents name the rest');
   assert.equal(box.one('[role="status"] details'), null);
-  // the days are the server's, or none; and what was made without them is the codes, a coding review, or nothing
+  // the days are the server's; and what was made without them is the codes, a coding review, or nothing
   const row = state => ({ ...rows.find(item => item.state === state), addendum_signed: null });
   const one = (state, days) => dom(app.addendaMarkup([row(state)], 1, days));
-  for (const [state, days, words] of [['ready', null, 'since your previous sign-in. Its codes are made without it.'], ['reviewed', 1, 'in the last 1 day. Its codes are made without it.'],
+  for (const [state, days, words] of [['ready', 7, 'in the last 7 days. Its codes are made without it.'], ['reviewed', 15, 'in the last 15 days. Its codes are made without it.'],
     ['no_codes', 7, 'in the last 7 days. The coding review is made without it.'], ['processing', 7, 'in the last 7 days. The coding review is made without it.'], ['failed', 7, 'in the last 7 days.']]) {
     assert.equal(one(state, days).one('strong').text, `One document has an addendum signed ${words}`, state);
   }

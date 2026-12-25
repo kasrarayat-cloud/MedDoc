@@ -490,13 +490,13 @@ def document_kind(encounter, has_file=None) -> str:
 #   Processing or Could not finish. With no previous sign-in to read (a first sign-in, or a session whose own sign-in
 #   row names no reference) the list is empty: it claims nothing. The documents list's shape, order and cursor, 50 rows a
 #   page, its total on a first page.
-# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed in the last
-#   ADDENDA_DAYS days, or since the member's previous sign-in where that is longer ago (addenda_since): an approved
-#   document waits in no list, and an idle session soon ends, so since the sign-in alone it would be told of once.
-#   Whatever their coding rounds did since, for no round reads an addendum. The one with the newest addendum first,
-#   however old the document; one page as recent is, of at most 50 rows, with its total and since_days, how many days
-#   it looks back: null for since the previous sign-in. Read from the addenda (added_to_since): order, total and the
-#   rows' ids in one statement, the rows then by those ids.
+# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed since the
+#   member's newest sign-in at least ADDENDA_DAYS days old, or in the last ADDENDA_DAYS days where there is none
+#   (addenda_since): an approved document waits in no list, and an idle session soon ends, so an addendum is told of for
+#   that long from the member's first sign-in after it was signed. Whatever their coding rounds did since, for only a
+#   person has an addendum read. The one with the newest addendum first, however old the document; one page as recent
+#   is, of at most 50 rows, with its total and since_days, in how many days all of it was signed. Read from the addenda
+#   (added_to_since): order, total and the rows' ids in one statement, the rows then by those ids.
 # - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
 #   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
 #   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
@@ -520,7 +520,7 @@ LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT = 'documents', 'queue', 'recent'
 LIST_FINISHED = 'finished'  # release 4 (lane SV; CONTRACT J7)
 LIST_ADDENDA = 'addenda'  # ruling DA-18
 LIST_NAMES = (LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT, LIST_FINISHED, LIST_ADDENDA)
-LISTS_SINCE = (LIST_FINISHED, LIST_ADDENDA)  # their bound is read from the member's previous sign-in
+LISTS_SINCE = (LIST_FINISHED, LIST_ADDENDA)  # their bound is read from the member's sign-ins
 LISTS_OF_ONE_PAGE = (LIST_RECENT, LIST_ADDENDA)  # no cursor is written for one or read
 ADDENDA_DAYS = 7  # list=addenda tells of a signed addendum at least this long
 LIST_PAGE_ROWS, LIST_RECENT_ROWS = 50, 5
@@ -577,7 +577,7 @@ def list_rows_of(found) -> list:
     return out
 
 
-def previous_sign_in(user, sign_in_ref):
+def previous_sign_in(user, sign_in_ref, by=None):
     """When ``user`` signed in before the sign-in of the session carrying ``sign_in_ref`` (CONTRACT J7: list=finished's
     bound), or None: no such sign-in, no reference, or a reference no sign-in row of the account carries. Read from the
     sign-in records, B1's LoginAttempt rows (no new model): the account's successful sign-ins - signed_in, at the cpt
@@ -586,7 +586,8 @@ def previous_sign_in(user, sign_in_ref):
     successful sign-ins. One statement, each part a LIMIT 1 read in the order of studio_login_name_signed_in (the
     name's successful sign-ins by time), the name written as a one-value array, as latest_sign_ins reads it (models'
     LoginAttemptQuerySet: a name holding most of the table cannot turn the plan into a scan). The rows a name keeps
-    are an account's own (maintenance hashes only names that match no account)."""
+    are an account's own (maintenance hashes only names that match no account). ``by`` (list=addenda's): the newest of
+    them made by then, asked in that statement."""
     if sign_in_ref is None:
         return None
     meta = models.LoginAttempt._meta
@@ -595,14 +596,16 @@ def previous_sign_in(user, sign_in_ref):
     username, created_at, succeeded, door, ref = (quote(meta.get_field(name).column)
                                                   for name in ('username', 'created_at', 'succeeded', 'door',
                                                                'sign_in_ref'))
+    until = f'AND earlier.{created_at} <= %s ' if by is not None else ''
     with connection.cursor() as cursor:
         cursor.execute(f'SELECT earlier.{created_at} FROM {table} AS earlier WHERE earlier.{succeeded} '
                        f'AND earlier.{username} = ANY(ARRAY[%s]) AND (earlier.{door} = %s OR earlier.{door} IS NULL) '
                        f'AND earlier.{created_at} < (SELECT own.{created_at} FROM {table} AS own WHERE own.{succeeded} '
                        f'AND own.{username} = ANY(ARRAY[%s]) AND own.{ref} = %s '
-                       f'ORDER BY own.{username} DESC, own.{created_at} DESC LIMIT 1) '
+                       f'ORDER BY own.{username} DESC, own.{created_at} DESC LIMIT 1) {until}'
                        f'ORDER BY earlier.{username} DESC, earlier.{created_at} DESC LIMIT 1',
-                       [str(user.username), request_meta.CPT, str(user.username), str(sign_in_ref)])
+                       [str(user.username), request_meta.CPT, str(user.username), str(sign_in_ref),
+                        *([by] if until else ())])
         found = cursor.fetchone()
     return found[0] if found is not None else None
 
@@ -619,11 +622,12 @@ def finished_since(queryset, since):
     return queryset.alias(finished_since=Subquery(latest, output_field=BooleanField())).filter(finished_since=True)
 
 
-def addenda_since(previous, now) -> tuple:
-    """(what list=addenda looks back to, how many days that is): ADDENDA_DAYS before ``now``, or ``previous``, the member's
-    previous sign-in, and None where that is the earlier of the two."""
-    days = now - timedelta(days=ADDENDA_DAYS)
-    return (previous, None) if previous is not None and previous < days else (days, ADDENDA_DAYS)
+def addenda_since(signed_in, now) -> tuple:
+    """(what list=addenda looks back to, how many days that is, a day begun counted as one): ``signed_in``, the member's
+    newest sign-in at least ADDENDA_DAYS old, or ADDENDA_DAYS before ``now`` where there is none. So each addendum is told
+    of for ADDENDA_DAYS from the member's first sign-in after it was signed, however often they signed in since."""
+    since = signed_in or now - timedelta(days=ADDENDA_DAYS)
+    return since, -((since - now) // timedelta(days=1))
 
 
 def added_to_since(workspace_id, since) -> list:
@@ -778,7 +782,7 @@ def list_page(membership, which, before=None, *, since=None, now=None, state=Non
     the cursor the page starts after (None: the first page; never for LISTS_OF_ONE_PAGE) - both read by the API before
     this, which refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or
     None}; for list=addenda, addenda_page's.
-    Release 4 (lane SV): ``since``, the member's previous sign-in, bounds LISTS_SINCE (None: an empty list=finished, and
+    Release 4 (lane SV): ``since``, a sign-in of the member's, bounds LISTS_SINCE (None: an empty list=finished, and
     list=addenda's days alone, which end ``now``); for the documents list, ``state`` (None, or one of FILTER_STATES)
     filters it and ``sort`` (one of LIST_SORTS) orders it; a later sorted page starts after ``position``,
     sorted_position's reading of ``before`` (read here when not given). With neither, a page is read exactly as release
