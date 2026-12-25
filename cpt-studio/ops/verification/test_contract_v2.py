@@ -32,7 +32,8 @@ ENCOUNTER = CONTRACT['encounter']['keys']
 PLACES = {'places': {'items': {'items': 'integer', 'nullable': True}}}  # release 5.1's: a page note's optional key
 # ruling DA-18's: the document block's optional keys, a list row's
 SIGNED_ADDENDA = {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}
-ADDENDA = {'addenda': SIGNED_ADDENDA, 'addenda_coded': SIGNED_ADDENDA, 'can_code_addenda': 'boolean'}
+ADDENDA = {'addenda': SIGNED_ADDENDA, 'addenda_coded': SIGNED_ADDENDA, 'can_code_addenda': 'boolean',
+           'own_note': 'string'}
 ADDENDUM_SIGNED = {'addendum_signed': 'string?'}
 SINCE_DAYS = {'since_days': 'integer?'}  # and the answer's of ?list=addenda
 
@@ -252,7 +253,8 @@ class ContractTests(unittest.TestCase):
 
     def test_an_addendum_adds_its_address_and_its_time_to_the_document_it_adds_to(self):
         # ruling DA-18: served on a dictated note with signed addenda, those its codes were made without and those they
-        # were made with, and on no other document; the offer to code it with them only where it is made
+        # were made with, and on no other document; the offer to code it with them only where it is made, and the
+        # note's address only to its own doctor, where the coding asks a question
         self.assertEqual(ENCOUNTER['document']['optional'], ADDENDA)
         self.assertFalse(set(ADDENDA) & set(ENCOUNTER['document']['keys']))
         addenda = SIGNED_ADDENDA

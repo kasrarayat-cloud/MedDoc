@@ -547,7 +547,7 @@ before anything is read.
  document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion,
             page_check: {state, pages | null, text | null, warnings: [{kind, pages[], text}]} | null,
             addenda: [{id, signed | null}] (or absent), addenda_coded: [{id, signed | null}] (or absent),
-            can_code_addenda: true (or absent)},
+            can_code_addenda: true (or absent), own_note (or absent)},
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
@@ -858,6 +858,9 @@ round).
   shown is then the note's and after it that of each of them. `document.can_code_addenda` is true where that is offered:
   to an owner or reviewer, for a document with `addenda` whose latest coding review runs no more and that the specialty
   check did not stop, and to no automated agent on real documents. It is absent everywhere else.
+- `document.own_note` (ruling DA-18): where the coding asks a question about a dictated note, that note's id, for its own
+  doctor alone and while they may dictate: `/dictation/#add/<own_note>` begins an addendum to it, by which an answer goes
+  into the record. It is absent everywhere else, and `record.json` holds neither it nor `can_code_addenda`.
 - `document.view_conversion` (integrated refutation rounds 1 and 2, viewer-0 and viewer-1) names the stored conversion
   a Word document's view serves: a UUID derived with the site's key from the document and the stored file's name -
   never the file's bytes, a hash of them or any words. It is that of the newest round that stored one, none once a

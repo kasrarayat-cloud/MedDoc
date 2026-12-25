@@ -110,7 +110,8 @@ DA-18: the button in the notice, the box before it counts, what is sent, the not
 with, and the review's own words) moved app.js to 17,400 B in the open, with its page change: +743 B by WhiteNoise
 (101,141 B from 100,398 B) and +742 B by node's gzip-9 (101,312 B from 100,570 B, v22.22.0) over the file before it,
 which sat 73 B under the early gate - binding 101,643 B, early 101,443 B: node's measure plus D782's 64 B and the rest
-of a round hundred. styles.css (+79 B: the notice's layout) keeps its budget.
+of a round hundred. styles.css (+79 B: the notice's layout) keeps its budget. The line beside a question for the note's
+own doctor (+84 B by WhiteNoise, 101,225 B; +90 B by node's gzip-9, 101,402 B) keeps app.js's.
 The early warning is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record
 (tests/frontend/static-weight.json), so the two gates cannot drift apart. A baseline not yet recorded fails here and
 there: the gate is closed until release 3's own file has been measured (from its blob, never from a later tree).

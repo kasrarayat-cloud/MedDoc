@@ -57,6 +57,7 @@ from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
 
+from dictation import access as dictation_access
 from dictation import handoff
 
 from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
@@ -555,11 +556,19 @@ def encounter_detail(request, encounter_id):
     """The document as the page shows it, recorded as member.detail on every call - except the page's poll while coding
     runs (X-CPT-Poll: 1), which writes at most one row per sign-in and document a minute (read_audit.detail_seen_recently;
     TEC-9 (4)). Who opens it is the request's user, already read by the sign-in: the actions offered need it (an agent
-    is never offered an approval the decision refuses, release 3's decisions-6 U-FIX) and read no statement for it."""
+    is never offered an approval the decision refuses, release 3's decisions-6 U-FIX) and read no statement for it.
+    Where the coding asks a question about a dictated note, the note's own doctor is told of the note (own_note), while
+    they may dictate: an answer can go into the record too, by an addendum, which is theirs alone to make."""
     encounter, membership = _scoped(request, encounter_id, read_audit.MEMBER_DETAIL)
     if not (request_meta.is_poll(request) and read_audit.detail_seen_recently(request, encounter.pk)):
         _recorded(request, read_audit.MEMBER_DETAIL, workspace_id=encounter.workspace_id, encounter_ids=[encounter.pk])
-    return JsonResponse(customer.encounter_json(encounter, membership, user=request.user))
+    shown = customer.encounter_json(encounter, membership, user=request.user)
+    document = shown['document']
+    if shown['questions'] and (document['kind'], document['name']) == (models.SourceRevision.PASTE, customer.DICTATED):
+        note = customer.signed_note(encounter).dictation
+        if (note.author_id, note.adds_to_id) == (request.user.pk, None) and dictation_access.on_for(membership):
+            document['own_note'] = str(note.pk)
+    return JsonResponse(shown)
 
 
 # release 3 (R3-14; ruling D-X-64): api._service_date reads an empty value as no date, which a correction may not be

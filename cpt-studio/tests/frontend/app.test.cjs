@@ -1108,6 +1108,21 @@ test('the notice offers to code the note again with every addendum, where the se
   assert.match(fs.readFileSync(STYLES, 'utf8'), /#addendaNotice\{flex-wrap:wrap\}/, 'on a phone the button stands below the words');
 });
 
+test('beside a question the note\'s own doctor reads that an answer can go into the record too, with the way to an addendum', () => {
+  const doc = dictatedDoc([], [], {}, 'encounter-awaiting-answer.json');
+  const plain = app.questionsPanel(doc, ui(doc));
+  assert.equal(dom(plain).all('.questions-head p').length, 1);
+  doc.document.own_note = ADDED[0];
+  assert.deepEqual(contractProblems(doc, CONTRACT.encounter, 'doc'), []);
+  const head = dom(app.questionsPanel(doc, ui(doc))).one('.questions-head');
+  assert.equal(head.all('p')[1].text, 'An answer can also go into the record of your note: add an addendum.');
+  assert.deepEqual(head.all('a').map(link => [link.text, link.attr('href')]), [['add an addendum', `/dictation/#add/${ADDED[0]}`]]);
+  for (const other of [undefined, null, true, 'x', `${ADDED[0]}"`]) {
+    doc.document.own_note = other;
+    assert.equal(app.questionsPanel(doc, ui(doc)), plain, String(other));
+  }
+});
+
 test('Code again asks first, naming what becomes of the codes and of an approval, and sends the review and the addenda the page showed', async () => {
   const [first, second] = LATER;
   const asked = async (doc, answers, then = async () => {}) => {

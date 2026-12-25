@@ -468,7 +468,8 @@ Right, top to bottom:
   when offered. Phase titles: Waiting to start, Reading your document, Checking the codes a second time, Coding review
   finished, The coding review could not finish, The coding review was stopped.
 - `section#questionsPanel` ("Questions for you") - one `.question-row[data-question]` per question with a labelled
-  `<textarea>`, and `#sendAnswers`.
+  `<textarea>`, and `#sendAnswers`. The doctor who dictated and signed the note reads above them that an answer can also go
+  into the record of the note, with a link that begins an addendum to it (`document.own_note`; ruling DA-18).
 - `ol#codesList > li.code-row[data-line][data-code][data-status]` (id `code-<line>`; one row per line, so two lines of
   one code are two rows) - `.code-number`, `.code-units` ("1 unit", "2 units", "0 units" as the coding review wrote it,
   or "Units not given" when it gave none), `.code-modifiers` ("No modifier" for none, "Modifier XS", "Modifiers 25, 59",

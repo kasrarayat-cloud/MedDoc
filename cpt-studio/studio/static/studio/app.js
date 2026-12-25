@@ -1962,9 +1962,11 @@ function questionsPanel(doc, ui = {}) {
       + '</li>';
   }).join('');
   const useAll = questions.filter(question => foundOf(question)?.state === 'found').length > 1 ? '<button type="button" class="button secondary" data-action="use-all">Use all found answers</button>' : '';
+  const own = doc.document?.own_note;  // the note, for its own doctor alone
+  const ownLine = UUID.test(own) ? `<p>An answer can also go into the record of your note: <a href="/dictation/#add/${own}">add an addendum</a>.</p>` : '';
   const note = sendNote(doc, ui, 'answers');
   const send = editable ? `<p class="form-error" id="answersError" role="alert"${note ? '' : ' hidden'}>${escapeHtml(note)}</p><div class="questions-actions">${useAll}<button type="button" class="button primary" id="sendAnswers" data-action="send-answers">Send answers ${icon('arrow')}</button><p>Your answers start a new coding review of the whole document. Its codes replace these when it finishes, and decisions on these codes do not carry over.</p></div>` : '';
-  return `<section class="questions-panel" id="questionsPanel" aria-labelledby="questionsTitle"><div class="questions-head">${icon('help')}<div><h2 id="questionsTitle">Questions for you</h2><p>${escapeHtml(questionsLead(questions.length, editable, busy))}</p></div></div><ol class="question-list">${rows}</ol>${send}</section>`;
+  return `<section class="questions-panel" id="questionsPanel" aria-labelledby="questionsTitle"><div class="questions-head">${icon('help')}<div><h2 id="questionsTitle">Questions for you</h2><p>${escapeHtml(questionsLead(questions.length, editable, busy))}</p>${ownLine}</div></div><ol class="question-list">${rows}</ol>${send}</section>`;
 }
 
 // Release 3 (D-X-73).

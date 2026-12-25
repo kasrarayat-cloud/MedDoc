@@ -503,6 +503,45 @@ class ToldOnceCodedTests(CodedAgainCase):
         self.assertEqual((block['addenda_coded'], 'addenda' in block, 'can_code_addenda' in block), (named, False, False))
 
 
+class AnAnswerForTheRecordTests(CodedAgainCase):
+    """Where the coding asks a question, the note's own doctor is told that an answer can go into the record too, by an
+    addendum, which is theirs alone to make: document.own_note names the note."""
+
+    def own(self, encounter, client=None):
+        return self.page(encounter, client)['document'].get('own_note')
+
+    def test_its_own_doctor_alone_is_told_and_only_where_there_is_a_question(self):
+        document, note, _addenda = coded(self.membership, questions=[QUESTION])
+        self.assertEqual(self.own(document), str(note.pk))
+        self.assertIsNone(self.own(coded(self.membership)[0]))  # nothing is asked
+        for colleague, _membership in (ds.reviewer(self.practice), ds.owner(self.practice), ds.viewer(self.practice),
+                                       ds.agent(self.practice)):
+            self.assertIsNone(self.own(document, ds.doctor_client(colleague)))
+        with mock.patch.object(customer, 'withdrawn_ids', return_value=frozenset({uuid.uuid4()})):  # read by name
+            self.assertNotIn('own_note', record_bundle.record_json(document, self.membership)['document']['document'])
+        alone = f.encounter(self.practice, self.user)  # an addendum a release before addenda coded has none of its own
+        ds.handed_over(signed(self.membership, FIRST, 1, note), f.paste(alone, self.user, FIRST))
+        r.write_round(alone, codes=[], questions=[QUESTION])
+        self.assertIsNone(self.own(alone))
+
+    def test_while_they_may_dictate(self):
+        document, note, _addenda = coded(self.membership, questions=[QUESTION])
+        ds.set_access(self.practice, False)
+        self.assertIsNone(self.own(document))
+        ds.set_access(self.practice, True)
+        self.assertEqual(self.own(document), str(note.pk))
+        house.Membership.objects.filter(pk=self.membership.pk).update(role=house.Membership.VIEWER)
+        self.assertIsNone(self.own(document))
+
+    def test_a_document_no_dictation_made_is_asked_nothing_more(self):
+        for made in (f.paste, f.upload):
+            encounter = f.encounter(self.practice, self.user)
+            made(encounter, self.user)
+            r.write_round(encounter, codes=[], questions=[QUESTION])
+            with mock.patch.object(customer, 'signed_note', side_effect=AssertionError('asked')):
+                self.assertIsNone(self.own(encounter))
+
+
 class SaidInTheReportTests(SimpleTestCase):
     def test_what_its_codes_were_made_with_and_what_they_were_made_without(self):
         first, second, third, untold = ({'id': stamp, 'signed': stamp} for stamp in (
