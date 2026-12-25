@@ -106,7 +106,7 @@ async function open(context, hash = '#documents') {
   const finished = failed => async request => {
     const call = calls.find(item => item.request === request);
     if (!call) return;
-    if (failed) call.failed = true;
+    if (failed) Object.assign(call, { failed: true, cancelled: request.failure()?.errorText === 'net::ERR_ABORTED' });
     else {
       try {
         Object.assign(call, { status: (await request.response())?.status(), body: (await request.sizes()).responseBodySize });
@@ -964,7 +964,11 @@ test('V16, I2-1: a Word document opened again while a later round stores its own
       const first = views[0];
       assert.deepEqual([first.condition, first.status], order === 'the view first' ? [`"${firstTag}"`, 304] : [`"${firstTag}"`, 200],
         `${order}: the click's view, with the kept tag`);
-      assert.ok(views.slice(1).every(call => call.status === 200 && call.body > 0), `${order}: asked again, the new bytes`);
+      // a viewer redrawn for a newer conversion lets go of a download it has read to its end, which the browser may still
+      // count as cancelled: what counts is the document that stands there once the page has come to rest
+      assert.ok(views.slice(1).every(call => call.cancelled || (call.status === 200 && call.body > 0)), `${order}: asked again, the new bytes`);
+      await page.waitForFunction(line => state.viewer?.mode === 'pdf' && state.viewer.conversion === state.doc?.document?.view_conversion
+        && [...document.querySelectorAll('#documentViewer .pdf-text')].some(layer => layer.textContent.includes(line)), RECONVERTED_LINE, { timeout: 15000 });
       const shown = await page.evaluate(view => ({ conversion: state.doc.document.view_conversion, viewer: state.viewer?.conversion,
         kept: state.keptViews.get(view)?.tag || '' }), viewOf(WORD));
       assert.equal(shown.viewer, shown.conversion, `${order}: the viewer draws the conversion the detail names`);
