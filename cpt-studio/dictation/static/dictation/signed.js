@@ -8,20 +8,23 @@
   const NOT_COPIED = 'Your browser did not allow the copy. Open the PDF or the Word file and copy the text from there.';
   const NOT_READ = 'The text could not be opened, so nothing was copied. Reload the page and try again.';
 
+  // The signed text, as the clipboard takes it.
+  async function signed(address) {
+    const answer = await fetch(address, { cache: 'no-store' });
+    if (!answer.ok || !answer.headers.get('Content-Type').startsWith('text/plain')) throw new Error(NOT_READ);
+    return new Blob([await answer.text()], { type: 'text/plain' });
+  }
+
+  // The clipboard is asked at the press itself, with the text still to come: Safari lets a page write at no later moment.
   async function copy(button) {
     const said = button.nextElementSibling;
-    let words = NOT_READ;
+    const text = signed(button.dataset.copy);
+    let words = COPIED;
     said.textContent = '';
     try {
-      const answer = await fetch(button.dataset.copy, { cache: 'no-store' });
-      if (answer.ok && answer.headers.get('Content-Type').startsWith('text/plain')) {
-        const text = await answer.text();
-        words = NOT_COPIED;
-        await navigator.clipboard.writeText(text);
-        words = COPIED;
-      }
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
     } catch {
-      // what could not be done is said beside the button
+      words = await text.then(() => NOT_COPIED, () => NOT_READ);
     }
     said.textContent = words;
   }

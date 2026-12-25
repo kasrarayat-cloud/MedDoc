@@ -39,14 +39,14 @@
     },
     "signed.js": {
       "measured": {
-        "raw": 1528,
-        "whitenoise_gzip": 795,
-        "node_gzip9": 786
+        "raw": 1801,
+        "whitenoise_gzip": 912,
+        "node_gzip9": 901
       },
       "gate": {
-        "raw": 1681,
-        "whitenoise_gzip": 875,
-        "node_gzip9": 865
+        "raw": 1982,
+        "whitenoise_gzip": 1004,
+        "node_gzip9": 992
       }
     }
   }

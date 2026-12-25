@@ -5509,8 +5509,17 @@ const COPIES = [['copied', { text: SIGNED_TEXT }, 'takes it', [SIGNED_TEXT], D.C
   ['a document that is gone', { status: 404, html: true }, 'takes it', [], D.NOT_READ_TEXT],
   ['a page instead of the text', { status: 200, html: true }, 'takes it', [], D.NOT_READ_TEXT],
   ['no connection', 'offline', 'takes it', [], D.NOT_READ_TEXT]];
-function clipboardOf(kind, copied) {
-  return kind ? { writeText: async words => { if (kind === 'refuses') throw new Error('NotAllowedError'); copied.push(words); } } : undefined;
+// a browser's own: what it is given may still be on its way, and comes as the type it is named by; `asked`, each time it is
+class ClipboardItem { constructor(parts) { this.parts = parts; } }
+globalThis.ClipboardItem = ClipboardItem;
+function clipboardOf(kind, copied, asked) {
+  return kind ? { write: async ([item]) => {
+    asked.push(Object.keys(item.parts));
+    if (kind === 'refuses') throw new Error('NotAllowedError');
+    const part = await item.parts['text/plain'];
+    assert.equal(part.type, 'text/plain');
+    copied.push(await part.text());
+  } } : undefined;
 }
 async function signedLetter() {
   const flow = await opened({ ...signable(), state: 'signed', review: { signed: true, type: LETTER },
@@ -5524,10 +5533,12 @@ test('Copy text puts the signed text on the clipboard exactly as it was signed a
   for (const [name, answer, clipboard, wanted, words] of COPIES) {
     const flow = await signedLetter();
     const copied = [];
+    const asked = [];
     const serve = respond;
-    D.env.clipboard = () => clipboardOf(clipboard, copied);
+    D.env.clipboard = () => clipboardOf(clipboard, copied, asked);
     respond = (url, init) => (url === `/signed/${DICTATION_ID}/text` ? answer : serve(url, init));
     press(flow, doing('copy-text'));
+    assert.deepEqual(asked, clipboard ? [['text/plain']] : [], 'the clipboard is asked at the press itself');
     press(flow, doing('copy-text'), 2);  // the second click of a double click
     await settle(20);
     assert.deepEqual([copied, flow.one('#done').text, D.page.screen, textReads()], [wanted, words, 'signed', 1], name);
@@ -5558,13 +5569,15 @@ test('the practice\'s signed documents: each row\'s Copy text is shown by the sc
   for (const [name, answer, clipboard, wanted, words] of COPIES) {
     const copied = [];
     const asked = [];
+    const written = [];
     const rows = [DICTATION_ID, OTHER_ID].map(id => ({ hidden: true, dataset: { copy: `/signed/${id}/text` }, nextElementSibling: { textContent: '' },
       addEventListener(event, act) { this[event] = detail => act({ detail }); } }));
     vm.runInNewContext(script, { document: { querySelectorAll: selector => (selector === '[data-copy]' ? rows : []) },
-      navigator: { clipboard: clipboardOf(clipboard, copied) },
+      navigator: { clipboard: clipboardOf(clipboard, copied, written) }, ClipboardItem, Blob,
       fetch: async (url, init) => { asked.push([url, init.cache]); if (answer === 'offline') throw new TypeError('Failed to fetch'); return fakeResponse(url, answer); } });
     assert.deepEqual([rows.map(row => row.hidden), asked], [[false, false], []], 'nothing is read until it is asked for');
     rows[1].click(1);
+    assert.deepEqual(written, clipboard ? [['text/plain']] : [], 'the clipboard is asked at the press itself');
     rows[1].click(2);
     await settle();
     assert.deepEqual([asked, copied, rows.map(row => row.nextElementSibling.textContent)],

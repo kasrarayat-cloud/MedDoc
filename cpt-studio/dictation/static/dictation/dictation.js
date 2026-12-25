@@ -3759,20 +3759,19 @@ async function savePractice() {
 
 // The signed text to the clipboard, exactly as it was signed. No page holds it: it is asked for now, where the practice
 // opens what its doctors signed, and recorded as read. Any other answer (a page to sign in on, say) is never copied.
+// The clipboard is asked at the press itself, with the text still to come: Safari lets a page write at no later moment.
 async function copyText() {
   const { nav } = page;
-  let words = NOT_READ_TEXT;
+  const signed = call(`/signed/${page.dictationId}/text`).then(async ({ response }) => {
+    if (!response.ok || !response.headers.get('Content-Type').startsWith('text/plain')) throw new Error(NOT_READ_TEXT);
+    return new Blob([await response.text()], { type: 'text/plain' });
+  });
+  let words = COPIED_TEXT;
   done('');
   try {
-    const { response } = await call(`/signed/${page.dictationId}/text`);
-    if (response.ok && response.headers.get('Content-Type').startsWith('text/plain')) {
-      const signed = await response.text();
-      words = NOT_COPIED_TEXT;
-      await env.clipboard().writeText(signed);
-      words = COPIED_TEXT;
-    }
+    await env.clipboard().write([new ClipboardItem({ 'text/plain': signed })]);
   } catch {
-    // what could not be done is said beside the button
+    words = await signed.then(() => NOT_COPIED_TEXT, () => NOT_READ_TEXT);
   }
   if (page.nav === nav) done(words);
 }
