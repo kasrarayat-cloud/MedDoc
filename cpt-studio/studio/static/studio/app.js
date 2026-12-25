@@ -1593,7 +1593,7 @@ function addendaMarkup(rows, total, days) {
   const coded = states.some(name => name === 'reviewed' || QUEUE_STATES.has(name));
   return sinceMarkup('info', rows, total, count => (count === 1
     ? `One document has an addendum signed ${time}.${madeWithout(coded && 'Its codes are', states, 'it')}`
-    : `${count} documents have addenda signed ${time}.${madeWithout(coded && 'Their codes are', states, 'them')}`),
+    : `${count} documents have addenda signed ${time}.${madeWithout(coded && 'The codes are', states, 'them')}`),
   row => (text(row.addendum_signed) ? ` · addendum signed ${row.addendum_signed}` : ''), ' in <a href="/signed/">Signed documents</a>');
 }
 

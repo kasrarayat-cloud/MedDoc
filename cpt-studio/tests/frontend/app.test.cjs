@@ -11224,7 +11224,7 @@ test('the Overview names the documents an addendum was signed to of late: how ma
   const said = some => some.map(row => `${row.title} · addendum signed ${row.addendum_signed}`);
   const texts = (box, place) => box.all(`${place} li`).map(item => item.text);
   const box = dom(app.addendaMarkup(rows, 14, 7));
-  assert.equal(box.one('[role="status"] strong').text, '14 documents have addenda signed in the last 7 days. Their codes are made without them.');
+  assert.equal(box.one('[role="status"] strong').text, '14 documents have addenda signed in the last 7 days. The codes are made without them.', 'though some of them have none');
   assert.deepEqual(texts(box, '[role="status"]'), said(rows.slice(0, 5)));
   assert.equal(box.one('details summary').text, 'and 9 more');
   assert.deepEqual(texts(box, 'details'), [...said(rows.slice(5)), 'and 2 more in Signed documents']);
