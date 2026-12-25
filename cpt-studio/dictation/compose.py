@@ -165,8 +165,9 @@ def signed_fields(dictation, signature) -> dict:
 
 def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decided=()):
     """``made`` (agents.note.read_note's, with what else is stored beside the note) kept as the live draft of ``dictation``,
-    which the caller holds locked: the older draft is replaced, and the edits of its typed header go along, as do the
-    findings ``found`` of the note ``before`` that wait on and what the doctor ``decided``."""
+    which the caller holds locked: the older draft is replaced, and the edits of its typed header go along (an addendum's
+    header is its document's), as do the findings ``found`` of the note ``before`` that wait on and what the doctor
+    ``decided``."""
     stored = {'schema': notes.SCHEMA, 'type': {key: getattr(kind, key) for key in (*TYPE_KEYS, 'specialty')}, **made}
     older = dm.NoteDraft.objects.filter(dictation_id=dictation.pk).order_by('-id').first()
     dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(replaced_at=timezone.now())
@@ -174,7 +175,7 @@ def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decid
         dictation=dictation, run=run, transcript=transcript, template_id=kind.id, template_version=kind.version,
         template_sha256=kind.sha256, answer=stored, answer_sha256=hashlib.sha256(json.dumps(
             stored, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest())
-    acts = field_acts(older.pk) if older is not None else []
+    acts = field_acts(older.pk) if older is not None and not dictation.adds_to_id else []  # an addendum's: its document's
     if found or decided:
         acts.append(({'op': 'check', 'state': 'carried', 'decided': list(decided),
                       'findings': notes.carried(found, before.note, made['note'])}, None))
@@ -302,6 +303,16 @@ def first_locked(pk, workspace_id, author_id):
 def first_document(dictation):
     """The signature of the signed document the addendum ``dictation`` adds to; None for any other dictation."""
     return dictation.adds_to.signature if dictation.adds_to_id else None
+
+
+def signed_beside(dictation) -> list:
+    """The signed texts the addendum ``dictation`` is read beside: its document's and the addenda's to it signed by now,
+    oldest first; [] for any other dictation."""
+    first = first_document(dictation)
+    if first is None:
+        return []
+    added = dm.NoteSignature.objects.filter(dictation__adds_to_id=dictation.adds_to_id).order_by('signed_at')
+    return [first.text, *added.values_list('text', flat=True)]
 
 
 def signed_title(signature) -> str:
@@ -481,15 +492,14 @@ def letterhead(workspace, details) -> dict:
 
 # --- the review page ------------------------------------------------------------------------------------------------------
 
-def _remark(current):
+def _remark(current, beside):
     """How the page shows what an agent says beside the note (a finding's sentence, what was not said): naming no vendor or
-    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words, dictated or
-    typed, hold such a name (a Dr. Claude Martin). The note, a finding's correction and the doctor's words are never
-    changed."""
+    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words, dictated, typed
+    or signed ``beside`` this note, hold such a name (a Dr. Claude Martin). The note, a finding's correction and the
+    doctor's words are never changed."""
     own = '\n'.join((current.draft.transcript.text, current.asked, (current.changed or {}).get('asked', ''),
                      *current.fields.values(), *(notes.said(section, item) for section, item in notes.lines(current.note)
-                                                 if item['by'] == notes.DOCTOR),
-                     current.adds_to.text if current.adds_to is not None else ''))
+                                                 if item['by'] == notes.DOCTOR), *beside))
     return customer.shown if customer.shown(own) == own else str
 
 
@@ -513,6 +523,8 @@ def review_payload(dictation) -> dict | None:
     if dictation.state == dm.Dictation.SIGNED:
         signature = dm.NoteSignature.objects.select_related('draft').get(dictation_id=dictation.pk)
         made = signature.draft.answer.get('type') or {'id': signature.draft.template_id}  # an earlier release's has none
+        if dictation.adds_to_id:  # whatever a release before addenda wrote it as
+            made = vars(library.ADDENDUM)
         return {'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': True, 'signature': str(signature.pk),
                 'type': {**{key: made.get(key, '') for key in TYPE_KEYS}, 'coded': made.get('coded') is True}}
     draft = live_draft(dictation)
@@ -527,7 +539,7 @@ def review_payload(dictation) -> dict | None:
     still = open_items(current, name, membership.user.get_username() if membership is not None else '', asks)
     kind, heard = draft.answer['type'] if current.adds_to is None else vars(current.kind), heard_type(dictation)
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
-    remark = _remark(current)
+    remark = _remark(current, signed_beside(dictation))
     details = practice_details(dictation.workspace_id)
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,

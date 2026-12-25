@@ -108,7 +108,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.apps import apps
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from psycopg import pq
@@ -1004,6 +1004,17 @@ def files_named_outside(scope, names) -> int:
     return sources + views
 
 
+def coded_addenda(scope) -> list:
+    """The documents outside a document's scope that an addendum to it became: only a release before addenda coded one, as
+    a document of its own. The addendum goes with the document it adds to, and what was coded from it would stand without
+    its signed record."""
+    if scope.kind != DOCUMENT:
+        return []
+    return list(dictation_models.DictationLink.objects.filter(dictation__in=dictation_ids(scope))
+                .exclude(revision__encounter__in=scope.encounters())
+                .order_by('revision__encounter').values_list('revision__encounter', flat=True))
+
+
 def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> list:
     """Every reason ``scope`` cannot be destroyed now (the install check and the plan's age are the caller's).
     ``closed_required`` False: a replay's check before it starts, whose destruction closes the practice itself."""
@@ -1016,6 +1027,8 @@ def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> li
         reasons.append('The practice was not closed first (dispose --close); its whole data is destroyed only after '
                        'that.')
     reasons += open_work(scope, holds_only=holds_only)
+    reasons += [f'An addendum to this document was coded as a document of its own ({pk}): dispose of that one first.'
+                for pk in coded_addenda(scope)]
     for table, column, count in outside_references(scope):
         reasons.append(f'{count} row(s) of {table} outside the scope refer to it through {column}.')
     if names is not None and files_named_outside(scope, names):
@@ -1467,6 +1480,9 @@ def destroy(scope, *, expected=None, holds_only=False, close=False, record=None)
                           .order_by('pk').values_list('pk', flat=True))
             if scope.kind == WORKSPACE:
                 scope = Scope(WORKSPACE, scope.workspace_id, tuple(sorted(locked)))
+            else:  # and its dictations: an addendum may be worked on still. An addendum before its document, as Sign locks them
+                list(dictation_models.Dictation.objects.select_for_update(of=('self',)).filter(pk__in=dictation_ids(scope))
+                     .order_by(F('adds_to').asc(nulls_last=True), 'pk').values_list('pk', flat=True))
             names = scope_files(scope)
             reasons = refusals(scope, names, holds_only=holds_only)
             if reasons:

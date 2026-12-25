@@ -1413,17 +1413,17 @@ const fieldRow = (label, body) => `<div><dt>${escapeHtml(label)}</dt><dd>${body}
 const firstOf = detail => (detail?.document && detail.document.id !== detail.id ? detail.document : null);
 const firstWords = ({ title, reference, signed }) => `This is an addendum to ${text(title)} (${text(reference)}), `
   + `signed ${text(signed)}. That document itself does not change.`;
-const leadTo = (id, words) => button('open', words, { look: 'link', data: { id } });
+const leadTo = (id, words, row = '') => button('open', words, { look: 'link', data: { id, row } });  // `row`: the one it stands in
 
 // The doctor's own list as lane A sends it (types.list_row): each row's title, `times.started` and `times.deletion`.
 function listView(data) {
   const rows = items(data?.dictations).filter(row => typeof row.id === 'string' && UUID.test(row.id));
   const open = rows.filter(row => row.state !== 'signed');
   const signed = rows.filter(row => row.state === 'signed');
-  const links = ({ adds_to: first, addenda }) =>
-    (first ? leadTo(first.id, `Adds to ${text(first.name)}, signed ${text(first.signed)}`) : '')
-    + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`)).join('');
-  const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}">`
+  const links = ({ id, adds_to: first, addenda }) =>
+    (first ? leadTo(first.id, `Adds to ${text(first.name)}, signed ${text(first.signed)}`, id) : '')
+    + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`, id)).join('');
+  const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}" data-row="">`
     + `<span class="row-title">${escapeHtml(dictationTitle(item))}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}</span>`
     + `<span class="row-state">${escapeHtml(STATE_LABELS[item.state] || 'Open')}</span>`
     + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '')
@@ -1572,11 +1572,12 @@ function passkeysView(answer, { done = false, name = 'This computer' } = {}) {
 const letterheadView = letterhead => `<p class="letterhead"><strong>${escapeHtml(text(letterhead?.practice))}</strong>`
   + `${strings(letterhead?.lines).map(line => `<br>${escapeHtml(line)}`).join('')}</p>`;
 
-// The practice's details, for whoever dictates there: what prints now, and an owner's boxes to change it.
-function practiceView(answer) {
+// The practice's details, for whoever dictates there: what prints now, and an owner's boxes to change it, each holding
+// what they `typed` in it and have not saved.
+function practiceView(answer, typed = {}) {
   const field = ([name, label]) => {
     const attrs = `id="${name}" aria-describedby="${name}Error" ${inputAttrs()}`;
-    const now = escapeHtml(text(answer[name]));
+    const now = escapeHtml(typed[name] ?? text(answer[name]));
     return `<div class="field"><label for="${name}">${label}</label>`
       + (name === 'address' ? `<textarea rows="3" ${attrs}>${now}</textarea>`
         : `<input type="text" ${attrs} value="${now}">`)
@@ -1632,6 +1633,7 @@ const PRACTICE_BOXES = [['address', 'Address (at most three lines)'], ['phone', 
 const PRACTICE_TEXT = 'The address, the phone and the fax print under your practice\'s name on every document signed '
   + 'from now on. What is empty prints nothing. A document that is already signed stays as it is.';
 const PRACTICE_OWNER_TEXT = 'Only an owner of your practice\'s account can change this.';
+const NOT_SAVED_TEXT = 'Your changes to Practice details may not be saved. Open it to check.';
 const SAVED_TEXT = 'Saved.';
 const COPIED_TEXT = 'Copied.';
 const NOT_COPIED_TEXT = 'Your browser did not allow the copy. Open the PDF or the Word file and copy the text from '
@@ -2148,6 +2150,8 @@ const page = {
   asking: null,  // the browser's question about a passkey while it is open, so that whatever ends its screen ends it too
   passkeys: '',  // the passkeys on the screen, as the server answered them
   toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
+  practice: {}, details: {},  // the practice's details as last read, and what is typed over them and not saved, by box
+  copies: 0,  // the presses of Copy text: the last one alone reaches the clipboard
 };
 
 function newForm(detail = null, first = null) {
@@ -2262,7 +2266,7 @@ function endAll(reason, { pauses = true } = {}) {
     for (const recorder of page.pauses) recorder.end(reason);
     page.pauses.clear();
     page.aside.clear();
-    page.typedName = undefined;
+    Object.assign(page, { typedName: undefined, practice: {}, details: {} });
   }
   page.form = null;
   closeActs();
@@ -3387,6 +3391,7 @@ function unsent({ editing, typed }) {
 }
 
 const nameUnsaved = () => Boolean(text(page.typedName).trim()) && page.typedName !== page.printName;
+const detailsUnsaved = () => Object.entries(page.details).some(([name, words]) => words !== text(page.practice[name]));
 
 // What the document now holds where an editor stands, one text for each box; null once that place is gone.
 function wordsAt(review, { what, id, section, cells }) {
@@ -3776,7 +3781,10 @@ async function showSettings(screen, title, url, drawn) {
   }
 }
 const showPasskeys = () => showSettings('passkeys', 'Your passkeys', PASSKEYS_URL, mine => drawPasskeys(mine));
-const showPractice = () => showSettings('practice', 'Practice details', PRACTICE_URL, now => draw(practiceView(now)));
+const showPractice = () => showSettings('practice', 'Practice details', PRACTICE_URL, now => {
+  page.practice = now;
+  draw(practiceView(now, page.details));
+});
 
 // What an act on this screen did, in words beside its button.
 function done(words) {
@@ -3784,21 +3792,30 @@ function done(words) {
   if (at) at.textContent = words;
 }
 
+// What was typed here alone is sent: null for a box nobody touched, which stays as it is in force by now, whatever another
+// window set since this one read it.
 async function savePractice() {
   const { nav } = page;
-  const typed = Object.fromEntries(PRACTICE_BOXES.map(([name]) => [name, String($(`#${name}`)?.value || '')]));
+  const typed = Object.fromEntries(PRACTICE_BOXES.map(([name]) => [name, page.details[name] ?? null]));
   let refused = {};
   say('');
   done('');
   try {
     await api(PRACTICE_URL, { method: 'POST', json: typed });
+    for (const [name, words] of Object.entries(typed)) if (page.details[name] === words) delete page.details[name];
     const now = await api(PRACTICE_URL);
     if (page.nav !== nav) return;
+    page.practice = now;
     const prints = $('#prints');
     if (prints) prints.innerHTML = letterheadView(now.letterhead);
-    done(SAVED_TEXT);
+    for (const [name] of PRACTICE_BOXES) if (page.details[name] === undefined) $(`#${name}`).value = text(now[name]);
+    if (!detailsUnsaved()) done(SAVED_TEXT);  // typed on meanwhile: that is not saved
   } catch (error) {
-    if (page.nav !== nav || error.status === 401 || error.status === 404) return;
+    if (error.status === 401 || error.status === 404) return;
+    if (page.nav !== nav) {
+      tellLoss(NOT_SAVED_TEXT);
+      return;
+    }
     refused = error.data?.details?.fields || {};
     say(error.message);
   }
@@ -3810,12 +3827,16 @@ async function savePractice() {
 
 // The signed text to the clipboard, exactly as it was signed. No page holds it: it is asked for now, where the practice
 // opens what its doctors signed, and recorded as read. Any other answer (a page to sign in on, say) is never copied.
-// The clipboard is asked at the press itself, with the text still to come: Safari lets a page write at no later moment.
+// The clipboard is asked at the press itself, with the text still to come: Safari lets a page write at no later moment. A
+// text that comes after a later press is not written: it would take the place of the one the doctor asked for last.
 async function copyText() {
   const { nav } = page;
+  const press = page.copies += 1;
   const signed = call(`/signed/${page.dictationId}/text`).then(async ({ response }) => {
     if (!response.ok || !response.headers.get('Content-Type').startsWith('text/plain')) throw new Error(NOT_READ_TEXT);
-    return new Blob([await response.text()], { type: 'text/plain' });
+    const words = await response.text();
+    if (press !== page.copies) throw new Error(NOT_READ_TEXT);
+    return new Blob([words], { type: 'text/plain' });
   });
   let words = COPIED_TEXT;
   done('');
@@ -3824,7 +3845,7 @@ async function copyText() {
   } catch {
     words = await signed.then(() => NOT_COPIED_TEXT, () => NOT_READ_TEXT);
   }
-  if (page.nav === nav) done(words);
+  if (page.nav === nav && press === page.copies) done(words);
 }
 
 // Sets one up: the server is shown that it is the doctor, by the password or by a passkey they have, and only then says
@@ -4075,6 +4096,10 @@ function onInput(event) {
   if (page.drawnNav !== page.nav) return;  // a screen being left takes no typing (hold)
   if (dataset?.edit !== undefined && page.editing) page.editing.value[Number(dataset.edit)] = value;
   else if (id === 'printName') page.typedName = value;
+  else if (PRACTICE_BOXES.some(([name]) => name === id)) {
+    page.details[id] = value;
+    done('');  // what was saved is no longer what the boxes hold
+  }
   else if (KEPT_BOXES.has(id)) page.typed[id] = value;
   else if (id === 'fixText') {
     page.typed.fixText = value === heardText(page.dictation) ? undefined : value;
@@ -4100,8 +4125,9 @@ function documentKey(event) {
 // but a text box, and never as a click on another button (Finish, Discard).
 function onKeyDown(event) {
   if (documentKey(event)) return;
-  if (event.key === 'Enter' && !event.isComposing && !event.repeat && ['passkeyPassword', 'passkeyName'].includes(event.target?.id)
-    && page.drawnNav === page.nav) addPasskey();
+  const enters = event.key === 'Enter' && !event.isComposing && !event.repeat && page.drawnNav === page.nav && event.target?.id;
+  if (['passkeyPassword', 'passkeyName'].includes(enters)) addPasskey();
+  if (['phone', 'fax'].includes(enters)) savePractice();
   if (!isSpace(event) || page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target)) return;
   event.preventDefault?.();
   if (!event.repeat) talkDown();
@@ -4123,7 +4149,7 @@ function onKeyUp(event) {
 // FAIL-2: leaving the page while it still holds audio the server has not stored, or something typed and not sent, asks
 // first (the browser's own dialog).
 function onBeforeUnload(event) {
-  if (!unsentAudio() && !nameUnsaved() && ![page, ...page.aside.values()].some(unsent)) return undefined;
+  if (!unsentAudio() && !nameUnsaved() && !detailsUnsaved() && ![page, ...page.aside.values()].some(unsent)) return undefined;
   event.preventDefault?.();
   if (event) event.returnValue = true;  // Chrome and Edge before 119 ask only for a truthy returnValue
   return '';
@@ -4201,7 +4227,7 @@ if (typeof module === 'object' && module.exports) {
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,
     passkeysView, addPasskey, forBrowser, forServer, PASSKEY_DONE_TEXT, SETTING_UP_TEXT, NOT_SET_UP_TEXT, NOT_USED_TEXT,
     HAS_ONE_TEXT, NO_PASSKEYS_TEXT, UNANSWERED_TEXT,
-    practiceView, savePractice, copyText, PRACTICE_TEXT, PRACTICE_OWNER_TEXT, SAVED_TEXT, COPIED_TEXT, NOT_COPIED_TEXT,
+    practiceView, savePractice, copyText, PRACTICE_TEXT, PRACTICE_OWNER_TEXT, SAVED_TEXT, NOT_SAVED_TEXT, COPIED_TEXT, NOT_COPIED_TEXT,
     NOT_READ_TEXT,
     CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, CORRECT_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
   };

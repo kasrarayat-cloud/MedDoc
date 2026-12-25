@@ -15,21 +15,28 @@
     return new Blob([await answer.text()], { type: 'text/plain' });
   }
 
-  // The clipboard is asked at the press itself, with the text still to come: Safari allows no later write.
+  const buttons = document.querySelectorAll('[data-copy]');
+  let presses = 0;
+
+  // The clipboard is asked at the press itself, with the text still to come: Safari allows no later write. The last press
+  // alone reaches it: a text that comes after a later press is not written, and "Copied." stands beside no other row.
   async function copy(button) {
-    const said = button.nextElementSibling;
-    const text = signed(button.dataset.copy);
+    const press = presses += 1;
+    const text = signed(button.dataset.copy).then(blob => {
+      if (press !== presses) throw new Error(NOT_READ);
+      return blob;
+    });
     let words = COPIED;
-    said.textContent = '';
+    for (const { nextElementSibling } of buttons) nextElementSibling.textContent = '';
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
     } catch {
       words = await text.then(() => NOT_COPIED, () => NOT_READ);
     }
-    said.textContent = words;
+    if (press === presses) button.nextElementSibling.textContent = words;
   }
 
-  for (const button of document.querySelectorAll('[data-copy]')) {
+  for (const button of buttons) {
     button.hidden = false;
     button.addEventListener('click', event => {
       if (event.detail < 2) copy(button);  // a double click is one press: each is a read that is recorded

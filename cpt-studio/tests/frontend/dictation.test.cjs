@@ -1132,7 +1132,8 @@ function liveDocument(extra = {}) {
     get disabled() { return el.attr('disabled') !== null; }, set disabled(value) { if (value) el.attrs.disabled = ''; else delete el.attrs.disabled; },
     get hidden() { return el.attr('hidden') !== null; }, set hidden(value) { if (value) el.attrs.hidden = ''; else delete el.attrs.hidden; },
     // a textarea's value is its drawn content, as in a browser
-    value: el.attrs.value ?? (el.tag === 'textarea' ? el.text : ''), focus() { state.focused.push(el.attrs.id || el.tag); },
+    get value() { return el.attrs.value ?? (el.tag === 'textarea' ? el.text : ''); }, set value(words) { el.attrs.value = String(words); },
+    focus() { state.focused.push(el.attrs.id || el.tag); },
     setAttribute(name, value) { el.attrs[name] = String(value); },
     set innerHTML(html) {
       el.children = dom(String(html)).children;
@@ -1288,7 +1289,7 @@ test("the list draws each row as the server names it: the kind of document, or D
     { id: THIRD_ID, state: 'failed', failure_kind: 'document', template: { id: 'gi.retired', version: 3 },
       times: { started: '12 Jan 2027, 7:00 AM PST', signed: null, deletion: 'Deleted on 11 Feb if not signed' } },
   ], more: false, print_name: { set: true, name: 'Dr Synthetic Signer', printable: true } });
-  const rows = [...html.matchAll(/<button type="button" class="row" data-action="open" data-id="([^"]+)">(.*?)<\/button>/g)]
+  const rows = [...html.matchAll(/<button type="button" class="row" data-action="open" data-id="([^"]+)" data-row="">(.*?)<\/button>/g)]
     .map(([, id, inner]) => [id, ...[...inner.matchAll(/<span class="row-[a-z]+">([^<]*)<\/span>/g)].map(match => match[1])]);
   assert.deepEqual(rows, [
     [DICTATION_ID, 'Colonoscopy', '14 Jan 2027, 9:02 PM PST', 'Ready to review', 'Deleted on 13 Feb if not signed'],
@@ -5466,7 +5467,7 @@ test('an owner\'s Save sends the details as typed, and says at its box what cann
   flow.answer = () => refused;
   press(flow, doing('save-practice'));
   await settle(20);
-  const typed = { address: 'One\n\nTwo', phone: DETAILS.phone, fax: '010\u2028' };
+  const typed = { address: 'One\n\nTwo', phone: null, fax: '010\u2028' };  // null: what they did not type in stays as it is
   assert.deepEqual(sent(), [['dictation-practice-details', typed]]);
   assert.deepEqual(bodyProblems('practice_details_set', typed), []);
   const said = () => ['practiceError', 'addressError', 'phoneError', 'faxError'].map(id => flow.said(id));
@@ -5476,16 +5477,17 @@ test('an owner\'s Save sends the details as typed, and says at its box what cann
   type(flow, 'address', ' One ');
   type(flow, 'fax', '');
   flow.answer = () => {
-    flow.kept = { ...flow.kept, letterhead: { ...LETTERHEAD, lines: ['One', 'Phone: (555) 010-0100'] } };
+    flow.kept = { ...flow.kept, address: 'One', letterhead: { ...LETTERHEAD, lines: ['One', 'Phone: (555) 010-0100'] } };
     return { status: 200, body: { changed: true } };
   };
   press(flow, doing('save-practice'));
   await settle(20);
+  assert.deepEqual(sent().at(-1)[1], { address: ' One ', phone: null, fax: '' });
   assert.deepEqual([said(), flow.one('#done').text], [['', '', '', ''], 'Saved.']);
   assert.deepEqual(headOf(flow.one('#prints .letterhead')), ['Synthetic <Practice>', 'One', 'Phone: (555) 010-0100']);
-  assert.deepEqual([flow.one('#done').attr('role'), flow.one('#address').attr('value')], ['status', ' One '],
-    'the boxes stay as typed');
-  // an answer that comes once they are elsewhere says nothing there, nor on this screen when they opened it again
+  assert.deepEqual([flow.one('#done').attr('role'), flow.one('#address').attr('value')], ['status', 'One'],
+    'the box holds what is kept');
+  // an answer that comes once they are elsewhere draws nothing; that nothing was kept is said wherever they are by then
   const answeredAt = async (next, answer) => {
     flow.answer = () => ({ hold: true });
     press(flow, doing('save-practice'));
@@ -5496,9 +5498,56 @@ test('an owner\'s Save sends the details as typed, and says at its box what cann
   };
   await answeredAt('#practice', { status: 200, body: { changed: true } });
   assert.equal(flow.one('#done').text, '');
-  await answeredAt('#passkeys', refused);
+  await answeredAt('#passkeys', { status: 200, body: { changed: true } });
   assert.equal(flow.said('passkeysError'), '');
+  await at('#practice');
+  await answeredAt('#passkeys', refused);
+  assert.equal(flow.said('passkeysError'), D.NOT_SAVED_TEXT);
   D.endAll('test');
+});
+
+test('what is typed in Practice details and not saved is kept, asked about, and never takes back what another window set', async () => {
+  const flow = await atPractice();
+  const boxes = () => ['address', 'phone', 'fax'].map(id => flow.one(`#${id}`).attr('value') ?? flow.one(`#${id}`).text);
+  const enter = id => D.onKeyDown({ key: 'Enter', preventDefault() {}, target: targetOf(flow.one(`#${id}`)) });
+  const saves = () => sent().filter(([path]) => path === 'dictation-practice-details').map(([, body]) => body);
+  assert.equal(asksToStay(), false);
+  type(flow, 'phone', '(555) 010-0177');
+  assert.equal(asksToStay(), true, 'closing the page asks first');
+  await at('');
+  await at('#practice');
+  assert.deepEqual([boxes(), asksToStay()], [[DETAILS.address, '(555) 010-0177', ''], true], 'still there when they come back');
+  // another window moved the practice meanwhile: this Save does not name the address, and its box shows the new one after
+  flow.kept = { ...flow.kept, address: '900 New Street', fax: '(555) 010-0199' };
+  flow.answer = (url, body) => {
+    flow.kept = { ...flow.kept, phone: body.phone };
+    return { status: 200, body: { changed: true } };
+  };
+  enter('phone');
+  await settle(20);
+  assert.deepEqual([saves(), boxes(), flow.one('#done').text, asksToStay()],
+    [[{ address: null, phone: '(555) 010-0177', fax: null }], ['900 New Street', '(555) 010-0177', '(555) 010-0199'], 'Saved.', false]);
+  // typed on: what stands there is no longer what was saved, and what is typed while a Save is out is neither lost nor "Saved."
+  type(flow, 'fax', '1');
+  assert.equal(flow.one('#done').text, '');
+  flow.answer = () => ({ hold: true });
+  enter('fax');
+  await settle(20);
+  type(flow, 'fax', '12');
+  flow.kept = { ...flow.kept, fax: '1' };
+  heldOut(url => url === '/api/dictation-practice-details').release({ status: 200, body: { changed: true } });
+  await settle(20);
+  assert.deepEqual([saves().at(-1), boxes()[2], flow.one('#done').text, asksToStay()],
+    [{ address: null, phone: null, fax: '1' }, '12', '', true]);
+  // typed back to what is kept: nothing is left to save. Enter in the address is a new line
+  type(flow, 'fax', '1');
+  assert.equal(asksToStay(), false);
+  enter('address');
+  await settle(20);
+  assert.equal(saves().length, 2);
+  type(flow, 'fax', '2');
+  D.endAll('test');
+  assert.equal(asksToStay(), false, 'an ended session holds nothing of it');
 });
 
 test('the letterhead stands over the document as it prints; one that changed is read before a signature', async () => {
@@ -5581,6 +5630,23 @@ test('Copy text puts the signed text on the clipboard exactly as it was signed, 
   await settle(20);
   assert.equal(left.one('#done').text, '');
   D.endAll('test');
+  // two documents, the first one's text the later to come: what was asked for last is what is on the clipboard
+  const two = await signedLetter();
+  const copied = [];
+  const answers = respond;
+  D.env.clipboard = () => clipboardOf('takes it', copied, []);
+  respond = (url, init) => (url === `/signed/${DICTATION_ID}/text` ? { hold: true }
+    : url === `/signed/${OTHER_ID}/text` ? { text: 'The second' } : answers(url, init));
+  press(two, doing('copy-text'));
+  await settle(20);
+  Object.assign(two.detail, { id: OTHER_ID });
+  await at(`#d/${OTHER_ID}`);
+  press(two, doing('copy-text'));
+  await settle(20);
+  heldOut(url => url.endsWith('/text')).release({ text: 'The first' });
+  await settle(20);
+  assert.deepEqual([copied, two.one('#done').text], [['The second'], D.COPIED_TEXT]);
+  D.endAll('test');
   const ended = await signedLetter();
   respond = url => (url.endsWith('/text') ? { status: 401, body: { error: 'signed_out', reason: 'idle' } } : {});
   press(ended, doing('copy-text'));
@@ -5612,6 +5678,37 @@ test('the signed documents\' page: its script shows Copy text, and asks for a te
     await settle();
     assert.deepEqual([asked, copied, rows.map(row => row.nextElementSibling.textContent)],
       [[[`/signed/${OTHER_ID}/text`, 'no-store']], wanted, ['', words]], name);
+  }
+  // two rows pressed, the first one's text the later to come: the clipboard holds the last, and only its row says so
+  const copied = [];
+  const later = [];
+  const rows = ['first', 'last'].map(id => ({ hidden: true, dataset: { copy: id }, nextElementSibling: { textContent: '' },
+    addEventListener(event, act) { this[event] = detail => act({ detail }); } }));
+  vm.runInNewContext(script, { document: { querySelectorAll: () => rows }, navigator: { clipboard: clipboardOf('takes it', copied, []) },
+    ClipboardItem, Blob, fetch: url => (url === 'last' ? Promise.resolve(fakeResponse(url, { text: url }))
+      : new Promise(answer => later.push(() => answer(fakeResponse(url, { text: url }))))) });
+  const said = () => rows.map(row => row.nextElementSibling.textContent);
+  rows[0].click(1);
+  rows[1].click(1);
+  await settle();
+  assert.deepEqual([copied, said()], [['last'], ['', D.COPIED_TEXT]]);
+  later.pop()();
+  await settle();
+  assert.deepEqual([copied, said()], [['last'], ['', D.COPIED_TEXT]]);
+  rows[0].click(1);
+  assert.deepEqual(said(), ['', ''], 'what was said of the last copy goes at the next press');
+});
+
+test('the list drawn again keeps the keyboard on its row, though a link in another row leads to the same document', () => {
+  const [first, added] = [DICTATION_ID, OTHER_ID];
+  const root = dom(D.listView({ dictations: [
+    { id: added, state: 'review', template: { name: 'Addendum' }, times: {}, adds_to: { id: first, name: 'Letter', signed: 'then' }, addenda: [] },
+    { id: first, state: 'signed', template: { name: 'Letter' }, times: {}, adds_to: null, addenda: [{ id: added, signed: 'now' }] }] }));
+  const buttons = root.all('[data-action="open"]');
+  assert.equal(buttons.length, 4);
+  for (const button of buttons) {  // the page finds it again by all its data (focusBack)
+    const own = Object.entries(dataOf(button)).map(([key, value]) => `[data-${key}="${value}"]`).join('');
+    assert.deepEqual(root.all(own).length, 1, own);
   }
 });
 

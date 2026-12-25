@@ -443,7 +443,11 @@ def start(request, membership):
 # --- the list (GET) and the start (POST) share one address, as the house's /api/encounters does --------------------
 
 def _type(dictation) -> dict:
-    """The type ``dictation`` is written as, with the name the page shows; '' while none is chosen."""
+    """The type ``dictation`` is written as, with the name the page shows; '' while none is chosen. An addendum's is its
+    own, whatever a release before addenda kept there."""
+    if dictation.adds_to_id:
+        kind = library.ADDENDUM
+        return {'id': kind.id, 'version': kind.version, 'name': kind.name}
     return {'id': dictation.template_id, 'version': dictation.template_version,
             'name': compose.kind_of(dictation).name if dictation.template_id else ''}
 
@@ -663,7 +667,7 @@ def segments(request, dictation_id):
     presses, prerolls, releases = capture_offsets(request, len(data) // 2)
     digest = _sha256(data)
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        locked = reads.locked(dictation)
         stored = {row.index: row for row in AudioSegment.objects.filter(dictation=locked)}
         same = stored.get(index)
         if same is not None:
@@ -718,7 +722,7 @@ def finish(request, dictation_id):
     start_key_matches(request, dictation)
     drift, clipped = (int(item) for item in capture.split(','))
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        locked = reads.locked(dictation)
         rows = list(AudioSegment.objects.filter(dictation=locked).order_by('index'))
         joined = segments_sha256(rows)
         if locked.finished_at is not None or locked.state != Dictation.RECORDING:
@@ -970,7 +974,7 @@ def transcript(request, dictation_id):
     if any(ch in LINE_ENDS for ch in confirmed):
         _refuse(400, 'words_line_break')
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        locked = reads.locked(dictation)
         machine = _latest_transcript(locked, TranscriptVersion.MACHINE)
         if machine is None:
             _refuse(409, 'words_not_ready')
@@ -1016,7 +1020,7 @@ def choose_type(request, dictation_id):
     if chosen is None:
         _refuse(400, 'template_unavailable')
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        locked = reads.locked(dictation)
         if (locked.state != Dictation.CHOOSING or locked.choose_mode != Dictation.AUTO or locked.template_id != ''
                 or not TranscriptVersion.objects.filter(dictation=locked, kind=TranscriptVersion.DOCTOR).exists()
                 or DictationJob.objects.filter(dictation=locked, state__in=(DictationJob.QUEUED,
@@ -1046,7 +1050,7 @@ def discard(request, dictation_id):
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='discard')
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        locked = reads.locked(dictation)
         if locked.signed_at is not None or locked.state == Dictation.SIGNED:
             _refuse(409, 'signed_not_discarded')
         try:
@@ -1087,7 +1091,7 @@ def transcribe_again(request, dictation_id):
         _refuse(400, 'transcribe_again_not_now')
     from . import jobs as dictation_jobs
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
+        locked = reads.locked(dictation)
         if (locked.state != Dictation.FAILED or locked.finished_at is None
                 or locked.failure_kind not in TRANSCRIBE_AGAIN_KINDS
                 or TranscriptVersion.objects.filter(dictation=locked).exists()

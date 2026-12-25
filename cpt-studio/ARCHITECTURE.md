@@ -1232,8 +1232,9 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   are WebAuthn keys of the doctors' own host (`settings.SIGNING_RP_ID`), kept beside the console's and checked by the
   same code (`studio/second_factor.py`): none opens the console, and none of the console's signs a document.
 - *What prints under the practice's name* (`dictation/letterhead.py`): its address, phone and fax, on page 1 of a signed
-  document's two files. An owner of the account sets them; each change is a new `PracticeDetails` row, the latest is in
-  force, and a signature keeps which row it printed, so a document already signed stays as it is. The review draws them,
+  document's two files. An owner of the account sets them, and a Save changes only what they typed; each change is a new
+  `PracticeDetails` row, the latest is in force, and a signature keeps which row it printed, so a document already signed
+  stays as it is. The review draws them,
   and the sha256 a Sign names covers them: a letterhead that changed since is read before anything is signed. The signed
   text holds none of it.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
@@ -1256,8 +1257,9 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   their headers, and one paragraph more in their instruction (`instructions.WRITE_ADDENDUM`, `CHECK_ADDENDUM`); every
   other document's requests are byte for byte what they were. An addendum is never coded: the page of the coded document
   says when one was signed and that the codes are made without it (`customer.addenda`). Dictation Studio and `/signed/`
-  lead from either to the other. A disposal of the document takes every addendum to it, signed or not
-  (`disposal.dictation_ids`), and a leaving practice's export holds each in its document's folder.
+  lead from either to the other. A disposal of the document takes every addendum to it, signed or not, under the locks
+  of their rows, for one may be worked on still (`disposal.dictation_ids`, `destroy`); one that a release before addenda
+  coded as a document of its own is disposed of first. A leaving practice's export holds each in its document's folder.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no

@@ -47,7 +47,7 @@ from studio.models import Membership
 
 from .. import access, compose, library
 from .. import jobs as dictation_jobs
-from ..models import Dictation, DictationJob, DictationRun, NoteEdit, NoteSignature, TranscriptVersion
+from ..models import Dictation, DictationJob, DictationRun, NoteEdit, TranscriptVersion
 from ..render import note_text
 from . import instructions, note
 
@@ -352,13 +352,14 @@ def _words(dictation):
 
 
 def _signed(dictation) -> list:
-    """What an addendum is read beside: the signed document it adds to and the addenda to it signed by now, oldest
-    first, as they were printed but for their headers; [] for any other dictation."""
-    first = compose.first_document(dictation)
-    if first is None:
-        return []
-    added = NoteSignature.objects.filter(dictation__adds_to_id=dictation.adds_to_id).order_by('signed_at')
-    return [note_text.without_header(one.text) for one in (first, *added)]
+    """What an addendum is read beside (compose.signed_beside), as it was printed but for the headers."""
+    return [note_text.without_header(text) for text in compose.signed_beside(dictation)]
+
+
+def _note_of(dictation, answer, known, before=None) -> dict:
+    """The note an agent answered (note.read_note). An addendum's title is not the agent's to give (compose.own_title): one
+    given all the same is not read, so no answer is refused for it."""
+    return note.read_note({**answer, 'title': ''} if dictation.adds_to_id else answer, known, before)
 
 
 def _labels(texts) -> list:
@@ -411,7 +412,7 @@ def _write(job, dictation):
     draft = compose.live_draft(dictation)  # one asked for anew: the doctor has not settled what was said by asking for it
     run_, answer = _ask(job, dictation, transcript, instructions.write_text(kind, texts, _signed(dictation)),
                         _room(*texts))
-    _store(job, dictation, run_, transcript, kind, note.read_note(answer, _labels(texts)), checks=2,
+    _store(job, dictation, run_, transcript, kind, _note_of(dictation, answer, _labels(texts)), checks=2,
            before=compose.read(dictation, draft) if draft is not None else None)
 
 
@@ -451,7 +452,7 @@ def _fix(job, dictation):
         current.kind, texts, current.note, current.wrong() + compose.print_findings(current.note), current.asked,
         current.decided, _signed(dictation)), max(_room(*texts), _room(*written, current.asked)))
     known = [*_labels(texts), *([note.BY_REQUEST] if current.asked else [])]
-    _store(job, dictation, run_, transcript, current.kind, note.read_note(answer, known, current.note), checks=1,
+    _store(job, dictation, run_, transcript, current.kind, _note_of(dictation, answer, known, current.note), checks=1,
            before=current, corrects=True)
 
 

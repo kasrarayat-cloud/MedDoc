@@ -17,7 +17,9 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from dictation import audio_store, sweeps
@@ -305,6 +307,50 @@ class AddendumTests(DisposalCase):
         with self.assertRaisesMessage(disposal.Refused, '1 dictation job(s) are queued or running.'):
             self.dispose_document(encounter)
         self.assertEqual(self.kept([first, added]), [(True, True)] * 2)
+
+    def test_a_documents_dictations_are_locked_before_their_files_are_read_and_an_addendum_before_its_document(self):
+        """An addendum not signed yet is worked on still: a piece of its recording, a send or its signature waits, or finds
+        nothing. Sign takes the two rows in the same order. A practice's are not locked: it is closed first."""
+        first, encounter = self.signed(document=True)
+        added = self.added(first, signed=False)
+        read, locked = disposal.scope_files, []
+
+        def files(scope):
+            asked = [one['sql'] for one in connection.queries
+                     if 'FOR UPDATE' in one['sql'] and f'FROM "{dm.Dictation._meta.db_table}"' in one['sql']]
+            with connection.cursor() as cursor:
+                for one in asked:  # asked once more, for its rows in the order they were locked in
+                    cursor.execute(one)
+                    locked.append([pk for pk, in cursor.fetchall()])
+            return read(scope)
+
+        with mock.patch.object(disposal, 'scope_files', side_effect=files), CaptureQueriesContext(connection):
+            self.dispose_document(encounter)
+        self.assertEqual(locked, [[added.pk, first.pk]])
+        locked.clear()
+        self.unsigned()
+        with mock.patch.object(disposal, 'scope_files', side_effect=files) as reads, CaptureQueriesContext(connection):
+            self.dispose_practice()
+        self.assertEqual((reads.called, any(locked)), (True, False))  # the sweeps' own statements find none
+
+    def test_an_addendum_an_earlier_release_coded_is_disposed_of_before_the_document_it_adds_to(self):
+        (first, encounter), (added, coded) = self.signed(document=True), self.signed(document=True)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        with self.assertRaisesMessage(disposal.Refused, f'An addendum to this document was coded as a document of its own '
+                                                        f'({coded.pk}): dispose of that one first.'):
+            self.dispose_document(encounter)
+        self.assertEqual(self.kept([first, added]), [(True, True)] * 2)
+        for document, left in ((coded, [(True, True), (False, False)]), (encounter, [(False, False)] * 2)):
+            _plan, event, _ = self.dispose_document(document)
+            self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+            self.assertEqual(self.kept([first, added]), left)
+
+    def test_a_practice_takes_an_addendum_an_earlier_release_coded_along(self):
+        (first, _), (added, _) = self.signed(document=True), self.signed(document=True)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        _plan, event, _ = self.dispose_practice()
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual(self.kept([first, added]), [(False, False)] * 2)
 
     def test_an_addendum_begun_while_its_document_is_destroyed_stops_it_with_nothing_destroyed(self):
         first, encounter = self.signed(document=True)

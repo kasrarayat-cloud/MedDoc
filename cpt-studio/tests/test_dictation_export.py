@@ -102,6 +102,8 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         for row in manifest['dictations']:
             record = json.loads((folder / row['folder'] / 'record.json').read_text(encoding='utf-8'))
             self.assertEqual((record['id'], record['adds_to']), (row['id'], row['adds_to']))
+            self.assertNotIn('addendum_to', [line['key'] for line in record['note']['header']],
+                             'it was signed before that line was printed, and the record says what was printed')
             for item in row['files']:
                 self.assertEqual(hashlib.sha256((folder / item['path']).read_bytes()).hexdigest(), item['sha256'])
         with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:

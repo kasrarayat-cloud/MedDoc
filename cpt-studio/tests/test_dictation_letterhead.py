@@ -6,6 +6,9 @@ from __future__ import annotations
 import json
 from unittest import mock
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
 from dictation import letterhead, views_note, views_passkeys
 from dictation import models as dm
 from dictation.render import note_document
@@ -31,7 +34,8 @@ class LetterheadCase(ReviewCase):
         self.office = ds.doctor_client(self.owner)
 
     def set(self, client=None, **typed):
-        """The answer to a Save of ``typed`` by the owner, or by ``client``'s person; a box not named is empty."""
+        """The answer to a Save of ``typed`` by the owner, or by ``client``'s person; a box not named is empty, and one of
+        None was not typed in."""
         return (client or self.office).post(URL, json.dumps({**NONE, **typed}), content_type='application/json')
 
     def now(self, client=None):
@@ -61,6 +65,26 @@ class TheSettingTests(LetterheadCase):
             self.assertEqual(self.set(**typed).json(), {'changed': True})
             self.assertEqual(self.now()['letterhead']['lines'], lines)
 
+    def test_a_save_changes_only_what_was_typed_whatever_another_window_set_meanwhile(self):
+        # a page drawn before anything was set, and one drawn before the address moved: neither takes back the other's
+        self.set(**FULL)
+        for typed, now in (({'phone': '555 0177'}, {**FULL, 'phone': '555 0177'}),
+                           ({'address': '900 New Street'}, {**FULL, 'phone': '555 0177', 'address': '900 New Street'}),
+                           ({'fax': ''}, {'phone': '555 0177', 'address': '900 New Street', 'fax': ''})):
+            self.assertEqual(self.set(**{**dict.fromkeys(FULL), **typed}).json(), {'changed': True})
+            shown = self.now()
+            self.assertEqual({name: shown[name] for name in FULL}, now)
+        self.assertEqual(self.set(**dict.fromkeys(FULL)).json(), {'changed': False}, 'nothing typed, nothing written')
+        self.assertEqual(self.set(**{**dict.fromkeys(FULL), 'fax': ''}).json(), {'changed': False})
+        self.assertEqual(dm.PracticeDetails.objects.count(), 4)
+
+    def test_two_owners_set_it_one_after_the_other(self):
+        with CaptureQueriesContext(connection) as asked:
+            self.set(**FULL)
+        locks = [one['sql'] for one in asked if 'FOR NO KEY UPDATE' in one['sql'] and 'studio_workspace' in one['sql']]
+        self.assertEqual(len(locks), 1)
+        self.assertIn(self.practice.pk.hex, locks[0].replace('-', ''))
+
     def test_only_an_owner_of_this_practice_changes_it(self):
         answer = self.set(self.client, **FULL)
         self.assert_refused(answer, 'owners_only', 403)
@@ -82,7 +106,7 @@ class TheSettingTests(LetterheadCase):
                 answer = self.set(**typed)
                 self.assertEqual((answer.status_code, answer.json()['error'], answer.json()['details']),
                                  (400, letterhead.NOT_SAVED, {'refusal': 'not_printable', 'fields': fields}))
-        for body in ({}, {**NONE, 'more': ''}, {**NONE, 'fax': None}, {**NONE, 'fax': 'a\u0000'}):
+        for body in ({}, {**NONE, 'more': ''}, {**NONE, 'fax': 5}, {**NONE, 'fax': 'a\u0000'}):
             answer = self.office.post(URL, json.dumps(body), content_type='application/json')
             self.assertEqual((answer.status_code, answer.json()['error']), (400, views_passkeys.SHAPE), body)
         self.assertFalse(dm.PracticeDetails.objects.exists())

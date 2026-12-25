@@ -1822,9 +1822,11 @@ finding.
 one** (Dictation Studio). Nothing is lost: what was signed keeps the address,
 the phone and the fax it printed. A document signed there prints the practice's
 name alone, and nobody reads or changes the details until a release that knows
-them serves again. A whole practice disposed of there leaves their rows
-(`dictation_practicedetails`: nothing of a patient); replay the ledger
-(`--dispose-step replay-ledger`) once that release serves, which deletes them.
+them serves again. A whole practice that the earlier release disposes of leaves
+their rows (`dictation_practicedetails`: nothing of a patient): plan and
+execute it from this revision's checkout, as the note on addenda below says.
+Planned and executed once more from here, one that is already destroyed loses
+those rows too.
 
 **The new upload formats after a switch-back to release 4.5** (release 4.6,
 R46-F; the re-attacks' R46C-SIS-2, R46C-SIS-3, R46D-SIS-1 and R46D-SIS-2, kept
@@ -1853,10 +1855,20 @@ it is never coded, and the document it adds to says nothing of it. One that is
 not signed yet is an ordinary dictation there: it can be signed without the line
 that names its document, and what is written of it there, a change asked for in
 words too, is written by agents that are not shown that document and is coded
-once it is signed. Tell the practice's doctors to discard theirs and to dictate
-them again once a release that knows addenda serves. `dispose` of a single
-document that has an addendum ends there with nothing destroyed; a whole
-practice's disposal works as always.
+once it is signed. Tell the practice's doctors to discard theirs (that release's
+list calls each of them "Medical note") and to dictate them again once a release
+that knows addenda serves.
+
+Dispose of a document, and replay a ledger after a restore, from this revision's
+checkout for as long as such a release serves: `--phase manage` runs the command
+in the image of its own checkout, whichever pair serves, and this one's takes
+the addenda along. The earlier release's own `dispose` of a single document that
+has an addendum ends with nothing destroyed, and its replay stops at such a
+document and does not try the later ones; it disposes of a whole practice as
+always. An addendum that was coded there has a document of its own: this
+release refuses to destroy the document it adds to and names that one, which is
+disposed of first. One that is written there and signed here is not coded here,
+but it is if that release ever serves again.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
