@@ -110,6 +110,13 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   coded document says that its codes are made without it, and coding a document again together with its addenda is not built. Who destroys
   the document destroys its addenda with it, a legal hold keeps all of it, and a leaving practice's export holds each addendum in its
   document's folder.
+  *Added 2026-12-25, with the pull request that shows an addendum to the person who bills.* That an addendum was signed is said, with the
+  date, the time and its zone, wherever the coded document or its codes are met: on its page, in the box a code is approved or rejected in,
+  in the word after an act when one was signed since, on its row in every list, on the start page, and above the codes of every report made
+  from then on; a report made before is an earlier one. The start page tells of it for seven days, or since the member's previous sign-in
+  where that is longer ago, and leads to every such document. The document's record bundle holds each signed addendum's files beside the
+  note's. No code changes and no act is refused for any of it: the practice decides. An addendum begun and not signed is named to its doctor
+  alone, on the signed document's page and where another one is begun.
 - *DA-19. A signed document carries its practice's letterhead, and an owner of the account sets it.* Under the practice's name, on page 1 of
   the PDF and the Word file, stand its address (at most three lines), its phone and its fax, each only where one is given; a logo is not
   built. Every change is kept as a new entry: the latest is in force, each signature names the entry it printed, and a document already signed

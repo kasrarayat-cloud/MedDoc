@@ -214,6 +214,22 @@ def signed_chain(dictation_row, membership, *, now):
     return signature
 
 
+def handed_over(signed, revision):
+    """The link the hand-over writes beside ``revision``, the document's that the signed dictation ``signed`` became."""
+    return dm.DictationLink.objects.create(dictation=signed, signature=signed.signature, revision=revision,
+                                           text_sha256=signed.signature.text_sha256)
+
+
+def addendum_to(first, signed_at=None):
+    """An addendum to the signed dictation ``first`` by its doctor, signed at ``signed_at``; one begun and not signed when
+    that is None."""
+    membership = models.Membership.objects.get(user=first.author, workspace=first.workspace)
+    made = dictation(membership, state=dm.Dictation.REVIEW if signed_at is None else dm.Dictation.SIGNED,
+                     signed_at=signed_at)
+    dm.Dictation.objects.filter(pk=made.pk).update(adds_to=first)
+    return made
+
+
 def dictation_in_each_state(membership, *, now=None):
     """{state: a dictation of ``membership`` in that state}, one per state of EVERY_STATE."""
     return {state: dictation(membership, state=state, now=now) for state in EVERY_STATE}

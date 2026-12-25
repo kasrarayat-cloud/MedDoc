@@ -1,6 +1,7 @@
 """D448: a leaving practice's export (export_workspace) holds each signed dictation, coded or not - its files, its text, the
-words the doctor confirmed, the note as data -, no recording, and of what is not signed only the count. Synthetic data
-only."""
+words the doctor confirmed, the note as data -, no recording, and of what is not signed only the count. The record of the
+document a note became, here and in that document's own bundle, holds each addendum signed to it (ruling DA-18). Synthetic
+data only."""
 from __future__ import annotations
 
 import csv
@@ -8,11 +9,14 @@ import hashlib
 import io
 import json
 import tempfile
+import zipfile
 from pathlib import Path
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from dictation import audio_store, sweeps
 from dictation import models as dm
@@ -108,6 +112,36 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
                 self.assertEqual(hashlib.sha256((folder / item['path']).read_bytes()).hexdigest(), item['sha256'])
         with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:
             self.assertEqual([row['adds_to'] for row in csv.DictReader(handle)], ['', '', str(note.pk), str(note.pk)])
+
+    def test_the_record_of_a_coded_note_hands_out_each_addendum_signed_to_it(self):
+        """The bundle of the document the note became, which a payer may be given, and that document's folder in the
+        practice's export hold the same: the note as it was signed, and every addendum signed to it, oldest first and
+        named as Dictation names it - none begun and not signed. Of a note without one they hold the note alone."""
+        note, other, later, earlier = (self.signed(), self.signed(), *(self.signed(kind=a.LETTER) for _ in range(2)))
+        begun = self.in_review(kind=a.LETTER)
+        dm.Dictation.objects.filter(pk__in=(later.pk, earlier.pk, begun.pk)).update(adds_to=note)
+        dm.Dictation.objects.filter(pk=earlier.pk).update(signed_at=note.created_at)
+        exported = self.export()[0] / 'documents'
+        for first, addenda in ((note, (earlier, later)), (other, ())):
+            document = dm.DictationLink.objects.get(dictation=first).revision.encounter_id
+            signed = [(f'{folder}/{one.download_name}', one.sha256)
+                      for folder, made in (('original', first), *(('addenda', added) for added in addenda))
+                      for one in sorted(made.signature.files.all(), key=lambda one: one.fmt, reverse=True)]
+            self.assertEqual(len(signed), 2 * (1 + len(addenda)))
+            with CaptureQueriesContext(connection) as asked:
+                answer = self.client.get(f'/api/encounters/{document}/bundle')
+            self.assertEqual(answer.status_code, 200)
+            self.assertEqual(sum(item['sql'].startswith('SELECT "dictation_dictation"')
+                                 for item in asked.captured_queries), 2, 'its record names them, its files are read')
+            with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+                held = [(name, hashlib.sha256(archive.read(name)).hexdigest()) for name in archive.namelist()]
+                listed = json.loads(archive.read('manifest.json'))['files']
+            pasted = [('original/pasted-text.txt', first.signature.text_sha256)]
+            self.assertEqual([item for item in held if '/' in item[0]], pasted + signed)
+            self.assertEqual([(item['path'], item['sha256']) for item in listed if '/' in item['path']], pasted + signed)
+            folder = exported / str(document)
+            self.assertEqual({str(path.relative_to(folder)): hashlib.sha256(path.read_bytes()).hexdigest()
+                              for path in folder.glob('*/*')}, dict(pasted + signed))
 
     def test_the_record_of_an_addendum_keeps_the_line_that_was_printed(self):
         first, added = self.signed(kind=a.LETTER), self.in_review(kind=a.LETTER)

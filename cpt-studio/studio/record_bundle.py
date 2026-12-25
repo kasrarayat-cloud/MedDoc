@@ -7,7 +7,8 @@
                                          every decision on it with who and when (customer.decision_json). The activity
                                          is the document's own (in the document block). A round that is no anesthesia
                                          round has its code rows without the three anesthesia keys (plain_rows, below).
-    bundle(encounter, membership)        one document's zip, built in memory: the original (or the pasted text), the
+    bundle(encounter, membership)        one document's zip, built in memory: the original (or the pasted text; a
+                                         dictated note's signed files and those of its signed addenda), the
                                          converted PDF of a Word document, the latest report PDF, record.json and
                                          manifest.json (the sha256 of every file). TooLarge when it would pass
                                          settings.BUNDLE_MAX_BYTES, which keeps every answer inside the edge's in-memory
@@ -78,7 +79,10 @@ set aside (plain_rows) - so a document of a live category gives main's record.js
 
 Dictation Studio (D448, D452): a practice's export holds each signed dictation too, coded or not, in a folder of its own
 under dictations/ (dictation.export), an addendum's inside that of the document it adds to, lists them in dictations.csv
-and its manifest, and counts those that are not signed, which are their authors' alone. No recording is in it.
+and its manifest, and counts those that are not signed, which are their authors' alone. No recording is in it. The
+folder of a document made of a dictated note holds that note as its bundle does, so its signed files stand in both
+places: under original/ the note's, and under addenda/ those of each addendum signed to it, which are part of the
+note's record though no code rests on them (ruling DA-18; document_files).
 """
 from __future__ import annotations
 
@@ -220,7 +224,7 @@ def record_json(encounter, membership, *, now=None) -> dict:
 
 def document_files(encounter, *, every_report=False) -> list:
     """[(path in the bundle, bytes)] of ``encounter``'s files: its original (the pasted text for a paste, and a dictated
-    note's signed PDF and Word file), the converted
+    note's signed PDF and Word file, then each signed addendum's, oldest first, under addenda/), the converted
     PDF of a Word document, and the latest report PDF (with ``every_report``, every stored export). Every stored
     file is read through storage.read_own_original for the document's practice: storage.OriginalCorrupted - before any
     byte is read - for a name that is not one of that practice's own stored files (another practice's, a '..' path, a
@@ -242,10 +246,14 @@ def document_files(encounter, *, every_report=False) -> list:
         pasted = customer.view_content(encounter)  # a paste is viewed as its text: the document itself
         if pasted is not None:
             files.append(('original/pasted-text.txt', pasted[0]))
-        signature = customer.signed_note(encounter)
-        for fmt in ('pdf', 'docx') if signature is not None else ():  # a dictated note, as it was signed
-            row, data = customer.signed_file(signature, fmt)
-            files.append((f'original/{customer.safe_name(row.download_name, f"note.{fmt}")}', data))
+        note, signed = customer.signed_note(encounter), []
+        if note is not None:  # a dictated note, as it was signed, and each addendum signed to it since
+            added = customer.signed_addenda(adds_to=note.dictation_id).select_related('signature')
+            signed = [('original', note), *(('addenda', one.signature) for one in added)]
+        for folder, signature in signed:
+            for fmt in ('pdf', 'docx'):
+                row, data = customer.signed_file(signature, fmt)
+                files.append((f'{folder}/{customer.safe_name(row.download_name, f"note.{fmt}")}', data))
     reports = Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
     if not every_report:
         reports = reports.filter(fmt='pdf')[:1]

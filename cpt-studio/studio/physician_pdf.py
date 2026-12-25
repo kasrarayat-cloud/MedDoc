@@ -192,6 +192,8 @@ class PhysicianReport:
     page_checks_title: str = ''                 # the Page checks section's heading; '' for none
     page_checks_side_note: str = ''
     page_checks: tuple[str, ...] = ()           # its sentences, the server's words as the page shows them
+    # Ruling DA-18: that an addendum was signed to the dictated note, drawn above the codes only when set.
+    addenda_note: str = ''
 
 
 _registered = False
@@ -799,6 +801,16 @@ def _answer_block(entry: AnswerEntry, s: dict) -> list:
     return flow
 
 
+def _shaded(text: str, s: dict) -> Table:
+    """One sentence in the shaded box of what a reader must not miss."""
+    box = Table([[_p(markup(text), s['review_body'])]], colWidths=[CONTENT_WIDTH])
+    box.setStyle(TableStyle([('FONTNAME', (0, 0), (-1, -1), BODY),  # never ReportLab's default Helvetica
+                             ('BACKGROUND', (0, 0), (-1, -1), REVIEW_SURFACE),
+                             ('LEFTPADDING', (0, 0), (-1, -1), 16), ('RIGHTPADDING', (0, 0), (-1, -1), 16),
+                             ('TOPPADDING', (0, 0), (-1, -1), 12), ('BOTTOMPADDING', (0, 0), (-1, -1), 14)]))
+    return box
+
+
 def _answers_flow(report: PhysicianReport, s: dict) -> list:
     """Release 3 (R3-17): the answers section - the answers found in the document (a draft) or the answers the coding
     review used (an approved report) - and the sentence after them, in a shaded box. Nothing when the report has none."""
@@ -809,12 +821,7 @@ def _answers_flow(report: PhysicianReport, s: dict) -> list:
     for entry in report.answers:
         flow += _answer_block(entry, s)
     if _present(report.answers_closing):
-        box = Table([[_p(markup(report.answers_closing), s['review_body'])]], colWidths=[CONTENT_WIDTH])
-        box.setStyle(TableStyle([('FONTNAME', (0, 0), (-1, -1), BODY),  # never ReportLab's default Helvetica
-                                 ('BACKGROUND', (0, 0), (-1, -1), REVIEW_SURFACE),
-                                 ('LEFTPADDING', (0, 0), (-1, -1), 16), ('RIGHTPADDING', (0, 0), (-1, -1), 16),
-                                 ('TOPPADDING', (0, 0), (-1, -1), 12), ('BOTTOMPADDING', (0, 0), (-1, -1), 14)]))
-        flow += [Spacer(1, 18), box]
+        flow += [Spacer(1, 18), _shaded(report.answers_closing, s)]
     return flow
 
 
@@ -839,6 +846,8 @@ def _story(report: PhysicianReport) -> list:
         _metrics(report, s),
         Spacer(1, 22),
     ]
+    if report.addenda_note:  # ruling DA-18: read before the codes, which were made without the addendum
+        story += [_shaded(report.addenda_note, s), Spacer(1, 22)]
     heading = _section_heading(report.codes_heading, report.codes_side_note, s)
     if report.rows:
         rows = [_code_row(i, row, report, s) for i, row in enumerate(report.rows, start=1)]

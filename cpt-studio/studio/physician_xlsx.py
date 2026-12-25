@@ -35,6 +35,10 @@ line of it with none of them leaves O to R empty but their headers. Every other 
 2a9ff087's, byte for byte (tests/test_live_category_parity.py): columns A to N, and a line printing an anesthesia line
 refuses it (line-notes-differ), never drops it.
 
+An addendum signed to the dictated note (ruling DA-18): the PDF's sentence, that the codes were made without it, opens
+the title row of the codes sheet and of the diagnoses', which stays in sight whatever is scrolled, and has a row on
+About. Every other report's file is byte for byte as before, so the writers keep their names.
+
 A text cell is the PDF's printed form of its value: clean_text, then the white space a ReportLab Paragraph prints
 (ReportLab's own strip and split, so the two cannot drift), then only the characters XML 1.0 forbids replaced by U+FFFD
 (an "About" row then says so); never cut (a cell over 32,767 UTF-16 units refuses the file). Every text cell is an
@@ -112,6 +116,7 @@ POINTERS_PREFIX, SECOND_PREFIX, TITLE_PREFIX = 'Diagnoses: ', 'Second check sugg
 CORRECTION_LABEL = 'Date of service correction'  # About's label for the review scope's corrected date (the PDF's own
 # label, Date of service, already names the strip's date there)
 ANSWERS_LABEL = 'Answers'
+ADDENDUM_LABEL = 'Addendum'
 ANSWERS_NOTE = 'The answers this coding review used are in the approved PDF, not in this file.'
 # Keyed to what decides the numbering and what both files print (refutation round 1, exact-0): the report reference
 # names the document and its coding review, and the lines in order give each code its number there - so every PDF the
@@ -137,7 +142,8 @@ REVIEW_TYPE = 'Review type'
 REPORT_PLACED = ('status_line', 'report_ref', 'footer_note', 'title', 'subtitle', 'strip', 'metrics', 'rows', 'record',
                  'scope', 'closing_title', 'closing_text', 'header_suffix',
                  # release 3 (R3-17): the third sheet's rows and its sentence, and the answers' addendum on About
-                 'diagnosis_rows', 'diagnoses_note', 'empty_diagnoses_text', 'answers_closing')
+                 'diagnosis_rows', 'diagnoses_note', 'empty_diagnoses_text', 'answers_closing',
+                 'addenda_note')  # ruling DA-18: the title rows and About
 REPORT_CHECKED = ('kind', 'empty_rows_text', 'review_title', 'review_items', 'notes_title', 'notes',
                   'diagnoses_heading', 'answers_title', 'answers')
 REPORT_USED = ('not_recorded', 'units_missing')
@@ -496,6 +502,11 @@ class _Layout:
             raise Refused('cell-too-long')  # never cut: a cut value is a wrong value (D-X-12)
         return text
 
+    def title_row(self, title):
+        """Row 2 of the two sheets that list codes, one of the four rows that never scroll away: the title, after the
+        PDF's sentence on a signed addendum when it says one."""
+        return (1, 'text', f'{self.report.addenda_note} {title}' if self.report.addenda_note else title, TEXT)
+
     def codes(self):
         report = self.report
         strip = {item.label: item.value for item in report.strip}
@@ -503,7 +514,7 @@ class _Layout:
         prepared = report.scope[3][1]
         sheet = _Sheet(self)
         sheet.row((1, 'text', report.footer_note, BOLD))
-        sheet.row((1, 'text', f'{report.title} · {report.header_suffix} · Prepared {prepared}', TEXT))
+        sheet.row(self.title_row(f'{report.title} · {report.header_suffix} · Prepared {prepared}'))
         sheet.skip()  # an empty row, so Sort and Filter find the table on its own (C1-4)
         sheet.row(*[(column, 'text', header, BOLD)
                     for column, header in enumerate(HEADERS[:code_columns(self.wide)], start=1)])
@@ -547,7 +558,7 @@ class _Layout:
         encounter = _shown(strip['Encounter'], report)
         sheet = _Sheet(self)
         sheet.row((1, 'text', report.footer_note, BOLD))
-        sheet.row((1, 'text', f'{DX_TITLE} · {report.header_suffix} · Prepared {report.scope[3][1]}', TEXT))
+        sheet.row(self.title_row(f'{DX_TITLE} · {report.header_suffix} · Prepared {report.scope[3][1]}'))
         sheet.skip()  # as on the first sheet (C1-4)
         sheet.row(*[(column, 'text', header, BOLD) for column, header in enumerate(DX_HEADERS, start=1)])
         # No. is the PDF's number of the row: the PDF numbers its Diagnoses rows, and their evidence, on from the code
@@ -593,6 +604,8 @@ class _Layout:
         for item in report.record:
             pair(item.label, _shown(item.value, report))
         pair('Coding review', scope['Coding review'])  # the Source document is the file's name, the excerpts the PDF's
+        if report.addenda_note:
+            pair(ADDENDUM_LABEL, report.addenda_note)
         pair('Prepared', scope['Prepared'])
         if self.corrected:  # release 3: the review scope's corrected date (the strip's Date of service is the new one)
             pair(CORRECTION_LABEL, scope['Date of service'])
@@ -759,8 +772,8 @@ _ROW_NUMBER = re.compile('[1-9][0-9]*')
 _TEXT_STYLE = re.compile(f'[{BOLD}{TEXT}]')
 # How many rows _Layout writes on About: 22 (the marker, the report's facts by check()'s labels, Evidence, the closing
 # two, the AMA's line and the marker), one more for each of a Review type, the corrected date (release 3), the
-# Characters row and the Answers row (release 3).
-ABOUT_ROWS = (22, 23, 24, 25, 26)
+# Characters row, the Answers row (release 3) and the Addendum row (ruling DA-18).
+ABOUT_ROWS = (22, 23, 24, 25, 26, 27)
 # The cells _Layout writes, by (t, s): a text cell in bold, a text cell, a number (X1-11, one level down from the rows).
 _BOLD_CELL, _TEXT_CELL, _NUMBER_CELL = ('inlineStr', str(BOLD)), ('inlineStr', str(TEXT)), (None, str(NUMBER))
 _CODE_CELLS = {'A': (_NUMBER_CELL,), 'D': (_NUMBER_CELL, _TEXT_CELL),

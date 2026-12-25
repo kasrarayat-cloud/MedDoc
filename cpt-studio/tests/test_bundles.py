@@ -37,6 +37,7 @@ from unittest import mock
 from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from studio import ama, audit, bundle_api, jobs, models, pagecheck, rate, read_audit, record_bundle, storage
@@ -158,8 +159,12 @@ class DocumentBundleTests(BundleCase, TestCase):
 
     def test_a_pasted_documents_bundle_holds_its_text(self):
         enc = self.done(pdf=False)
-        files = unzip(self.get_bundle(enc).content)
+        with CaptureQueriesContext(connection) as asked:
+            files = unzip(self.get_bundle(enc).content)
         self.assertEqual(files['original/pasted-text.txt'], f.NOTE.encode('utf-8'))
+        # no dictation made it, so nothing asks for an addendum (a dictated note's: tests/test_dictation_export.py)
+        self.assertEqual([item['sql'] for item in asked.captured_queries
+                          if item['sql'].startswith('SELECT "dictation_dictation"')], [])
 
     def test_every_view_of_the_bundle_is_recorded_and_each_download_writes_its_row(self):
         enc = self.coded()
