@@ -1268,12 +1268,16 @@ class ManualTests(unittest.TestCase):
     def test_a_safe_copy_is_checked_before_it_is_put_back_and_is_put_over_no_key(self):
         """The command is run as the manual prints it, but for the file's owner, which takes root."""
         section = self.section('The key of the stored files')
-        passage = section[section.index('**A restored database, or another server'):section.index('**Who holds it.**')]
+        passage = section[section.index('another server, needs the same key**'):section.index('**Who holds it.**')]
         [command] = re.findall(r'```bash\n(.*?)```', passage, re.DOTALL)
         self.assertEqual((command.count(KEY['target']), command.count(' -o 10150 -g 10150')), (2, 1))
         with tempfile.TemporaryDirectory() as folder:
             target, copy = Path(folder) / 'files-kek.env', Path(folder) / 'copy.env'
-            copy.write_bytes(key_line(os.urandom(32)))  # one mistyped from the printed sheet, whose check nobody made
+            [taken] = re.findall(r'stays in no\s+shell\'s history: `([^`]+)`', passage)
+            line = key_line(os.urandom(32))  # one mistyped from the printed sheet, whose check nobody made
+            shown = subprocess.run(['bash', '-c', taken], cwd=folder, input=line, capture_output=True, check=True)
+            self.assertEqual((shown.stdout + shown.stderr, copy.read_bytes(), stat.S_IMODE(copy.stat().st_mode)),
+                             (b'', line, 0o600))
             here = command.replace(KEY['target'], str(target)).replace(' -o 10150 -g 10150', '')
             for standing in (key_line(os.urandom(32)), b'', None):
                 target.unlink(missing_ok=True)
@@ -1306,6 +1310,8 @@ class ManualTests(unittest.TestCase):
                      'The line never goes through an agent, a chat, an e-mail, a ticket or a log',
                      '**A restored database, or another server, needs the same key**',
                      'Never make a new key for files that are sealed already.',
+                     'A run whose time is up ends with the installer\'s words alone (`did not finish within`): what '
+                     'was sealed stays sealed, nothing is lost, and the same command is run again for the rest.',
                      'a database restored from a backup older than they are does not open what was sealed since',
                      'Never the converter'):
             self.assertIn(said, section)

@@ -595,6 +595,8 @@ class KilledTests(StoredCase, TransactionTestCase):
 
     def killed(self, made, *patches):
         """The act on the practice in a child process that a patch ends (die)."""
+        events = Event.objects.filter(event=sealing.EVENT)
+        recorded = events.count()
         pid = os.fork()
         if pid == 0:
             try:
@@ -610,6 +612,7 @@ class KilledTests(StoredCase, TransactionTestCase):
                 os._exit(0)  # its end when no patch ended it
         _, status = os.waitpid(pid, 0)
         self.assertEqual(os.waitstatus_to_exitcode(status), self.DEAD, 'the point was never reached')
+        self.assertEqual(events.count(), recorded)  # a run records itself last: one that is killed leaves no event
 
     @classmethod
     def die(cls, *args, **kwargs):

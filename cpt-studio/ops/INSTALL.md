@@ -2703,7 +2703,8 @@ The steps, in this order:
    agent, a chat, an e-mail, a ticket or a log: with it and a backup, anybody can
    read every file.
 3. **The owner checks the safe copy** against the fingerprint, on a computer of
-   their own and without showing it: the copied line in a file `copy.env`, then
+   their own and without showing it: the copied line in a file `copy.env` (how it
+   gets there: **A restored database, or another server**, below), then
 
    ```bash
    (printf 'cpt-studio-files-kek:'; sed -n 's/^CPT_STUDIO_FILES_KEK=//p' copy.env | base64 -d) \
@@ -2726,13 +2727,15 @@ The steps, in this order:
    (`--workspace-id <id>`: one practice alone; `--limit <files>`: at most so
    many in this run). It can be stopped at any point and run again: a file's
    old bytes stay until the sealed ones were read back, opened and found to be
-   the same file, so every file is whole and readable at every moment. A file
-   that is missing, that cannot be read now, or whose bytes are not the recorded
-   ones is left as it is, and the act fails naming the id of its row. Everything
-   of a practice under a legal hold is left too, and counted: a run after its
-   release seals it. Nothing is sealed while the pair that serves could not read a
-   sealed file, or while an install or a switch-back is in progress: the act
-   refuses.
+   the same file, so every file is whole and readable at every moment. A run
+   whose time is up ends with the installer's words alone (`did not finish
+   within`): what was sealed stays sealed, nothing is lost, and the same command
+   is run again for the rest. A file that is missing, that cannot be read now, or
+   whose bytes are not the recorded ones is left as it is, and the act fails
+   naming the id of its row. Everything of a practice under a legal hold is left
+   too, and counted: a run after its release seals it. Nothing is sealed while
+   the pair that serves could not read a sealed file, or while an install or a
+   switch-back is in progress: the act refuses.
 
    `segment <id>: missing`, in every run, need not be a loss: a worker killed
    while it removes the pieces of a recording it has joined and stored leaves a
@@ -2761,8 +2764,10 @@ changed. Only where the host has none is the safe copy put back, as root and in
 this order:
 
 - first the copied line goes into a file `copy.env` that only root can read, and
-  the command of step 3 is run on it: it must print the fingerprint of step 1.
-  Anything else, or an error: the copy is not the key, and is taken again;
+  stays in no shell's history: `(umask 077; cat > copy.env)`, paste the line,
+  Enter, then Ctrl-D. Then the command of step 3 is run on it: it must print the
+  fingerprint of step 1. Anything else, or an error: the copy is not the key, and
+  is taken again;
 - then the copy is put in its place (`secrets` makes the folder), over no key
   that stands there:
 

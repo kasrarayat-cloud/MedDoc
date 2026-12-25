@@ -192,8 +192,8 @@ def _check_it_runs() -> None:
 
 def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
     """The act on one practice, or on every one (see the module). It seals nothing unless ``write``, and at most ``limit``
-    files. A run that writes leaves one SecurityEvent with its counts, the ids of the problems and who ran it (``by``),
-    stopped or not."""
+    files. A run that writes ends with one SecurityEvent, also when it is stopped: its counts, the ids of the problems
+    and who ran it (``by``). One whose process is killed outright leaves none."""
     _check_it_runs()
     done, keyed, at_limit = Run(more=True), set(), False
     practices = [workspace_id] if workspace_id is not None else list(
