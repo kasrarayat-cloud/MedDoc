@@ -2372,8 +2372,8 @@ async function route() {
   const hash = env.hash();
   const match = /^#d\/([0-9a-f-]{36})$/.exec(hash);
   if (hash === '#new') return showDictate(null);
-  if (hash === PASSKEYS_PATH) return showPasskeys();
   if (hash === PRACTICE_PATH) return showPractice();
+  if (hash === PASSKEYS_PATH) return showPasskeys();
   if (match && UUID.test(match[1])) {
     const nav = page.nav;
     const id = match[1];
@@ -3960,16 +3960,15 @@ function onClick(event) {
     page.toSign = page.screen === 'note' ? page.dictationId : '';
     go(PASSKEYS_PATH);
   } else if (action === 'add-passkey') addPasskey();
-  else if (action === 'practice') go(PRACTICE_PATH);
-  else if (action === 'save-practice') savePractice();
-  else if (action === 'copy-text') {
-    if ((event.detail || 0) < 2) copyText();  // a double click is one press: each is a read that is recorded
-  } else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
+  else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
   else if (action === 'change-name') {
     page.typedName = page.printName;
     const holder = $('#signerHolder');
     if (holder) holder.innerHTML = signerView(page.printName, true);
   } else if (action === 'save-name') saveName();
+  else if (action === 'practice') go(PRACTICE_PATH);
+  else if (action === 'save-practice') savePractice();
+  else if (action === 'copy-text' && (event.detail || 0) < 2) copyText();  // a double click is one read, recorded once
   else if (action === 'finish') finishDictation();
   else if (action === 'discard') askDiscard();
   else if (action === 'discard-go') {

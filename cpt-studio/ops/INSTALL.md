@@ -1818,6 +1818,14 @@ hold an Excel export, and accepts each such failure only when its reason reads
 same check, a failure on a document not listed, or any other failed check is a
 finding.
 
+**The practice's letterhead after a switch-back to release 6.2 or an earlier
+one** (Dictation Studio). Nothing is lost: what was signed keeps the address,
+the phone and the fax it printed. A document signed there prints the practice's
+name alone, and nobody reads or changes the details until a release that knows
+them serves again. A whole practice disposed of there leaves their rows
+(`dictation_practicedetails`: nothing of a patient); replay the ledger
+(`--dispose-step replay-ledger`) once that release serves, which deletes them.
+
 **The new upload formats after a switch-back to release 4.5** (release 4.6,
 R46-F; the re-attacks' R46C-SIS-2, R46C-SIS-3, R46D-SIS-1 and R46D-SIS-2, kept
 as known limits by the lead's D1099 and D1104). A document uploaded in one of
@@ -1836,14 +1844,6 @@ its own media type (R46D-SIS-2): 4.5 names only the formats it took. Nothing
 that worked before is lost (4.5 never took these formats), and the
 alternative, 4.5 refusing these files, would block their disposal
 (R46-SEC-1's HIGH).
-
-**The practice's letterhead after a switch-back to release 6.2 or an earlier
-one** (Dictation Studio). Nothing is lost: what was signed keeps the address,
-the phone and the fax it printed. A document signed there prints the practice's
-name alone, and nobody reads or changes the details until a release that knows
-them serves again. A whole practice disposed of there leaves their rows
-(`dictation_practicedetails`: nothing of a patient); replay the ledger
-(`--dispose-step replay-ledger`) once that release serves, which deletes them.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this

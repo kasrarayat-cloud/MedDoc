@@ -1240,11 +1240,12 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
   exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -
   stands on a page of its own, `/signed/` (`dictation/practice.py`): for every member and outside Dictation's gate, so it
-  opens while the practice's Dictation is off. Its text is there to be copied (`/signed/<id>/text`), as it was signed:
-  asked for at the press and recorded like its files, never held by the page. The recording, the words and an unsigned
-  document stay with the doctor who dictated. When a practice leaves (D448), its export holds each signed dictation,
-  coded or not, with its files, its text, the words the doctor confirmed and the note as data (`dictation/export.py`);
-  no recording, and of what is not signed only the count.
+  opens while the practice's Dictation is off. Its text is there to be copied, as it was signed (`/signed/<id>/text`):
+  asked for at the press and recorded like its files, never held by the page.
+  The recording, the words and an unsigned document stay with the doctor
+  who dictated. When a practice leaves (D448), its export holds each signed dictation, coded or not, with its files, its
+  text, the words the doctor confirmed and the note as data (`dictation/export.py`); no recording, and of what is not
+  signed only the count.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
