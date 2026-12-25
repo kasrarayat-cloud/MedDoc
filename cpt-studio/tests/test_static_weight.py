@@ -115,10 +115,11 @@ counts, what is sent, the notice of the addenda a review was made with, the revi
 question for the note's own doctor) moved app.js to 17,500 B in the open, with its page change: +804 B by WhiteNoise
 (101,279 B from 100,475 B) and +817 B by node's gzip-9 (101,457 B from 100,640 B, v22.22.0) over the file before it,
 which sat 103 B under the early gate - binding 101,743 B, early 101,543 B: node's measure plus D782's 64 B and the rest
-of a round hundred. styles.css (+79 B: the notice's layout) keeps its budget. The early warning is node's gzip-9 in
-tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the two gates cannot
-drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's own file has been
-measured (from its blob, never from a later tree).
+of a round hundred. styles.css (+79 B: the notice's layout) keeps its budget. The review dialog opened again, which
+closes only where the page shows its line decided (+55 B by WhiteNoise, 101,334 B; +53 B by node's gzip-9, 101,510 B),
+keeps app.js's. The early warning is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record
+(tests/frontend/static-weight.json), so the two gates cannot drift apart. A baseline not yet recorded fails here and
+there: the gate is closed until release 3's own file has been measured (from its blob, never from a later tree).
 """
 import json
 import re

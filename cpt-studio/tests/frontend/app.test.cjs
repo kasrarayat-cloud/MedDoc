@@ -3472,6 +3472,9 @@ function decidedAtOnce() {
   const address = `/api/encounters/${doc.id}`;
   const decision = (status, body) => ({ match: (method, url) => method === 'POST' && url === `${address}/decisions`, status, body });
   const read = body => ({ match: (method, url) => method === 'GET' && url === address, status: 200, body });
+  // the document `one` as it is read once its first line is approved
+  const approved = (one = doc) => ({ ...one, codes: one.codes.map(row => (row.line === 'L1'
+    ? { ...row, decision: fixture('encounter-reviewed.json').codes[0].decision, allowed_actions: ['revoke'] } : row)) });
   const late = body => {
     let give;
     return [new Promise(resolve => { give = resolve; }), () => give(body)];
@@ -3491,7 +3494,7 @@ function decidedAtOnce() {
     };
     await fn({ calls, element, dialog, approve });
   });
-  return { doc, decision, read, late, onPage };
+  return { doc, approved, decision, read, late, onPage };
 }
 
 test('two lines can be decided at once: an answer closes, frees and writes into its own dialog alone, and a read still out stops no press', async () => {
@@ -3535,12 +3538,14 @@ test('two lines can be decided at once: an answer closes, frees and writes into 
   });
 });
 
-test("a line's dialog opened again while its act is on its way is that act's own: the answer closes it, a refusal stands in it and frees its button", async () => {
-  const { doc, decision, read, late, onPage } = decidedAtOnce();
-  for (const [status, ticked, left] of [[201, false, [false]], [409, true, [false]],
-    [500, false, [true, '43239', true, false, false]], [500, true, [true, '43239', false, false, false]]]) {
+test("a line's dialog opened again while its act is on its way: the answer closes it once the page shows the line decided, a refusal stands in it and frees its button", async () => {
+  const { doc, approved, decision, read, late, onPage } = decidedAtOnce();
+  // the act of another tab, or of an answer that comes very late, was undone by the time the page reads the line
+  for (const [status, shown, ticked, left] of [[201, approved(), false, [false]], [201, approved(), true, [false]],
+    [201, doc, false, [true, '43239', true, false, true]], [201, doc, true, [true, '43239', false, false, true]], [409, doc, true, [false]],
+    [500, doc, false, [true, '43239', true, false, false]], [500, doc, true, [true, '43239', false, false, false]]]) {
     const [answer, give] = late({ error: 'The decision was not saved.' });
-    await onPage([decision(status, answer), read(doc)], async ({ element, dialog, approve }) => {
+    await onPage([decision(status, answer), read(shown)], async ({ element, dialog, approve }) => {
       const [, act] = await approve('L1');
       element('#reviewDialog').close();  // Cancel, or Escape
       await app.handleDecision('approve', 'L1', fakeElement());
@@ -3552,10 +3557,22 @@ test("a line's dialog opened again while its act is on its way is that act's own
       if (status === 500) assert.equal(element('#reviewError').textContent, 'The decision was not saved.');
     });
   }
+  // and one opened again when the act was recorded, while the page is still being read
+  const [page, show] = late(approved());
+  await onPage([decision(201, {}), read(page)], async ({ element, dialog, approve }) => {
+    const [, act] = await approve('L1');
+    await settle(() => !element('#reviewDialog').open);
+    assert.equal(element('#toast').textContent, 'Approval recorded for 43239.');
+    await app.handleDecision('approve', 'L1', fakeElement());
+    assert.deepEqual(dialog(), [true, '43239', true, false, true], 'the row offers it until it is read');
+    show();
+    await act;
+    assert.equal(dialog()[0], false);
+  });
 });
 
 test('the dialog of another act, line, code, coding review or document is not that of the act on its way: its answer leaves it as it was', async () => {
-  const { doc, decision, read, late, onPage } = decidedAtOnce();
+  const { doc, approved, decision, read, late, onPage } = decidedAtOnce();
   const other = change => Object.assign(clone(doc), change(clone(doc)));
   const recoded = (line, code) => ({ codes }) => ({ codes: codes.map(one => (one.line === line ? { ...one, code } : one)) });
   for (const [what, page, action, line, code] of [
@@ -3566,8 +3583,8 @@ test('the dialog of another act, line, code, coding review or document is not th
     ['the same line of another document', other(() => ({ id: UUID })), 'approve', 'L1', '43239']]) {
     for (const [status, said] of [[201, 'Approval recorded for 43239.'], [500, '43239: The decision was not saved.']]) {
       const [answer, give] = late({ error: 'The decision was not saved.' });
-      const reads = { match: (method, url) => method === 'GET' && url === `/api/encounters/${page.id}`, status: 200, body: page };
-      await onPage([decision(status, answer), read(doc), reads], async ({ element, dialog, approve }) => {
+      const reads = { match: (method, url) => method === 'GET' && url === `/api/encounters/${page.id}`, status: 200, body: approved(page) };
+      await onPage([decision(status, answer), reads], async ({ element, dialog, approve }) => {
         const [, act] = await approve('L1');
         element('#reviewDialog').close();
         Object.assign(app.state, { doc: page, route: { name: 'doc', id: page.id }, viewerKey: app.viewerKey(page) });

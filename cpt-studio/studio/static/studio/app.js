@@ -4941,8 +4941,10 @@ function submitReview(event) {
     const body = decisionBody(review, review.action, approve ? said : '', $('#reviewNote').value);
     try {
       await postDecision(review.encounter, body);
-      if (own()) closeDialog('reviewDialog');
+      if (state.review === review) closeDialog('reviewDialog');
       await afterChange(approve ? `Approval recorded for ${review.code}.` : `Rejection recorded for ${review.code}.`, review);
+      // opened again, it closes where the page now shows the line decided: the decision may be undone by then
+      if (own() && currentDecision(findLine(state.doc, review.line))) closeDialog('reviewDialog');
     } catch (error) {
       if (changedUnderPage(error)) {
         if (own()) closeDialog('reviewDialog');
