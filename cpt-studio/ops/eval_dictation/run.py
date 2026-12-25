@@ -184,8 +184,10 @@ def counted(folder, unit) -> dict:
                  *((one['id'], one['claim']) for one in item['must_not']),
                  *zip(judge.key_ids(item)[2], item['left_out'])])
     row |= {'facts': [sum(one['answer'] == judge.RIGHT for one in made['facts']), len(made['facts'])],
-            'fits': made['kind']['fits'], 'table': made['table'], 'lost': len(made['lost']), 'against': list(held)}
+            'fits': made['kind']['fits'], 'table': made['table']['stands'], 'lost': len(made['lost']),
+            'against': list(held)}
     row['why'] |= {**({} if row['fits'] else {'kind': made['kind']['why']}),
+                   **({} if row['table'] else {'tables': made['table']['why']}),
                    **{name: why + (f' [the key: {asks[name]}]' if name in asks else '') for name, why in held.items()},
                    **{f'lost {number}': f"{one['said']}: {one['what']}" for number, one in enumerate(made['lost'], 1)},
                    **{f'the key {number}': one for number, one in enumerate(made['key'], 1)}}

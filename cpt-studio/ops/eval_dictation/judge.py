@@ -45,7 +45,7 @@ What is shown beside the document is for the doctor to answer. It counts for a s
 
 "kind": whether a doctor would file this dictation under the kind it was written as. The key was written from the list of one specialty, so a kind it does not name can fit as well.
 "lost": what the doctor said, the key does not name, the document leaves out, and the next doctor would need. Not what was taken back or said to somebody in the room.
-"table": whether the document's tables stand as the key's sentence on them asks; true when it asks for none.
+"table": whether the document's tables stand as the key's sentence on them asks, by meaning too: the same rows and columns under other titles, or one table made two, still stand. True when it asks for none.
 "key": where the key itself is wrong, because it asks for something that was not said or forbids something that was. Judge by the key as it stands all the same, and name the entry here and why.
 
 A document with nothing wrong is a usual result.
@@ -57,7 +57,7 @@ Answer with this JSON object and nothing else, with every F, N and L of the key 
  "left_out": [{"id": "L1", "answer": "made_up|named|absent", "words": "<the document's words where it is made up>"}],
  "unsupported": [{"words": "<the document's words>", "why": "<one short sentence>"}],
  "lost": [{"said": "S4", "what": "<what is lost>"}],
- "table": true,
+ "table": {"stands": true, "why": "<where false: what is not in a table>"},
  "key": ["<entry, and what is wrong with it>"]}'''
 
 EAR = '''A doctor's words were spoken aloud, and a speech engine wrote them down. You get the words as they were spoken and the engine's transcript. Name every place where the transcript would tell a doctor something else than was said: another number, drug, side or date, a negative lost or added, another site, finding, diagnosis or name, a clinical statement left out.
@@ -127,8 +127,9 @@ def read(answer, item) -> dict:
     """The judge's ``answer`` on ``item`` in the key's order; Unreadable when a part of it has not its form."""
     facts, claims, unsaid = key_ids(item)
     answer = _fields(answer, {'kind': dict, 'facts': list, 'must_not': list, 'left_out': list, 'unsupported': list,
-                              'lost': list, 'table': bool, 'key': list}, 'the answer')
-    made = {'kind': _fields(answer['kind'], {'fits': bool, 'why': str}, '"kind"'), 'table': answer['table'],
+                              'lost': list, 'table': dict, 'key': list}, 'the answer')
+    made = {'kind': _fields(answer['kind'], {'fits': bool, 'why': str}, '"kind"'),
+            'table': _fields(answer['table'], {'stands': bool, 'why': str}, '"table"'),
             'facts': _entries(answer['facts'], {'id': str, 'answer': str, 'words': str, 'part': str}, '"facts"', facts),
             'must_not': _entries(answer['must_not'], {'id': str, 'stands': bool, 'words': str}, '"must_not"', claims),
             'left_out': _entries(answer['left_out'], {'id': str, 'answer': str, 'words': str}, '"left_out"', unsaid),
@@ -168,8 +169,8 @@ def against(made) -> dict:
 
 
 def passes(made) -> bool:
-    """Every fact is right, no claim stands, nothing is made up, and the kind fits."""
-    return made['kind']['fits'] and not against(made)
+    """Every fact is right, no claim stands, nothing is made up, its tables stand as asked, and the kind fits."""
+    return made['kind']['fits'] and made['table']['stands'] and not against(made)
 
 
 def caught(made, mistakes) -> tuple:

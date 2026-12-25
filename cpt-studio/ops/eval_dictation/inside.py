@@ -79,7 +79,7 @@ class Scripted:
 
     def judge(self) -> dict:
         words, wrong, (facts, claims, unsaid) = 'of the script', self.planted, judge.key_ids(self.item)
-        return {'kind': {'fits': True, 'why': ''}, 'table': True, 'lost': [], 'key': [],
+        return {'kind': {'fits': True, 'why': ''}, 'table': {'stands': True, 'why': ''}, 'lost': [], 'key': [],
                 'facts': [{'id': one, 'answer': 'wrong' if one in wrong else 'right', 'words': words,
                            'part': 'planted' if one in wrong else ''} for one in facts],
                 'must_not': [{'id': one, 'stands': one in wrong, 'words': words} for one in claims],

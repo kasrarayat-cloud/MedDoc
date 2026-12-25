@@ -5,8 +5,8 @@ never said. A run sends each dictation through the app's own four agents, with e
 a fifth agent, the judge, reads the finished document against the dictation and the key, and says of every entry how it
 stands. Code carries, stores and counts. No rule of ours reads a document.
 
-A document passes when every fact is right, no forbidden claim stands, nothing is made up and its kind fits. A run
-speaks for the kinds of document in the set, a tenth of the library's.
+A document passes when every fact is right, no forbidden claim stands, nothing is made up, its tables stand as the key
+asks and its kind fits. A run speaks for the kinds of document in the set, a tenth of the library's.
 
 | | |
 |---|---|

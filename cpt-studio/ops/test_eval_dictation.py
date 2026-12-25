@@ -62,7 +62,8 @@ def item_of(name='letter-01') -> dict:
 def answer_of(item) -> dict:
     """An answer of the judge that finds everything right."""
     facts, claims, unsaid = judge.key_ids(item)
-    return {'kind': {'fits': True, 'why': ''}, 'table': True, 'lost': [], 'key': [], 'unsupported': [],
+    return {'kind': {'fits': True, 'why': ''}, 'table': {'stands': True, 'why': ''}, 'lost': [], 'key': [],
+            'unsupported': [],
             'facts': [{'id': one, 'answer': 'right', 'words': 'its words', 'part': ''} for one in facts],
             'must_not': [{'id': one, 'stands': False, 'words': ''} for one in claims],
             'left_out': [{'id': one, 'answer': 'absent', 'words': ''} for one in unsaid]}
@@ -188,9 +189,11 @@ class TheJudgesAnswerTests(unittest.TestCase):
                 self.assertFalse(judge.passes(made))
         unfit = self.read(lambda one: one['kind'].update(fits=False, why='It is an operation.'))
         self.assertEqual((judge.against(unfit), judge.passes(unfit)), ({}, False))
+        no_table = self.read(lambda one: one['table'].update(stands=False, why='The doses stand in a sentence.'))
+        self.assertEqual((judge.against(no_table), judge.passes(no_table)), ({}, False))
         told = self.read(lambda one: (
             one['left_out'][0].update(answer='named'), one['lost'].append({'said': 'S2', 'what': 'the date'}),
-            one['key'].append('F2 asks for what was not said'), one.update(table=False)))
+            one['key'].append('F2 asks for what was not said')))
         self.assertTrue(judge.passes(told))  # said in the report, not held against the document
 
     def test_a_planted_mistake_is_caught_by_any_of_its_entries_and_nothing_else_is(self):

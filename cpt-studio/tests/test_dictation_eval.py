@@ -344,7 +344,7 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                       'must_not': [{'id': one, 'stands': True, 'words': words} for one in claims],
                       'left_out': [{'id': one, 'answer': 'made_up', 'words': words} for one in unsaid],
                       'unsupported': [{'words': words, 'why': words}] * 5, 'lost': [{'said': 'S1', 'what': words}] * 5,
-                      'table': False, 'key': [words] * 5}
+                      'table': {'stands': False, 'why': words}, 'key': [words] * 5}
             judge.read(answer, items.read(path))
             self.assertLess(len(json.dumps(answer)) / 3, agents.OWN[agents.JUDGE].max_tokens / 2, path.stem)
 
