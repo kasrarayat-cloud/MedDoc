@@ -1231,14 +1231,20 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   could too. The operator removes a person's passkeys on the console, or resets the whole account on the server. They
   are WebAuthn keys of the doctors' own host (`settings.SIGNING_RP_ID`), kept beside the console's and checked by the
   same code (`studio/second_factor.py`): none opens the console, and none of the console's signs a document.
+- *What prints under the practice's name* (`dictation/letterhead.py`): its address, phone and fax, on page 1 of a signed
+  document's two files. An owner of the account sets them; each change is a new `PracticeDetails` row, the latest is in
+  force, and a signature keeps which row it printed, so a document already signed stays as it is. The review draws them,
+  and the sha256 a Sign names covers them: a letterhead that changed since is read before anything is signed. The signed
+  text holds none of it.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
   exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -
   stands on a page of its own, `/signed/` (`dictation/practice.py`): for every member and outside Dictation's gate, so it
-  opens while the practice's Dictation is off. The recording, the words and an unsigned document stay with the doctor
-  who dictated. When a practice leaves (D448), its export holds each signed dictation, coded or not, with its files, its
-  text, the words the doctor confirmed and the note as data (`dictation/export.py`); no recording, and of what is not
-  signed only the count.
+  opens while the practice's Dictation is off. Its text is there to be copied (`/signed/<id>/text`), as it was signed:
+  asked for at the press and recorded like its files, never held by the page. The recording, the words and an unsigned
+  document stay with the doctor who dictated. When a practice leaves (D448), its export holds each signed dictation,
+  coded or not, with its files, its text, the words the doctor confirmed and the note as data (`dictation/export.py`);
+  no recording, and of what is not signed only the count.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no

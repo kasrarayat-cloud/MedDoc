@@ -5,7 +5,8 @@ then on (models.PracticeDetails; as render.note_document.details_lines says). Be
                       POST  {address, phone, fax}  sets all three, an owner's alone; '' prints nothing
 
 A line that could not print exactly as it was typed (note_document's rule for every printed line) is refused in words,
-at its field; nothing is changed but white space at a line's ends.
+at its field; nothing is changed but white space at a line's ends (and a letter typed as itself and its accent is kept
+as the one letter: canonical_text).
 """
 from __future__ import annotations
 
