@@ -20,11 +20,11 @@
       <h1 id="signedTitle">Signed documents</h1>
       {% if problem %}<p class="form-error" role="alert">{{ problem }}</p>
       <div class="actions"><a class="button" href="/signed/">Signed documents</a></div>{% else %}
-      <p class="subtitle">What the doctors of {{ practice }} signed in Dictation Studio that is not coded: letters, schedules, and some visits and reports. A note that was coded is under Documents in CPT Studio.</p>
+      <p class="subtitle">What the doctors of {{ practice }} signed in Dictation Studio that is not coded: letters, schedules, addenda, and some visits and reports. A note that was coded is under Documents in CPT Studio.</p>
       {% if rows %}<ul class="rows">{% for row in rows %}
         <li class="row signed-row"><h2 class="row-title">{{ row.title|default:"Signed document" }}{% if row.waits %} <span class="tag info">Waits to be coded</span>{% endif %}</h2>
           <span>{{ row.patient }}{% if row.date_of_birth %}<br><span class="quiet">Born {{ row.date_of_birth }}</span>{% endif %}{% if row.date_of_service %}<br><span class="quiet">Date of service {{ row.date_of_service }}</span>{% endif %}</span>
-          <span>{{ row.clinician }}<br><span class="quiet">Signed {{ row.signed }}</span></span>
+          <span>{{ row.clinician }}<br><span class="quiet">Signed {{ row.signed }}</span>{% if row.adds_to %}<br><a href="{{ row.adds_to.href }}">Adds to {{ row.adds_to.title }}, signed {{ row.adds_to.signed }}</a>{% endif %}{% for one in row.addenda %}<br><a href="/signed/{{ one.id }}/pdf">An addendum was signed on {{ one.signed }}</a>{% endfor %}</span>
           <span class="downloads"><a class="button" href="/signed/{{ row.id }}/pdf" aria-label="PDF of {{ row.title|default:"the signed document" }}, {{ row.patient }}">PDF</a> <a class="button" href="/signed/{{ row.id }}/docx" aria-label="Word file of {{ row.title|default:"the signed document" }}, {{ row.patient }}">Word</a> <button class="button" type="button" data-copy="/signed/{{ row.id }}/text" aria-label="Copy text of {{ row.title|default:"the signed document" }}, {{ row.patient }}" hidden>Copy text</button> <span role="status"></span></span></li>{% endfor %}
       </ul>{% else %}<p class="empty">Nothing here{% if before %} is older{% endif %}.</p>{% endif %}
       {% if before or older %}<div class="actions">{% if before %}<a class="button" href="/signed/">Newest</a> {% endif %}{% if older %}<a class="button" href="/signed/?before={{ older|urlencode }}">Older</a>{% endif %}</div>{% endif %}{% endif %}

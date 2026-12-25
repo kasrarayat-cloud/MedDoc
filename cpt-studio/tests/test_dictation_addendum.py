@@ -1,0 +1,491 @@
+"""An addendum to a signed document (ruling DA-18; dictation.models.Dictation.adds_to): how it is started, what its
+agents are given, what it is signed and printed as, and where it and the document it adds to name each other - through
+the real routes. The signed document itself never changes. Synthetic data only; the agents' answers are given
+(tests.dictation_agent_support)."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import uuid
+from unittest import mock
+
+from django.db import connection
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
+
+from dictation import audio_store, compose, library, printzone, views, views_note
+from dictation import models as dm
+from dictation.agents import instructions, steps
+from dictation.render import note_document
+from studio import models as house
+from studio import read_audit, record_bundle
+from tests import dictation_agent_support as a
+from tests import dictation_support as ds
+from tests import test_dictation_review as review
+from tests.support import rounds as r
+from tests.test_dictation_api import answer_problems, contract_route, shape_problems
+from tests.test_dictation_by_hand import spoken
+from tests.test_dictation_page import PLAIN_STATIC
+from tests.test_dictation_review import NAME, PATIENT
+
+Dictation = dm.Dictation
+SAID = ('This is an addendum.', 'The first polyp was in the transverse colon, not the ascending colon.')
+CORRECTION = ('In the table under Polyps, the first row gives the location as ascending colon. This is incorrect. The '
+              'polyp was in the transverse colon.')
+ADDED = {'title': '', 'sections': [{'title': 'Correction', 'as': 'text', 'lines': [
+    {'text': CORRECTION, 'from': ['S2']}]}], 'not_said': [], 'heard': a.NOTE['heard']}
+PATHOLOGY = {**ADDED, 'sections': [{'title': 'Pathology Result', 'as': 'text', 'lines': [
+    {'text': 'The polyp of the sigmoid colon was a tubular adenoma.', 'from': ['S2']}]}]}
+
+
+class AddendumCase(review.ReviewCase):
+    def signed(self, dictation=None, **more):
+        """``dictation``, or a new one as ReviewCase.in_review makes it, signed on its page."""
+        dictation = dictation or self.in_review(**more)
+        answer = self.sign(dictation)
+        self.assertEqual(answer.status_code, 200, answer.content[:300])
+        dictation.refresh_from_db()
+        return dictation
+
+    def start(self, first, *, client=None, without=(), **more):
+        body = {'client_key': str(uuid.uuid4()), 'adds_to': str(first), 'synthetic_attestation': True,
+                'mic_settings': None, **more}
+        return (client or self.client).post('/api/dictations', json.dumps(
+            {key: value for key, value in body.items() if key not in without}), content_type='application/json')
+
+    def started(self, first):
+        answer = self.start(first.pk)
+        self.assertEqual(answer.status_code, 201, answer.content[:300])
+        return Dictation.objects.get(pk=answer.json()['id'])
+
+    def addendum(self, first, answer=None, *, said=SAID, checks=(a.NOTHING_WRONG,), fixes=()):
+        """An addendum to ``first``, started on its page, in review; the agents' sends are ``self.sender``'s."""
+        dictation = self.started(first)
+        a.says(dictation, said)
+        spoken(dictation)
+        with a.answering({a.WRITE: [answer or ADDED], a.CHECK: list(checks), a.FIX: list(fixes)}) as self.sender:
+            a.loop()
+        dictation.refresh_from_db()
+        self.assertEqual(dictation.state, Dictation.REVIEW)
+        return dictation
+
+
+class StartTests(AddendumCase):
+    def test_it_belongs_to_the_document_and_carries_its_header_as_it_was_signed(self):
+        first = self.in_review()
+        self.act(first, {'op': 'field', 'field': 'patient', 'value': 'ZZPATIENTZZ Corrected'},
+                 {'op': 'field', 'field': 'insurance', 'value': 'medicare'})
+        self.signed(first)
+        made = self.started(first)
+        self.assertEqual((made.adds_to_id, made.author_id, made.workspace_id, made.state, made.choose_mode),
+                         (first.pk, self.user.pk, self.practice.pk, Dictation.RECORDING, Dictation.DOCTOR))
+        self.assertEqual(made.typed, {**ds.TYPED, 'patient': 'ZZPATIENTZZ Corrected', 'insurance': 'medicare'})
+        for one in (first, made):  # and each page shows it so
+            self.assertEqual({field['name']: field['value'] for field in self.detail(one)['document']['fields']},
+                             made.typed)
+        kind = library.ADDENDUM
+        self.assertEqual((made.template_id, made.template_version, made.template_sha256),
+                         (kind.id, kind.version, kind.sha256))
+        self.assertIsNone(library.find(kind.id), 'no list offers it, and no agent can choose it')
+        row = house.AuditEvent.objects.filter(event='dictation.started').latest('id')
+        self.assertEqual(row.data, {'dictation': str(made.pk), 'template': 'addendum', 'version': kind.version,
+                                    'adds_to': str(first.pk)})
+
+    def test_the_same_start_again_answers_the_same_addendum(self):
+        first, other = self.signed(), self.signed()
+        key = str(uuid.uuid4())
+        once, again = (self.start(first.pk, client_key=key) for _ in range(2))
+        self.assertEqual((once.status_code, again.status_code, again.json()), (201, 200, once.json()))
+        ordinary = {'without': ('adds_to',), 'typed': ds.TYPED}
+        for answer in (self.start(other.pk, client_key=key), self.start(None, client_key=key, auto=True, **ordinary),
+                       self.start(None, client_key=key, template_id=library.ADDENDUM.id,
+                                  template_version=library.ADDENDUM.version, **ordinary)):
+            self.assertEqual((answer.status_code, answer.json()['error']), (409, views.SENTENCES['client_key_used']))
+        self.assertEqual(Dictation.objects.filter(adds_to__isnull=False).count(), 1)
+
+    def test_only_to_a_signed_document_that_is_no_addendum(self):
+        first = self.signed()
+        added = self.signed(self.addendum(first))
+        for target in (self.in_review(), added):
+            answer = self.start(target.pk)
+            self.assertEqual((answer.status_code, answer.json()['error']),
+                             (409, views.SENTENCES['addendum_to_signed']))
+        for more in ({'typed': ds.TYPED}, {'auto': True}, {'template_id': a.LETTER}, {'template_version': 1}):
+            answer = self.start(first.pk, **more)
+            self.assertEqual((answer.status_code, answer.json()['error']),
+                             (400, views.SENTENCES['addendum_alone']), more)
+        # and no start names the kind itself
+        answer = self.start(None, without=('adds_to',), typed=ds.TYPED, template_id=library.ADDENDUM.id,
+                            template_version=library.ADDENDUM.version)
+        self.assertEqual((answer.status_code, answer.json()['error']), (400, views.SENTENCES['template_unavailable']))
+        self.assertEqual(Dictation.objects.filter(adds_to=first).count(), 1)
+
+    def test_only_to_a_document_of_ones_own(self):
+        first = self.signed()
+        colleague = ds.doctor_client(ds.reviewer(self.practice)[0])
+        elsewhere = ds.doctor_client(ds.owner(ds.practice('Another synthetic practice'))[0])
+        for client in (colleague, elsewhere):
+            self.assertEqual(self.start(first.pk, client=client).status_code, 404)
+        for missing in (uuid.uuid4(), 'x', ''):
+            self.assertEqual(self.start(missing).status_code, 404)
+        self.assertEqual(self.start(None, adds_to=None).status_code, 404)
+        self.assertEqual([(row.outcome, row.filters) for row in house.AccessRecord.objects.filter(
+            view=read_audit.DICTATION_DETAIL, outcome=read_audit.REFUSED)],
+            [(read_audit.REFUSED, {'dictation': str(first.pk), 'route': 'start'})] * 2)
+        self.assertFalse(Dictation.objects.filter(adds_to__isnull=False).exists())
+
+    def test_the_document_is_locked_while_an_addendum_to_it_is_started_or_signed(self):
+        """A disposal of it at the same moment waits, or this one finds nothing to add to."""
+        first = self.signed()
+
+        def locks(act) -> int:
+            with CaptureQueriesContext(connection) as asked:
+                self.assertIn(act().status_code, (200, 201))
+            return sum('FOR UPDATE' in one['sql'] and first.pk.hex in one['sql'] for one in asked)
+        self.assertEqual(locks(lambda: self.start(first.pk)), 1)
+        added = self.addendum(first)
+        drawn = self.drawn(added)
+        self.assertEqual(locks(lambda: self.sign(added, **drawn)), 1)
+
+
+class AgentsTests(AddendumCase):
+    def test_each_agent_reads_the_signed_document_and_the_earlier_addenda_without_their_headers(self):
+        first = self.signed()
+        self.signed(self.addendum(first))
+        self.started(first)  # not signed: nobody but its doctor reads it, an agent neither
+        wrong = {'kind': 'changed', 'line': 'N1', 'said': ['S2'], 'note': 'The sigmoid polyp was meant.', 'do': '',
+                 'section': '', 'after': '', 'fix': ''}
+        dictation = self.addendum(first, PATHOLOGY, checks=({'findings': [wrong]}, a.NOTHING_WRONG), fixes=(PATHOLOGY,))
+        beside = ('THE SIGNED DOCUMENT\nColonoscopy Report\n\nINDICATION\nAverage risk screening.\n\nPOLYPS\n'
+                  'Location: Ascending colon; Size: 6 mm; Shape: Sessile; Removal: Cold snare\n'
+                  'Location: Sigmoid colon; Size: 4 mm; Removal: Cold forceps\n\nPLAN\n'
+                  'Repeat colonoscopy in five years.\n\n'
+                  f'ADDENDUM 1 TO IT, SIGNED ALREADY\nAddendum: Colonoscopy Report\n\nCORRECTION\n{CORRECTION}\n\n'
+                  f'THE DICTATION\nS1 | {SAID[0]}\n')
+        requests = self.sender.requests
+        self.assertEqual([step for step, _request in requests], [a.WRITE, a.CHECK, a.FIX, a.CHECK], 'no kind is heard')
+        for step, request in requests:
+            content, agent = request.params['messages'][0]['content'][0]['text'], steps.AGENTS[step]
+            self.assertTrue(content.startswith('Document: Addendum\n'), step)
+            self.assertEqual(content.count(beside), 1, step)
+            self.assertEqual((request.params['system'], bool(agent.addendum)), (agent.system + agent.addendum, True))
+            for words in ('ZZPATIENTZZ', '1970', '2027', NAME, 'Dr Referring', 'Endoscopy Center', 'DS-', 'signed by'):
+                self.assertNotIn(words, content)
+        self.assertEqual((instructions.WRITE_ADDENDUM[:2], instructions.CHECK_ADDENDUM[:2]), ('\n\n',) * 2)
+        self.assertEqual({run.adapter_version for run in dm.DictationRun.objects.filter(
+            dictation=dictation, purpose__in=(a.WRITE, a.CHECK, a.FIX))}, {steps.VERSION})
+
+    def test_every_other_documents_requests_are_what_they_were_before_there_were_addenda(self):
+        """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38)."""
+        with a.answering({a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.FIX: [a.note(), a.note()],
+                          a.CHECK: [{'findings': [a.WRONG_SIZE, a.DOUBT]}, *[a.NOTHING_WRONG] * 2]}) as sender:
+            dictation = a.confirmed(self.membership, kind=None)
+            a.loop()
+            left = self.review(dictation)['check']['findings'][0]['id']
+            self.act(dictation, {'op': 'finding', 'id': left, 'as': 'kept'},
+                     {'op': 'ask', 'text': 'Put the plan first.'})
+            a.loop()
+        self.assertEqual([(step, request.sha256) for step, request in sender.requests], [
+            (a.HEAR, 'c0e47bd83301757f028cb8169f5ac63f79dfbcaeaa5f38052c96f992ac383be4'),
+            (a.WRITE, 'a9aa2844f35915ca5aeda184439c0d92e30cb7dcd8c3d3a189e1e9693b759315'),
+            (a.CHECK, '56e65f959a965f081d673c95445312a629827e9fca9d7e06b1d9b2f6e69a4c2a'),
+            (a.FIX, '7f4db0dbc0a78ca978cf39314a3dac169630f9b52c8142897d4d349a1748c354'),
+            (a.CHECK, 'c55685e0bfeff3c95dbf3a7fd3a75016428e2aa485ac056c7756c44556faf69c'),
+            (a.FIX, '408aa88ed649c5ff7e4303b44e31f451dee58520eb9a1c5c98a739c2b14652d1'),
+            (a.CHECK, 'a510317715a9d363dd22d770624c106cd265b51989134271acc6a1b8bb50d99e')])
+
+    def test_a_text_of_an_earlier_release_loses_its_header_and_signature_too(self):
+        from dictation.render import note_text
+        self.assertEqual(note_text.without_header(
+            'Letter\nDate of service: 14 Jan 2027\nClinician: Dr A\n\nDear Dr. B,\n\nShe is well.\n\n'
+            'Electronically signed by Dr A on 14 Jan 2027, 9:30 PM PST'), 'Letter\n\nDear Dr. B,\n\nShe is well.')
+        self.assertEqual(note_text.without_header('Letter\nElectronically signed by Dr A'), 'Letter')
+
+
+class TheTitleAndTheHeaderTests(AddendumCase):
+    """Both are the signed document's: the page prints them, and neither an agent nor the doctor changes them here."""
+    TITLE = 'Addendum: Colonoscopy Report'
+
+    def test_no_agents_title_stands(self):
+        named = {'kind': 'changed', 'line': 'title', 'said': [], 'note': 'It names no polyp.', 'do': 'replace',
+                 'section': '', 'after': '', 'fix': 'Polyp Addendum'}
+        dictation = self.addendum(self.signed(), {**ADDED, 'title': 'Colonoscopy Report, corrected'},
+                                  checks=({'findings': [named]}, {'findings': [named]}),
+                                  fixes=({**ADDED, 'title': 'Polyp Addendum'},))
+        shown = self.review(dictation)
+        self.assertEqual(shown['note']['title'], self.TITLE)
+        self.assertEqual([(one['line'], one['do'], one['fix']) for one in shown['check']['findings']],
+                         [('title', '', '')])
+        self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F2', 'as': 'used'}), 'unknown')
+        with a.answering({a.FIX: [{**ADDED, 'title': 'Polyp Addendum'}], a.CHECK: [a.NOTHING_WRONG]}):
+            self.act(dictation, {'op': 'finding', 'id': 'F2', 'as': 'kept'},
+                     {'op': 'ask', 'text': 'Name it Polyp Addendum.'})
+            a.loop()
+        shown = self.review(dictation)
+        self.assertEqual((shown['note']['title'], shown['changed']['title']), (self.TITLE, False))
+
+    def test_nor_one_of_the_doctors_nor_another_kind(self):
+        dictation = self.addendum(self.signed())
+        rows = dm.NoteEdit.objects.count()
+        for op in ({'op': 'title', 'text': 'Polyp Addendum'},
+                   {'op': 'field', 'field': 'patient', 'value': 'ZZPATIENTZZ Other'},
+                   {'op': 'field', 'field': 'insurance', 'value': 'medicare'}):
+            self.assert_refused(self.one(dictation, op), 'unknown')
+        for route in ('write-again', 'by-hand'):
+            answer = self.post(dictation, route, {'template': a.COLONOSCOPY, **self.drawn(dictation)})
+            self.assert_refused(answer, 'template')
+        self.assertEqual((dm.NoteEdit.objects.count(), Dictation.objects.get(pk=dictation.pk).template_id),
+                         (rows, library.ADDENDUM.id))
+
+    def test_written_again_and_by_hand_it_stays_an_addendum(self):
+        long_title = 'Report of the operation ' + 'x' * 96  # as long as a title may be: 120 characters
+        first = self.signed(answer=a.note(title=long_title))
+        dictation = self.addendum(first)
+        with a.answering({a.WRITE: [ADDED], a.CHECK: [a.NOTHING_WRONG]}) as sender:
+            self.assertEqual(self.again(dictation, library.ADDENDUM.id).status_code, 200)
+            a.loop()
+        self.assertIn('THE SIGNED DOCUMENT\nReport of the operation', sender.read_by(a.WRITE)[0])
+        self.assertEqual(self.post(dictation, 'by-hand', {
+            'template': library.ADDENDUM.id, **self.drawn(dictation)}).status_code, 200)
+        shown = self.act(dictation, {'op': 'compared'})
+        self.assertEqual((shown['note']['title'], shown['type']['id'], shown['by_hand'], shown['can_sign']),
+                         (f'Addendum: {long_title}', library.ADDENDUM.id, True, True))
+        self.signed(dictation)
+
+
+class SignedAddendumTests(AddendumCase):
+    text_of = review.SignTests.text_of
+
+    def files_of(self, dictation) -> list:
+        return [(row.fmt, row.sha256, hashlib.sha256(audio_store.read_note_file(dictation, row.stored_name, row.sha256)
+                                                     ).hexdigest())
+                for row in dm.NoteFile.objects.filter(signature__dictation=dictation).order_by('fmt')]
+
+    def test_it_is_a_document_of_its_own_that_names_the_one_it_adds_to_and_that_one_never_changes(self):
+        first = self.signed()
+        signature = dm.NoteSignature.objects.get(dictation=first)
+        before = (self.files_of(first), signature.text, signature.text_sha256, Dictation.objects.filter(
+            pk=first.pk).values().get(), house.Encounter.objects.get().current_revision.pasted_text)
+        dictation = self.addendum(first)
+        shown = self.review(dictation)
+        names = (f'Addendum to: Colonoscopy Report, {note_document.reference(signature.pk)}, signed '
+                 f'{printzone.stamp(signature.signed_at)}')
+        self.assertEqual(f"{shown['adds_to']['label']}: {shown['adds_to']['text']}", names)
+        self.assertEqual({field['name']: field['value'] for field in shown['fields']}, ds.TYPED)
+        self.signed(dictation)
+        made = dm.NoteSignature.objects.get(dictation=dictation)
+        *lines, signed_line = made.text.split('\n')
+        self.assertEqual(lines, [
+            'Addendum: Colonoscopy Report', 'Date of service: 14 Jan 2027',
+            'Place of service: Synthetic Endoscopy Center', f'Clinician: {NAME}',
+            'Referring clinician: Dr Referring Example', names, '', 'CORRECTION', CORRECTION, ''])
+        self.assertIn('Electronically signed by', signed_line)
+        self.assertEqual(shown['shown_sha256'], ds.sha('\n'.join(
+            [f'Patient: {PATIENT}', 'Date of birth: 1 Jan 1970', *lines])), 'that line is part of what is signed')
+        for fmt in ('pdf', 'docx'):
+            printed = self.text_of(dictation, fmt)
+            for words in ('Addendum: Colonoscopy Report', PATIENT, '1 Jan 1970', names, CORRECTION, signed_line):
+                self.assertIn(words, printed, fmt)
+        self.assertIn(note_document.reference(made.pk), self.text_of(dictation, 'pdf'))
+        signature.refresh_from_db()
+        self.assertEqual((self.files_of(first), signature.text, signature.text_sha256, Dictation.objects.filter(
+            pk=first.pk).values().get(), house.Encounter.objects.get().current_revision.pasted_text), before)
+
+    def test_it_is_never_coded(self):
+        from django.utils import timezone
+
+        from dictation import handoff
+        dictation = self.signed(self.addendum(self.signed()))
+        detail = self.detail(dictation)
+        self.assertEqual((detail['coded_document'], detail['coding_waits'], detail['review']['type']['coded']),
+                         (None, False, False))
+        self.assertEqual(handoff.hand_off_waiting(timezone.now())['handed_off'], 0)
+        self.assertEqual(house.Encounter.objects.filter(workspace=self.practice).count(), 1, 'the first document alone')
+
+    def test_one_a_release_before_addenda_went_on_with_opens_here_and_is_never_coded(self):
+        """That release lets the doctor change its title, its header and its kind, and its agents write it as a document
+        no type fits, which is coded."""
+        from django.utils import timezone
+
+        from dictation import handoff
+        first = self.signed()
+        made, again = self.addendum(first), self.addendum(first)
+        for dictation in (made, again):
+            draft = dm.NoteDraft.objects.get(dictation=dictation)
+            dm.NoteDraft.objects.filter(pk=draft.pk).update(template_id=library.OTHER, answer={**draft.answer, 'type': {
+                'id': library.OTHER, 'name': 'Document', 'kind': 'report', 'coded': True, 'specialty': ''}})
+            Dictation.objects.filter(pk=dictation.pk).update(template_id=a.COLONOSCOPY)
+            for op in ({'op': 'title', 'text': 'Polyp Addendum'},
+                       {'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Clinic'}):
+                dm.NoteEdit.objects.create(draft=draft, op=op, created_by=self.user)
+        shown = self.review(made)
+        self.assertEqual((shown['type']['id'], shown['type']['coded'], shown['note']['title']),
+                         (library.ADDENDUM.id, False, 'Polyp Addendum'))
+        self.signed(made)
+        self.assertEqual((self.detail(made)['coded_document'], self.detail(made)['coding_waits']), (None, False))
+        self.assertEqual(handoff.hand_off_waiting(timezone.now()),
+                         {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0})
+        signature = dm.NoteSignature.objects.get(dictation=made)
+        self.assertEqual((compose.signed(signature).fields['place_of_service'], signature.text.split('\n')[:3]),
+                         ('Synthetic Clinic', ['Polyp Addendum', 'Date of service: 14 Jan 2027',
+                                               'Place of service: Synthetic Clinic']), 'as the doctor left it there')
+        with a.answering({a.WRITE: [ADDED], a.CHECK: [a.NOTHING_WRONG]}):
+            self.assertEqual(self.again(again, library.ADDENDUM.id).status_code, 200)
+            a.loop()
+        self.assertEqual(self.review(again)['note']['title'], 'Addendum: Colonoscopy Report')
+
+    def test_it_is_signed_only_beside_its_document(self):
+        """What the start made sure of is asked again under the lock."""
+        first, stranger = self.signed(), ds.reviewer(self.practice)[0]
+        dictation = self.addendum(first)
+        drawn = {**self.drawn(dictation), 'shown': self.review(dictation)['shown_sha256']}
+        elsewhere = ds.practice('Another synthetic practice')
+        for change, back in (({'state': Dictation.REVIEW}, {'state': Dictation.SIGNED}),
+                             ({'author': stranger}, {'author': self.user}),
+                             ({'workspace': elsewhere}, {'workspace': self.practice}),
+                             ({'adds_to': self.signed()}, {'adds_to': None})):
+            Dictation.objects.filter(pk=first.pk).update(**change)
+            with self.subTest(change):
+                answer = self.post(dictation, 'sign', {'draft': drawn['draft'], 'revision': drawn['revision'],
+                                                       'shown_sha256': drawn['shown'], 'passkey': None})
+                self.assert_refused(answer, 'adds_to')
+                self.assertEqual(answer.json()['error'], views_note.NO_FIRST)
+                asked = self.post(dictation, 'sign-options', {'draft': drawn['draft'], 'revision': drawn['revision'],
+                                                              'shown_sha256': drawn['shown']})
+                self.assert_refused(asked, 'adds_to')
+            Dictation.objects.filter(pk=first.pk).update(**back)
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())
+        self.signed(dictation)
+
+    def test_nothing_is_signed_while_no_time_can_be_told(self):
+        dictation = self.addendum(self.signed())
+        drawn = {**self.drawn(dictation), 'shown_sha256': self.review(dictation)['shown_sha256']}
+        with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
+            for route, body in (('sign', {**drawn, 'passkey': None}), ('sign-options', drawn)):
+                answer = self.post(dictation, route, body)
+                self.assert_refused(answer, 'zone')
+                self.assertEqual(answer.json()['error'], printzone.ZONE_UNAVAILABLE)
+        self.signed(dictation)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class WhereTheyNameEachOtherTests(AddendumCase):
+    def setUp(self):
+        super().setUp()
+        self.colleague = ds.doctor_client(ds.viewer(self.practice)[0])
+
+    def test_in_dictation_studio(self):
+        first = self.signed()
+        signature = dm.NoteSignature.objects.get(dictation=first)
+        dictation = self.addendum(first)
+        document = {'id': str(first.pk), 'title': 'Colonoscopy Report',
+                    'reference': note_document.reference(signature.pk), 'signed': printzone.stamp(first.signed_at),
+                    'fields': [{key: field[key] for key in ('name', 'label', 'value', 'shown')}
+                               for field in self.review(dictation)['fields']], 'addenda': []}
+        self.assertEqual({field['name']: field['value'] for field in document['fields']}, ds.TYPED)
+        self.assertEqual((self.detail(first)['document'], self.detail(dictation)['document']), (document,) * 2)
+        self.assertIsNone(self.detail(self.in_review())['document'], 'nothing is added to one that is not signed')
+
+        def rows():
+            return {row['id']: (row['template']['name'], row['adds_to'], row['addenda'])
+                    for row in self.client.get('/api/dictations').json()['dictations']}
+        named = {'id': str(first.pk), 'name': 'Colonoscopy report', 'signed': printzone.stamp(first.signed_at)}
+        self.assertEqual((rows()[str(first.pk)][1:], rows()[str(dictation.pk)]), ((None, []), ('Addendum', named, [])))
+        signed = [self.signed(dictation), self.signed(self.addendum(first, PATHOLOGY))]
+        addenda = [{'id': str(one.pk), 'signed': printzone.stamp(one.signed_at)} for one in signed]
+        self.assertEqual(rows()[str(first.pk)][1:], (None, addenda))
+        for one in (first, *signed):
+            self.assertEqual(self.detail(one)['document'], {**document, 'addenda': addenda})
+
+    def test_every_answer_that_names_one_is_the_contracts(self):
+        """ops/verification/dictation-contract.json, and customer-contract.json for the coded document's page."""
+        first = self.signed()
+        encounter = dm.DictationLink.objects.get(dictation=first).revision.encounter_id
+        with mock.patch.object(self.client, 'post', wraps=self.client.post) as posted:
+            self.assertEqual(answer_problems(self.start(first.pk).json(), 'start'), [])
+        body = json.loads(posted.call_args.args[1])
+        self.assertEqual(set(body), set(contract_route('start')['request_addendum']['keys']))
+        dictation, customers = self.addendum(first), r.scan_customer()
+        for done in (False, True):
+            if done:
+                self.signed(dictation)
+            self.assertEqual(answer_problems(self.client.get('/api/dictations').json(), 'list'), [])
+            for one, state in ((first, True), (dictation, done)):
+                detail = self.detail(one)
+                self.assertEqual(answer_problems(detail, 'detail'), [])
+                self.assertEqual(shape_problems(detail['review'], {'ref': 'review_signed' if state else 'review'}), [])
+            page = self.colleague.get(f'/api/encounters/{encounter}').json()
+            self.assertEqual(customers.shape_problems(page, customers.CONTRACT['encounter']), [])
+            self.assertEqual(len(page['document'].get('addenda', ())), int(done))
+
+    def test_the_list_asks_as_much_for_many_as_for_one(self):
+        def asked() -> int:
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(self.client.get('/api/dictations').status_code, 200)
+            return len(queries)
+        self.signed(self.addendum(self.signed()))
+        asked()  # the first read is recorded, the ones after it within the minute are not
+        few = asked()
+        for _ in range(2):
+            self.signed(self.addendum(self.signed()))
+        asked()
+        self.assertEqual(asked(), few)
+
+    def test_in_the_practices_signed_documents(self):
+        letter, coded = self.signed(kind=a.LETTER), self.signed()
+        added = {one.pk: self.signed(self.addendum(one)) for one in (letter, coded)}
+        self.started(letter)  # not signed: nobody else is told of it
+        with CaptureQueriesContext(connection) as asked:
+            page = self.colleague.get('/signed/').content.decode()
+        few, said = len(asked), printzone.stamp
+        encounter = dm.DictationLink.objects.get(dictation=coded).revision.encounter_id
+        for link in (
+                f'<a href="/signed/{added[letter.pk].pk}/pdf">An addendum was signed on '
+                f'{said(added[letter.pk].signed_at)}</a>',
+                f'<a href="/signed/{letter.pk}/pdf">Adds to Colonoscopy Report, signed {said(letter.signed_at)}</a>',
+                f'<a href="/#doc/{encounter}">Adds to Colonoscopy Report, signed {said(coded.signed_at)}</a>'):
+            self.assertEqual(page.count(link), 1, link)
+        self.assertEqual((page.count('Adds to'), page.count('An addendum was signed')), (2, 1))
+        for one in (letter, coded):  # one statement asks for every row's
+            self.signed(self.addendum(one, PATHOLOGY))
+        with self.assertNumQueries(few):
+            self.assertEqual(self.colleague.get('/signed/').content.decode().count('Adds to'), 4)
+
+    def test_on_the_coded_documents_page_and_a_member_opens_it(self):
+        first, other = self.signed(), self.signed()
+
+        def addenda():  # None: the page is served without the key, as every document was before
+            return [self.colleague.get(f'/api/encounters/{link.revision.encounter_id}').json()['document'].get(
+                'addenda') for link in (first.link, other.link)]
+        dictation = self.addendum(first)
+        self.assertEqual(addenda(), [None, None], 'not signed: nobody else is told of it')
+        self.assertEqual(self.colleague.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
+        self.signed(dictation)
+        named = [{'id': str(dictation.pk), 'signed': printzone.day(dictation.signed_at)}]
+        self.assertEqual(addenda(), [named, None])
+        with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
+            self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': None}], None])
+        row = dm.NoteFile.objects.get(signature__dictation=dictation, fmt='pdf')
+        opened = self.colleague.get(f'/signed/{dictation.pk}/pdf')
+        self.assertEqual((opened.status_code, hashlib.sha256(opened.content).hexdigest()), (200, row.sha256))
+        read = house.AccessRecord.objects.filter(view=read_audit.DICTATION_FILE).latest('created_at')
+        self.assertEqual((read.outcome, read.filters), (read_audit.SERVED, {
+            'dictation': str(dictation.pk), 'signed': 'practice', 'format': 'pdf'}))
+        elsewhere = ds.doctor_client(ds.owner(ds.practice('Another synthetic practice'))[0])
+        self.assertEqual(elsewhere.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
+        # and in the record its bundle and the practice's export hold, where the key costs no document its bundle
+        for link, given in ((first.link, named), (other.link, None)):
+            record = record_bundle.record_json(link.revision.encounter, self.membership)
+            self.assertEqual(record['document']['document'].get('addenda'), given)
+            plain = dict(record_bundle._without_line([('record.json', b'')], record))['record.json']
+            self.assertNotIn('addenda', json.loads(plain)['document']['document'])
+
+    def test_a_vendors_name_in_the_signed_document_is_the_doctors_own_word(self):
+        """A finding that quotes Dr. Claude Martin from the signed document reads as written."""
+        plan = {'title': 'Plan', 'as': 'text', 'lines': [{'text': 'Refer to Dr. Claude Martin.', 'from': ['S5']}]}
+        doubt = {**a.DOUBT, 'line': 'N1', 'said': ['S2'],
+                 'note': 'The report refers to Dr. Claude Martin; is that wrong?'}
+        first = self.signed(answer=a.note(sections=[plan]))
+        dictation = self.addendum(first, checks=({'findings': [doubt]},))
+        self.assertEqual(self.review(dictation)['check']['findings'][0]['note'], doubt['note'])

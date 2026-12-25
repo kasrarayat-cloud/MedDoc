@@ -95,3 +95,18 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   stand side by side and both read. What is stored already is sealed by a recorded act, one file at a time, the old file kept until the
   sealed one was read back and found the same. A practice's disposal destroys its key last. No way leads back to a release that cannot read
   what is sealed, and no pair starts without the key that opens it.
+
+**Added 2026-12-25, with the pull request that lets a doctor add to a document they signed.**
+
+- *DA-18. A signed document is corrected by an addendum, never by changing it.* A doctor who finds a mistake in a document they signed, or
+  has something to add, dictates an addendum on that document's page: a document of its own, dated and signed on the day it is made, that
+  stands beside the first. The first one's files stay byte for byte. The addendum's header is that document's as it was signed, its title is
+  "Addendum: " and that document's title, and a line under the header names the document, its reference and when it was signed; neither the
+  doctor nor an agent changes any of these. The agents read the signed document, without its header, and the addenda to it that are signed
+  already. They are told to say, for a correction, where it stands, what stands there and what is right, to repeat nothing else, and to put
+  to the doctor what contradicts the signed document without being called a correction. No code reads any of it. Only the doctor who signed a
+  document adds to it; it can have several addenda, and an addendum has none of its own. Wherever the document is shown or listed as signed
+  it says when an addendum was signed and leads to it, and the addendum leads back. An addendum is never sent to coding: the page of the
+  coded document says that its codes are made without it, and coding a document again together with its addenda is not built. Who destroys
+  the document destroys its addenda with it, a legal hold keeps all of it, and a leaving practice's export holds each addendum in its
+  document's folder.

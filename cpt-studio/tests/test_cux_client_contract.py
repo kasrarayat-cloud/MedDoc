@@ -98,10 +98,12 @@ The passkey at signing (V1-D-11) made it the build of 2026-12-26, every copy in 
 VERSION_COPIES, this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - since each Sign now says which passkey
 approved it, or that none was asked for: a page of release 6.1 (the build of 2026-12-25, then the installed one) left
 open across the install says neither, so it is told to reload; release 6.0's build joined the builds named nowhere but
-here. The practice's letterhead makes it customer-2026-12-27, every copy in one commit - the 22 files of VERSION_COPIES,
-this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - since an older page would have a doctor sign an address,
-a phone and a fax it does not show: a page of release 6.2 (the build of 2026-12-26, now RELEASE_1_BUILD) left open
-across the install is told to reload; release 6.1's build joins the builds named nowhere but here."""
+here. An addendum to a signed document (ruling DA-18) and the practice's letterhead make it customer-2026-12-27, every
+copy in one commit - the 22 files of VERSION_COPIES, this module and tests/test_bulk_refute17b.py (its NEW_BUILD) -
+since an older page would draw an addendum without the line that names the document it adds to, which is signed with it,
+and would have a doctor sign an address, a phone and a fax it does not show: a page of release 6.2 (the build of
+2026-12-26, now RELEASE_1_BUILD) left open across the install is told to reload; release 6.1's build joins the builds
+named nowhere but here."""
 from __future__ import annotations
 
 import importlib.util
@@ -122,7 +124,7 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# The build every copy names: the practice's letterhead's, after the passkey at signing's (V1-D-11: the build of
+# The build every copy names: an addendum's (ruling DA-18) and the letterhead's, after the passkey at signing's (V1-D-11: the build of
 # 2026-12-26), after Dictation's safety features' (ruling DA-10 to
 # DA-15: the build of 2026-12-25, release 6.1's), after Dictation by agents' (the
 # owner's D1304: the build of 2026-12-24, release 6.0's), after the anesthesia build's S6 (the owner's
@@ -131,7 +133,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # the release that lands second keeps its own build), after release 4.5's page warnings (the build of 2026-12-16) and
 # Dictation's release of table sections and Auto mode (lane B; D795: the build of 2026-12-09, kept by the merge of
 # release 4.3 into lane B)
-CURRENT_BUILD = 'customer-2026-12-27'  # the practice's letterhead
+CURRENT_BUILD = 'customer-2026-12-27'  # an addendum to a signed document, and the practice's letterhead
 # the bulk upload's first build (REFUTE-9's R9S-2, the lead's D637), named by every copy until repair 17b moved it (the
 # lead's D820 Q2 (8)): never installed, named nowhere but here now
 BULK_FIRST_BUILD = 'customer-2026-12-04'

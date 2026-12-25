@@ -534,7 +534,8 @@ before anything is read.
 {id, title, created_at, updated_at, state, state_label,
  permissions: {can_review},
  document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion,
-            page_check: {state, pages | null, text | null, warnings: [{kind, pages[], text}]} | null},
+            page_check: {state, pages | null, text | null, warnings: [{kind, pages[], text}]} | null,
+            addenda: [{id, signed | null}] (or absent)},
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
@@ -833,6 +834,12 @@ round).
   scan), each with its own `media_type`.
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the
   exact size of the view (the review page checks its frame of the view against it).
+- `document.addenda` (an addendum to a signed document, ruling DA-18): the signed addenda to the dictated note this
+  document was made from, oldest first; a document with none is served without the key. The codes are made without
+  them, and the page says so. `id` is the addendum's address in the practice's signed documents
+  (`/signed/<id>/pdf`, `/signed/<id>/docx`, for every member, each opening recorded); `signed` is the day it was signed
+  as Dictation Studio prints it, null while no day can be told. One that is not signed is its doctor's alone and is not
+  among them.
 - `document.view_conversion` (integrated refutation rounds 1 and 2, viewer-0 and viewer-1) names the stored conversion
   a Word document's view serves: a UUID derived with the site's key from the document and the stored file's name -
   never the file's bytes, a hash of them or any words. It is that of the newest round that stored one, none once a

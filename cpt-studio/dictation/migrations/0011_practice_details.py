@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('dictation', '0009_signature_passkey'),
+        ('dictation', '0010_dictation_adds_to'),
         ('studio', '0033_legal_hold'),
     ]
 

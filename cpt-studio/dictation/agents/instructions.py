@@ -2,6 +2,8 @@
 
 The instructions carry the whole of the clinical judgment: no code decides what a note may say. Everything sent is the
 library's outline and the doctor's confirmed words; the typed header (the patient's name, the dates) is never sent.
+For an addendum there is one paragraph more in each instruction, and the signed documents it is read beside, without
+their headers.
 """
 from __future__ import annotations
 
@@ -101,6 +103,28 @@ FIX = f'''You correct a medical document that was written from a doctor's dictat
 {_NOTE_FORM}'''
 
 
+# one paragraph more in the instruction for an addendum to a signed document, and for nothing else
+WRITE_ADDENDUM = '''
+
+THIS DOCUMENT IS AN ADDENDUM to a document the doctor signed earlier. You get the signed document before the dictation, without its header, and after it any addenda to it that are signed already, oldest first. They stay exactly as they were signed, for good: nobody changes them, whatever is asked. You write or correct the addendum alone, a short document of its own that is read beside them.
+- For each thing the doctor corrects, say in which section it stands (in a table, also which row and column), what stands there and what is right, so that a reader who holds both pages cannot mistake it: "Under Findings, the polyp is described in the ascending colon. This is incorrect. The polyp was in the descending colon." The rule to write only the corrected statement is for what the doctor takes back within this dictation; a correction of what was signed names both.
+- For each thing the doctor adds, say what is new and what it belongs to.
+- What you say stands in a signed document is taken from that document, in its own words. Everything else comes from the dictation, as in any other document. Where an earlier addendum already corrected a statement, what stands is what that addendum says; call it the earlier addendum.
+- Repeat nothing that stays as it was, and never write the signed document out again. Never correct, complete or question in it anything the doctor did not speak of, however wrong it looks.
+- Where the doctor corrects something you do not find in the signed document, or says something that contradicts it without saying that it is a correction, write what the doctor said and nothing more: do not decide what they meant.
+- Headings only where they help: "Correction" over what is corrected, and over what is added the name of what it is, such as "Pathology Result".
+- The page itself prints the title and the line that names the signed document: answer "" for "title". "not_said" is about the addendum alone.'''
+
+CHECK_ADDENDUM = '''
+
+THIS DOCUMENT IS AN ADDENDUM to a document the doctor signed earlier. You get the signed document before the dictation, without its header, and after it any addenda to it that are signed already, oldest first. They stay exactly as they were signed. The addendum holds only what the doctor now corrects or adds, and it is read beside them.
+- What the addendum says of the signed document (which section, which row, what stands there) rests on that document, not on the dictation: compare it word for word. Words that do not stand there, or a wrong section or row, are "changed"; that the addendum says what stands there is never "added". What it gives as right or as new rests on the dictation, as in any other document.
+- A correction must show where the error stands, what stands there and what is right, so that a reader who holds both pages cannot mistake it. Where one of these is absent, report it as "missing".
+- Also "unclear": the dictation contradicts the signed document or an earlier addendum, and the doctor did not say that this is a correction; or the doctor corrects something that is not in the signed document, or that could be more than one place in it.
+- That the addendum does not repeat the rest of the signed document is right. What looks wrong or incomplete in the signed document, and the doctor did not speak of, is not for you to report.
+- The page itself prints the title and the line that names the signed document: report nothing about the title.'''
+
+
 # --- what each is given to read -------------------------------------------------------------------------------------------
 
 def transcript(texts) -> str:
@@ -183,22 +207,31 @@ def once_more(content, reason) -> str:
     return f'{content}\n\nYOUR LAST ANSWER COULD NOT BE READ: {reason}. Answer once more, in exactly the form asked for.'
 
 
+def _beside(signed) -> str:
+    """The signed document an addendum adds to and the addenda signed already (``signed``: their texts, oldest first),
+    each under a line that says what it is; '' for any other document."""
+    return ''.join(f'{f"ADDENDUM {number} TO IT, SIGNED ALREADY" if number else "THE SIGNED DOCUMENT"}\n{text}\n\n'
+                   for number, text in enumerate(signed))
+
+
 def hear_text(own, texts) -> str:
     return f'{kinds(own)}\n\nTHE DICTATION\n{transcript(texts)}'
 
 
-def write_text(kind, texts) -> str:
-    return f'{outline(kind)}\n\nTHE DICTATION\n{transcript(texts)}'
+def write_text(kind, texts, signed=()) -> str:
+    return f'{outline(kind)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}'
 
 
-def check_text(kind, texts, note, not_said, decided, waiting) -> str:
+def check_text(kind, texts, note, not_said, decided, waiting, signed=()) -> str:
     """``waiting``: the doubts the doctor has not answered yet, in words."""
-    return (f'Document: {kind.name}\n\nTHE DICTATION\n{transcript(texts)}\n\nTHE DOCUMENT\n{printed(note)}\n\n'
+    return (f'Document: {kind.name}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
+            f'THE DOCUMENT\n{printed(note)}\n\n'
             f"NAMED AS NOT SAID: {'; '.join(not_said) or 'nothing'}{_decided(decided)}"
             + _listed("ALREADY WAITING FOR THE DOCTOR'S ANSWER", waiting))
 
 
-def fix_text(kind, texts, note, found, asked, decided) -> str:
-    return (f'{outline(kind)}\n\nTHE DICTATION\n{transcript(texts)}\n\nTHE DOCUMENT AS IT STANDS\n{printed(note)}'
+def fix_text(kind, texts, note, found, asked, decided, signed=()) -> str:
+    return (f'{outline(kind)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
+            f'THE DOCUMENT AS IT STANDS\n{printed(note)}'
             + _decided(decided) + (f"\n\nTHE SECOND READER'S FINDINGS\n{findings(found)}" if found else '')
             + (f'\n\nTHE DOCTOR ASKS\n{asked}' if asked else ''))

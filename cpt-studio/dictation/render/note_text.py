@@ -46,6 +46,13 @@ def _body(title, header, sections) -> list:
     return out
 
 
+def without_header(text) -> str:
+    """A signed text, this release's or an earlier one's (_body and the signature line), as its title and its sections
+    alone: what an agent is given to read of it, no date and no name of the header among them."""
+    title, *lines = text.split('\n')[:-1]
+    return '\n'.join([title, *lines[lines.index(''):]] if '' in lines else [title]).strip()
+
+
 def shown(composition) -> tuple:
     """(the identity lines, the lines under them) of ``composition`` as the review page shows the note above its signature
     line; NotPrintable when build would refuse it."""

@@ -48,7 +48,8 @@ DECLARED = {'CPT_STUDIO_DICTATION': 'on', 'CPT_STUDIO_DICTATION_PRINT_TIME_ZONE'
 CONVERTED = {'head': '%PDF-', 'bytes': 8123, 'sha256': 'e' * 64}
 # lane B's B2, A1 (the lead's D777; BUILD-PLAN 4.6): 0007, Dictation.choose_mode with a database default
 CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link',
-         '0007_choose_mode', '0008_recording_key', '0009_signature_passkey', '0011_practice_details']
+         '0007_choose_mode', '0008_recording_key', '0009_signature_passkey', '0010_dictation_adds_to',
+         '0011_practice_details']
 RUN_PYTHON = b'''from django.db import migrations
 
 
@@ -164,6 +165,9 @@ class ImageGateTests(TemporaryDirectoryTest):
         # an older pair's signature names no passkey
         self.assertEqual(judged['after_baseline']['0009_signature_passkey'],
                          {'safe': True, 'why': ['notesignature.passkey: nullable']})
+        # an older pair's dictation names no document it adds to
+        self.assertEqual(judged['after_baseline']['0010_dictation_adds_to'],
+                         {'safe': True, 'why': ['dictation.adds_to: nullable']})
         # nor what prints under the practice's name: the pair before prints the name alone
         self.assertEqual(judged['after_baseline']['0011_practice_details'],
                          {'safe': True, 'why': ['PracticeDetails: a new table no older revision reads',

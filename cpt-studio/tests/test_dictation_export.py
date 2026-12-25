@@ -90,6 +90,23 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         for name in (PATIENT, NAME, manifest['dictations'][0]['title']):
             self.assertNotIn(name, receipt)
 
+    def test_an_addendum_stands_in_the_folder_of_the_document_it_adds_to_and_names_it(self):
+        # one of them signed before its document by a clock that was set back: its folder waits for the document's
+        first, letter, note, second = (self.signed(kind=kind) for kind in (a.LETTER, a.LETTER, a.COLONOSCOPY, a.LETTER))
+        dm.Dictation.objects.filter(pk__in=(first.pk, second.pk)).update(adds_to=note)
+        folder, manifest, _ = self.export()
+        self.assertEqual([(row['id'], row['folder'], row['adds_to']) for row in manifest['dictations']], [
+            (str(letter.pk), f'dictations/{letter.pk}', None), (str(note.pk), f'dictations/{note.pk}', None),
+            (str(first.pk), f'dictations/{note.pk}/addendum-{first.pk}', str(note.pk)),
+            (str(second.pk), f'dictations/{note.pk}/addendum-{second.pk}', str(note.pk))])
+        for row in manifest['dictations']:
+            record = json.loads((folder / row['folder'] / 'record.json').read_text(encoding='utf-8'))
+            self.assertEqual((record['id'], record['adds_to']), (row['id'], row['adds_to']))
+            for item in row['files']:
+                self.assertEqual(hashlib.sha256((folder / item['path']).read_bytes()).hexdigest(), item['sha256'])
+        with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:
+            self.assertEqual([row['adds_to'] for row in csv.DictReader(handle)], ['', '', str(note.pk), str(note.pk)])
+
     def test_what_is_kept_of_a_discarded_one_for_a_hold_is_none_nobody_signed(self):
         dictation = self.in_review(kind=a.LETTER)
         dm.DictationHold.objects.create(account='anthropic', reason='auth', http_status=401, run=dictation.runs.latest('id'))

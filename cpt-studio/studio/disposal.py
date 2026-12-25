@@ -740,7 +740,8 @@ def file_counts(entries) -> dict:
 
 # --- Dictation Studio's rows and files (DS-8; revision 5's V1-D-22) -------------------------------------------------------
 # A practice's scope covers every dictation of it; a document's, the dictations it became (DictationLink, to a revision
-# of the document), found before anything is deleted. Their tables (dictation.sweeps.TABLES: children first, each with
+# of the document) and every addendum to those, signed or not (Dictation.adds_to), found before anything is deleted.
+# Their tables (dictation.sweeps.TABLES: children first, each with
 # its path to its Dictation) and, for a whole practice only, the names to print (DICTATION_PRACTICE_TABLES) are deleted
 # in the disposal's transaction; one VendorCopyDeletion row is written there for each speech run that holds a
 # transcription_id; their files - every entry under STATE_DIR/dictation/<practice>/ for a practice, each of its
@@ -759,12 +760,13 @@ def dictation_models_listed() -> list:
 
 
 def dictation_ids(scope):
-    """The dictations ``scope`` covers, as a query of their ids: a practice's every one, a document's those it became."""
+    """The dictations ``scope`` covers, as a query of their ids: a practice's every one, a document's those it became
+    and the addenda to them."""
+    found = dictation_models.Dictation.objects
     if scope.kind == WORKSPACE:
-        found = dictation_models.Dictation.objects.filter(workspace_id=scope.workspace_id)
-    else:
-        found = dictation_models.Dictation.objects.filter(link__revision__encounter__in=scope.encounters())
-    return found.values('pk')
+        return found.filter(workspace_id=scope.workspace_id).values('pk')
+    own = found.filter(link__revision__encounter__in=scope.encounters()).values('pk')
+    return found.filter(Q(pk__in=own) | Q(adds_to__in=own)).values('pk')
 
 
 def dictation_rows(model, scope, ids=None):

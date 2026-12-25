@@ -318,7 +318,7 @@ class SignInTests(Base):
         # the build of 2026-12-19, kept over release 4.7's by the merge of main into the anesthesia build, and since
         # Dictation by agents the build of 2026-12-24, and since its
         # safety features the build of 2026-12-25, and since its
-        # passkeys the build of 2026-12-26, and since the practice's
+        # passkeys the build of 2026-12-26, and since its addenda and the practice's
         # letterhead customer-2026-12-27; before those release 4.3's, the bulk upload with its Bring it back, the
         # build of 2026-12-10, the lead's D820; before it the bulk upload merged with release 4.2, the build of
         # 2026-12-04, REFUTE-9's R9S-2; before it the release after release 4, the Excel download's build of 2026-12-03,

@@ -72,6 +72,23 @@ function letter() {
     sectionOf('T1', '', 'text', { lines: [lineOf('N1', 'Dear Dr. Rivera,', ['S1']), lineOf('N2', 'Thank you for sending her.', ['S4'], { para: true })] })] } });
 }
 
+// The signed document an addendum adds to, as the pages of both carry it, and an addendum to it with nothing to do.
+const FIRST_ID = '2c4e6a8b-1d3f-4b5c-8e7a-9f0b1c2d3e4f';
+const ADDENDUM = { id: 'addendum', name: 'Addendum', kind: 'report', coded: false, auto: false, sure: true };
+const firstDocument = (addenda = []) => ({ id: FIRST_ID, title: 'Colonoscopy Report', reference: 'DS-7Q2K9',
+  signed: '14 Jan 2027, 9:30 PM PST', addenda,
+  fields: signable().review.fields.map(({ name, label, value, shown }) => ({ name, label, value, shown })) });
+
+function addendum(review = {}) {
+  const line = lineOf('N1', 'Under Polyps, the size of the polyp is given as 16 mm. The correct size is 6 mm.', ['S2']);
+  return { ...signable({ type: ADDENDUM,
+    adds_to: { label: 'Addendum to', text: 'Colonoscopy Report, DS-7Q2K9, signed 14 Jan 2027, 9:30 PM PST' },
+    note: { title: 'Addendum: Colonoscopy Report',
+      sections: [sectionOf('T1', 'Correction', 'text', { lines: [line] })] },
+    ...review }),
+  choose_mode: 'doctor', template: { id: 'addendum', version: 1, name: 'Addendum' }, document: firstDocument() };
+}
+
 // A document with everything on it at once: findings of every sort, marks, problems, a change that was made, one that was
 // not, and a kept document after a failed one.
 function crowded() {
@@ -93,4 +110,5 @@ function crowded() {
   return detail;
 }
 
-module.exports = { ID, DIGEST, COLONOSCOPY, LETTER, lineOf, rowOf, sectionOf, fieldOf, saidOf, findingOf, needsYou, signable, letter, crowded };
+module.exports = { ID, DIGEST, COLONOSCOPY, LETTER, lineOf, rowOf, sectionOf, fieldOf, saidOf, findingOf, needsYou, signable, letter, crowded,
+  FIRST_ID, firstDocument, addendum };

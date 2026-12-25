@@ -45,6 +45,7 @@ from studio.models import Membership, User
 from . import audio_store, compose, handoff, library, printzone, reads, sweeps
 from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
+from .render import note_document
 
 # --- the sentences a doctor reads (ops/verification/dictation-contract.json's "sentences": a test holds them equal) ---
 
@@ -56,6 +57,10 @@ SENTENCES = {
     'auto_and_template': 'Choose Automatic or one kind of document, not both. Reload the page and start again.',
     'type_unreadable': 'The kind of document could not be read. Reload the page and choose it again.',
     'type_not_now': 'The kind of document cannot be chosen now. Reload the page.',
+    'addendum_alone': 'An addendum takes its kind and its visit details from the document it adds to. Reload the page '
+                      'and start again.',
+    'addendum_to_signed': 'An addendum can only be added to a signed document, and not to another addendum. Reload the '
+                          'page.',
     'client_key_required': 'The dictation key must be a UUID.',
     'client_key_used': 'This dictation key was already used for another dictation. Reload the page and start again.',
     'typed_unreadable': 'The visit details could not be read. Reload the page and try again.',
@@ -344,12 +349,17 @@ def library_type(type_id, version=None):
     return kind.id, kind.version, kind.sha256
 
 
-def _same_start(stored, user, template_id, version, typed, auto=False) -> bool:
+def _same_start(stored, user, template_id, version, typed, auto=False, adds_to=None) -> bool:
     """Whether ``stored`` is the dictation this start repeats: its author's, started the same way with the same typed
-    fields - by hand in the same type, or in Auto, whatever type was stored on it since."""
+    fields - by hand in the same type, or in Auto, whatever type was stored on it since - or as an addendum to the same
+    document."""
+    if stored.author_id != user.pk or stored.adds_to_id != adds_to:
+        return False
+    if adds_to is not None:
+        return True
     if auto:
-        return stored.author_id == user.pk and stored.choose_mode == Dictation.AUTO and stored.typed == typed
-    return (stored.author_id == user.pk and stored.choose_mode == Dictation.DOCTOR and stored.template_id == template_id
+        return stored.choose_mode == Dictation.AUTO and stored.typed == typed
+    return (stored.choose_mode == Dictation.DOCTOR and stored.template_id == template_id
             and stored.template_version == version and stored.typed == typed)
 
 
@@ -360,12 +370,20 @@ def start(request, membership):
     Auto: a body whose `auto` is true, and that names no template_id and no template_version (else 'auto_and_template'),
     starts a dictation with no type (template '' / 0 / '', choose_mode auto): the hearing agent reads it from the
     confirmed words (dictation.agents), or the doctor chooses it when it cannot. Any other value of `auto` is a start by
-    hand. Every other refusal holds for both."""
+    hand. Every other refusal holds for both.
+
+    An addendum: a body with `adds_to`, a signed document of the doctor's own, names no type and no typed field (else
+    'addendum_alone'): its type is library.ADDENDUM, and its header that document's as it was signed."""
     data = house_api._payload(request)
     if data.get('synthetic_attestation') is not True:
         _refuse(400, 'attestation_required')
-    auto = data.get('auto') is True
-    if auto:
+    auto, adds_to = data.get('auto') is True, None
+    if 'adds_to' in data:
+        if {'auto', 'template_id', 'template_version', 'typed'}.intersection(data):
+            _refuse(400, 'addendum_alone')
+        adds_to = reads.scoped(request, data['adds_to'], kind=reads.DETAIL, route='start').pk
+        template_id, version = library.ADDENDUM.id, library.ADDENDUM.version
+    elif auto:
         if 'template_id' in data or 'template_version' in data:
             _refuse(400, 'auto_and_template')
         template_id, version = '', 0
@@ -374,11 +392,11 @@ def start(request, membership):
         if not isinstance(template_id, str) or not template_id or not _whole(version, low=1):
             _refuse(400, 'template_required')
     client_key = _uuid_value(data.get('client_key'), 'client_key_required')
-    typed = _typed(data.get('typed'))
+    typed = _typed(data.get('typed')) if adds_to is None else None
     mic = _mic_settings(data.get('mic_settings'))
     stored = Dictation.objects.filter(workspace_id=membership.workspace_id, client_key=client_key).first()
     if stored is not None:
-        if _same_start(stored, request.user, template_id, version, typed, auto):
+        if _same_start(stored, request.user, template_id, version, typed, auto, adds_to):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
     problem = name_in_force_problem(membership, request.user)
@@ -392,6 +410,8 @@ def start(request, membership):
         _refuse(503, 'zone_unavailable')
     if auto:
         chosen = ('', 0, '')  # no type yet: it is heard in the confirmed words
+    elif adds_to is not None:
+        chosen = (template_id, version, library.ADDENDUM.sha256)
     else:
         chosen = library_type(template_id, version)
         if chosen is None:
@@ -399,16 +419,22 @@ def start(request, membership):
     now = timezone.now()
     try:
         with transaction.atomic():
+            if adds_to is not None:
+                first = compose.first_locked(adds_to, membership.workspace_id, request.user.pk)
+                if first is None:
+                    _refuse(409, 'addendum_to_signed')
+                typed = compose.signed_fields(first, first.signature)
             made = Dictation.objects.create(
                 workspace_id=membership.workspace_id, author=request.user, client_key=client_key, attested_at=now,
                 attested_by=request.user, template_id=chosen[0], template_version=chosen[1], template_sha256=chosen[2],
-                choose_mode=Dictation.AUTO if auto else Dictation.DOCTOR,
+                choose_mode=Dictation.AUTO if auto else Dictation.DOCTOR, adds_to_id=adds_to,
                 typed=typed, state=Dictation.RECORDING, mic_settings=mic, last_change_at=now)
             audit.record(membership.workspace, 'dictation.started', actor=request.user, dictation=str(made.pk),
-                         template=chosen[0], version=chosen[1], **({'auto': True} if auto else {}))
+                         template=chosen[0], version=chosen[1], **({'auto': True} if auto else {}),
+                         **({'adds_to': str(adds_to)} if adds_to is not None else {}))
     except IntegrityError:  # the same key started at the same moment: the other start won; answer as a repeat
         stored = Dictation.objects.filter(workspace_id=membership.workspace_id, client_key=client_key).first()
-        if stored is not None and _same_start(stored, request.user, template_id, version, typed, auto):
+        if stored is not None and _same_start(stored, request.user, template_id, version, typed, auto, adds_to):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
     return JsonResponse({'id': str(made.pk), 'state': made.state}, status=201)
@@ -422,9 +448,34 @@ def _type(dictation) -> dict:
             'name': compose.kind_of(dictation).name if dictation.template_id else ''}
 
 
-def _list_row(dictation, held) -> dict:
+def addenda(ids) -> dict:
+    """The signed addenda to each of the documents ``ids`` that has any, oldest first."""
+    found = {}
+    for made in Dictation.objects.filter(adds_to__in=ids, state=Dictation.SIGNED).order_by('signed_at'):
+        found.setdefault(made.adds_to_id, []).append({'id': str(made.pk), 'signed': printzone.stamp(made.signed_at)})
+    return found
+
+
+def _document(dictation):
+    """The signed document of ``dictation``'s page - the one an addendum adds to, or itself once it is signed - with its
+    header as signed and its addenda; None for any other."""
+    first = dictation.adds_to if dictation.adds_to_id else dictation if dictation.state == Dictation.SIGNED else None
+    if first is None:
+        return None
+    signature = first.signature
+    return {'id': str(first.pk), 'title': compose.signed_title(signature),
+            'reference': note_document.reference(signature.pk), 'signed': printzone.stamp(signature.signed_at),
+            'fields': compose.header(compose.signed_fields(first, signature)),
+            'addenda': addenda([first.pk]).get(first.pk, [])}
+
+
+def _list_row(dictation, held, added) -> dict:
+    first = dictation.adds_to
     return {'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
             'template': _type(dictation),
+            'adds_to': None if first is None else {'id': str(first.pk), 'name': _type(first)['name'],
+                                                   'signed': printzone.stamp(first.signed_at)},
+            'addenda': added.get(dictation.pk, []),
             'times': reads.times(dictation, held=held)}
 
 
@@ -436,7 +487,8 @@ def dictations(request):
     membership = request.dictation_membership
     if request.method == 'POST':
         return start(request, membership)
-    own = Dictation.objects.filter(workspace_id=membership.workspace_id, author_id=request.user.pk)
+    own = Dictation.objects.filter(workspace_id=membership.workspace_id, author_id=request.user.pk
+                                   ).select_related('adds_to')
     unsigned = list(own.filter(signed_at__isnull=True).order_by('-created_at', '-pk')[:LIST_ROWS + 1])
     more = len(unsigned) > LIST_ROWS
     unsigned = unsigned[:LIST_ROWS]
@@ -446,7 +498,8 @@ def dictations(request):
     shown = unsigned + signed[:room]
     try:
         held = legal_hold.is_held(membership.workspace_id)
-        rows = [_list_row(item, held) for item in shown]
+        added = addenda([item.pk for item in shown])
+        rows = [_list_row(item, held, added) for item in shown]
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
     answer = {'dictations': rows, 'more': more, 'held': held,
@@ -517,6 +570,7 @@ def _detail_payload(request, dictation) -> dict:
         'transcript': {'machine': _transcript(machine),
                        'doctor': _transcript(_latest_transcript(dictation, TranscriptVersion.DOCTOR)),
                        'machine_sha256': None if machine is None else machine.sha256},
+        'document': _document(dictation),
         'review': compose.review_payload(dictation),
         'processing': {'job': None if job is None else {'kind': job.kind, 'state': job.state},
                        'speech_run': _run(dictation, DictationRun.TRANSCRIBE),

@@ -1669,9 +1669,25 @@ function reviewMeta(doc) {
   return [`<span>${stateBadge(doc?.state, doc?.state_label)}</span>`, ...items.map(item => `<span>${escapeHtml(item)}</span>`)].join('');
 }
 
+// The signed addenda to a dictated note: when each was signed, and its files, which every member may open.
+function addendaNotice(doc) {
+  const addenda = objects(doc?.document?.addenda).filter(one => UUID.test(one.id));
+  if (!addenda.length) return '';
+  const many = addenda.length > 1;
+  const signed = addenda.map(one => {
+    const on = text(one.signed) ? `on ${escapeHtml(one.signed)} ` : '';
+    const link = (format, word) => `<a href="/signed/${one.id}/${format}" aria-label="`
+      + `${`${word} of the addendum signed ${on}`.trim()}">${word}</a>`;
+    return `${on}(${link('pdf', 'PDF')}, ${link('docx', 'Word')})`;
+  }).join(' and ');
+  return `<p class="notice info" id="addendaNotice">${icon('info')}<span>${many ? 'Addenda' : 'An addendum'} to this `
+    + `document ${many ? 'were' : 'was'} signed ${signed}. The codes on this page are made without `
+    + `${many ? 'them' : 'it'}.</span></p>`;
+}
+
 function reviewHeading(doc) {
   const download = exportOffered(doc) ? `<button type="button" class="button secondary" data-action="export">${icon('download')}<span>Download</span></button>` : '';
-  return `<div class="heading-row review-heading"><div><span class="eyebrow">${escapeHtml(specialtyEyebrow())}</span><h1>${escapeHtml(text(doc?.title) || 'Untitled document')}</h1><div class="review-meta">${reviewMeta(doc)}</div></div><div class="heading-actions"><button type="button" class="button secondary" data-action="upload">${icon('plus')}<span>New document</span></button>${download}</div></div>`;
+  return `<div class="heading-row review-heading"><div><span class="eyebrow">${escapeHtml(specialtyEyebrow())}</span><h1>${escapeHtml(text(doc?.title) || 'Untitled document')}</h1><div class="review-meta">${reviewMeta(doc)}</div></div><div class="heading-actions"><button type="button" class="button secondary" data-action="upload">${icon('plus')}<span>New document</span></button>${download}</div></div>${addendaNotice(doc)}`;
 }
 
 // --- the original document and its quoted passages (left) ---

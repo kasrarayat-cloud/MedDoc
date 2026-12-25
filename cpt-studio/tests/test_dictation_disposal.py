@@ -262,6 +262,78 @@ class DocumentDisposalTests(DisposalCase):
         self.assertIn(f'- {ANTHROPIC}', disposal.certificate(event))
 
 
+class AddendumTests(DisposalCase):
+    """An addendum (Dictation.adds_to) goes with the document it adds to, signed or not: left out of the scope, the
+    document's rows could not be deleted, or the addendum's files and vendor copies would stay uncounted."""
+
+    def added(self, first, *, signed=True):
+        made = self.signed()[0] if signed else self.unsigned()
+        dm.Dictation.objects.filter(pk=made.pk).update(adds_to=first)
+        return made
+
+    def kept(self, dictations):
+        return [(dm.Dictation.objects.filter(pk=one.pk).exists(), self.folder(one).exists()) for one in dictations]
+
+    def test_a_document_takes_every_addendum_to_it_in_the_plan_the_counts_and_the_certificate_and_no_other(self):
+        (first, encounter), (other, _) = self.signed(document=True), self.signed(document=True)
+        mine = [first, self.added(first), self.added(first, signed=False)]
+        others = [other, self.added(other), self.unsigned()]
+        dictations, files = dm.Dictation._meta.db_table, sum(len(list(self.folder(one).iterdir())) for one in mine)
+        plan, event, outcome = self.dispose_document(encounter)
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual((plan.counts['rows'][dictations], event.counts['deleted'][dictations]), (3, 3))
+        self.assertEqual((plan.files['files'], event.files['deleted'], event.files['remaining']), (files, files, 0))
+        self.assertEqual(set(outcome.dictation_ids), {one.pk for one in mine})
+        self.assertEqual(event.counts['vendor_copies']['left'], 3)
+        text = disposal.certificate(event)
+        self.assertIn(f'{dictations} 3', text)
+        self.assertIn('3 copy or copies left', text)
+        self.assertEqual((self.kept(mine), self.kept(others)), ([(False, False)] * 3, [(True, True)] * 3))
+
+    def test_a_practice_takes_a_document_and_its_addenda(self):
+        first, _ = self.signed(document=True)
+        mine = [first, self.added(first), self.added(first, signed=False)]
+        plan, event, _ = self.dispose_practice()
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual(plan.counts['rows'][dm.Dictation._meta.db_table], 3)
+        self.assertEqual(self.kept(mine), [(False, False)] * 3)
+
+    def test_work_still_under_way_on_an_addendum_refuses_it_with_nothing_destroyed(self):
+        first, encounter = self.signed(document=True)
+        added = self.added(first, signed=False)
+        dm.DictationJob.objects.create(dictation=added, kind=dm.DictationJob.WRITE_NOTE, requested_by=self.doctor)
+        with self.assertRaisesMessage(disposal.Refused, '1 dictation job(s) are queued or running.'):
+            self.dispose_document(encounter)
+        self.assertEqual(self.kept([first, added]), [(True, True)] * 2)
+
+    def test_an_addendum_begun_while_its_document_is_destroyed_stops_it_with_nothing_destroyed(self):
+        first, encounter = self.signed(document=True)
+        late, delete = self.unsigned(), disposal._delete_dictation_rows
+
+        def begun_meanwhile(scope, ids):  # as another connection commits it, after the scope's dictations were found
+            dm.Dictation.objects.filter(pk=late.pk).update(adds_to=first)
+            return delete(scope, ids)
+
+        with mock.patch.object(disposal, '_delete_dictation_rows', begun_meanwhile):
+            with self.assertRaisesMessage(disposal.NotDestroyed, 'nothing was destroyed'):
+                self.dispose_document(encounter)
+        self.assertEqual(self.kept([first, late]), [(True, True)] * 2)
+
+    def test_a_legal_hold_keeps_a_document_with_its_addenda(self):
+        first, encounter = self.signed(document=True)
+        mine = [first, self.added(first), self.added(first, signed=False)]
+        held = {'workspace_id': self.ws.pk, 'by': 'Synthetic Operator', 'reason_sha256': '0' * 64}
+        models.LegalHold.objects.create(on=True, **held)
+        with self.assertRaises(disposal.Refused):
+            self.dispose_document(encounter)
+        long_after = timezone.now() + timedelta(days=400)
+        sweeps.run(long_after)
+        self.assertEqual(self.kept(mine), [(True, True)] * 3)
+        models.LegalHold.objects.create(on=False, **held)  # and it was the hold that kept the unsigned one
+        sweeps.run(long_after)
+        self.assertEqual([row for row, _ in self.kept(mine)], [True, True, False])
+
+
 class VendorCopyCountTests(DisposalCase):
     """V1-D-22's certificate counts: the deletes confirmed and the copies left, by kind, in the disposal's scope."""
 

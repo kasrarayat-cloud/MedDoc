@@ -74,6 +74,9 @@ const UNSENT_TEXT = 'The recording is not reaching the server. Recording stopped
 const SENT_AGAIN_TEXT = 'The recording reached the server. You can go on.';
 // FAIL2-R2-1, PG2-5: a start the server refused for good (never a passing failure, which is sent again) keeps nothing
 const NOT_KEPT_TEXT = 'What you recorded was not kept.';
+const ADDENDUM_LINE = 'Say what is added or corrected. For a correction, say which part of the document it is in, '
+  + 'what stands there and what is right.';
+const FIRST_GONE_TEXT = 'The signed document is no longer in CPT Studio, so nothing can be added to it.';
 const LEFT_NOT_KEPT_TEXT = 'What you recorded for the dictation you left was not kept.';  // DR2AP-3: said elsewhere
 // R3PG-1: a Discard the server refused, after what was recorded and not yet stored had been let go with it
 const DISCARD_LOST_TEXT = 'What you recorded since it last reached the server was not kept.';
@@ -1399,15 +1402,32 @@ function dictationTitle(row) {
   return text(row?.template?.name) || 'Dictation';
 }
 
+// The header's fields as every screen draws them.
+const NOT_GIVEN = '<span class="empty">Not given</span>';
+const labelOf = ({ name, label }) => text(label) + (name === 'insurance' ? ' (not printed)' : '');
+const shownOf = ({ name, value, shown }) =>
+  text(name === 'insurance' ? INSURANCE_CHOICES.find(([key]) => key === value)?.[1] : shown);
+const fieldRow = (label, body) => `<div><dt>${escapeHtml(label)}</dt><dd>${body}</dd></div>`;
+
+// An addendum's page shows the signed document it adds to (types.document; null on any other's); each leads to the other.
+const firstOf = detail => (detail?.document && detail.document.id !== detail.id ? detail.document : null);
+const firstWords = ({ title, reference, signed }) => `This is an addendum to ${text(title)} (${text(reference)}), `
+  + `signed ${text(signed)}. That document itself does not change.`;
+const leadTo = (id, words) => button('open', words, { look: 'link', data: { id } });
+
 // The doctor's own list as lane A sends it (types.list_row): each row's title, `times.started` and `times.deletion`.
 function listView(data) {
   const rows = items(data?.dictations).filter(row => typeof row.id === 'string' && UUID.test(row.id));
   const open = rows.filter(row => row.state !== 'signed');
   const signed = rows.filter(row => row.state === 'signed');
+  const links = ({ adds_to: first, addenda }) =>
+    (first ? leadTo(first.id, `Adds to ${text(first.name)}, signed ${text(first.signed)}`) : '')
+    + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`)).join('');
   const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}">`
     + `<span class="row-title">${escapeHtml(dictationTitle(item))}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}</span>`
     + `<span class="row-state">${escapeHtml(STATE_LABELS[item.state] || 'Open')}</span>`
-    + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '') + '</button></li>';
+    + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '')
+    + `</button>${links(item)}</li>`;
   const group = (title, entries, empty) => `<h2>${title}</h2>`
     + (entries.length ? `<ul class="rows">${entries.map(row).join('')}</ul>` : `<p class="empty">${empty}</p>`);
   return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle" tabindex="-1">Your dictations</h1>'
@@ -1439,12 +1459,17 @@ function cuesView(type) {
   return cue('Such a document usually holds:', strings(type?.sections)) + cue('Often forgotten:', strings(type?.ask));
 }
 
-function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO } = {}) {
+// `first`: the signed document an addendum adds to, whose header it has and whose kind it does not need.
+function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO,
+  first = firstOf(resume) } = {}) {
   const head = resume
     ? `<h1 id="dictateTitle" tabindex="-1">${escapeHtml(dictationTitle(resume))}</h1><p class="note">The recording continues where it stopped.</p>`
-    : '<h1 id="dictateTitle" tabindex="-1">New dictation</h1>';
-  const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>`
-    + '<fieldset class="typed"><legend>Typed, never spoken</legend>'
+    : `<h1 id="dictateTitle" tabindex="-1">${first ? 'New addendum' : 'New dictation'}</h1>`;
+  const signed = !first ? '' : `<p>${escapeHtml(firstWords(first))}</p><dl class="note-fields">`
+    + items(first.fields).map(field => fieldRow(labelOf(field), escapeHtml(shownOf(field)) || NOT_GIVEN)).join('')
+    + '</dl>';
+  const lines = first ? [ADDENDUM_LINE] : strings(shell?.lines);
+  const typed = first ? '' : '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
       if (kind === 'select') {
         return `<div class="field"><label for="typed-${key}">${label}</label><select id="typed-${key}" data-typed="${key}">`
@@ -1456,10 +1481,11 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
         + `type="${kind}"${kind === 'text' ? ` maxlength="${TYPED_CHARS}"` : ''} ${inputAttrs()}></div>`;
     }).join('')
     + '</fieldset>'
-    + typeSelect(shell, 'template', { chosen, auto: true })
-    + strings(shell?.lines).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
+    + typeSelect(shell, 'template', { chosen, auto: true });
+  const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>${typed}`
+    + lines.map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
     + `<label class="check"><input type="checkbox" id="attest"> ${escapeHtml(SYNTHETIC_TEXT)}</label>`;
-  return `<section class="screen dictate" aria-labelledby="dictateTitle">${head}${form}`
+  return `<section class="screen dictate" aria-labelledby="dictateTitle">${head}${signed}${form}`
     + `<div id="cues" class="cues">${cuesView(typeOf(shell, resume ? text(resume.template?.id) : chosen))}</div>`
     + '<div class="talk-row"><button type="button" id="talk" class="talk" aria-pressed="false" disabled>Hold to talk, or hold Space</button>'
     + '<span id="clock" class="clock" aria-live="off">0:00 of 15:00</span></div>'
@@ -1660,7 +1686,7 @@ const partOf = (what, id = '') => ({ what, id, to: what === 'title' ? 'docTitle'
 // of the line it would go after, or its section's.
 function placeOf(review, finding) {
   const { line: id } = finding;
-  if (id === 'title') return partOf('title');
+  if (id === 'title') return review.adds_to ? { to: 'docTitle' } : partOf('title');
   if (lineOf(review, id)) return partOf('line', id);
   if (lineOf(review, finding.after)) return { to: partOf('line', finding.after).to };
   const section = sectionOf(review, id) || sectionOf(review, finding.section);
@@ -1771,17 +1797,21 @@ function checkView(detail) {
       : review.check?.compared ? '<p class="quiet" id="checkDone" tabindex="-1">You compared it with your words yourself.</p>' : '');
 }
 
-// The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`).
-function rewriteView(shell, type, stop) {
-  return '<div class="panel">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>` + typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type })
+// The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`), which
+// an addendum stays.
+function rewriteView(shell, { type, adds_to: addendum }, stop) {
+  return '<div class="panel" id="rewritePanel" tabindex="-1">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>`
+    + (addendum ? '' : typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type }))
     + (page.rewriting === 'again' ? `<p>${escapeHtml(stop || BY_HAND_TEXT)}</p>` : '')
     + '<div class="actions">' + (stop ? '' : button('write-as', 'Write it', { look: page.editing ? 'button' : 'button primary' }))
     + (page.rewriting === 'again' ? button('by-hand', 'Write it yourself') : '')
     + button('rewrite', 'Keep this one', { data: { as: '' } }) + '</div></div>';
 }
 
-function typeView(shell, type, stop) {
-  const other = stop ? '' : page.rewriting === 'other' ? rewriteView(shell, type)
+function typeView(shell, review, stop) {
+  const type = review.type || {};
+  if (review.adds_to) return '';
+  const other = stop ? '' : page.rewriting === 'other' ? rewriteView(shell, review)
     : button('rewrite', 'Write it as another kind', { look: 'link', data: { as: 'other' }, id: 'rewrite-other' });
   if (type.auto && type.sure === false) {
     return `<div class="notice"><p>We were not sure what kind of document this is. It was written as: <strong>${escapeHtml(text(type.name))}</strong>.</p>${other}</div>`;
@@ -1812,22 +1842,25 @@ function changeView(detail) {
 }
 
 // The header as it prints, each value changed in its place; a value heard in the dictation is offered, never filled in.
+// An addendum's is the signed document's, which nothing changes, and names that document last.
 function fieldsView(detail) {
   const review = detail.review;
-  const row = (label, body) => `<div><dt>${escapeHtml(label)}</dt><dd>${body}</dd></div>`;
-  const empty = '<span class="empty">Not given</span>';
-  const signer = row(text(review.clinician), escapeHtml(text(review.print_name)) || empty);
+  const first = review.adds_to;
+  const signer = fieldRow(text(review.clinician), escapeHtml(text(review.print_name)) || NOT_GIVEN);
+  const named = !first ? '' : fieldRow(text(first.label), `<span>${escapeHtml(text(first.text))}</span> `
+    + leadTo(firstOf(detail)?.id, 'Open it'));
   return `<dl class="note-fields">${items(review.fields).map(field => {
     const { name, value } = field;
-    const label = text(field.label) + (name === 'insurance' ? ' (not printed)' : '');
-    const shown = name === 'insurance' ? INSURANCE_CHOICES.find(([key]) => key === value)?.[1] : field.shown;
     const problem = field.problem && (value ? FIELD_PROBLEMS[field.problem] || NEEDED_TEXT : NEEDED_TEXT);
     const heard = field.heard && (text(field.heard_shown) || field.heard);
-    return (name === 'referring_clinician' ? signer : '') + row(label, isOpen('field', name) ? editorView(detail)
-      : `<span>${escapeHtml(text(shown)) || empty}</span>${problem ? tag(problem, 'warn') : ''}`
-        + (heard ? ` <span class="heard">Heard: ${escapeHtml(heard)} ${button('use-heard', 'Use it', { data: { field: name }, label: `Use it: ${heard}` })}</span>` : '')
-        + ` ${button('edit', 'Edit', { look: 'link', data: { what: 'field', id: name }, id: `field-${name}`, label: `Edit ${text(field.label)}` })}`);
-  }).join('')}</dl>`;
+    const use = first ? '' : button('use-heard', 'Use it', { data: { field: name }, label: `Use it: ${heard}` });
+    const edit = first ? '' : button('edit', 'Edit', { look: 'link', data: { what: 'field', id: name },
+      id: `field-${name}`, label: `Edit ${text(field.label)}` });
+    return (name === 'referring_clinician' ? signer : '')
+      + fieldRow(labelOf(field), isOpen('field', name) ? editorView(detail)
+        : `<span>${escapeHtml(shownOf(field)) || NOT_GIVEN}</span>${problem ? tag(problem, 'warn') : ''}`
+          + (heard ? ` <span class="heard">Heard: ${escapeHtml(heard)} ${use}</span>` : '') + ` ${edit}`);
+  }).join('')}${named}</dl>`;
 }
 
 // What the files cannot print of the part of the document that stands at `to`.
@@ -1899,7 +1932,9 @@ function noteBody(detail) {
   const review = detail.review;
   const heading = (level, { what, id, to }, words, changed) => (isOpen(what, id) ? editorView(detail)
     : `<${level}>${button('edit', words, { look: 'heading', data: { what, id }, id: to })}${marks(review, to, changed)}${problemTags(review, to)}</${level}>`);
-  return heading('h2', partOf('title'), text(review.note?.title), review.changed?.title)
+  const title = text(review.note?.title);
+  return (review.adds_to ? `<h2 id="docTitle" tabindex="-1">${escapeHtml(title)}${marks(review, 'docTitle')}</h2>`
+    : heading('h2', partOf('title'), title, review.changed?.title))
     + (sectionsOf(review).map(section => `<section id="section-${escapeHtml(section.id)}" tabindex="-1"${section.heading ? '' : ` aria-label="${escapeHtml(nameOf(review, section))}"`}>`
       + (section.heading ? heading('h3', partOf('heading', section.id), section.heading) : marks(review, `section-${section.id}`))
       + (section.as === 'table' ? tableView(detail, section) : '') + linesView(detail, section) + '</section>').join('')
@@ -1969,7 +2004,7 @@ function barView(shell, detail) {
   const review = detail.review;
   const open = openItems(review);
   const calm = !page.editing && !page.rewriting;  // one primary button in view: an open editor's or panel's own comes first
-  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review.type, notAgain(detail)) : '')
+  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review, notAgain(detail)) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
     + '<div class="actions">' + (detail.audio ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
@@ -2002,7 +2037,7 @@ function reviewView(detail, shell = page.shell) {
   const stopped = sendWaits(detail) ? WAITS_TEXT : atLimit(detail, 'fix_note') && !text(review.asked) ? LIMIT_REACHED.fix_note : '';
   return '<section class="screen document" aria-labelledby="noteTitle"><p class="form-error" id="noteError" role="alert" hidden></p>'
     + `<div class="screen-head"><h1 id="noteTitle" tabindex="-1">${escapeHtml(text(review.type?.name))}</h1>${button('list', 'Your dictations', { look: 'link' })}</div>`
-    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}, notAgain(detail))
+    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review, notAgain(detail))
     + (review.by_hand ? '<div class="notice info"><p>You are writing this document yourself. It starts as the words you confirmed. Change any line, or add a heading above it.</p></div>' : '')
     + changeView(detail)
     + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typedName ?? page.printName, true)}</div></div>` : '')
@@ -2051,18 +2086,25 @@ function codingWords(type) {
 function signText(review) {
   const shown = name => text(items(review.fields).find(field => field.name === name)?.shown);
   return `You sign as ${text(review.print_name)}. The document: ${text(review.type?.name)}, for ${shown('patient')}, born ${shown('date_of_birth')}. `
+    + (review.adds_to ? `It adds to ${text(review.adds_to.text)}. ` : '')
     + `It is printed as PDF and Word. ${codingWords(review.type)}${review.passkey === 'use' ? ' Your browser asks for your passkey when you press Sign.' : ''}`;
 }
 
-// The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`).
+// The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`). It
+// and each of its addenda lead to the other, and on either one more is begun.
 function signedView(detail) {
+  const first = firstOf(detail);
+  const beside = first ? `<p>${escapeHtml(firstWords(first))} ${leadTo(first.id, 'Open that document')}</p>`
+    : items(detail.document?.addenda).map(({ id, signed }) =>
+      `<p>An addendum was signed on ${escapeHtml(text(signed))}. ${leadTo(id, 'Open the addendum')}</p>`).join('');
   const type = detail.review?.type;
   const times = timesOf(detail);
   const files = `${API}/${escapeHtml(detail.id)}/files`;
   const wasCoded = UUID.test(text(detail.coded_document));
   const coded = wasCoded ? `/#doc/${detail.coded_document}` : '/#documents';
+  const more = detail.document ? button('add', 'Add an addendum', { data: { id: detail.document.id } }) : '';
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle" tabindex="-1">${escapeHtml(text(type?.name) || dictationTitle(detail))}</h1>`
-    + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>`
+    + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>${beside}`
     + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> `
     + `<a class="button" href="${files}/docx">Download Word</a> ${button('copy-text', 'Copy text')} `
     + '<span id="done" role="status"></span></p>'
@@ -2071,7 +2113,7 @@ function signedView(detail) {
       : `<p><a class="link" href="${escapeHtml(coded)}">Sent to CPT coding: open it in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
     + '<p class="form-error" id="signedError" role="alert" hidden></p>'
-    + `<div class="actions">${button('list', 'Your dictations')}</div></section>`;
+    + `<div class="actions">${button('list', 'Your dictations')}${more}</div></section>`;
 }
 
 // R3AP-5: whether a Finish of the dictation ``form`` records for is out, on any screen of it (by start key or id)
@@ -2081,8 +2123,9 @@ function finishingOf(form) {
 }
 
 // --- the page ---------------------------------------------------------------------------------------------------------
-// `form` is the Dictate screen's one dictation (PAGE-1): {key (its start's client_key), dictationId, starting (the start
-// in flight), startBody, discarded, recorders}; a recorder is made for one form and never records for another. `nav`
+// `form` is the Dictate screen's one dictation (PAGE-1): {key (its start's client_key), dictationId, first (the signed
+// document an addendum adds to), starting (the start in flight), startBody, discarded, recorders}; a recorder is made
+// for one form and never records for another. `nav`
 // counts the screens drawn by a navigation: an act's answer that arrives after the doctor went elsewhere draws nothing
 // (PAGE-3). `pauses` holds the recorders whose pause is still sending (PAGE-4: no second recorder for that dictation
 // until it ends). `drawnNav` is the navigation the screen in #main was drawn for, and a screen being left takes no act
@@ -2107,9 +2150,9 @@ const page = {
   toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
 };
 
-function newForm(detail = null) {
-  return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', starting: null,
-    startBody: null, discarded: false, recorders: new Set() };
+function newForm(detail = null, first = null) {
+  return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', first,
+    starting: null, startBody: null, discarded: false, recorders: new Set() };
 }
 
 function readShell(dataset) {
@@ -2370,16 +2413,16 @@ function go(hash) {
 async function route() {
   leaveScreen();
   const hash = env.hash();
-  const match = /^#d\/([0-9a-f-]{36})$/.exec(hash);
+  const match = /^#(d|add)\/([0-9a-f-]{36})$/.exec(hash);  // a dictation, or an addendum to that signed one
   if (hash === '#new') return showDictate(null);
   if (hash === PRACTICE_PATH) return showPractice();
   if (hash === PASSKEYS_PATH) return showPasskeys();
-  if (match && UUID.test(match[1])) {
+  if (match && UUID.test(match[2])) {
     const nav = page.nav;
-    const id = match[1];
+    const id = match[2];
     Object.assign(page, page.aside.get(id));  // what the doctor had typed here and not sent is in its boxes again
     page.aside.delete(id);
-    await openDictation(id);
+    await openDictation(id, { adding: match[1] === 'add' });
     // opened again while a request about it is out: said, and drawn again when it is answered (send, discardDictation)
     if (page.nav === nav && STAYS_DRAWN.has(page.screen)) waits(id);
     return undefined;
@@ -2434,7 +2477,8 @@ const STAYS_DRAWN = new Set(['note', 'words', 'choose', 'failed']);
 // How a dictation stands, as one text: another one once it is in another state or its document is another drawing.
 const standing = detail => [detail?.state, detail?.review?.draft, detail?.review?.revision].join(' ');
 
-async function openDictation(id, { poll = false } = {}) {
+// `adding`: the Dictate screen is drawn for an addendum to it, once it is signed.
+async function openDictation(id, { poll = false, adding = false } = {}) {
   const nav = page.nav;
   page.dictationId = id;
   const read = page.reads = (page.reads || 0) + 1;  // R3AP-2: a later read of the page's makes this one draw nothing
@@ -2459,6 +2503,7 @@ async function openDictation(id, { poll = false } = {}) {
     return;
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
+  if (adding && detail.document) return showDictate(null, heldNow(detail).document);
   const state = detail.state;
   // a read nobody asked for never redraws a box being typed in: the words', or an open editor's whose Save was not sent
   if (poll && (page.screen === 'words' ? state === 'transcribed' : state === 'review' && page.screen === 'note' && page.editing && !page.editing.sent)) return;
@@ -2524,15 +2569,17 @@ function adoptPaused(form) {
   }
 }
 
-function showDictate(detail) {
+function showDictate(detail, first = firstOf(detail)) {
   if (page.recorder && page.recorder.form !== page.form) quietRecorder('left-screen');
   page.screen = 'dictate';
   page.dictation = detail;
   page.dictationId = detail ? detail.id : '';
-  page.form = newForm(detail);  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
+  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
+  page.form = newForm(detail, first);
   if (detail) adoptPaused(page.form);
   page.chosen = detail ? text(detail.template?.id) : AUTO;
-  draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName, editingName: page.typedName !== undefined, chosen: page.chosen }));
+  draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName,
+    editingName: page.typedName !== undefined, chosen: page.chosen, first }));
   lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
   sayPauses(page.form);
   maybeArm();
@@ -2712,8 +2759,10 @@ function ensureStarted(recorder) {
   const type = chosenType();
   // nothing chosen starts nothing (never a mode he did not choose); an automatic start names no type (lane A's request_auto)
   if (!type && page.chosen !== AUTO) return Promise.reject(new ApiError(NOT_KEPT_TEXT));
-  form.startBody = type ? { client_key: form.key, template_id: type.id, template_version: type.version,
-    typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings }
+  form.startBody = form.first ? { client_key: form.key, adds_to: form.first.id, synthetic_attestation: true,
+    mic_settings: recorder.settings }
+    : type ? { client_key: form.key, template_id: type.id, template_version: type.version,
+      typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings }
     : { client_key: form.key, auto: true, typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings };
   form.refusal = null;
   lockForm(form, true);  // PG2-7: what the start names is locked once it is sent, never only when it answers
@@ -2735,7 +2784,9 @@ function ensureStarted(recorder) {
           if (page.form === form) page.dictationId = id;
           adoptId(form, id);
           return id;
-        } catch (error) {
+        } catch (refusal) {
+          // the start names no dictation of its own, so this 404 is of the signed document an addendum adds to
+          const error = refusal.status === 404 && refusal.data ? new ApiError(FIRST_GONE_TEXT, 409) : refusal;
           if (form.discarded && form.discardPending) await form.discardPending;  // D619 (4): that Discard's answer first
           if (form.discarded) {
             if (!form.dictationId) discardLate(form, '');  // the answer was lost: the start is asked again for its id
@@ -3614,7 +3665,7 @@ function rewrite(as) {
   page.rewriting = as;
   page.typed.newType = as === 'again' ? page.dictation.review.type.id : '';
   showReview(page.dictation);
-  focusFirst([as ? 'newType' : `rewrite-${from}`]);
+  focusFirst(as ? ['newType', 'rewritePanel'] : [`rewrite-${from}`]);
 }
 
 function playSaid(label) {
@@ -3931,7 +3982,8 @@ function closeActs() {
 
 // The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
 // and the boxes and notices outside #main, which check their own screen. Every other act is the drawn screen's (PA-1).
-const ANY_TIME_ACTS = new Set(['new', 'list', 'passkeys', 'practice', 'open', 'discard-go', 'discard-cancel', 'sign-go',
+const ANY_TIME_ACTS = new Set(['new', 'add', 'list', 'passkeys', 'practice', 'open', 'discard-go', 'discard-cancel',
+  'sign-go',
   'sign-cancel', 'stay-signed-in', 'idle-close', 'reload']);
 
 function onClick(event) {
@@ -3952,6 +4004,7 @@ function onClick(event) {
     return;
   }
   if (action === 'new') go('#new');
+  else if (action === 'add' && UUID.test(data.id || '')) go(`#add/${data.id}`);
   else if (action === 'list') {
     if (!editorHolds()) go('');
   }
@@ -3960,7 +4013,9 @@ function onClick(event) {
     page.toSign = page.screen === 'note' ? page.dictationId : '';
     go(PASSKEYS_PATH);
   } else if (action === 'add-passkey') addPasskey();
-  else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
+  else if (action === 'open' && UUID.test(data.id || '')) {
+    if (!editorHolds()) go(`#d/${data.id}`);
+  }
   else if (action === 'change-name') {
     page.typedName = page.printName;
     const holder = $('#signerHolder');
@@ -4138,7 +4193,8 @@ if (typeof module === 'object' && module.exports) {
     WAITS_TEXT, ASK_WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
     newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo, somethingToDiscard, discardLate, adoptId,
     transcribeAgain, pauseInFlight, NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn,
-    LEFT_NOT_KEPT_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT, finishingOf, openBox, closeActs,
+    LEFT_NOT_KEPT_TEXT, FIRST_GONE_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT,
+    finishingOf, openBox, closeActs,
     SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, STATE_LABELS, PAUSED_TEXT,
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,

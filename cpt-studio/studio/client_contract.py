@@ -81,7 +81,10 @@ HEADER = 'X-CPT-Studio-Client'
 # failure as a note that could not be written again, so it was told to reload.
 # The build of 2026-12-26 (the passkey at signing; V1-D-11): each Sign says which passkey approved it, or that none was
 # asked for. A page of release 6.1 left open across this install says neither, so it is told to reload.
-# customer-2026-12-27 (the practice's letterhead): Dictation's page draws the address, the phone and the fax that print
+# customer-2026-12-27 (an addendum to a signed document; ruling DA-18): Dictation's page draws the line of an addendum
+# that names the document it adds to, which is part of what is signed, and offers no change of its title and header. An
+# older page would show a doctor an addendum without that line, so it is told to reload.
+# The same build (the practice's letterhead): Dictation's page draws the address, the phone and the fax that print
 # over what a doctor signs. An older page would have them sign a letterhead it does not show, so it is told to reload.
 VERSION = 'customer-2026-12-27'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
