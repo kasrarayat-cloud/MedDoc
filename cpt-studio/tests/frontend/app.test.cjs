@@ -1141,7 +1141,7 @@ test('Code again asks first, naming what becomes of the codes and of an approval
     });
     return said;
   };
-  const replaced = 'Its codes replace these when it finishes, and decisions on these codes do not carry over.';
+  const replaced = 'These codes and the decisions on them leave this page when it starts; the new codes appear when it finishes.';
   assert.deepEqual(await asked(dictatedDoc([], [first])), ['Code again with the addendum?',
     `A new coding review reads the note and its addendum. ${replaced}`, 'Code again']);
   assert.deepEqual(await asked(dictatedDoc([first], [second])), ['Code again with the addenda?',
@@ -1152,6 +1152,19 @@ test('Code again asks first, naming what becomes of the codes and of an approval
   const single = clone(reviewed);
   single.codes[0].decision = null;
   assert.equal((await asked(single))[1], `A new coding review reads the note and its addendum. ${replaced} 1 code is approved. The new codes need a new approval.`);
+  // an approved diagnosis is a code as any other
+  const listed = dictatedDoc([], [first]);
+  listed.diagnoses = [{ line: 'D1', code: 'K63.5', status: 'ready', decision: { ...reviewed.codes.find(code => code.decision).decision, action: 'approve' } }];
+  assert.equal((await asked(listed))[1], `A new coding review reads the note and its addendum. ${replaced} 1 code is approved. The new codes need a new approval.`);
+  // an answer typed, or one picked, and not sent; one typed to an earlier review's question, or taken out again, is none
+  const open = dictatedDoc([], [first], {}, 'encounter-awaiting-answer.json');
+  const [question] = open.questions;
+  for (const [answers, picks, lost] of [[[[question.id, 'With a cold snare.']], [], true], [[], [[question.id, 'use']], true],
+    [[[question.id, ' ']], [], false], [[[UUID, 'With a cold snare.']], [[UUID, 'use']], false]]) {
+    Object.assign(app.state, { answers: new Map(answers), picks: new Map(picks) });
+    assert.equal((await asked(open))[1], `A new coding review reads the note and its addendum. ${replaced}${lost ? ' Answers you have typed and not sent are lost when it starts.' : ''}`);
+  }
+  Object.assign(app.state, { answers: new Map(), picks: new Map() });
   // a review that made none has none to replace
   assert.equal((await asked(dictatedDoc([], [first], {}, 'encounter-failed.json')))[1], 'A new coding review reads the note and its addendum.');
 
@@ -1192,6 +1205,94 @@ test('a refused Code again says why in the server\'s words, and reads the docume
     ['This coding review has changed. Reload to see the latest.', 1, 2]);
   assert.deepEqual(await press(403, 'On real documents a person codes a note again with its addendum.', signed),
     ['On real documents a person codes a note again with its addendum.', 0, 1]);
+});
+
+test('an addendum signed between Code again and the read after it is told of by the word', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 });
+  const since = Object.assign(dictatedDoc([LATER[0]], [LATER[1]], { number: 2, trigger: 'retry' }, 'encounter-reading.json'), { id: doc.id });
+  await withPage({ answers: [{ match: method => method === 'POST', status: 201, body: { round: 2 } },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${doc.id}`, status: 200, body: since }] }, async ({ element }) => {
+    Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 43, docKey: '', viewerKey: app.viewerKey(doc) });
+    click('[data-action]', { action: 'code-addenda' });
+    await settle(() => element('#confirmDialog').open);
+    app.confirmChosen();
+    await settle(() => element('#toast').textContent && !app.state.pending.size);
+    assert.equal(element('#toast').textContent, `A new coding review has started. An addendum to this document was signed on ${DAYS[1]}. The coding review is made without it.`);
+  });
+});
+
+test('Code again on one document is sent while the answer to another\'s is still out', async () => {
+  const docs = [UUID, ADDED[2]].map(id => Object.assign(dictatedDoc([], [LATER[0]], { number: 1 }), { id }));
+  await withPage({}, async ({ calls, element }) => {
+    const asks = global.fetch;
+    let answer;
+    global.fetch = (url, init = {}) => (init.method === 'POST' ? new Promise(done => { asks(url, init); answer ??= done; }) : asks(url, init));
+    for (const doc of docs) {
+      Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 44, docKey: '', viewerKey: app.viewerKey(doc) });
+      const button = click('[data-action]', { action: 'code-addenda' });
+      await settle(() => element('#confirmDialog').open);
+      app.confirmChosen();
+      app.confirmChosen();  // pressed twice: once
+      assert.equal(button.disabled, true);
+    }
+    assert.deepEqual(posted(calls).map(({ url }) => url), docs.map(({ id }) => `/api/encounters/${id}/addenda`));
+    app.state.route = null;
+    answer(response({ status: 201 }));
+    await settle(() => app.state.pending.size === 1);
+  });
+});
+
+test('leaving the document closes what it asked: neither Code again nor Don\'t code it is done on another one, or on the one that was left', async () => {
+  const [left, shown] = [[UUID, dictatedDoc([], [LATER[0]])], [ADDED[2], stoppedDoc()]].map(([id, doc]) => Object.assign(doc, { id }));
+  for (const [doc, action] of [[left, 'code-addenda'], [shown, 'not-coded']]) {
+    const listeners = [];
+    const confirmDialog = fakeElement({ addEventListener: (type, fn) => listeners.push(fn), close() { this.open = false; listeners.splice(0).forEach(fn => fn()); } });
+    await withPage({ elements: { confirmDialog } }, async ({ calls }) => {
+      Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 45, docKey: '', viewerKey: app.viewerKey(doc) });
+      click('[data-action]', { action });
+      await settle(() => confirmDialog.open);
+      global.location.hash = '#how-it-works';
+      app.route();
+      assert.equal(confirmDialog.open, false, action);
+      app.state.doc = shown;  // the next one, and a press that was on its way to the box
+      app.confirmChosen();
+      await settle(() => false);
+      assert.deepEqual(posted(calls), [], action);
+    });
+  }
+});
+
+test('answers refused once their place is gone from the page are said to be not sent, with the reason', async () => {
+  const doc = fixture('encounter-awaiting-answer.json');
+  const [{ id }] = doc.questions;
+  const reason = 'There are no questions to answer now.';
+  const refused = async (elements, sent, shown = doc) => {
+    let said;
+    await withPage({ elements, answers: [{ status: 409, body: { error: reason } }] }, async ({ element }) => {
+      Object.assign(app.state, { doc, route: null, answers: new Map(), dateDraft: '', ...sent });
+      const sending = app.sendAnswers(fakeElement(sent.dateDraft ? { dataset: { place: 'date' } } : {}));
+      app.state.doc = shown;
+      await sending;
+      said = [element('#toast').textContent, element('#answersError')?.textContent];
+    });
+    return said;
+  };
+  const typed = { answers: new Map([[id, 'With a cold snare.']]) };
+  assert.deepEqual(await refused({}, typed), ['', reason], 'in its place while it is there');
+  assert.deepEqual(await refused({ answersError: null }, typed), [`Your answers were not sent. ${reason}`, undefined]);
+  assert.deepEqual(await refused({}, typed, { ...clone(doc), id: UUID }), [`Your answers were not sent. ${reason}`, ''], 'never beside another document\'s questions');
+  doc.can_correct_date = true;
+  assert.deepEqual(await refused({ dateError: null }, { dateDraft: '2026-11-02' }), [`Nothing was sent. ${reason}`, ''], 'a date alone is no answer');
+});
+
+test('after a switch-back, the HTML 404 of a release without the act reads as an update; the server\'s own 404 stays not found', async () => {
+  const address = `/api/encounters/${UUID}/addenda`;
+  for (const [answer, said] of [[RELEASE_1_NOT_FOUND, app.OUTDATED_TEXT], [{ status: 404, body: { error: 'Not found.' } }, 'Not found.']]) {
+    await withPage({ elements: { updateNotice: fakeElement({ hidden: true }) }, answers: [{ match: () => true, ...answer }] }, async ({ element }) => {
+      await assert.rejects(app.api(address, { method: 'POST', json: { round: 1, addenda: [] } }), { message: said });
+      assert.equal(element('#updateNotice').hidden, said !== app.OUTDATED_TEXT);
+    });
+  }
 });
 
 test('a Word document is viewed as the PDF the coding review read, with the note saying so under the viewer', () => {

@@ -130,8 +130,8 @@ class PageBrowserTests(walk.LiveDictation):
         self.assertEqual(result['before'], {'meta': 'Coding review 1', 'text': again.NOTE, 'notices': [
             f'An addendum to this document was signed on {on} (PDF, Word). The codes on this page are made without it. '
             'Code again with the addendum']})
-        self.assertEqual(result['box'], 'A new coding review reads the note and its addendum. Its codes replace these when it '
-                                        'finishes, and decisions on these codes do not carry over.')
+        self.assertEqual(result['box'], 'A new coding review reads the note and its addendum. These codes and the decisions on '
+                                        'them leave this page when it starts; the new codes appear when it finishes.')
         self.assertEqual(result['after'], {'meta': 'Coding review 2, with the addendum', 'text': f'{again.NOTE}\n\n{again.FIRST}',
                                            'notices': [f'This coding review is made from the note and its addendum signed on {on} (PDF, Word).']})
         self.assertEqual(result['said'], 'A new coding review has started.')

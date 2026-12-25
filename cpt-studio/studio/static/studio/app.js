@@ -2402,8 +2402,9 @@ async function api(path, { method = 'GET', json, form, poll = false, whole = fal
     if (whole) return { status: 403, body: data };
     throw new ApiError('Choose a new password to continue.', 403, data);
   }
-  // a 404 to the search that is no JSON is release 1's web after a switch-back, which has no search (I1-3)
-  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && path === SEARCH_URL)) {
+  // a 404 that is no JSON, to the search or to coding with the addenda, is after a switch-back the web of a release without
+  // that address (I1-3)
+  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && (path === SEARCH_URL || path.endsWith('/addenda')))) {
     showUpdateNotice();
     if (whole) return { status: response.status, body: data };
     throw new ApiError(OUTDATED_TEXT, 409, data);
@@ -2458,8 +2459,10 @@ function closeDocumentDialogs() {
   state.review = null;
   state.exporting = null;
   state.rereading = null;
+  state.confirming = null;  // what was asked on the page that is left is not done
   closeDialog('reviewDialog');
   closeDialog('exportDialog');
+  closeDialog('confirmDialog');
 }
 
 function closeNavigation() {
@@ -5012,7 +5015,8 @@ function sendAnswers(button) {
       // release 2's shape is answered as release 2 does
       const found = payload.found || payload.changes || payload.service_date;
       if (found && error.status === 409 && error.code !== 'client_outdated') state.sendNote = { id: encounter, place, text: error.message };
-      showError(errorId, error.message);
+      if (state.doc?.id === encounter && $(`#${errorId}`)) showError(errorId, error.message);
+      else toast(`${payload.answers.length ? 'Your answers were not' : 'Nothing was'} sent. ${error.message}`);
       setBusy(button, false);
     }
   });
@@ -5349,9 +5353,10 @@ function codeAddenda(button) {
   const approved = rows.filter(code => currentDecision(code)?.action === 'approve').length;
   askConfirm({ title: `Code again with the ${word}?`,
     text: [`A new coding review reads the note and its ${word}.`,
-      rows.length && 'Its codes replace these when it finishes, and decisions on these codes do not carry over.',
-      approved && `${approved === 1 ? '1 code is' : `${approved} codes are`} approved. The new codes need a new approval.`].filter(Boolean).join(' '),
-    action: 'Code again', run: () => guarded('code-addenda', async () => {
+      rows.length && 'These codes and the decisions on them leave this page when it starts; the new codes appear when it finishes.',
+      approved && `${approved === 1 ? '1 code is' : `${approved} codes are`} approved. The new codes need a new approval.`,
+      questionsOf(doc).some(({ id }) => state.picks.has(id) || text(state.answers.get(id))) && 'Answers you have typed and not sent are lost when it starts.'].filter(Boolean).join(' '),
+    action: 'Code again', run: () => guarded(`code-addenda:${doc.id}`, async () => {
       setBusy(button, true);
       try {
         await api(`/api/encounters/${encodeURIComponent(doc.id)}/addenda`, { method: 'POST', json: { round: doc.round.number, addenda: addenda.map(one => one.id) } });

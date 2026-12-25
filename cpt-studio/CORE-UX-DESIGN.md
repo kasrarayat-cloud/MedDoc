@@ -383,7 +383,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose
   decision has no id offers no Undo. What a dialog's act names - the document, the round, the line, its code - is fixed
-  when the dialog opens, and leaving the document closes it. Two lines can be decided at once: an answer closes, frees
+  when the dialog opens, and leaving the document closes it, as it does a box that asks for a confirmation: nothing it
+  asked for is done. Two lines can be decided at once: an answer closes, frees
   and writes into the dialog only while it names the same decision (document, coding review, line, code and action),
   opened again meanwhile or not, and a refusal whose dialog is gone is said by the toast, its code first. One opened
   again closes on the act's record only where the page, read again, shows the line decided.
@@ -404,17 +405,18 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   list: "Addendum signed {when}", drawn by the stylesheet from `data-addendum` as the upload time is from `data-uploaded`,
   so no search reads it. The Overview's `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the
   shell has `#signedNav`: how many documents have an addendum signed in the last {n} days, the newest five and when each was
-  signed; nothing when there is none. It looks back to the member's newest sign-in at least seven days old, or seven days
-  where there is none, so each is told of for seven days from their first sign-in after it was signed. Both notices open
+  signed; nothing when there is none. It looks back seven days, or as many whole days as reach the member's newest sign-in
+  that old, so each is told of for seven days from their first sign-in after it was signed. Both notices open
   the others they were given ("and 4 more") in a `<details>` beside their `role="status"`, never in it, or all would be
   spoken at once; what is beyond those is a number, for the addenda with a link to `/signed/`. The export dialog of a
   dictated note reads the document again as it opens, so a report made before an addendum is not handed out as the current
   one. The line of an earlier download of such a document: "made before a later decision, coding review or addendum".
 - The note is coded again with its addenda (ruling DA-18) on the button in `p#addendaNotice`, drawn where the server offers
   it (`document.can_code_addenda`): "Code again with the addendum" - "the addenda" where there are more, those it was coded
-  with before among them, for all are read. The confirm box comes first: what the new review reads, that its codes replace
-  these and no decision carries over, and how many of these codes are approved. It sends the round and the addenda the page
-  showed as the box opened; a refusal is said in the server's words, and after a 409 the document is read again. The review
+  with before among them, for all are read. The confirm box comes first: what the new review reads, that these codes and the
+  decisions on them leave the page when it starts, how many of them are approved, and that answers typed and not sent are
+  lost, where there are any. It sends the round and the addenda the page showed as the box opened; a refusal is said in the
+  server's words, and after a 409 the document is read again. The review
   it starts is told as "Coding review 2, with the addendum" - one after it says what started it, as ever -, and a notice of
   its own (`p#addendaCoded`, above the other) says that the review is made from the note and its addendum, with when it was
   signed and its files. An addendum signed later is told of below it, with the button again.
