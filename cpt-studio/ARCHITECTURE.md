@@ -1186,7 +1186,7 @@ back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch
 practice's wait for a person's date, and the person's batches going; the documents list's status filter takes
 `needs_date` (Need your date) and `left_out` (Left out).
 
-### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-18, D1304)
+### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-19, D1304)
 
 A doctor holds a button and speaks; the speech service writes the words; the doctor confirms them; agents write the note;
 the doctor reviews, corrects and signs it; the signed text is coded as if it had been pasted (`dictation/handoff.py`).
