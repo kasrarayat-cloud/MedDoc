@@ -360,10 +360,11 @@ class SigningWithOneTests(PasskeyCase):
                 self.assertEqual(self.again(dictation, a.COLONOSCOPY).status_code, 200)
                 a.loop()
         # another draft in the same words; the insurance, which the printed words do not show; the name it is signed
-        # under, which is no change of the note
+        # under and the letterhead over it, which are no change of the note
         for change in (written_again,
                        lambda: self.act(dictation, {'op': 'field', 'field': 'insurance', 'value': 'medicare'}),
-                       lambda: ds.print_name(self.membership, 'Dr Another Synthetic')):
+                       lambda: ds.print_name(self.membership, 'Dr Another Synthetic'),
+                       lambda: ds.practice_details(self.membership, phone='555 0100')):
             before, made = self.shown(dictation), self.phone.assertion(self.challenge(dictation))
             change()
             self.assertEqual(len(before.items() ^ self.shown(dictation).items()), 2, 'one part of the drawing changed')

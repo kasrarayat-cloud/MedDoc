@@ -8,6 +8,7 @@ import uuid
 from datetime import timedelta
 from unittest import mock
 
+from django.db import connection
 from django.test import override_settings
 from django.utils import timezone
 
@@ -70,21 +71,38 @@ class SignedDocumentsTests(ReviewCase):
             (read_audit.SERVED, self.practice.pk, None,
              {'dictation': str(letter.pk), 'signed': 'practice', 'format': fmt}, []) for fmt in ('pdf', 'docx')])
 
+    def test_the_signed_text_is_given_as_it_was_signed_to_be_copied_and_the_read_is_recorded(self):
+        """The page holds no text: it is asked for by a row's button, which a script of the page shows."""
+        letter = self.signed(kind=a.LETTER)
+        signature = dm.NoteSignature.objects.get(dictation=letter)
+        page = self.shown()
+        self.assertIn(f'data-copy="/signed/{letter.pk}/text" aria-label="Copy text of {signature.text.splitlines()[0]}, '
+                      f'{PATIENT}" hidden>Copy text</button> <span role="status"></span>', page)
+        self.assertIn('<script defer src="/static/dictation/signed.js"></script>', page)
+        self.assertNotIn('Electronically signed', page)
+        answer = self.colleague.get(f'/signed/{letter.pk}/text')
+        self.assertEqual((answer.status_code, answer['Content-Type'], answer['Cache-Control'], answer.content),
+                         (200, 'text/plain; charset=utf-8', 'no-store', signature.text.encode('utf-8')))
+        self.assertEqual(hashlib.sha256(answer.content).hexdigest(), signature.text_sha256)
+        self.assertEqual(self.reads(read_audit.DICTATION_FILE), [(read_audit.SERVED, self.practice.pk, None, {
+            'dictation': str(letter.pk), 'signed': 'practice', 'format': 'text'}, [])])
+
     def test_nobody_outside_the_practice_reads_one_and_nobody_reads_an_unsigned_one(self):
         letter, unsigned = self.signed(kind=a.LETTER), self.in_review(kind=a.LETTER)
         elsewhere = ds.doctor_client(ds.owner(ds.practice('Another synthetic practice'))[0])
         self.assertNotIn(str(letter.pk), self.shown(elsewhere))
-        self.assertEqual(elsewhere.get(f'/signed/{letter.pk}/pdf').status_code, 404)
+        for fmt in ('pdf', 'text'):
+            self.assertEqual(elsewhere.get(f'/signed/{letter.pk}/{fmt}').status_code, 404)
+            for missing in (unsigned.pk, uuid.uuid4()):
+                self.assertEqual(self.colleague.get(f'/signed/{missing}/{fmt}').status_code, 404)
         self.assertEqual(self.reads(read_audit.DICTATION_FILE), [
             (read_audit.REFUSED, self.practice.pk, None,
-             {'dictation': str(letter.pk), 'signed': 'practice', 'format': 'pdf'}, [])])
-        for missing in (unsigned.pk, uuid.uuid4()):
-            self.assertEqual(self.colleague.get(f'/signed/{missing}/pdf').status_code, 404)
+             {'dictation': str(letter.pk), 'signed': 'practice', 'format': fmt}, []) for fmt in ('pdf', 'text')])
         self.assertEqual(self.colleague.get(f'/signed/{letter.pk}/txt').status_code, 404)
         left, membership = ds.viewer(self.practice)
         membership.active = False
         membership.save(update_fields=['active'])
-        for path in ('/signed/', f'/signed/{letter.pk}/pdf'):
+        for path in ('/signed/', f'/signed/{letter.pk}/pdf', f'/signed/{letter.pk}/text'):
             self.assertEqual(ds.doctor_client(left).get(path).status_code, 404)
             asked = self.client_class(HTTP_HOST='cpt.quillmd.com').get(path)
             self.assertEqual((asked.status_code, asked['Location']), (302, f'/login/?next={path}'))
@@ -133,16 +151,20 @@ class SignedDocumentsTests(ReviewCase):
 
     def test_what_cannot_be_read_or_recorded_is_not_served(self):
         letter = self.signed(kind=a.LETTER)
-        paths = ('/signed/', f'/signed/{letter.pk}/pdf')
+        paths = ('/signed/', f'/signed/{letter.pk}/pdf', f'/signed/{letter.pk}/text')
         with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded('no')):
             for path in paths:
                 answer = self.colleague.get(path)
                 self.assertEqual(answer.status_code, 503)
                 self.assertContains(answer, read_audit.NOT_RECORDED, status_code=503)
-                self.assertNotIn(PATIENT, answer.content.decode())
+                for words in (PATIENT, 'Electronically signed'):
+                    self.assertNotIn(words, answer.content.decode())
         for entry in audio_store.stored_entries(self.practice.pk):
             entry.path.write_bytes(entry.path.read_bytes() + b' ')
-        self.assertContains(self.colleague.get(paths[1]), practice.UNREADABLE, status_code=409)
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE dictation_notesignature SET text = 'A text nobody signed.'")
+        for path in paths[1:]:
+            self.assertContains(self.colleague.get(path), practice.UNREADABLE, status_code=409)
         self.assertEqual(self.reads(read_audit.DICTATION_FILE), [])
         with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/None'):
             self.assertNotIn(PATIENT, self.shown(status=503))

@@ -33,6 +33,8 @@ const API = '/api/dictations';
 const PRINT_NAME_URL = '/api/dictation-print-name';
 const PASSKEYS_URL = '/api/dictation-passkeys';
 const PASSKEYS_PATH = '#passkeys';
+const PRACTICE_URL = '/api/dictation-practice-details';
+const PRACTICE_PATH = '#practice';
 
 const OUTPUT_RATE = 16000;
 const SAMPLES_PER_MS = OUTPUT_RATE / 1000;
@@ -169,6 +171,7 @@ const env = {
   setHash: value => { globalThis.location.hash = value; },
   document: () => (typeof document === 'undefined' ? null : document),
   credentials: () => (globalThis.PublicKeyCredential ? globalThis.navigator?.credentials : undefined),
+  clipboard: () => globalThis.navigator?.clipboard,
   listen: (type, handler) => globalThis.addEventListener?.(type, handler),
 };
 
@@ -1408,7 +1411,9 @@ function listView(data) {
   const group = (title, entries, empty) => `<h2>${title}</h2>`
     + (entries.length ? `<ul class="rows">${entries.map(row).join('')}</ul>` : `<p class="empty">${empty}</p>`);
   return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle" tabindex="-1">Your dictations</h1>'
-    + `<div>${button('passkeys', 'Your passkeys', { look: 'link' })} ${button('new', 'New dictation', { look: 'button primary' })}</div></div>`
+    + `<div>${button('passkeys', 'Your passkeys', { look: 'link' })} `
+    + `${button('practice', 'Practice details', { look: 'link' })} `
+    + `${button('new', 'New dictation', { look: 'button primary' })}</div></div>`
     + '<p class="form-error" id="listError" role="alert" hidden></p>'
     + group('To finish', open, 'Nothing to finish.') + group('Signed', signed, 'No signed documents yet.') + '</section>';
 }
@@ -1537,6 +1542,30 @@ function passkeysView(answer, { done = false, name = 'This computer' } = {}) {
     + (mine.length ? `<p class="note">${PASSKEY_LOST_TEXT}</p>` : '') + '</section>';
 }
 
+// What prints at the top of a signed document: the practice's name and, under it, what an owner of its account set.
+const letterheadView = letterhead => `<p class="letterhead"><strong>${escapeHtml(text(letterhead?.practice))}</strong>`
+  + `${strings(letterhead?.lines).map(line => `<br>${escapeHtml(line)}`).join('')}</p>`;
+
+// The practice's details, for whoever dictates there: what prints now, and an owner's boxes to change it.
+function practiceView(answer) {
+  const field = ([name, label]) => {
+    const attrs = `id="${name}" aria-describedby="${name}Error" ${inputAttrs()}`;
+    const now = escapeHtml(text(answer[name]));
+    return `<div class="field"><label for="${name}">${label}</label>`
+      + (name === 'address' ? `<textarea rows="3" ${attrs}>${now}</textarea>`
+        : `<input type="text" ${attrs} value="${now}">`)
+      + `<p class="form-error" id="${name}Error" role="alert" hidden></p></div>`;
+  };
+  return '<section class="screen" aria-labelledby="practiceTitle"><div class="screen-head">'
+    + '<h1 id="practiceTitle" tabindex="-1">Practice details</h1>'
+    + `${button('list', 'Your dictations', { look: 'link' })}</div>`
+    + '<p class="form-error" id="practiceError" role="alert" hidden></p>'
+    + `<p>${PRACTICE_TEXT}</p><div class="paper" id="prints">${letterheadView(answer.letterhead)}</div>`
+    + (answer.may_change ? PRACTICE_BOXES.map(field).join('') + '<div class="actions">'
+      + `${button('save-practice', 'Save', { look: 'button primary' })}<span id="done" role="status"></span></div>`
+      : `<p>${PRACTICE_OWNER_TEXT}</p>`) + '</section>';
+}
+
 function messageView(title, words) {
   return `<section class="screen" aria-labelledby="messageTitle"><h1 id="messageTitle" tabindex="-1">${escapeHtml(title)}</h1>`
     + `<p>${escapeHtml(words)}</p><p class="form-error" id="messageError" role="alert" hidden></p>`
@@ -1573,6 +1602,15 @@ const NOT_USED_TEXT = 'Your passkey was not used, so nothing was signed. Press S
 const HAS_ONE_TEXT = 'This device already holds a passkey of yours.';
 const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in desktop Chrome or Edge.';
 const DEVICE_CHARS = 60;
+const PRACTICE_BOXES = [['address', 'Address (at most three lines)'], ['phone', 'Phone'], ['fax', 'Fax']];
+const PRACTICE_TEXT = 'The address, the phone and the fax print under your practice\'s name on every document signed '
+  + 'from now on. What is empty prints nothing. A document that is already signed stays as it is.';
+const PRACTICE_OWNER_TEXT = 'Only an owner of your practice\'s account can change this.';
+const SAVED_TEXT = 'Saved.';
+const COPIED_TEXT = 'Copied.';
+const NOT_COPIED_TEXT = 'Your browser did not allow the copy. Open the PDF or the Word file and copy the text from '
+  + 'there.';
+const NOT_READ_TEXT = 'The text could not be opened, so nothing was copied. Reload the page and try again.';
 const REDRAWN_TEXT = 'The document changed while the Sign box was open, so nothing was signed. Read it again, then press Sign.';
 const READY_TEXT = 'The document is ready. Read it, then sign.';
 const CODING_WAITS_TEXT = 'Your practice\'s uploads are paused. Coding starts when uploads start again.';
@@ -1969,7 +2007,8 @@ function reviewView(detail, shell = page.shell) {
     + changeView(detail)
     + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typedName ?? page.printName, true)}</div></div>` : '')
     + checkView(detail)
-    + `<p class="note">Choose any line below to change it.</p><div class="paper">${fieldsView(detail)}${noteBody(detail)}</div>`
+    + '<p class="note">Choose any line below to change it.</p><div class="paper">'
+    + `${letterheadView(review.letterhead)}${fieldsView(detail)}${noteBody(detail)}</div>`
     + (not.length ? `<section class="not-said" aria-labelledby="notSaidTitle"><h2 id="notSaidTitle">You did not say</h2><ul>${not.map(words => `<li>${escapeHtml(words)}</li>`).join('')}</ul></section>` : '')
     + '<section class="ask" aria-labelledby="askTitle"><h2 id="askTitle">Ask for a change</h2><div class="field">'
     + '<label for="askText">Say what should change, for example “Move the plan to the top” or “Make the medicines a table”.</label>'
@@ -2024,7 +2063,9 @@ function signedView(detail) {
   const coded = wasCoded ? `/#doc/${detail.coded_document}` : '/#documents';
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle" tabindex="-1">${escapeHtml(text(type?.name) || dictationTitle(detail))}</h1>`
     + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>`
-    + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> <a class="button" href="${files}/docx">Download Word</a></p>`
+    + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> `
+    + `<a class="button" href="${files}/docx">Download Word</a> ${button('copy-text', 'Copy text')} `
+    + '<span id="done" role="status"></span></p>'
     + (!type?.coded && !wasCoded ? `<p>${escapeHtml(codingWords(type))}</p>`
       : detail.coding_waits ? `<p id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
       : `<p><a class="link" href="${escapeHtml(coded)}">Sent to CPT coding: open it in CPT Studio</a></p>`)
@@ -2332,6 +2373,7 @@ async function route() {
   const match = /^#d\/([0-9a-f-]{36})$/.exec(hash);
   if (hash === '#new') return showDictate(null);
   if (hash === PASSKEYS_PATH) return showPasskeys();
+  if (hash === PRACTICE_PATH) return showPractice();
   if (match && UUID.test(match[1])) {
     const nav = page.nav;
     const id = match[1];
@@ -2958,6 +3000,7 @@ function sendFinish(id, stored, capture, startKey = '') {
 
 // Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
 const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError', passkeys: 'passkeysError',
+  practice: 'practiceError',
   signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError', choose: 'chooseError' };
 
 // Whether a Discard here would delete anything: any screen of a dictation, or a Dictate screen whose dictation was
@@ -3666,19 +3709,72 @@ function drawPasskeys(mine, options) {
   draw(passkeysView(mine, options));
 }
 
-async function showPasskeys() {
+// A screen of settings: what the server holds now, drawn, or why it could not be read.
+async function showSettings(screen, title, url, drawn) {
   const { nav } = page;
-  page.screen = 'passkeys';
+  page.screen = screen;
   page.dictationId = '';
   try {
-    const mine = await api(PASSKEYS_URL);
-    if (page.nav === nav) drawPasskeys(mine);
+    const now = await api(url);
+    if (page.nav === nav) drawn(now);
   } catch (error) {
     if (page.nav === nav && error.status !== 401 && error.status !== 404) {
       page.screen = 'message';
-      draw(messageView('Your passkeys', error.message));
+      draw(messageView(title, error.message));
     }
   }
+}
+const showPasskeys = () => showSettings('passkeys', 'Your passkeys', PASSKEYS_URL, mine => drawPasskeys(mine));
+const showPractice = () => showSettings('practice', 'Practice details', PRACTICE_URL, now => draw(practiceView(now)));
+
+// What an act on this screen did, in words beside its button.
+function done(words) {
+  const at = $('#done');
+  if (at) at.textContent = words;
+}
+
+async function savePractice() {
+  const { nav } = page;
+  const typed = Object.fromEntries(PRACTICE_BOXES.map(([name]) => [name, String($(`#${name}`)?.value || '')]));
+  let refused = {};
+  say('');
+  done('');
+  try {
+    await api(PRACTICE_URL, { method: 'POST', json: typed });
+    const now = await api(PRACTICE_URL);
+    if (page.nav !== nav) return;
+    const prints = $('#prints');
+    if (prints) prints.innerHTML = letterheadView(now.letterhead);
+    done(SAVED_TEXT);
+  } catch (error) {
+    if (page.nav !== nav || error.status === 401 || error.status === 404) return;
+    refused = error.data?.details?.fields || {};
+    say(error.message);
+  }
+  for (const [name] of PRACTICE_BOXES) {
+    const box = $(`#${name}Error`);
+    if (box) Object.assign(box, { textContent: text(refused[name]), hidden: !refused[name] });
+  }
+}
+
+// The signed text to the clipboard, exactly as it was signed. No page holds it: it is asked for now, where the practice
+// opens what its doctors signed, and recorded as read. Any other answer (a page to sign in on, say) is never copied.
+async function copyText() {
+  const { nav } = page;
+  let words = NOT_READ_TEXT;
+  done('');
+  try {
+    const { response } = await call(`/signed/${page.dictationId}/text`);
+    if (response.ok && response.headers.get('Content-Type').startsWith('text/plain')) {
+      const signed = await response.text();
+      words = NOT_COPIED_TEXT;
+      await env.clipboard().writeText(signed);
+      words = COPIED_TEXT;
+    }
+  } catch {
+    // what could not be done is said beside the button
+  }
+  if (page.nav === nav) done(words);
 }
 
 // Sets one up: the server is shown that it is the doctor, by the password or by a passkey they have, and only then says
@@ -3836,8 +3932,8 @@ function closeActs() {
 
 // The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
 // and the boxes and notices outside #main, which check their own screen. Every other act is the drawn screen's (PA-1).
-const ANY_TIME_ACTS = new Set(['new', 'list', 'passkeys', 'open', 'discard-go', 'discard-cancel', 'sign-go', 'sign-cancel',
-  'stay-signed-in', 'idle-close', 'reload']);
+const ANY_TIME_ACTS = new Set(['new', 'list', 'passkeys', 'practice', 'open', 'discard-go', 'discard-cancel', 'sign-go',
+  'sign-cancel', 'stay-signed-in', 'idle-close', 'reload']);
 
 function onClick(event) {
   const button = event.target?.closest?.('[data-action]');
@@ -3865,7 +3961,11 @@ function onClick(event) {
     page.toSign = page.screen === 'note' ? page.dictationId : '';
     go(PASSKEYS_PATH);
   } else if (action === 'add-passkey') addPasskey();
-  else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
+  else if (action === 'practice') go(PRACTICE_PATH);
+  else if (action === 'save-practice') savePractice();
+  else if (action === 'copy-text') {
+    if ((event.detail || 0) < 2) copyText();  // a double click is one press: each is a read that is recorded
+  } else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
   else if (action === 'change-name') {
     page.typedName = page.printName;
     const holder = $('#signerHolder');
@@ -4047,6 +4147,8 @@ if (typeof module === 'object' && module.exports) {
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,
     passkeysView, addPasskey, forBrowser, forServer, PASSKEY_DONE_TEXT, SETTING_UP_TEXT, NOT_SET_UP_TEXT, NOT_USED_TEXT,
     HAS_ONE_TEXT, NO_PASSKEYS_TEXT, UNANSWERED_TEXT,
+    practiceView, savePractice, copyText, PRACTICE_TEXT, PRACTICE_OWNER_TEXT, SAVED_TEXT, COPIED_TEXT, NOT_COPIED_TEXT,
+    NOT_READ_TEXT,
     CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, CORRECT_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
   };
 }

@@ -747,7 +747,9 @@ def file_counts(entries) -> dict:
 # dictations' folders for a document - join the manifest as 'dictation/<practice>/<dictation>/<file>' and are deleted
 # after the commit beside the originals, the practice's dictation folder proved empty and removed.
 DICTATION_TABLES = dictation_sweeps.TABLES
-DICTATION_PRACTICE_TABLES = ((dictation_models.PrintName, 'membership__workspace'),)
+# the names to print, and what prints under the practice's own
+DICTATION_PRACTICE_TABLES = ((dictation_models.PrintName, 'membership__workspace'),
+                             (dictation_models.PracticeDetails, 'membership__workspace'))
 DICTATION_FILE_PREFIX = 'dictation/'
 
 

@@ -29,10 +29,10 @@ from studio.models import ImmutableModel
 from tests import dictation_support as ds
 
 CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link',
-         '0007_choose_mode', '0008_recording_key', '0009_signature_passkey']
+         '0007_choose_mode', '0008_recording_key', '0009_signature_passkey', '0011_practice_details']
 APPEND_ONLY = {'DictationAccess', 'DictationHold', 'DictationHoldRelease', 'TranscriptVersion', 'NoteEdit',
                'NoteDecision', 'PrintName', 'NoteSignature', 'NoteFile', 'DictationLink', 'VendorCopyDeletion',
-               'VendorCopyDeletionDone', 'RecordingKey'}
+               'VendorCopyDeletionDone', 'RecordingKey', 'PracticeDetails'}
 MUTABLE = {'Dictation', 'AudioSegment', 'DictationJob', 'DictationRun', 'NoteDraft'}
 UUID_KEYS = {'Dictation', 'DictationRun', 'NoteSignature', 'NoteFile'}
 MIGRATIONS = Path(__file__).resolve().parent.parent / 'dictation' / 'migrations'
@@ -182,6 +182,7 @@ class ImmutableRowTests(TestCase):
             'VendorCopyDeletion': queue,
             'VendorCopyDeletionDone': dm.VendorCopyDeletionDone.objects.create(queue=queue, http_status=200),
             'RecordingKey': dm.RecordingKey.objects.create(dictation=self.dictation, wrapped_key=b'synthetic'),
+            'PracticeDetails': ds.practice_details(signature.print_name.membership, phone='555 0100'),
         }
 
     def test_an_orm_update_or_delete_raises_and_one_raw_statement_deletes(self):

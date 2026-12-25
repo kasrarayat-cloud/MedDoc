@@ -409,9 +409,9 @@ class StaticAssetTests(SimpleTestCase):
         favicon = (STATIC / 'favicon.svg').read_text(encoding='utf-8')
         self.assertTrue(favicon.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
         self.assertNotIn('<script', favicon)
-        # Dictation Studio's three files (DS-29) under the same rules
+        # Dictation Studio's files (DS-29) under the same rules
         dictation = ROOT / 'dictation' / 'static' / 'dictation'
-        for name in ('dictation.js', 'dictation-worklet.js', 'dictation.css'):
+        for name in ('dictation.js', 'dictation-worklet.js', 'dictation.css', 'signed.js'):
             text = (dictation / name).read_text(encoding='utf-8')
             self.assertIsNone(re.search(r'https?://|@import|url\(', text), name)
             if name.endswith('.js'):

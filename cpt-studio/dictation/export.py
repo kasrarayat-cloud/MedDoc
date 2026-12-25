@@ -14,6 +14,7 @@ from studio import customer
 
 from . import compose, sweeps
 from .models import Dictation, NoteFile, NoteSignature
+from .render import note_document
 
 FORMAT = 'cpt-studio-signed-dictation@1'
 
@@ -21,7 +22,7 @@ FORMAT = 'cpt-studio-signed-dictation@1'
 def signed(workspace):
     """The signatures of ``workspace``, the oldest first."""
     return (NoteSignature.objects.filter(dictation__workspace=workspace)
-            .select_related('dictation', 'draft__transcript', 'print_name', 'link__revision')
+            .select_related('dictation', 'draft__transcript', 'print_name', 'practice_details', 'link__revision')
             .prefetch_related('draft__edits').order_by('created_at', 'pk'))
 
 
@@ -38,6 +39,7 @@ def record(signature) -> dict:
             'document': str(link.revision.encounter_id) if link else None,  # the coded one made from it
             'signed_by': signature.print_name.name, 'signed_at': customer.iso(signature.signed_at),
             'passkey': str(signature.passkey_id) if signature.passkey_id else None,  # the one they approved it with
+            'practice_details': note_document.details_lines(signature.practice_details),  # under the practice's name
             'fields': current.fields if current else None,
             'note': compose.composition(current, signature.print_name.name) if current else None}
 

@@ -3,7 +3,7 @@ schedule, some visits and reports - and a note whose coding still waits. A coded
 files beside it (studio.customer.signed_file); these only the doctor who dictated them could open.
 
     GET /signed/                      the list, newest first, PAGE_ROWS at a time (?before=<cursor>)
-    GET /signed/<dictation>/<fmt>     a file as it was printed at signing, 'pdf' or 'docx'
+    GET /signed/<dictation>/<fmt>     a file as it was printed at signing, 'pdf' or 'docx', or the signed 'text'
 
 For every active member, a viewer too, and outside Dictation's gate (cptstudio/urls.py): what was signed stays readable
 while a practice's Dictation is off. Nothing unsigned is here, no recording and none of its words: those are their
@@ -11,8 +11,10 @@ author's alone (dictation.reads). A page or a file is recorded as read before it
 """
 from __future__ import annotations
 
+import hashlib
+
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
@@ -44,6 +46,14 @@ def _row(signature) -> dict:
         row.update({name: compose.shown(name, current.fields[name]) for name in compose.REQUIRED},
                    title=current.note['title'], waits=current.coded)
     return row
+
+
+def _text(signature):
+    """The signed text, exactly as it was signed, for a page's Copy text."""
+    text = signature.text.encode('utf-8')
+    if hashlib.sha256(text).hexdigest() != signature.text_sha256:
+        raise OriginalCorrupted('A signed text is not the one signed')
+    return HttpResponse(text, content_type='text/plain; charset=utf-8')
 
 
 def _page(request, status=200, **context):
@@ -93,7 +103,7 @@ def signed_file(request, dictation_id, fmt):
         reads.refused(request, reads.FILE, dictation, signed='practice', format=fmt)
         raise
     try:
-        row, data = customer.signed_file(signature, fmt)
+        answer = _text(signature) if fmt == 'text' else views.download(*customer.signed_file(signature, fmt))
     except (OriginalCorrupted, OSError):
         return _page(request, 409, problem=UNREADABLE)
     # a note coded since its list was drawn: its document is read too
@@ -103,4 +113,4 @@ def signed_file(request, dictation_id, fmt):
                   encounter_ids=list(coded))
     except api.ApiError as refused:
         return _page(request, refused.status, problem=refused.message)
-    return views.download(row, data)
+    return answer

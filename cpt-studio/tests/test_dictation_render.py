@@ -85,6 +85,17 @@ GOLDEN = {
     'note-pdf@4': 'fd4bd4732dda575a65ce5eb803a42891cf200e361fa990be886a4b3ebf69dea4',
     'note-docx@4': 'fb29aa4e91d17dd88bd29fb190ef45cd162c1fdd37970977b878656f11080320',
     'note-text@2': 'e54d60d475c5103688138936a4e348173c01d6fbb2d623b471c9ef8e811ad4db',
+    'note-document@5': '161333bee1d6c8b392aae07326e7fc23d71781ddf716bcc3ab2df461e0e99ac9',
+    'note-pdf@5': 'fd4bd4732dda575a65ce5eb803a42891cf200e361fa990be886a4b3ebf69dea4',
+    'note-docx@5': 'fb29aa4e91d17dd88bd29fb190ef45cd162c1fdd37970977b878656f11080320',
+}
+# The golden note under a practice's details, by the same rule; its text is the golden note's
+DETAILS = {'address': '100 Synthetic Way\nSuite 2\nSan Diego, CA 92100', 'phone': '(619) 555-0100', 'fax': '(619) 555-0101'}
+DETAIL_LINES = ('100 Synthetic Way', 'Suite 2', 'San Diego, CA 92100', 'Phone: (619) 555-0100 \u00b7 Fax: (619) 555-0101')
+GOLDEN_LETTERHEAD = {
+    'note-document@5': 'fe5001f8ba0a9e43d9a79796c833ae6d20b628d1efa8ad643f459a21af6ce093',
+    'note-pdf@5': '4b65cd76fd5a9463c1fb2165441a2615248b5c0f7c290626cf4217792d985a96',
+    'note-docx@5': '1338e3c7ee9b7cd77e46f31e3b6866c523de3ddba964cd6e4bdfe8fb944828a6',
 }
 GOLDEN_TEXT = '\n'.join([
     'Colonoscopy Report',
@@ -196,6 +207,9 @@ GOLDEN_TABLE = {
     'note-pdf@4': '36c40d9dee8df7cd9b03d87a9debbc5246b3068469b877772d322fec35c73c5e',
     'note-docx@4': 'c0a29fa030e3f111fe913be4a319c24f6aa4f5f790686d84f623cdf790c3c72d',
     'note-text@2': 'f93fd161c9019dc9a4deb5195d8940785b09f75d7f99bf823e0eb9329340c51e',
+    'note-document@5': '9d079e269b10d98ab51ab9602e12fe9a8989a06a0596a3282d3d604c79d42eba',
+    'note-pdf@5': '36c40d9dee8df7cd9b03d87a9debbc5246b3068469b877772d322fec35c73c5e',
+    'note-docx@5': 'c0a29fa030e3f111fe913be4a319c24f6aa4f5f790686d84f623cdf790c3c72d',
 }
 # The least count of one-line rows (short_rows) that prints more than 30 pages (measured on this tree: 921 print 30 pages)
 REFUSED_ROWS = 922
@@ -221,15 +235,17 @@ def one_table(rows, *items, columns=SUPERFICIAL):
 
 
 def signature(*, practice=PRACTICE, username=None, display_name=None, name=NAME, typed=None, signed_at=WINTER,
-              signature_id=SIGNATURE_ID):
+              signature_id=SIGNATURE_ID, details=None):
     """A NoteSignature not yet saved, as the sign view holds it before rendering: its dictation (in a synthetic
-    practice named ``practice``), its PrintName row (``name``), its signer and its signing time."""
+    practice named ``practice``), its PrintName row (``name``), its signer, its signing time, and the practice's
+    ``details`` it prints (none unless given)."""
     workspace = ds.practice(practice)
     user, membership = ds.member(workspace, username=username, display_name=display_name)
     print_name = ds.print_name(membership, name)
     dictation = ds.dictation(membership, state=dm.Dictation.REVIEW, typed=typed)
     return dm.NoteSignature(id=signature_id, dictation=dictation, print_name=print_name, signed_by=user,
-                            signed_at=signed_at, shown_sha256='0' * 64)
+                            signed_at=signed_at, shown_sha256='0' * 64,
+                            practice_details=ds.practice_details(membership, **details) if details else None)
 
 
 def rendered(document) -> tuple:
@@ -272,7 +288,8 @@ def docx_body(data) -> list:
 def body_strings(document) -> list:
     """Every string the body of ``document`` prints, in order, a table as the files draw it: its column titles, then each
     row's cells that are not empty."""
-    out = [document.letterhead, document.title] + [item.printed for item in document.identity + document.header]
+    out = [document.letterhead, *document.details, document.title]
+    out += [item.printed for item in document.identity + document.header]
     for part in document.sections:
         out += [part.heading] if part.heading else []
         out += [*part.columns, *(text for row in part.rows for text in row if text), *part.items]
@@ -581,6 +598,64 @@ class NamesTests(RenderCase):
             note_document.build(composition(clinician='Dr Someone Else'), signature())
 
 
+class LetterheadDetailsTests(RenderCase):
+    """The practice's address, phone and fax: under its name on page 1, smaller, and nowhere else."""
+
+    def test_what_is_empty_prints_nothing(self):
+        for details, lines in ((DETAILS, DETAIL_LINES), ({'address': 'One Street'}, ('One Street',)),
+                               ({'phone': '1'}, ('Phone: 1',)), ({'fax': '2'}, ('Fax: 2',)),
+                               ({'phone': '1', 'fax': '2'}, ('Phone: 1 \u00b7 Fax: 2',)), ({}, ())):
+            self.assertEqual(note_document.details_lines(dm.PracticeDetails(**details)), lines)
+        self.assertEqual(note_document.details_lines(None), ())
+
+    def test_they_print_under_the_name_on_page_1_alone_smaller_than_it_and_in_no_text(self):
+        sig = signature(details=DETAILS)
+        document = note_document.build(composition(sections=body() + long_sections(70)), sig)
+        self.assertEqual(document.details, DETAIL_LINES)
+        pdf, docx, text = rendered(document)
+        first, *later = pdf_pages(pdf)
+        self.assertGreaterEqual(len(later), 2)
+        self.assertIn('\n'.join([PRACTICE, *DETAIL_LINES, document.title]), first)
+        word = docx_read(docx)
+        self.assertEqual(word['body'][:6], [PRACTICE, *DETAIL_LINES, document.title])
+        for line in DETAIL_LINES:
+            everything = [first, *later, ' '.join(pdf_metadata(pdf).values()), text, *docx_parts(docx).values()]
+            self.assertEqual([where.count(line) for where in everything if line in where], [1, 1], line)
+        # smaller than the name in both files, in points
+        import docx as word_reader
+        from pypdf import PdfReader
+        drawn = {}
+        PdfReader(io.BytesIO(pdf)).pages[0].extract_text(
+            visitor_text=lambda words, _matrix, _place, _font, size: drawn.setdefault(words.strip(), size))
+        typed = {part.text: part.style.font.size.pt for part in word_reader.Document(io.BytesIO(docx)).paragraphs[:5]}
+        for sizes in (drawn, typed):
+            self.assertEqual([sizes[line] for line in (PRACTICE, *DETAIL_LINES)], [15, 9, 9, 9, 9])
+
+    def test_one_that_cannot_print_is_refused_when_it_is_built_and_by_each_file(self):
+        with self.assertRaises(note_document.NotPrintable):
+            note_document.build(composition(), signature(details={'address': 'One \u202eStreet'}))
+        document = note_document.build(composition(), signature(details=DETAILS))
+        for renderer in (note_pdf, note_docx, note_text):
+            with self.subTest(renderer.VERSION), self.assertRaises(note_document.NotPrintable):
+                renderer.render(dataclasses.replace(document, details=('One \u202eStreet',)))
+
+    def test_the_golden_note_under_them_is_rendered_as_pinned_and_its_text_holds_none(self):
+        document = note_document.build(composition(), signature(username='drgolden', display_name='', details=DETAILS))
+        pdf, docx, text = rendered(document)
+        self.assertEqual(text, GOLDEN_TEXT)
+        self.assertEqual(note_docx.problems(docx), [])
+        self.assertEqual(docx_package.safe_package(docx), docx)
+        self.assert_in_order(squeeze(pdf_pages(pdf)[0]), [squeeze(text_) for text_ in body_strings(document)])
+        self.assertEqual({note_document.VERSION: hashlib.sha256(repr(document).encode('utf-8')).hexdigest(),
+                          note_pdf.VERSION: hashlib.sha256(pdf).hexdigest(),
+                          note_docx.VERSION: hashlib.sha256(docx).hexdigest()}, GOLDEN_LETTERHEAD)
+
+    def test_a_note_without_them_keeps_the_bytes_of_the_version_before(self):
+        for golden in (GOLDEN, GOLDEN_TABLE):
+            for name in ('note-pdf', 'note-docx'):
+                self.assertEqual(golden[f'{name}@5'], golden[f'{name}@4'])
+
+
 class SectionTests(RenderCase):
     def test_every_body_string_prints_in_order(self):
         document = note_document.build(composition(), signature())
@@ -817,6 +892,9 @@ class ShownTextTests(RenderCase):
                              hashlib.sha256('\n'.join(identity + lines).encode('utf-8')).hexdigest())
             for absent in ('Electronically signed', 'PST', 'PDT', 'UTC'):
                 self.assertNotIn(absent, '\n'.join(lines))
+            # the letterhead's details stand over it, in what the page's digest covers and in no text
+            self.assertEqual(note_text.shown_digest(made, DETAIL_LINES),
+                             hashlib.sha256('\n'.join([*DETAIL_LINES, *identity, *lines]).encode('utf-8')).hexdigest())
 
     def test_the_shown_text_refuses_what_build_refuses(self):
         for change, why in (({'title': 'Colonoscopy\u202e Report'}, 'U+202E in the title'),

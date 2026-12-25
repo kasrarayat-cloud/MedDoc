@@ -388,8 +388,8 @@ def sign(request, dictation_id):
 
 
 def _ready(dictation, membership, user, shown):
-    """(the note the page drew, the PrintName row it is signed under, what prints of it, its lines) when nothing keeps it
-    from being signed."""
+    """(the note the page drew, the PrintName row it is signed under, the letterhead's PracticeDetails or None, what
+    prints of it, its lines) when nothing keeps it from being signed."""
     _waits(dictation)
     if dictation.attested_at is None or dictation.attested_by_id != user.pk:
         raise _refused(ATTESTATION, 'attestation')
@@ -402,12 +402,13 @@ def _ready(dictation, membership, user, shown):
     if still:
         raise _refused(OPEN_ITEMS, 'open', open=sorted(still))
     composed = compose.composition(current, row.name)
-    if note_text.shown_digest(composed) != shown['shown_sha256']:
+    details = compose.practice_details(dictation.workspace_id)
+    if note_text.shown_digest(composed, note_document.details_lines(details)) != shown['shown_sha256']:
         raise _refused(CHANGED, 'changed')
     identity, body = note_text.shown(composed)
     if set(identity).intersection(body):
         raise _refused(IDENTITY_LINE, 'identity')
-    return current, row, composed, body
+    return current, row, details, composed, body
 
 
 def _signature(dictation, shown):
@@ -428,7 +429,7 @@ def _sign(request, dictation_id, membership, shown, stored, passkey) -> dict:
     signature = _signature(dictation, shown)
     if signature is not None:
         return _answer(dictation, signature)
-    current, print_name, composed, body = _ready(dictation, membership, request.user, shown)
+    current, print_name, details, composed, body = _ready(dictation, membership, request.user, shown)
     try:
         passkeys.still_stands(request.user, passkey)
     except passkeys.Refused as why:
@@ -441,7 +442,7 @@ def _sign(request, dictation_id, membership, shown, stored, passkey) -> dict:
     # not saved yet: its id names the note (the reference both files print), its time is the signature line's
     signature = dm.NoteSignature(id=uuid.uuid4(), dictation=dictation, draft=current.draft, print_name=print_name,
                                  signed_by=request.user, signed_at=signed_at, shown_sha256=shown['shown_sha256'],
-                                 passkey=passkey)
+                                 passkey=passkey, practice_details=details)
     document = note_document.build(composed, signature)
     text = note_text.render(document)
     try:

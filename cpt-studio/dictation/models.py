@@ -337,6 +337,21 @@ class PrintName(ImmutableModel):
         ordering = ['id']
 
 
+class PracticeDetails(ImmutableModel):
+    """What prints under a practice's name on the documents its doctors sign: the address (at most three lines, a line
+    end between them), the phone and the fax, each '' where nothing prints (dictation.letterhead). Append-only;
+    ``membership`` is the owner's who set them, and names the practice; the practice's latest row is in force, and each
+    signature records the row it printed. Its audit row holds ids only."""
+    membership = models.ForeignKey('studio.Membership', on_delete=models.PROTECT, related_name='+')
+    address = models.CharField(max_length=242, blank=True)
+    phone = models.CharField(max_length=80, blank=True)
+    fax = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+
 class NoteSignature(ImmutableModel):
     """A dictation's one signature (SPEC 3.9, DS-24): the draft signed, the PrintName row it printed, the signed text
     (note-text@1, signature line included; the text CPT Studio codes, N13) and its sha256, and the sha256 the page
@@ -351,6 +366,8 @@ class NoteSignature(ImmutableModel):
     signed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     # the doctor's passkey that approved this drawing (dictation.passkeys); null where the signature asked for none
     passkey = models.ForeignKey('studio.SecondFactorCredential', on_delete=models.PROTECT, null=True, related_name='+')
+    # the letterhead's details it printed; null where the practice had set none
+    practice_details = models.ForeignKey(PracticeDetails, on_delete=models.PROTECT, null=True, related_name='+')
     signed_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
 

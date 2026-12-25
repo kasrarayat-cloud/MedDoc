@@ -406,6 +406,16 @@ def print_name(membership):
     return dm.PrintName.objects.filter(membership_id=membership.pk).order_by('-id').first() if membership else None
 
 
+def practice_details(workspace_id):
+    """The PracticeDetails row in force for the practice (the latest), or None: its name alone prints."""
+    return dm.PracticeDetails.objects.filter(membership__workspace_id=workspace_id).order_by('-id').first()
+
+
+def letterhead(workspace, details) -> dict:
+    """What prints at the top of a document signed with ``details`` in force, as the page shows it."""
+    return {'practice': workspace.name, 'lines': list(note_document.details_lines(details))}
+
+
 # --- the review page ------------------------------------------------------------------------------------------------------
 
 def _remark(current):
@@ -453,6 +463,7 @@ def review_payload(dictation) -> dict | None:
     kind, heard = draft.answer['type'], heard_type(dictation)
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
     remark = _remark(current)
+    details = practice_details(dictation.workspace_id)
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,
         'revision': current.revision,
@@ -467,5 +478,6 @@ def review_payload(dictation) -> dict | None:
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
                   'findings': [_finding(current, one, remark) for one in current.findings]},
-        'open': still, 'can_sign': not still, 'passkey': asks,
-        'shown_sha256': '' if still else note_text.shown_digest(composition(current, name))}
+        'open': still, 'can_sign': not still, 'passkey': asks, 'letterhead': letterhead(dictation.workspace, details),
+        'shown_sha256': '' if still else note_text.shown_digest(composition(current, name),
+                                                                note_document.details_lines(details))}

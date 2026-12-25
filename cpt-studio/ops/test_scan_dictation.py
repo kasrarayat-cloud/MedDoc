@@ -71,7 +71,7 @@ class PageTests(unittest.TestCase):
     def test_the_page_and_its_files_pass(self):
         hits = scan_dictation.scan_page(ROOT)
         self.assertEqual(scan_dictation.hard(hits), [], hits)
-        self.assertEqual(len(scan_dictation.PAGE_FILES), 4)
+        self.assertEqual(len(scan_dictation.PAGE_FILES), 5)
 
     def test_a_page_string_naming_the_speech_service_fails(self):
         rules = ids(scan_dictation.name_hits('<p>Transcribing with scribe_v2_medical</p>', 'bundle', 'page.html'))

@@ -53,7 +53,8 @@ SPEECH_NAMES = (
 NAME_RULES = [(rule, re.compile(source, re.ASCII if case_sensitive else re.ASCII | re.IGNORECASE))
               for rule, source, case_sensitive in SPEECH_NAMES]
 PAGE_FILES = ('dictation/templates/dictation/page.html', 'dictation/static/dictation/dictation.js',
-              'dictation/static/dictation/dictation-worklet.js', 'dictation/static/dictation/dictation.css')
+              'dictation/static/dictation/dictation-worklet.js', 'dictation/static/dictation/dictation.css',
+              'dictation/static/dictation/signed.js')
 # ACC-6 (D584): the one shape a Dictation answer's digest is exempt in - a key ending in DIGEST_KEY_END, its value DIGEST
 DIGEST_KEY_END = 'sha256'
 DIGEST = re.compile(r'[0-9a-f]{64}')

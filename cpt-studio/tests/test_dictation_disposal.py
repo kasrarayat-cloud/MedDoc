@@ -114,17 +114,19 @@ class DisposalCase(TestCase):
 
 class PracticeDisposalTests(DisposalCase):
     def test_every_dictation_row_and_file_goes_and_the_queue_and_the_switch_rows_stay(self):
+        ds.practice_details(self.membership, phone='555 0100')
         unsigned, (signed, _) = self.unsigned(), self.signed()
         theirs = self.unsigned(self.other_membership)
         before_theirs = self.rows_of(self.other_ws)
         self.assertTrue(all(self.rows_of(self.ws)[model._meta.db_table] for model in
                             (dm.Dictation, dm.AudioSegment, dm.DictationRun, dm.NoteSignature, dm.NoteFile,
-                             dm.PrintName)))
+                             dm.PrintName, dm.PracticeDetails)))
         plan, event, outcome = self.dispose_practice()
         self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
         self.assertEqual(self.rows_of(self.ws), {table: 0 for table in self.rows_of(self.ws)})
         self.assertEqual(plan.counts['rows'][dm.Dictation._meta.db_table], 2)
-        self.assertEqual(event.counts['deleted'][dm.PrintName._meta.db_table], 1)
+        for named in (dm.PrintName, dm.PracticeDetails):  # by the signature
+            self.assertEqual(event.counts['deleted'][named._meta.db_table], 1)
         self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())  # the folder, proved empty and removed
         self.assertEqual((event.files['remaining'], event.files['deleted']), (0, 5))  # 2 segments, 2 WAVs, 1 PDF
         self.assertTrue(dm.DictationAccess.objects.filter(workspace=self.ws).exists())  # kept, with its reason
@@ -238,6 +240,7 @@ class OpenWorkTests(DisposalCase):
 
 class DocumentDisposalTests(DisposalCase):
     def test_a_document_takes_the_dictation_it_became_and_nothing_else(self):
+        ds.practice_details(self.membership, phone='555 0100')
         mine, encounter = self.signed(document=True)
         kept, other_encounter = self.signed(document=True)
         unsigned = self.unsigned()
@@ -248,7 +251,8 @@ class DocumentDisposalTests(DisposalCase):
         for dictation in (kept, unsigned):
             self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
             self.assertTrue(self.folder(dictation).exists())
-        self.assertTrue(dm.PrintName.objects.filter(membership=self.membership).exists())  # a document keeps it
+        for name in (dm.PrintName, dm.PracticeDetails):  # a document keeps it
+            self.assertTrue(name.objects.filter(membership=self.membership).exists())
         self.assertEqual(plan.counts['rows'][dm.DictationLink._meta.db_table], 1)
         self.assertEqual(event.counts['deleted'][dm.DictationLink._meta.db_table], 1)
         self.assertEqual(outcome.dictation_ids, (mine.pk,))
@@ -331,6 +335,7 @@ class ReplayTests(DisposalCase):
         restored = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED)
         self.files_for(restored)
         ds.print_name(self.membership, 'Dr Restored Synthetic')
+        ds.practice_details(self.membership, phone='555 0100')
         report = disposal.replay(ledger)  # the dry run sees it
         item = next(item for item in report['items'] if item['needed'])
         self.assertTrue(item['remains']['rows'][dm.Dictation._meta.db_table])
@@ -339,5 +344,6 @@ class ReplayTests(DisposalCase):
                                  authorization_ref=LAYERS)
         self.assertIsNone(report['stopped'], json.dumps(report, default=str)[:2000])
         self.assertFalse(dm.Dictation.objects.filter(pk=restored.pk).exists())
-        self.assertFalse(dm.PrintName.objects.filter(membership__workspace=self.ws).exists())
+        for name in (dm.PrintName, dm.PracticeDetails):
+            self.assertFalse(name.objects.filter(membership__workspace=self.ws).exists())
         self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())
