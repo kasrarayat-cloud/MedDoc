@@ -1313,11 +1313,11 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
     rows, round flags and first files, the documents' and the queue's, first and later - and the search reads by an index:
     no Seq Scan on studio_encounter, studio_codinground or studio_sourcefile (nor the revisions, for the search). An
     exact COUNT of a whole list - the two first pages' totals and session_json's two counts - cannot avoid reading the
-    practice when it is most of the table, so it is held to its time instead: at most 20 ms, the best of five (planning
-    and execution, as EXPLAIN ANALYZE reports them), and it reads no whole rounds or files table either. The first state
-    is ANALYZE's alone, controlled and checked: autovacuum is off on the four tables for the test (an autovacuum of the
-    rounds inside the build let the EXISTS mutant R1-13 pass here; lane S refutation round 2, plans[1]), and no page of
-    the rounds is marked all-visible until the second state's VACUUM, which marks them."""
+    practice when it is most of the table, so it is held to its time instead: at most 20 ms, the best of twenty
+    (planning and execution, as EXPLAIN ANALYZE reports them), and it reads no whole rounds or files table either. The
+    first state is ANALYZE's alone, controlled and checked: autovacuum is off on the four tables for the test (an
+    autovacuum of the rounds inside the build let the EXISTS mutant R1-13 pass here; lane S refutation round 2,
+    plans[1]), and no page of the rounds is marked all-visible until the second state's VACUUM, which marks them."""
 
     COUNT_MS = 20
     # release 4 (lane SV; CONTRACT J7): the session's counts by state read every document of the practice and probe its
@@ -1379,6 +1379,16 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
         self.assertEqual(len(took), 2, lines[-3:])
         return '\n'.join(lines), sum(took)
 
+    def fastest(self, sql, took, bound):
+        """The least of ``took`` and at most nineteen readings more, none once one is within ``bound``: on a busy
+        machine five can all have waited for a processor (72.8 ms of 70 at a load of 42, 2026-12-25). A slow plan is
+        slow in each of them, and where the least of five is four times over ``bound`` there is no sixth."""
+        for more in range(19):
+            if took <= bound or more >= 4 and took > 4 * bound:
+                break
+            took = min(took, self.explain(sql)[1])
+        return took
+
     def test_at_one_practice_of_18000_pages_and_searches_read_an_index_and_each_count_is_held_to_its_time(self):
         tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision')
         with connection.cursor() as cursor:  # 'after ANALYZE' is ANALYZE's alone: no autovacuum reaches the seed first
@@ -1424,12 +1434,10 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                 plan, took = self.explain(sql)
                 with self.subTest(state=state, statement=sql[:100]):
                     if sql.startswith('SELECT COUNT(*)'):
-                        best = min([took] + [self.explain(sql)[1] for _ in range(4)])
-                        self.assertLessEqual(best, self.COUNT_MS, plan)
+                        self.assertLessEqual(self.fastest(sql, took, self.COUNT_MS), self.COUNT_MS, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
                     elif is_states_count(sql):  # release 4: a whole practice counted, held to its own time
-                        best = min([took] + [self.explain(sql)[1] for _ in range(4)])
-                        self.assertLessEqual(best, self.STATES_MS, plan)
+                        self.assertLessEqual(self.fastest(sql, took, self.STATES_MS), self.STATES_MS, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
                     else:
                         tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile') + (
@@ -1454,7 +1462,7 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                         customer.list_page(membership, which, before, **asked)
                     (sql,) = [item['sql'] for item in seen.captured_queries if 'LIMIT 51' in item['sql']]
                     plan, took = self.explain(sql)
-                    best = min([took] + [self.explain(sql)[1] for _ in range(4)])
+                    best = self.fastest(sql, took, bound)
                     with self.subTest(state=state, page=which, asked=str(asked)[:40], later=before is not None):
                         self.assertLessEqual(best, bound, plan[:2000])
                         keyed = asked.get('sort') not in (None, 'uploaded')
