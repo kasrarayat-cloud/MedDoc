@@ -13,14 +13,16 @@ unavailable it gives nothing):
     Electronically signed by <the name to print> on 14 Jan 2027 at 9:30 PM PST
 
 Lines end with LF; there is no trailing line end. **Identity-free**: no patient name, date of birth or record number - the
-document's identity lines print in the PDF and the Word file only. The same words, numbers and order as the printed body.
+document's identity lines, as its letterhead, print in the PDF and the Word file only. The same words, numbers and order
+as the printed body.
 
 The text is canonical as made - render refuses it otherwise - so the coded document's sha256 (the coder's own hash of a
 paste, studio.fable.document) equals the sha256 of the text signed.
 
 THE ONE TEXT: what the review page shows above the signature line (shown) is the identity lines and then exactly the
 coding text without that line, both made by _body, so what the doctor saw, what is signed and coded, and what both files
-print cannot drift. Sign carries the sha256 of it (shown_digest), which the server makes again."""
+print cannot drift. Sign carries the sha256 of it (shown_digest), which the server makes again. Where the letterhead has
+details they come first in it, though in no signed text: one that moved is a document to look at again."""
 from __future__ import annotations
 
 import hashlib
@@ -44,6 +46,13 @@ def _body(title, header, sections) -> list:
     return out
 
 
+def without_header(text) -> str:
+    """A signed text, this release's or an earlier one's (_body and the signature line), as its title and its sections
+    alone: what an agent is given to read of it, no date and no name of the header among them."""
+    title, *lines = text.split('\n')[:-1]
+    return '\n'.join([title, *lines[lines.index(''):]] if '' in lines else [title]).strip()
+
+
 def shown(composition) -> tuple:
     """(the identity lines, the lines under them) of ``composition`` as the review page shows the note above its signature
     line; NotPrintable when build would refuse it."""
@@ -51,10 +60,11 @@ def shown(composition) -> tuple:
     return [line.printed for line in identity], _body(title, header, sections)
 
 
-def shown_digest(composition) -> str:
-    """The sha256 of the shown text, 64 lower-case hex digits: what the page's Sign returns and the server compares."""
+def shown_digest(composition, details=()) -> str:
+    """The sha256 of the shown text under the letterhead's ``details`` (note_document.details_lines), 64 lower-case hex
+    digits: what the page's Sign returns and the server compares."""
     identity, body = shown(composition)
-    text = '\n'.join(identity + body)
+    text = '\n'.join([*details, *identity, *body])
     if canonical_text(text) != text:
         raise note_document.NotPrintable('the shown text is not canonical')
     return hashlib.sha256(text.encode('utf-8')).hexdigest()

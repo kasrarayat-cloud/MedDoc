@@ -50,7 +50,11 @@ class Dictation(models.Model):
     default too, so a row an older release inserts is one), or from what was said (AUTO, the page's first choice). An Auto
     dictation starts with no type (template_id '', version 0, sha256 ''), is `writing` while the hearing agent reads it
     (dictation.agents), and stops at CHOOSING only when that agent could not say; its type is stored once heard or
-    chosen. A document no type of the library fits has template_id 'other'."""
+    chosen. A document no type of the library fits has template_id 'other'.
+
+    `adds_to` makes it an addendum (library.ADDENDUM): a document of its own, dictated, read and signed as any other,
+    that stands beside the signed document it names - the same doctor's in the same practice, never an addendum
+    itself. That document never changes, and is never destroyed without its addenda (studio.disposal)."""
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
     CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it
@@ -69,6 +73,7 @@ class Dictation(models.Model):
     # B2 (D777; migration 0007): NOT NULL with a DATABASE default, so an older release's insert, which names no mode, is
     # a doctor's (ops/install.py migration_verdict reads it safe)
     choose_mode = models.CharField(max_length=10, default=DOCTOR, db_default=DOCTOR)
+    adds_to = models.ForeignKey('self', null=True, on_delete=models.PROTECT, related_name='addenda')
     typed = models.JSONField(default=dict)
     state = models.CharField(max_length=20, default=RECORDING)
     failure_kind = models.CharField(max_length=30, blank=True)
@@ -337,6 +342,21 @@ class PrintName(ImmutableModel):
         ordering = ['id']
 
 
+class PracticeDetails(ImmutableModel):
+    """What prints under a practice's name on the documents its doctors sign: the address (at most three lines, a line
+    end between them), the phone and the fax, each '' where nothing prints (dictation.letterhead). Append-only;
+    ``membership`` is the owner's who set them, and names the practice; the practice's latest row is in force, and each
+    signature records the row it printed. Its audit row holds ids only."""
+    membership = models.ForeignKey('studio.Membership', on_delete=models.PROTECT, related_name='+')
+    address = models.CharField(max_length=242, blank=True)
+    phone = models.CharField(max_length=80, blank=True)
+    fax = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+
 class NoteSignature(ImmutableModel):
     """A dictation's one signature (SPEC 3.9, DS-24): the draft signed, the PrintName row it printed, the signed text
     (note-text@1, signature line included; the text CPT Studio codes, N13) and its sha256, and the sha256 the page
@@ -351,6 +371,8 @@ class NoteSignature(ImmutableModel):
     signed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     # the doctor's passkey that approved this drawing (dictation.passkeys); null where the signature asked for none
     passkey = models.ForeignKey('studio.SecondFactorCredential', on_delete=models.PROTECT, null=True, related_name='+')
+    # the letterhead's details it printed; null where the practice had set none
+    practice_details = models.ForeignKey(PracticeDetails, on_delete=models.PROTECT, null=True, related_name='+')
     signed_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
 

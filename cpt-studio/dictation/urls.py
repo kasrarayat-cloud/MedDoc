@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from studio.api import api_view
 
-from . import page, views, views_note, views_passkeys
+from . import letterhead, page, views, views_note, views_passkeys
 from .access import dictation_view
 
 
@@ -46,6 +46,7 @@ urlpatterns = [
     path('api/dictations/<uuid:dictation_id>/files/docx', _api(views.file_docx, 'GET', contract=False)),
     path('api/dictations/<uuid:dictation_id>/discard', _api(views.discard, 'POST')),
     path('api/dictation-print-name', _api(views.print_name, 'POST')),
+    path('api/dictation-practice-details', _api(letterhead.practice_details, 'GET', 'POST')),
     path('api/dictation-passkeys', _api(views_passkeys.passkeys, 'GET', 'POST')),
     path('api/dictation-passkeys/options', _api(views_passkeys.options, 'POST')),
 ]

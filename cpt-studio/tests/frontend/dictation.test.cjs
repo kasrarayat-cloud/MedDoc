@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const vm = require('node:vm');
 const zlib = require('node:zlib');
 const { dom } = require('./mini_dom.cjs');
 
@@ -98,11 +99,13 @@ function fakeFetch(url, init = {}) {
 
 function fakeResponse(url, answer) {
   const status = answer.status ?? 200;
-  const json = answer.html ? false : true;
+  const type = answer.html ? 'text/html; charset=utf-8'
+    : answer.text === undefined ? 'application/json' : 'text/plain; charset=utf-8';
   return {
     status, ok: status >= 200 && status < 300, redirected: false, url,
-    headers: { get: name => (String(name).toLowerCase() === 'content-type' ? (json ? 'application/json' : 'text/html; charset=utf-8') : null) },
+    headers: { get: name => (String(name).toLowerCase() === 'content-type' ? type : null) },
     json: async () => (answer.body === undefined ? {} : answer.body),
+    text: async () => answer.text ?? '<!doctype html>',
     arrayBuffer: async () => (answer.bytes ? answer.bytes.slice().buffer : new ArrayBuffer(0)),
   };
 }
@@ -254,7 +257,7 @@ function reset() {
     late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0,
     givenBack: new Set(), finishingKeys: new Set(), statusSaid: null, heldPress: 0, boxes: 0,
     editing: null, rewriting: '', typed: {}, typedName: undefined, said: '', out: new Map(), aside: new Map(), asking: null, toSign: '', passkeys: '' });
-  D.env.credentials = () => undefined;
+  Object.assign(D.env, { credentials: () => undefined, clipboard: () => undefined });
   timers.list = [];
   requests.length = 0;
   held.length = 0;
@@ -1083,7 +1086,8 @@ test('the worklet\'s recorder refuses a bad setting and stops at the cap inside 
 
 test('each file is within its gate by node\'s gzip at level 9, read from the record the Django gate reads', () => {
   const record = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'frontend', 'dictation-weight.json'), 'utf8'));
-  assert.deepEqual(Object.keys(record.files).sort(), ['dictation-worklet.js', 'dictation.css', 'dictation.js']);
+  assert.deepEqual(Object.keys(record.files).sort(),
+    ['dictation-worklet.js', 'dictation.css', 'dictation.js', 'signed.js']);
   for (const [name, item] of Object.entries(record.files)) {
     const data = fs.readFileSync(path.join(STATIC, name));
     assert.ok(zlib.gzipSync(data, { level: 9 }).length <= item.gate.node_gzip9, `${name}: over its gate`);
@@ -1128,8 +1132,13 @@ function liveDocument(extra = {}) {
     get disabled() { return el.attr('disabled') !== null; }, set disabled(value) { if (value) el.attrs.disabled = ''; else delete el.attrs.disabled; },
     get hidden() { return el.attr('hidden') !== null; }, set hidden(value) { if (value) el.attrs.hidden = ''; else delete el.attrs.hidden; },
     // a textarea's value is its drawn content, as in a browser
-    value: el.attrs.value ?? (el.tag === 'textarea' ? el.text : ''), focus() { state.focused.push(el.attrs.id || el.tag); },
+    get value() { return el.attrs.value ?? (el.tag === 'textarea' ? el.text : ''); }, set value(words) { el.attrs.value = String(words); },
+    focus() { state.focused.push(el.attrs.id || el.tag); },
     setAttribute(name, value) { el.attrs[name] = String(value); },
+    set innerHTML(html) {
+      el.children = dom(String(html)).children;
+      for (const child of el.children) if (child.attrs) child.parent = el;
+    },
     // an element's own scoped query, as a browser's (release 4.5, D958: the page reads a cell's drawn bold run back)
     querySelector(selector) { try { return wrap(el.one(selector)); } catch { return null; } },
   } : null);
@@ -1258,8 +1267,10 @@ const THIRD_ID = '1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
 const route = name => CONTRACT.routes.find(item => item.name === name);
 // the body a route takes, by lane A's contract: no key it does not list, every key it lists that is not optional
 function bodyProblems(name, body) {
-  // lane B's B2 (A7): an Auto start's body is lane A's request_auto (it names no template); every other body its request
-  const listed = (body.auto === true && route(name).request_auto || route(name).request).keys;
+  // lane B's B2 (A7): an Auto start's body is lane A's request_auto (it names no template), an addendum's its
+  // request_addendum; every other body its request
+  const listed = (body.auto === true && route(name).request_auto || body.adds_to && route(name).request_addendum
+    || route(name).request).keys;
   const sent = Object.keys(body);
   return [...sent.filter(key => !(key in listed)).map(key => `${name}: ${key} is not lane A's`),
     ...Object.entries(listed).filter(([key, about]) => !/^optional/.test(about) && !sent.includes(key))
@@ -1278,7 +1289,7 @@ test("the list draws each row as the server names it: the kind of document, or D
     { id: THIRD_ID, state: 'failed', failure_kind: 'document', template: { id: 'gi.retired', version: 3 },
       times: { started: '12 Jan 2027, 7:00 AM PST', signed: null, deletion: 'Deleted on 11 Feb if not signed' } },
   ], more: false, print_name: { set: true, name: 'Dr Synthetic Signer', printable: true } });
-  const rows = [...html.matchAll(/<button type="button" class="row" data-action="open" data-id="([^"]+)">(.*?)<\/button>/g)]
+  const rows = [...html.matchAll(/<button type="button" class="row" data-action="open" data-id="([^"]+)" data-row="">(.*?)<\/button>/g)]
     .map(([, id, inner]) => [id, ...[...inner.matchAll(/<span class="row-[a-z]+">([^<]*)<\/span>/g)].map(match => match[1])]);
   assert.deepEqual(rows, [
     [DICTATION_ID, 'Colonoscopy', '14 Jan 2027, 9:02 PM PST', 'Ready to review', 'Deleted on 13 Feb if not signed'],
@@ -3845,7 +3856,8 @@ test('every state the server names has its words in the list, and the page forma
 });
 
 // --- the document: what the agents wrote, what the doctor does with it, the signature -----------------------------------
-const { DIGEST, COLONOSCOPY, LETTER, lineOf, rowOf, sectionOf, findingOf, needsYou, signable, letter, crowded } = require('./dictation_review_driver.cjs');
+const { DIGEST, COLONOSCOPY, LETTER, lineOf, rowOf, sectionOf, findingOf, needsYou, signable, letter, crowded,
+  FIRST_ID, firstDocument, addendum } = require('./dictation_review_driver.cjs');
 const OTHER_DIGEST = 'b'.repeat(64);
 
 async function at(value) {
@@ -5399,6 +5411,462 @@ test('a document that waits for the first passkey leads to setting it up and bac
   }
 });
 
+// --- the letterhead, and the signed text to the clipboard ------------------------------------------------------------
+const DETAILS = { address: '100 Synthetic Way\nSuite 2', phone: '(555) 010-0100', fax: '' };
+const LETTERHEAD = { practice: 'Synthetic <Practice>',
+  lines: ['100 Synthetic Way', 'Suite 2', 'Phone: (555) 010-0100'] };
+// what a drawn letterhead reads: the practice's name, then each line under it
+const headOf = el => [el.one('strong').text, ...el.children.filter(child => typeof child === 'string')];
+
+// "Practice details" opened from the list, and the server behind it
+async function atPractice(kept = { letterhead: LETTERHEAD, may_change: true, ...DETAILS }) {
+  const flow = await opened(signable());
+  const serve = respond;
+  flow.kept = kept;
+  respond = (url, init) => (url === '/api/dictation-practice-details' && init.method === 'GET'
+    ? { status: 200, body: structuredClone(flow.kept) } : serve(url, init));
+  await at('');
+  assert.deepEqual(textsOf(flow.all('.screen-head button')), ['Your passkeys', 'Practice details', 'New dictation']);
+  press(flow, doing('practice'));
+  await at(hash.value);
+  assert.deepEqual([hash.value, D.page.screen, flow.one('h1').text], ['#practice', 'practice', 'Practice details']);
+  return flow;
+}
+
+test('practice details: an owner reads what prints and has a box for each, others read it and who can', async () => {
+  const flow = await atPractice();
+  assert.deepEqual(headOf(flow.one('#prints .letterhead')), [LETTERHEAD.practice, ...LETTERHEAD.lines]);
+  assert.ok(flow.screen.main.innerHTML.includes(D.PRACTICE_TEXT));
+  assert.deepEqual(flow.all('.field').map(field => {
+    const [label, box, refusal] = field.children;
+    assert.deepEqual([label.attr('for'), box.attr('aria-describedby'), refusal.attr('hidden')],
+      [box.attr('id'), refusal.attr('id'), '']);
+    return [label.text, box.tag, box.attr('value') ?? box.text];
+  }), [['Address (at most three lines)', 'textarea', DETAILS.address], ['Phone', 'input', DETAILS.phone],
+    ['Fax', 'input', '']]);
+  assert.ok(!flow.screen.main.innerHTML.includes(D.PRACTICE_OWNER_TEXT));
+  D.endAll('test');
+  const member = await atPractice({ letterhead: { ...LETTERHEAD, lines: [] }, may_change: false,
+    address: '', phone: '', fax: '' });
+  assert.deepEqual(headOf(member.one('#prints .letterhead')), [LETTERHEAD.practice], 'nothing set: the name alone');
+  assert.ok(member.screen.main.innerHTML.includes(D.PRACTICE_OWNER_TEXT));
+  assert.deepEqual([member.all('.field').length, member.one(doing('save-practice'))], [0, null]);
+  press(member, doing('list'));
+  await at(hash.value);
+  assert.equal(D.page.screen, 'list');
+  D.endAll('test');
+});
+
+// what the server answers once it kept `change`: what is in force now, as it answers a read
+function keeps(flow, change) {
+  const now = Object.fromEntries(Object.entries(change).filter(([, words]) => typeof words === 'string').map(([name, words]) => [name, words.trim()]));
+  flow.kept = { ...flow.kept, ...now };
+  const { address, phone, fax } = flow.kept;
+  flow.kept.letterhead = { practice: LETTERHEAD.practice, lines: [...address.split('\n'), phone && `Phone: ${phone}`, fax && `Fax: ${fax}`].filter(Boolean) };
+  return { status: 200, body: { ...structuredClone(flow.kept), changed: true } };
+}
+const saved = () => sent().filter(([path]) => path === 'dictation-practice-details').map(([, body]) => body);
+const boxesOf = flow => ['address', 'phone', 'fax'].map(id => flow.one(`#${id}`).attr('value') ?? flow.one(`#${id}`).text);
+const shut = flow => flow.all('.field').map(field => field.children[1].attr('readonly') !== null);
+const enterIn = (flow, id, more = {}) => D.onKeyDown({ key: 'Enter', preventDefault() {}, target: targetOf(flow.one(`#${id}`)), ...more });
+const theSave = (url, method) => url === '/api/dictation-practice-details' && method === 'POST';
+const NOT_PRINTABLE = { status: 400, body: { error: 'Nothing was saved.', details: { refusal: 'not_printable',
+  fields: { address: 'There is an empty line in the address. Take it out.', fax: 'This character cannot be printed: line separator' } } } };
+
+test('an owner\'s Save sends the details as typed, and says at its box what cannot print, or Saved', async () => {
+  const flow = await atPractice();
+  type(flow, 'address', 'One\n\nTwo');
+  type(flow, 'fax', '010\u2028');
+  const { fields } = NOT_PRINTABLE.body.details;
+  flow.answer = () => NOT_PRINTABLE;
+  press(flow, doing('save-practice'));
+  await settle(20);
+  const typed = { address: 'One\n\nTwo', phone: null, fax: '010\u2028' };  // null: what they did not type in stays as it is
+  assert.deepEqual(sent(), [['dictation-practice-details', typed]]);
+  assert.deepEqual(bodyProblems('practice_details_set', typed), []);
+  const said = () => ['practiceError', 'addressError', 'phoneError', 'faxError'].map(id => flow.said(id));
+  assert.deepEqual([said(), flow.one('#done').text], [['Nothing was saved.', fields.address, '', fields.fax], '']);
+  assert.deepEqual([headOf(flow.one('#prints .letterhead')).length, boxesOf(flow)], [4, ['One\n\nTwo', DETAILS.phone, '010\u2028']],
+    'what prints is as it was, and what was typed stands');
+  // put right, and kept: what prints and each box hold what the server answers, with nothing read after it
+  type(flow, 'address', ' One ');
+  type(flow, 'fax', '');
+  flow.answer = (url, body) => keeps(flow, body);
+  const before = requests.length;
+  press(flow, doing('save-practice'));
+  await settle(20);
+  assert.deepEqual([saved().at(-1), requests.length - before], [{ address: ' One ', phone: null, fax: null }, 1], 'the fax is as it was: typed no more');
+  assert.deepEqual([said(), flow.one('#done').text], [['', '', '', ''], 'Saved.']);
+  assert.deepEqual(headOf(flow.one('#prints .letterhead')), ['Synthetic <Practice>', 'One', 'Phone: (555) 010-0100']);
+  assert.deepEqual([flow.one('#done').attr('role'), boxesOf(flow)], ['status', ['One', DETAILS.phone, '']], 'the box holds what is kept');
+  // an answer that is not the server's own says nothing of what was kept
+  type(flow, 'fax', '1');
+  flow.answer = () => ({ status: 200, html: true });
+  enterIn(flow, 'fax');
+  await settle(20);
+  assert.deepEqual([flow.said('practiceError') !== '', flow.one('#done').text, boxesOf(flow)[2], asksToStay()], [true, '', '1', true]);
+  D.endAll('test');
+});
+
+test('one Save at a time: no box takes typing while it is out, and what came of it is said where the doctor is by then', async () => {
+  const flow = await atPractice();
+  const out = async (phone = '(555) 010-0177') => {
+    type(flow, 'phone', phone);
+    flow.answer = () => ({ hold: true });
+    enterIn(flow, 'phone');
+    await settle(20);
+  };
+  const answered = async answer => {
+    heldOut(theSave).release(answer);
+    await settle(20);
+  };
+  enterIn(flow, 'phone', { repeat: true });
+  enterIn(flow, 'phone', { isComposing: true });
+  assert.deepEqual([shut(flow), saved()], [[false, false, false], []], 'a key held down is no second press, nor one that ends a letter');
+  await out();
+  assert.deepEqual([shut(flow), asksToStay()], [[true, true, true], true]);
+  press(flow, doing('save-practice'));
+  await settle(20);
+  assert.deepEqual([saved().length, flow.said('practiceError')], [1, D.SAVING_TEXT], 'the first is still out');
+  await answered(keeps(flow, saved()[0]));
+  assert.deepEqual([flow.said('practiceError'), flow.one('#done').text, shut(flow), boxesOf(flow)[1]], ['', 'Saved.', [false, false, false], '(555) 010-0177']);
+  // opened again while it is out: said and shut there too, and its answer is drawn there, a refusal at its box
+  await out('(555) 010-0166');
+  await at('');
+  await at('#practice');
+  assert.deepEqual([flow.said('practiceError'), shut(flow)], [D.SAVING_TEXT, [true, true, true]]);
+  await answered(NOT_PRINTABLE);
+  assert.deepEqual([flow.said('practiceError'), flow.said('addressError'), flow.one('#done').text, shut(flow), boxesOf(flow)[1]],
+    ['Nothing was saved.', NOT_PRINTABLE.body.details.fields.address, '', [false, false, false], '(555) 010-0166']);
+  await out('(555) 010-0155');
+  await at('');
+  await at('#practice');
+  await answered(keeps(flow, { phone: '(555) 010-0155', fax: '(555) 010-0199' }));
+  assert.deepEqual([flow.said('practiceError'), flow.one('#done').text, boxesOf(flow), headOf(flow.one('#prints .letterhead')).at(-1)],
+    ['', 'Saved.', [DETAILS.address, '(555) 010-0155', '(555) 010-0199'], 'Fax: (555) 010-0199']);
+  // a read asked for before the Save was answered, and answered after it: what came of the Save is the later word, also
+  // where its answer was lost; so the older number is one to save, not the one in force. The document they come from,
+  // which has a button of its own, says nothing of it
+  Object.assign(flow.detail, { state: 'signed', review: { signed: true, type: LETTER }, times: { signed: 'Signed 14 Jan 2027' } });
+  const serve = respond;
+  for (const [phone, comes, unsaved] of [['(555) 010-0188', answer => answer, false], ['(555) 010-0144', () => 'offline', true]]) {
+    const older = structuredClone(flow.kept);
+    await out(phone);
+    await at(`#d/${DICTATION_ID}`);
+    respond = (url, init) => (url === '/api/dictation-practice-details' && init.method === 'GET' ? { hold: true } : serve(url, init));
+    hash.value = '#practice';
+    const going = D.route();
+    await settle(20);
+    await answered(comes(keeps(flow, { phone })));
+    assert.equal(flow.one('#done').text, '');
+    heldOut(url => url === '/api/dictation-practice-details').release({ status: 200, body: older });
+    await going;
+    respond = serve;
+    assert.deepEqual([boxesOf(flow)[1], asksToStay()], [phone, unsaved]);
+    type(flow, 'phone', older.phone);
+    assert.equal(asksToStay(), true, phone);
+  }
+  // elsewhere: a Save that was kept says nothing, one that was not says so; a session that ended says nothing of it
+  for (const [answer, words] of [[keeps(flow, {}), ''], [NOT_PRINTABLE, D.NOT_SAVED_TEXT], ['offline', D.NOT_SAVED_TEXT]]) {
+    await at('#practice');
+    await out();
+    await at('#passkeys');
+    await answered(answer);
+    assert.equal(flow.said('passkeysError'), words);
+  }
+  const ends = [{ status: 401, body: { error: 'signed_out', reason: 'idle' } }, { status: 404, html: true }];
+  for (const [screen, end] of ['#practice', '#passkeys'].flatMap(one => ends.map(answer => [one, answer]))) {
+    const ended = await atPractice();
+    type(ended, 'fax', '7');
+    ended.answer = () => ({ hold: true });
+    enterIn(ended, 'fax');
+    await settle(20);
+    await at(screen);
+    ended.status.textContent = '';
+    await answered(end);
+    assert.deepEqual([ended.all('.field').length, D.page.notice, ended.status.textContent.includes(D.NOT_SAVED_TEXT), asksToStay()],
+      [0, '', false, false], `${screen} ${end.status}`);
+  }
+});
+
+test('what is typed in Practice details and not saved is kept, asked about, and never takes back what another window set', async () => {
+  const flow = await atPractice();
+  const enter = async id => { enterIn(flow, id); await settle(20); };
+  assert.equal(asksToStay(), false);
+  type(flow, 'phone', '(555) 010-0177');
+  assert.equal(asksToStay(), true, 'closing the page asks first');
+  await at('');
+  await at('#practice');
+  assert.deepEqual([boxesOf(flow), flow.one('#done').text, asksToStay()], [[DETAILS.address, '(555) 010-0177', ''], 'Not saved yet.', true],
+    'still there when they come back, and it says so');
+  // another window moved the practice meanwhile: this Save does not name the address, and its box shows the new one after.
+  // A slip in the address, taken back at once, is nothing typed; nor is a digit put into the empty fax and taken out again
+  type(flow, 'address', `${DETAILS.address}x`);
+  type(flow, 'address', DETAILS.address);
+  type(flow, 'fax', '6');
+  type(flow, 'fax', '');
+  keeps(flow, { address: '900 New Street', fax: '(555) 010-0199' });
+  flow.answer = (url, body) => keeps(flow, body);
+  await enter('phone');
+  assert.deepEqual([saved(), boxesOf(flow), flow.one('#done').text, asksToStay()],
+    [[{ address: null, phone: '(555) 010-0177', fax: null }], ['900 New Street', '(555) 010-0177', '(555) 010-0199'], 'Saved.', false]);
+  type(flow, 'fax', '1');
+  assert.equal(flow.one('#done').text, '', 'typed on: what stands there is no longer what was saved');
+  type(flow, 'fax', '(555) 010-0199');
+  assert.equal(asksToStay(), false, 'typed back: nothing is left to save');
+  // Enter in the address is a new line
+  await enter('address');
+  assert.equal(saved().length, 1);
+  // kept, and its answer lost: what is in force is not known until it is read, so the old number typed back is sent
+  const lost = (url, body) => { keeps(flow, body); return 'offline'; };
+  flow.answer = lost;
+  type(flow, 'phone', '(555) 010-0155');
+  await enter('phone');
+  assert.deepEqual([flow.said('practiceError') !== '', flow.one('#done').text, asksToStay()], [true, '', true]);
+  type(flow, 'phone', '(555) 010-0177');
+  assert.equal(asksToStay(), true);
+  await enter('phone');
+  assert.equal(saved().at(-1).phone, '(555) 010-0177');
+  // read again it is in force: nothing is typed any more, and the next Save leaves what another window set since
+  await at('');
+  await at('#practice');
+  assert.deepEqual([boxesOf(flow)[1], flow.one('#done').text, asksToStay()], ['(555) 010-0177', '', false]);
+  keeps(flow, { phone: '(555) 010-0188' });
+  flow.answer = (url, body) => keeps(flow, body);
+  type(flow, 'fax', '2');
+  await enter('fax');
+  assert.deepEqual([saved().at(-1), boxesOf(flow).slice(1)], [{ address: null, phone: null, fax: '2' }, ['(555) 010-0188', '2']]);
+  // no longer an owner, met at the read and at the Save: what is typed can never be saved, and nobody is asked about it
+  type(flow, 'fax', '3');
+  await at('');
+  flow.kept.may_change = false;
+  await at('#practice');
+  assert.deepEqual([flow.all('.field').length, asksToStay()], [0, false]);
+  flow.kept.may_change = true;
+  await at('');
+  await at('#practice');
+  type(flow, 'fax', '4');
+  flow.answer = () => ({ status: 403, body: { error: 'Owners only.', details: { refusal: 'owners_only' } } });
+  await enter('fax');
+  assert.deepEqual([flow.said('practiceError'), boxesOf(flow)[2], asksToStay()], ['Owners only.', '2', false]);
+  type(flow, 'fax', '5');
+  D.endAll('test');
+  assert.equal(asksToStay(), false, 'an ended session holds nothing of it');
+});
+
+test('a loss is said behind what the box says already: neither another loss nor a recording that is not arriving goes unsaid', async () => {
+  const flow = await atPractice();
+  await at('');
+  D.tellLoss('The first.');
+  D.tellLoss('The second.');
+  D.tellLoss('The first.');
+  assert.deepEqual([flow.said('listError'), D.page.notice, flow.status.textContent], ['The first. The second.', 'The first. The second.', 'The first.']);
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(D.page.notice, '', 'until they leave the screen');
+  // but never behind words that were taken away again
+  await at('#practice');
+  type(flow, 'fax', '1');
+  for (const answer of [() => NOT_PRINTABLE, (url, body) => keeps(flow, body)]) {
+    flow.answer = answer;
+    press(flow, doing('save-practice'));
+    await settle(20);
+  }
+  D.tellLoss('The third.');
+  assert.equal(flow.said('practiceError'), 'The third.');
+  // a Save is out, a dictation goes on, and the connection drops for both
+  type(flow, 'phone', '(555) 010-0177');
+  flow.answer = () => ({ hold: true });
+  enterIn(flow, 'phone');
+  await settle(20);
+  const serve = respond;
+  respond = (url, init) => (/\/segments$/.test(url) ? 'offline' : serve(url, init));
+  flow.detail = { id: DICTATION_ID, client_key: START_KEY, state: 'recording', template: { id: 'gi.colonoscopy', version: 1, name: 'Colonoscopy' },
+    segments: [], times: {}, held: false };
+  await at(`#d/${DICTATION_ID}`);
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 20));  // the first piece is sealed at 15 s and cannot be sent
+  await settle(20);
+  assert.equal(flow.said('dictateError'), D.UNSENT_TEXT);
+  heldOut(theSave).release('offline');
+  await settle(20);
+  assert.equal(flow.said('dictateError'), `${D.UNSENT_TEXT} ${D.NOT_SAVED_TEXT}`);
+  D.endAll('test');
+});
+
+test('the letterhead stands over the document as it prints; one that changed is read before a signature', async () => {
+  const flow = await opened(signable({ letterhead: LETTERHEAD }));
+  assert.equal(flow.one('.paper').children[0], flow.one('.paper .letterhead'), 'first on the page');
+  assert.deepEqual(headOf(flow.one('.paper .letterhead')), [LETTERHEAD.practice, ...LETTERHEAD.lines]);
+  press(flow, '#signButton');
+  const changed = 'The document has changed since this page was drawn. Look at it again.';
+  flow.answer = () => {
+    Object.assign(flow.detail.review, { shown_sha256: OTHER_DIGEST,
+      letterhead: { ...LETTERHEAD, lines: ['200 Synthetic Way'] } });
+    return { status: 409, body: { error: changed, details: { refusal: 'changed' } } };
+  };
+  click({ action: 'sign-go' });
+  await settle(20);
+  assert.deepEqual([flow.said(), D.page.screen, headOf(flow.one('.paper .letterhead'))],
+    [changed, 'note', [LETTERHEAD.practice, '200 Synthetic Way']]);
+  press(flow, '#signButton');
+  click({ action: 'sign-go' });
+  await settle(20);
+  assert.equal(sent().at(-1)[1].shown_sha256, OTHER_DIGEST, 'the one now drawn is the one signed');
+  D.endAll('test');
+});
+
+const SIGNED_TEXT = 'Letter\nDate of service: 14 Jan 2027\n\nDear Dr. Rivera, 5 \u00b0C <b>& more</b>.';
+// each way Copy text can end: the server's answer, the browser's clipboard, what is copied and what is said
+const COPIES = [['copied', { text: SIGNED_TEXT }, 'takes it', [SIGNED_TEXT], D.COPIED_TEXT],
+  ['refused by the browser', { text: SIGNED_TEXT }, 'refuses', [], D.NOT_COPIED_TEXT],
+  ['a browser without a clipboard', { text: SIGNED_TEXT }, '', [], D.NOT_COPIED_TEXT],
+  ['a text that is not the one signed', { status: 409, html: true }, 'takes it', [], D.NOT_READ_TEXT],
+  ['a document that is gone', { status: 404, html: true }, 'takes it', [], D.NOT_READ_TEXT],
+  ['a page instead of the text', { status: 200, html: true }, 'takes it', [], D.NOT_READ_TEXT],
+  ['no connection', 'offline', 'takes it', [], D.NOT_READ_TEXT]];
+// a browser's own: what it is given may still be on its way, and comes as the type it is named by; `asked`, each time
+class ClipboardItem { constructor(parts) { this.parts = parts; } }
+globalThis.ClipboardItem = ClipboardItem;
+function clipboardOf(kind, copied, asked) {
+  return kind ? { write: async ([item]) => {
+    asked.push(Object.keys(item.parts));
+    if (kind === 'refuses') throw new Error('NotAllowedError');
+    const part = await item.parts['text/plain'];
+    assert.equal(part.type, 'text/plain');
+    copied.push(await part.text());
+  } } : undefined;
+}
+async function signedLetter() {
+  const flow = await opened({ ...signable(), state: 'signed', review: { signed: true, type: LETTER },
+    times: { signed: 'Signed 14 Jan 2027, 9:30 PM PST', deletion: 'The recording is deleted on 13 Feb 2027' } });
+  assert.deepEqual(textsOf(flow.one('.downloads').children.filter(child => child.tag)),
+    ['Download PDF', 'Download Word', 'Copy text', '']);
+  return flow;
+}
+const textReads = () => requests.filter(({ url }) => url === `/signed/${DICTATION_ID}/text`).length;
+
+test('Copy text puts the signed text on the clipboard exactly as it was signed, or says plainly why not', async () => {
+  for (const [name, answer, clipboard, wanted, words] of COPIES) {
+    const flow = await signedLetter();
+    const copied = [];
+    const asked = [];
+    const serve = respond;
+    D.env.clipboard = () => clipboardOf(clipboard, copied, asked);
+    respond = (url, init) => (url === `/signed/${DICTATION_ID}/text` ? answer : serve(url, init));
+    press(flow, doing('copy-text'));
+    assert.deepEqual(asked, clipboard ? [['text/plain']] : [], 'the clipboard is asked at the press itself');
+    press(flow, doing('copy-text'), 2);  // the second click of a double click
+    await settle(20);
+    assert.deepEqual([copied, flow.one('#done').text, D.page.screen, textReads()], [wanted, words, 'signed', 1], name);
+    D.endAll('test');
+  }
+  // an answer that comes once they are elsewhere says nothing there, and an ended session draws nothing
+  const left = await signedLetter();
+  const serve = respond;
+  const kept = { letterhead: LETTERHEAD, may_change: true, ...DETAILS };
+  respond = (url, init) => (url.endsWith('/text') ? { hold: true }
+    : url.endsWith('-details') ? { status: 200, body: kept } : serve(url, init));
+  press(left, doing('copy-text'));
+  await settle(20);
+  await at('#practice');
+  heldOut(url => url.endsWith('/text')).release({ status: 404, html: true });
+  await settle(20);
+  assert.equal(left.one('#done').text, '');
+  D.endAll('test');
+  // two documents, the first one's text the later to come: what was asked for last is what is on the clipboard
+  const two = await signedLetter();
+  const copied = [];
+  const answers = respond;
+  D.env.clipboard = () => clipboardOf('takes it', copied, []);
+  respond = (url, init) => (url === `/signed/${DICTATION_ID}/text` ? { hold: true }
+    : url === `/signed/${OTHER_ID}/text` ? { text: 'The second' } : answers(url, init));
+  press(two, doing('copy-text'));
+  await settle(20);
+  Object.assign(two.detail, { id: OTHER_ID });
+  await at(`#d/${OTHER_ID}`);
+  press(two, doing('copy-text'));
+  await settle(20);
+  heldOut(url => url.endsWith('/text')).release({ text: 'The first' });
+  await settle(20);
+  assert.deepEqual([copied, two.one('#done').text], [['The second'], D.COPIED_TEXT]);
+  // twice on one screen: the first press, answered last, says nothing over what the second one did
+  let texts = 0;
+  respond = (url, init) => (url === `/signed/${OTHER_ID}/text` ? ((texts += 1) === 1 ? { hold: true } : { text: 'The third' }) : answers(url, init));
+  press(two, doing('copy-text'));
+  await settle(20);
+  press(two, doing('copy-text'));
+  await settle(20);
+  heldOut(url => url.endsWith('/text')).release({ status: 404, html: true });
+  await settle(20);
+  assert.deepEqual([copied, two.one('#done').text], [['The second', 'The third'], D.COPIED_TEXT]);
+  D.endAll('test');
+  const ended = await signedLetter();
+  respond = url => (url.endsWith('/text') ? { status: 401, body: { error: 'signed_out', reason: 'idle' } } : {});
+  press(ended, doing('copy-text'));
+  await settle(20);
+  assert.equal(ended.screen.main.innerHTML, '');
+  D.endAll('test');
+});
+
+test('the signed documents\' page: its script shows Copy text, and asks for a text at the press alone', async () => {
+  const script = fs.readFileSync(path.join(STATIC, 'signed.js'), 'utf8');
+  for (const [name, answer, clipboard, wanted, words] of COPIES) {
+    const copied = [];
+    const asked = [];
+    const written = [];
+    const rows = [DICTATION_ID, OTHER_ID].map(id => ({
+      hidden: true, dataset: { copy: `/signed/${id}/text` }, nextElementSibling: { textContent: '' },
+      addEventListener(event, act) { this[event] = detail => act({ detail }); } }));
+    const fetchText = async (url, init) => {
+      asked.push([url, init.cache]);
+      if (answer === 'offline') throw new TypeError('Failed to fetch');
+      return fakeResponse(url, answer);
+    };
+    vm.runInNewContext(script, { document: { querySelectorAll: selector => (selector === '[data-copy]' ? rows : []) },
+      navigator: { clipboard: clipboardOf(clipboard, copied, written) }, ClipboardItem, Blob, fetch: fetchText });
+    assert.deepEqual([rows.map(row => row.hidden), asked], [[false, false], []], 'nothing is read until asked for');
+    rows[1].click(1);
+    assert.deepEqual(written, clipboard ? [['text/plain']] : [], 'the clipboard is asked at the press itself');
+    rows[1].click(2);
+    await settle();
+    assert.deepEqual([asked, copied, rows.map(row => row.nextElementSibling.textContent)],
+      [[[`/signed/${OTHER_ID}/text`, 'no-store']], wanted, ['', words]], name);
+  }
+  // two rows pressed, the first one's text the later to come: the clipboard holds the last, and only its row says so
+  const copied = [];
+  const later = [];
+  const rows = ['first', 'last'].map(id => ({ hidden: true, dataset: { copy: id }, nextElementSibling: { textContent: '' },
+    addEventListener(event, act) { this[event] = detail => act({ detail }); } }));
+  vm.runInNewContext(script, { document: { querySelectorAll: () => rows }, navigator: { clipboard: clipboardOf('takes it', copied, []) },
+    ClipboardItem, Blob, fetch: url => (url === 'last' ? Promise.resolve(fakeResponse(url, { text: url }))
+      : new Promise(answer => later.push(() => answer(fakeResponse(url, { text: url }))))) });
+  const said = () => rows.map(row => row.nextElementSibling.textContent);
+  rows[0].click(1);
+  rows[1].click(1);
+  await settle();
+  assert.deepEqual([copied, said()], [['last'], ['', D.COPIED_TEXT]]);
+  later.pop()();
+  await settle();
+  assert.deepEqual([copied, said()], [['last'], ['', D.COPIED_TEXT]]);
+  rows[0].click(1);
+  assert.deepEqual(said(), ['', ''], 'what was said of the last copy goes at the next press');
+});
+
+test('the list drawn again keeps the keyboard on its row, though a link in another row leads to the same document', () => {
+  const [first, added] = [DICTATION_ID, OTHER_ID];
+  const root = dom(D.listView({ dictations: [
+    { id: added, state: 'review', template: { name: 'Addendum' }, times: {}, adds_to: { id: first, name: 'Letter', signed: 'then' }, addenda: [] },
+    { id: first, state: 'signed', template: { name: 'Letter' }, times: {}, adds_to: null, addenda: [{ id: added, signed: 'now' }] }] }));
+  const buttons = root.all('[data-action="open"]');
+  assert.equal(buttons.length, 4);
+  for (const button of buttons) {  // the page finds it again by all its data (focusBack)
+    const own = Object.entries(dataOf(button)).map(([key, value]) => `[data-${key}="${value}"]`).join('');
+    assert.deepEqual(root.all(own).length, 1, own);
+  }
+});
+
 test('while the practice must keep all its records no screen offers Discard', () => {
   const words = { transcript: { machine: null, doctor: { text: 'The cecum.' } }, failure_kind: 'failed' };
   for (const held of [false, true]) {
@@ -6135,6 +6603,183 @@ test('a heading is put in above any line that has none over it: in its own box, 
   D.endAll('test');
 });
 
+// --- an addendum to a signed document --------------------------------------------------------------------------------
+const FIRST_SIGNED = '14 Jan 2027, 9:30 PM PST';
+const [ONE_SIGNED, TWO_SIGNED] = ['15 Jan 2027, 8:00 AM PST', '16 Jan 2027, 8:00 AM PST'];
+const ABOUT_FIRST = `This is an addendum to Colonoscopy Report (DS-7Q2K9), signed ${FIRST_SIGNED}. `
+  + 'That document itself does not change.';
+const HEADER = [['Patient', 'ZZPATIENTZZ Synthetic'], ['Date of birth', '1 Jan 1970'],
+  ['Date of service', '14 Jan 2027'], ['Place of service', 'Synthetic Endoscopy Center'],
+  ['Referring clinician', 'Not given'], ['Insurance (not printed)', 'Commercial or other']];
+const headerOf = root => root.all('.note-fields>div').map(row => [row.one('dt').text, row.one('dd').text.trim()]);
+const signedPage = (id, type, addenda = []) => ({ ...signable(), id, state: 'signed', document: firstDocument(addenda),
+  times: { started: '14 Jan 2027, 9:02 PM PST', signed: `Signed ${FIRST_SIGNED}`, deletion: '' },
+  template: { id: type.id, version: 1, name: type.name }, review: { signed: true, signature: 'x', type } });
+
+test('on the list a signed document and its addenda lead to each other, beside their rows', () => {
+  const row = (id, name, more) => ({ id, state: 'signed', template: { id: 'x', version: 1, name },
+    times: { started: '14 Jan 2027, 9:02 PM PST', deletion: '' }, adds_to: null, addenda: [], ...more });
+  const root = dom(D.listView({ dictations: [
+    row(SECOND_ID, 'Addendum', { state: 'review',
+      adds_to: { id: FIRST_ID, name: 'Colonoscopy', signed: FIRST_SIGNED } }),
+    row(FIRST_ID, 'Colonoscopy', {
+      addenda: [{ id: OTHER_ID, signed: ONE_SIGNED }, { id: DICTATION_ID, signed: TWO_SIGNED }] }),
+    row(THIRD_ID, 'Referral or results letter')] }));
+  assert.deepEqual(root.all('.rows .link').map(link => [link.text, link.attr('data-action'), link.attr('data-id')]), [
+    ['Adds to Colonoscopy, signed 14 Jan 2027, 9:30 PM PST', 'open', FIRST_ID],
+    ['An addendum was signed on 15 Jan 2027, 8:00 AM PST', 'open', OTHER_ID],
+    ['An addendum was signed on 16 Jan 2027, 8:00 AM PST', 'open', DICTATION_ID]]);
+  assert.equal(root.all('.row .link').length, 0, 'no button stands in another');
+});
+
+test('a signed document and its addendum lead to each other, and both begin one more to that document', async () => {
+  const flow = await opened(signedPage(FIRST_ID, COLONOSCOPY,
+    [{ id: SECOND_ID, signed: ONE_SIGNED }, { id: OTHER_ID, signed: TWO_SIGNED }]));
+  const lines = () => textsOf(flow.all('.signed>p')).filter(words => /addendum/i.test(words));
+  assert.deepEqual(lines(), ['An addendum was signed on 15 Jan 2027, 8:00 AM PST. Open the addendum',
+    'An addendum was signed on 16 Jan 2027, 8:00 AM PST. Open the addendum']);
+  assert.deepEqual(flow.all(doing('open')).map(link => link.attr('data-id')), [SECOND_ID, OTHER_ID]);
+  assert.equal(flow.one(doing('add')).text, 'Add an addendum');
+  press(flow, doing('add'));
+  assert.equal(hash.value, `#add/${FIRST_ID}`);
+  flow.detail = signedPage(DICTATION_ID, addendum().review.type);
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(flow.one('h1').text, 'Addendum');
+  assert.deepEqual(lines(), [`${ABOUT_FIRST} Open that document`]);
+  press(flow, doing('open'));
+  assert.equal(hash.value, `#d/${FIRST_ID}`);
+  await at(`#d/${DICTATION_ID}`);
+  press(flow, doing('add'));
+  assert.equal(hash.value, `#add/${FIRST_ID}`, 'an addendum has none of its own');
+  D.endAll('test');
+});
+
+test('an addendum is dictated under the signed header, with no kind to choose, and names its document', async () => {
+  reset();
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations'
+    ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } }
+    : { status: 200, body: url === `/api/dictations/${FIRST_ID}` ? signedPage(FIRST_ID, COLONOSCOPY) : {} });
+  const screen = formDocument();
+  doc = screen.doc;
+  await at(`#add/${FIRST_ID}`);
+  const root = dom(screen.els['#main'].innerHTML);
+  assert.equal(root.one('h1').text, 'New addendum');
+  assert.equal(root.all('.dictate>p')[0].text, ABOUT_FIRST);
+  assert.deepEqual(headerOf(root), HEADER);
+  assert.deepEqual([root.all('input').map(box => box.attr('id')), root.all('select').length,
+    root.all('.note-fields button').length, root.one('#cues').text], [['attest'], 0, 0, ''], 'nothing to type or choose');
+  assert.deepEqual([root.one('#signerName').text, ...textsOf(root.all('.dictate-line'))], ['Dr Synthetic Signer',
+    'Say what is added or corrected. For a correction, say which part of the document it is in, what stands there '
+    + 'and what is right.']);
+  assert.equal(D.canArm(), false, 'not before the box is ticked');
+  screen.els['#attest'].checked = true;
+  D.onChange({ target: screen.els['#attest'] });
+  await settle(12);
+  await heldTake(FakeNode.made.at(-1), 1);
+  const [body, ...more] = starts().map(request => JSON.parse(request.body));
+  assert.deepEqual([bodyProblems('start', body), more], [[], []]);
+  assert.deepEqual(Object.keys(body), ['client_key', 'adds_to', 'synthetic_attestation', 'mic_settings']);
+  assert.equal(body.adds_to, FIRST_ID);
+  // an ordinary dictation begun after it is one again, and what was said goes to the addendum
+  await at('#new');
+  assert.deepEqual(textsOf(dom(screen.els['#main'].innerHTML).all('.dictate-line')), LINES);
+  assert.deepEqual(uploads().map(request => request.url), [`/api/dictations/${DICTATION_ID}/segments`]);
+  assert.ok(dom(screen.els['#main'].innerHTML).one('#template'));
+  assert.equal(D.page.form.first, null);
+  D.endAll('test');
+});
+
+test('an addendum still being recorded says what it adds to, and a document not signed yet takes none', async () => {
+  const flow = await opened({ ...addendum(), state: 'recording', review: null, segments: [] });
+  assert.equal(flow.one('h1').text, 'Addendum');
+  assert.deepEqual(textsOf(flow.all('.dictate>p')).slice(0, 2),
+    ['The recording continues where it stopped.', ABOUT_FIRST]);
+  assert.deepEqual([headerOf(flow), flow.one('#attest')], [HEADER, null]);
+  flow.detail = { ...signable(), document: null };
+  await at(`#add/${DICTATION_ID}`);
+  assert.equal(D.page.screen, 'note', 'its own page is shown');
+  D.endAll('test');
+});
+
+test('a signed document that is gone when its addendum is started is said, and nothing recorded is kept', async () => {
+  reset();
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations'
+    ? { status: 404, body: { error: 'Not found.' } } : { status: 200, body: signedPage(FIRST_ID, COLONOSCOPY) });
+  const screen = formDocument();
+  doc = screen.doc;
+  await at(`#add/${FIRST_ID}`);
+  screen.els['#attest'].checked = true;
+  D.onChange({ target: screen.els['#attest'] });
+  await settle(12);
+  await heldTake(FakeNode.made.at(-1), 1);
+  assert.equal(screen.els['#dictateError'].textContent, `${D.FIRST_GONE_TEXT} ${D.NOT_KEPT_TEXT}`);
+  assert.deepEqual([screen.els['#dictateError'].hidden, D.page.screen, screen.els['#attest'].disabled],
+    [false, 'dictate', false], 'and the page goes on');
+  // gone before the page was opened: the page says so, as of any dictation
+  respond = () => ({ status: 404, body: { error: 'Not found.' } });
+  await at(`#add/${FIRST_ID}`);
+  assert.match(screen.els['#main'].innerHTML, /Dictation removed/);
+  D.endAll('test');
+});
+
+test('an addendum\'s title and header are drawn with nothing to change them by, and its document last', async () => {
+  const named = findingOf('F9', 'unclear', '', 'title', 'Is the title right?', [], '', '');
+  const detail = addendum({ open: { findings: ['F9'] }, can_sign: false,
+    check: { state: 'done', compared: false, findings: [named] } });
+  Object.assign(detail.review.fields[2], { heard: '2027-01-15', heard_shown: '15 Jan 2027' });
+  const flow = await opened(detail);
+  const rows = headerOf(flow);
+  assert.deepEqual(rows.map(([label]) => label), ['Patient', 'Date of birth', 'Date of service', 'Place of service',
+    'Endoscopist', 'Referring clinician', 'Insurance (not printed)', 'Addendum to']);
+  assert.equal(rows[2][1], '14 Jan 2027 Heard: 15 Jan 2027', 'said of it, never used for it');
+  assert.equal(rows.at(-1)[1], 'Colonoscopy Report, DS-7Q2K9, signed 14 Jan 2027, 9:30 PM PST Open it');
+  assert.deepEqual(flow.all('.note-fields button').map(each => [each.attr('data-action'), each.attr('data-id')]),
+    [['open', FIRST_ID]]);
+  assert.equal(flow.one('h2#docTitle').text, 'Addendum: Colonoscopy Report Please check');
+  assert.deepEqual([flow.all('#docTitle button').length, flow.one('.kind')], [0, null], 'no other title, no other kind');
+  // what the check says of the title leads there, and offers no change of it
+  assert.deepEqual(textsOf(flow.all('.finding button')), ['Keep it as it is', 'Show it']);
+  press(flow, doing('goto', { to: 'docTitle' }));
+  assert.equal(flow.focus(), 'docTitle');
+  // its own lines are changed as any document's
+  press(flow, '#line-N1');
+  assert.ok(flow.one('.editor'));
+  type(flow, 'edit0', 'The correct size is 6 mm.');
+  press(flow, doing('open'));
+  assert.deepEqual([hash.value, flow.said()], [`#d/${DICTATION_ID}`, D.EDIT_OPEN_TEXT], 'nothing typed is left behind');
+  D.endAll('test');
+});
+
+test('an addendum written again stays one: no list of kinds, the same warning, and both ways on', async () => {
+  const flow = await opened(addendum());
+  press(flow, '#rewrite-again');
+  assert.equal(flow.focus(), 'rewritePanel');
+  assert.equal(flow.one('#newType'), null);
+  assert.match(flow.one('.panel').text, /The changes you made to this one are lost\./);
+  press(flow, doing('write-as'));
+  await settle(20);
+  press(flow, '#rewrite-again');
+  press(flow, doing('by-hand'));
+  await settle(20);
+  const as = { template: 'addendum', draft: 2, revision: 5 };
+  assert.deepEqual(sent(), [['write-again', as], ['by-hand', as]]);
+  // and so does one that could not be written
+  flow.detail = { ...addendum(), state: 'failed', failure_kind: 'failed', review: null };
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(flow.one('#newType'), null);
+  press(flow, doing('try-again'));
+  await settle(20);
+  assert.deepEqual(sent().at(-1), ['write-again', { template: 'addendum', draft: null, revision: null }]);
+  D.endAll('test');
+});
+
+test('the Sign box of an addendum names the document it adds to', () => {
+  assert.equal(D.signText(addendum().review), 'You sign as Dr Synthetic Signer. The document: Addendum, for '
+    + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970. It adds to Colonoscopy Report, DS-7Q2K9, signed 14 Jan 2027, 9:30 PM PST. '
+    + 'It is printed as PDF and Word. This document is not sent to coding. Your practice opens it in CPT Studio, under '
+    + 'Signed documents.');
+});
+
 // --- everything drawn -------------------------------------------------------------------------------------------------------
 // Every screen that draws a dictation's words, from one answer: the document with each of its editors open too.
 function everyScreen(detail, shell) {
@@ -6161,11 +6806,25 @@ function everyScreen(detail, shell) {
   draw({}, () => D.signedView({ ...detail, review: { type: review.type } }));
   draw({}, () => D.signedView({ ...detail, review: { type: { ...review.type, coded: false } } }));
   draw({}, () => D.listView({ dictations: [detail] }));
+  for (const mayChange of [true, false]) {
+    draw({}, () => D.practiceView({ letterhead: review.letterhead, may_change: mayChange, address: review.print_name,
+      phone: review.print_name, fax: review.print_name }));
+  }
   draw({}, () => D.statusView({ ...detail, state: 'writing' }, 'unused'));
   draw({}, () => D.statusView({ ...detail, state: 'transcribing' }, detail.template.name));
   draw({}, () => D.wordsView(detail, detail.transcript.doctor.text, [{ text: detail.transcript.doctor.text, start: 0, end: 1 }]));
   draw({}, () => D.dictateView(shell, { name: review.print_name, chosen: 'gi.colonoscopy' }));
   draw({}, () => D.messageView(review.note.title, review.note.title));
+  // an addendum, the document it adds to, and what leads from one to the other
+  const { title } = review.note;
+  const signed = detail.times.started;
+  const addenda = [{ id: OTHER_ID, signed }];
+  const document = { id: SECOND_ID, title, reference: title, signed, fields: review.fields, addenda };
+  const added = { ...detail, document, review: { ...review, adds_to: { label: title, text: title } } };
+  for (const rewriting of ['', 'again']) draw({ rewriting }, () => D.reviewView(added, shell));
+  for (const id of [DICTATION_ID, SECOND_ID]) draw({}, () => D.signedView({ ...added, id, review: { type: review.type } }));
+  draw({}, () => D.listView({ dictations: [{ ...detail, adds_to: { id: SECOND_ID, name: title, signed }, addenda }] }));
+  draw({}, () => D.dictateView(shell, { name: review.print_name, first: document }));
   return views;
 }
 
@@ -6183,6 +6842,7 @@ test('every text of the server\'s is escaped wherever it is drawn, in a text and
   const detail = poison(crowded());
   detail.id = DICTATION_ID;
   for (const field of detail.review.fields) field.label = evil;
+  detail.review.letterhead.lines = [evil, evil];
   const shell = { ...SHELL, lines: [evil], library: SHELL.library.map(group => ({ ...group, name: evil,
     types: group.types.map(type => ({ ...type, name: evil, sections: [evil], ask: [evil] })) })) };
   // the lines of the two objects whose keys are ids must still name the lines they name
@@ -6206,7 +6866,7 @@ test('what a doctor reads holds no word of the machinery and no long dash', () =
     const root = dom(html);
     return [root.text, ...[...root.walk()].flatMap(el => ['aria-label', 'label'].map(name => el.attr(name) || ''))];
   }), ...Object.values(D).filter(value => typeof value === 'string' && / /.test(value)), ...Object.values(D.STATE_LABELS),
-  ...[...Object.values(D.TRANSCRIPTION_FAILURES), ...Object.values(D.NOTE_FAILURES)].map(([sentence]) => sentence), D.signText(signable().review)];
+  ...[...Object.values(D.TRANSCRIPTION_FAILURES), ...Object.values(D.NOTE_FAILURES)].map(([sentence]) => sentence), D.signText(signable().review), D.signText(addendum().review)];
   for (const each of words) assert.doesNotMatch(each, /\b(job|draft|revision|finding|findings|payload|template|agent|server's|model|refusal)\b|\u2014/i, each.slice(0, 300));
   assert.ok(words.length > 60);
 });

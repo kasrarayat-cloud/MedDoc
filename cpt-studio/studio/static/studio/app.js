@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-26: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-27: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-26';
+const CLIENT_VERSION = 'customer-2026-12-27';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -1669,9 +1669,25 @@ function reviewMeta(doc) {
   return [`<span>${stateBadge(doc?.state, doc?.state_label)}</span>`, ...items.map(item => `<span>${escapeHtml(item)}</span>`)].join('');
 }
 
+// The signed addenda to a dictated note: when each was signed, and its files, which every member may open.
+function addendaNotice(doc) {
+  const addenda = objects(doc?.document?.addenda).filter(one => UUID.test(one.id));
+  if (!addenda.length) return '';
+  const many = addenda.length > 1;
+  const signed = addenda.map(one => {
+    const on = text(one.signed) ? `on ${escapeHtml(one.signed)} ` : '';
+    const link = (format, word) => `<a href="/signed/${one.id}/${format}" aria-label="`
+      + `${`${word} of the addendum signed ${on}`.trim()}">${word}</a>`;
+    return `${on}(${link('pdf', 'PDF')}, ${link('docx', 'Word')})`;
+  }).join(' and ');
+  return `<p class="notice info" id="addendaNotice">${icon('info')}<span>${many ? 'Addenda' : 'An addendum'} to this `
+    + `document ${many ? 'were' : 'was'} signed ${signed}. The codes on this page are made without `
+    + `${many ? 'them' : 'it'}.</span></p>`;
+}
+
 function reviewHeading(doc) {
   const download = exportOffered(doc) ? `<button type="button" class="button secondary" data-action="export">${icon('download')}<span>Download</span></button>` : '';
-  return `<div class="heading-row review-heading"><div><span class="eyebrow">${escapeHtml(specialtyEyebrow())}</span><h1>${escapeHtml(text(doc?.title) || 'Untitled document')}</h1><div class="review-meta">${reviewMeta(doc)}</div></div><div class="heading-actions"><button type="button" class="button secondary" data-action="upload">${icon('plus')}<span>New document</span></button>${download}</div></div>`;
+  return `<div class="heading-row review-heading"><div><span class="eyebrow">${escapeHtml(specialtyEyebrow())}</span><h1>${escapeHtml(text(doc?.title) || 'Untitled document')}</h1><div class="review-meta">${reviewMeta(doc)}</div></div><div class="heading-actions"><button type="button" class="button secondary" data-action="upload">${icon('plus')}<span>New document</span></button>${download}</div></div>${addendaNotice(doc)}`;
 }
 
 // --- the original document and its quoted passages (left) ---

@@ -32,7 +32,8 @@ DICTATION_PATHS = ('/dictation/', '/api/dictations', f'/api/dictations/{UUID}', 
                    f'/api/dictations/{UUID}/choose-type',  # lane B's B2: Auto mode's "Choose the note type"
                    f'/api/dictations/{UUID}/files/pdf', f'/api/dictations/{UUID}/files/docx',
                    f'/api/dictations/{UUID}/discard', '/api/dictation-print-name',
-                   f'/api/dictations/{UUID}/sign-options', '/api/dictation-passkeys', '/api/dictation-passkeys/options')
+                   f'/api/dictations/{UUID}/sign-options', '/api/dictation-passkeys', '/api/dictation-passkeys/options',
+                   '/api/dictation-practice-details')
 DOWNLOADS = (f'/api/dictations/{UUID}/audio', f'/api/dictations/{UUID}/files/pdf', f'/api/dictations/{UUID}/files/docx')
 
 
@@ -115,6 +116,7 @@ class RouteWordTests(unittest.TestCase):
                                  'check-again',  # the agents' version (D1304)
                                  'by-hand',  # the doctor writes it themself
                                  'dictation-passkeys', 'options', 'sign-options',  # the passkey a signature asks for
+                                 'dictation-practice-details',  # what prints under the practice's name
                                  'choose-type'})  # lane B's B2 (D777): Auto mode's "Choose the note type"
         self.assertLessEqual(words, set(install.ROUTE_WORDS))
         self.assertNotIn('dictation-settings', install.ROUTE_WORDS)  # revision 5: no settings route (V1-D-3)

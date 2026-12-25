@@ -21,7 +21,7 @@ from unittest import mock
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import URLPattern
 
-from dictation import access, audio_store, compose, library, sweeps
+from dictation import access, audio_store, compose, library, reads, sweeps
 from dictation import models as dm
 from dictation import views
 from studio import client_contract, models, read_audit
@@ -542,6 +542,30 @@ class DiscardTests(DictationCase):
         self.assertRefusedWith(self.client.post(f'/api/dictations/{signed.pk}/discard'), 409, 'signed_not_discarded')
         self.assertEqual(self.discarded, [])
         self.assertFalse(models.AuditEvent.objects.filter(event='dictation.discarded').exists())
+
+
+class GoneMeanwhileTests(DictationCase):
+    """A deletion may take a dictation between an act's first read and its lock, a disposal of the document an addendum
+    adds to, say. The act finds nothing then: 404, as for any that is not there, and nothing written."""
+
+    def test_an_act_that_waited_while_its_dictation_was_deleted_finds_nothing(self):
+        scoped = reads.scoped
+
+        def deleted_since(*args, **kwargs):
+            found = scoped(*args, **kwargs)
+            dm.Dictation.objects.filter(pk=found.pk).delete()
+            return found
+
+        for act in (lambda one: self.segment(one, 1, b'\0\0'), lambda one: self.finish(one, 1, 2),
+                    lambda one: self.post_json(f'/api/dictations/{one.pk}/transcript', {'text': 'Seen.', 'machine_sha256': ds.sha('Seen.')}),
+                    lambda one: self.post_json(f'/api/dictations/{one.pk}/choose-type', {'template': EGD['id']}),
+                    lambda one: self.post_json(f'/api/dictations/{one.pk}/transcribe-again', {}),
+                    lambda one: self.client.post(f'/api/dictations/{one.pk}/discard')):
+            dictation = ds.dictation(self.membership)
+            with mock.patch.object(reads, 'scoped', deleted_since):
+                answer = act(dictation)
+            self.assertEqual((answer.status_code, dm.Dictation.objects.exists()), (404, False), answer.content[:300])
+        self.assertEqual((dm.AudioSegment.objects.count(), dm.DictationJob.objects.count(), self.discarded), (0, 0, []))
 
 
 class TranscriptTests(DictationCase):

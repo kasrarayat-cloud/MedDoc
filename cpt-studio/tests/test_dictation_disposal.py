@@ -17,7 +17,9 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from dictation import audio_store, sweeps
@@ -114,17 +116,19 @@ class DisposalCase(TestCase):
 
 class PracticeDisposalTests(DisposalCase):
     def test_every_dictation_row_and_file_goes_and_the_queue_and_the_switch_rows_stay(self):
+        ds.practice_details(self.membership, phone='555 0100')
         unsigned, (signed, _) = self.unsigned(), self.signed()
         theirs = self.unsigned(self.other_membership)
         before_theirs = self.rows_of(self.other_ws)
         self.assertTrue(all(self.rows_of(self.ws)[model._meta.db_table] for model in
                             (dm.Dictation, dm.AudioSegment, dm.DictationRun, dm.NoteSignature, dm.NoteFile,
-                             dm.PrintName)))
+                             dm.PrintName, dm.PracticeDetails)))
         plan, event, outcome = self.dispose_practice()
         self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
         self.assertEqual(self.rows_of(self.ws), {table: 0 for table in self.rows_of(self.ws)})
         self.assertEqual(plan.counts['rows'][dm.Dictation._meta.db_table], 2)
-        self.assertEqual(event.counts['deleted'][dm.PrintName._meta.db_table], 1)
+        for named in (dm.PrintName, dm.PracticeDetails):  # by the signature
+            self.assertEqual(event.counts['deleted'][named._meta.db_table], 1)
         self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())  # the folder, proved empty and removed
         self.assertEqual((event.files['remaining'], event.files['deleted']), (0, 5))  # 2 segments, 2 WAVs, 1 PDF
         self.assertTrue(dm.DictationAccess.objects.filter(workspace=self.ws).exists())  # kept, with its reason
@@ -238,6 +242,7 @@ class OpenWorkTests(DisposalCase):
 
 class DocumentDisposalTests(DisposalCase):
     def test_a_document_takes_the_dictation_it_became_and_nothing_else(self):
+        ds.practice_details(self.membership, phone='555 0100')
         mine, encounter = self.signed(document=True)
         kept, other_encounter = self.signed(document=True)
         unsigned = self.unsigned()
@@ -248,7 +253,8 @@ class DocumentDisposalTests(DisposalCase):
         for dictation in (kept, unsigned):
             self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
             self.assertTrue(self.folder(dictation).exists())
-        self.assertTrue(dm.PrintName.objects.filter(membership=self.membership).exists())  # a document keeps it
+        for name in (dm.PrintName, dm.PracticeDetails):  # a document keeps it
+            self.assertTrue(name.objects.filter(membership=self.membership).exists())
         self.assertEqual(plan.counts['rows'][dm.DictationLink._meta.db_table], 1)
         self.assertEqual(event.counts['deleted'][dm.DictationLink._meta.db_table], 1)
         self.assertEqual(outcome.dictation_ids, (mine.pk,))
@@ -256,6 +262,147 @@ class DocumentDisposalTests(DisposalCase):
                                                          'not_confirmed': 0})
         self.assertIn(f'- {ELEVENLABS}', disposal.certificate(event))
         self.assertIn(f'- {ANTHROPIC}', disposal.certificate(event))
+
+
+class AddendumTests(DisposalCase):
+    """An addendum (Dictation.adds_to) goes with the document it adds to, signed or not: left out of the scope, the
+    document's rows could not be deleted, or the addendum's files and vendor copies would stay uncounted."""
+
+    def added(self, first, *, signed=True):
+        made = self.signed()[0] if signed else self.unsigned()
+        dm.Dictation.objects.filter(pk=made.pk).update(adds_to=first)
+        return made
+
+    def kept(self, dictations):
+        return [(dm.Dictation.objects.filter(pk=one.pk).exists(), self.folder(one).exists()) for one in dictations]
+
+    def test_a_document_takes_every_addendum_to_it_in_the_plan_the_counts_and_the_certificate_and_no_other(self):
+        (first, encounter), (other, _) = self.signed(document=True), self.signed(document=True)
+        mine = [first, self.added(first), self.added(first, signed=False)]
+        others = [other, self.added(other), self.unsigned()]
+        dictations, files = dm.Dictation._meta.db_table, sum(len(list(self.folder(one).iterdir())) for one in mine)
+        plan, event, outcome = self.dispose_document(encounter)
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual((plan.counts['rows'][dictations], event.counts['deleted'][dictations]), (3, 3))
+        self.assertEqual((plan.files['files'], event.files['deleted'], event.files['remaining']), (files, files, 0))
+        self.assertEqual(set(outcome.dictation_ids), {one.pk for one in mine})
+        self.assertEqual(event.counts['vendor_copies']['left'], 3)
+        text = disposal.certificate(event)
+        self.assertIn(f'{dictations} 3', text)
+        self.assertIn('3 copy or copies left', text)
+        self.assertEqual((self.kept(mine), self.kept(others)), ([(False, False)] * 3, [(True, True)] * 3))
+
+    def test_a_practice_takes_a_document_and_its_addenda(self):
+        first, _ = self.signed(document=True)
+        mine = [first, self.added(first), self.added(first, signed=False)]
+        plan, event, _ = self.dispose_practice()
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual(plan.counts['rows'][dm.Dictation._meta.db_table], 3)
+        self.assertEqual(self.kept(mine), [(False, False)] * 3)
+
+    def test_work_still_under_way_on_an_addendum_refuses_it_with_nothing_destroyed(self):
+        first, encounter = self.signed(document=True)
+        added = self.added(first, signed=False)
+        dm.DictationJob.objects.create(dictation=added, kind=dm.DictationJob.WRITE_NOTE, requested_by=self.doctor)
+        with self.assertRaisesMessage(disposal.Refused, '1 dictation job(s) are queued or running.'):
+            self.dispose_document(encounter)
+        self.assertEqual(self.kept([first, added]), [(True, True)] * 2)
+
+    def test_a_documents_dictations_are_locked_before_their_files_are_read_and_an_addendum_before_its_document(self):
+        """An addendum not signed yet is worked on still: a piece of its recording, a send or its signature waits, or finds
+        nothing. Sign takes the two rows in the same order. A practice's are not locked: it is closed first."""
+        first, encounter = self.signed(document=True)
+        added = self.added(first, signed=False)
+        read, locked = disposal.scope_files, []
+
+        def files(scope):
+            asked = [one['sql'] for one in connection.queries
+                     if 'FOR UPDATE' in one['sql'] and f'FROM "{dm.Dictation._meta.db_table}"' in one['sql']]
+            with connection.cursor() as cursor:
+                for one in asked:  # asked once more, for its rows in the order they were locked in
+                    cursor.execute(one)
+                    locked.append([pk for pk, in cursor.fetchall()])
+            return read(scope)
+
+        with mock.patch.object(disposal, 'scope_files', side_effect=files), CaptureQueriesContext(connection):
+            self.dispose_document(encounter)
+        self.assertEqual(locked, [[added.pk, first.pk]])
+        locked.clear()
+        self.unsigned()
+        with mock.patch.object(disposal, 'scope_files', side_effect=files) as reads, CaptureQueriesContext(connection):
+            self.dispose_practice()
+        self.assertEqual((reads.called, any(locked)), (True, False))  # the sweeps' own statements find none
+
+    def test_an_addendum_an_earlier_release_coded_is_disposed_of_before_the_document_it_adds_to(self):
+        (first, encounter), (added, coded) = self.signed(document=True), self.signed(document=True)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        with self.assertRaisesMessage(disposal.Refused, f'An addendum to this document was coded as a document of its own '
+                                                        f'({coded.pk}): dispose of that one first.'):
+            self.dispose_document(encounter)
+        with self.assertRaisesMessage(disposal.Refused, f'({coded.pk}): dispose of that one first.'):
+            disposal.destroy(disposal.document_scope(encounter.pk), holds_only=True)  # and once more under its locks
+        self.assertEqual(self.kept([first, added]), [(True, True)] * 2)
+        for document, left in ((coded, [(True, True), (False, False)]), (encounter, [(False, False)] * 2)):
+            _plan, event, _ = self.dispose_document(document)
+            self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+            self.assertEqual(self.kept([first, added]), left)
+
+    def test_a_file_the_orphan_sweep_took_first_is_gone_and_no_failure(self):
+        """Once the rows are gone a sweep may take the files before the disposal does."""
+        first, encounter = self.signed(document=True)
+        remove = disposal._remove_files
+
+        def swept(scope, outcome):
+            for path in self.folder(first).iterdir():
+                path.unlink()
+            return remove(scope, outcome)
+
+        with mock.patch.object(disposal, '_remove_files', side_effect=swept):
+            _plan, event, _ = self.dispose_document(encounter)
+        self.assertEqual((event.stage, event.files['deleted'], event.files['remaining']), (models.DisposalEvent.COMPLETED, 0, 0),
+                         disposal.certificate(event))
+        a_folder, a_link = (self.folder(first) / f'{letter * 48}.wav' for letter in 'ab')
+        a_folder.mkdir(parents=True)  # and what stands there and is no stored file is left, as ever
+        (self.state / 'elsewhere').write_text('kept')
+        a_link.symlink_to(self.state / 'elsewhere')
+        for left in (a_folder, a_link):
+            with self.assertRaises(disposal.storage.StoreRefused):
+                disposal._delete_disk_file(f'dictation/{self.ws.pk}/{first.pk}/{left.name}')
+        self.assertTrue(a_link.is_symlink())
+
+    def test_a_practice_takes_an_addendum_an_earlier_release_coded_along(self):
+        (first, _), (added, _) = self.signed(document=True), self.signed(document=True)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        _plan, event, _ = self.dispose_practice()
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual(self.kept([first, added]), [(False, False)] * 2)
+
+    def test_an_addendum_begun_while_its_document_is_destroyed_stops_it_with_nothing_destroyed(self):
+        first, encounter = self.signed(document=True)
+        late, delete = self.unsigned(), disposal._delete_dictation_rows
+
+        def begun_meanwhile(scope, ids):  # as another connection commits it, after the scope's dictations were found
+            dm.Dictation.objects.filter(pk=late.pk).update(adds_to=first)
+            return delete(scope, ids)
+
+        with mock.patch.object(disposal, '_delete_dictation_rows', begun_meanwhile):
+            with self.assertRaisesMessage(disposal.NotDestroyed, 'nothing was destroyed'):
+                self.dispose_document(encounter)
+        self.assertEqual(self.kept([first, late]), [(True, True)] * 2)
+
+    def test_a_legal_hold_keeps_a_document_with_its_addenda(self):
+        first, encounter = self.signed(document=True)
+        mine = [first, self.added(first), self.added(first, signed=False)]
+        held = {'workspace_id': self.ws.pk, 'by': 'Synthetic Operator', 'reason_sha256': '0' * 64}
+        models.LegalHold.objects.create(on=True, **held)
+        with self.assertRaises(disposal.Refused):
+            self.dispose_document(encounter)
+        long_after = timezone.now() + timedelta(days=400)
+        sweeps.run(long_after)
+        self.assertEqual(self.kept(mine), [(True, True)] * 3)
+        models.LegalHold.objects.create(on=False, **held)  # and it was the hold that kept the unsigned one
+        sweeps.run(long_after)
+        self.assertEqual([row for row, _ in self.kept(mine)], [True, True, False])
 
 
 class VendorCopyCountTests(DisposalCase):
@@ -331,6 +478,7 @@ class ReplayTests(DisposalCase):
         restored = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED)
         self.files_for(restored)
         ds.print_name(self.membership, 'Dr Restored Synthetic')
+        ds.practice_details(self.membership, phone='555 0100')
         report = disposal.replay(ledger)  # the dry run sees it
         item = next(item for item in report['items'] if item['needed'])
         self.assertTrue(item['remains']['rows'][dm.Dictation._meta.db_table])
@@ -339,5 +487,43 @@ class ReplayTests(DisposalCase):
                                  authorization_ref=LAYERS)
         self.assertIsNone(report['stopped'], json.dumps(report, default=str)[:2000])
         self.assertFalse(dm.Dictation.objects.filter(pk=restored.pk).exists())
-        self.assertFalse(dm.PrintName.objects.filter(membership__workspace=self.ws).exists())
+        for name in (dm.PrintName, dm.PracticeDetails):
+            self.assertFalse(name.objects.filter(membership__workspace=self.ws).exists())
         self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())
+
+    def restored(self, encounter):
+        """What a backup older than its disposal brings back of a document that was dictated: its dictation."""
+        dictation = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
+        self.files_for(dictation, signed=True)
+        models.Encounter._base_manager.filter(pk=encounter.pk).update(destroyed_at=None, title='ZZ restored', state='ready')
+        encounter = models.Encounter._base_manager.get(pk=encounter.pk)
+        revision = f.paste(encounter, self.membership.user, text=dictation.signature.text)
+        dm.DictationLink.objects.create(dictation=dictation, signature=dictation.signature, revision=revision,
+                                        text_sha256=dictation.signature.text_sha256)
+        return dictation
+
+    def test_a_replay_goes_on_over_an_addendum_that_an_earlier_entry_destroys(self):
+        """A document whose addendum an earlier release coded is disposed of after that one, and a replay after a restore
+        does both again in that order; where the ledger holds no disposal of the addendum it refuses, as ever."""
+        (first, encounter), (added, coded) = self.signed(document=True), self.signed(document=True)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        for document in (coded, encounter):
+            self.dispose_document(document)
+        ledger = disposal.ledger_lines()
+
+        def replayed(lines):
+            again = [self.restored(encounter), self.restored(coded)]
+            dm.Dictation.objects.filter(pk=again[1].pk).update(adds_to=again[0])
+            return again, disposal.replay(lines, execute_it=True, by='Synthetic Operator', approved_by='Synthetic Approver',
+                                          authorization_ref=LAYERS)
+
+        again, report = replayed(ledger)
+        self.assertEqual((report['stopped'], [item['status'] for item in report['items']]),
+                         (None, [models.DisposalEvent.COMPLETED] * 2), json.dumps(report, default=str)[:2000])
+        self.assertFalse(dm.Dictation.objects.filter(pk__in=[one.pk for one in again]).exists())
+        alone = [line for line in ledger if str(coded.pk) not in line]
+        self.assertNotEqual(len(alone), len(ledger))
+        for lines in (alone, ledger[::-1]):  # none of the addendum's, or only after the document's
+            with self.assertRaises(disposal.Refused) as refused:
+                replayed(lines)
+            self.assertIn(f'({coded.pk}): dispose of that one first.', ' '.join(refused.exception.reasons))

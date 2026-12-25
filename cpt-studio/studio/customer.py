@@ -1,4 +1,4 @@
-"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-26): every payload the customer page reads,
+"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-27): every payload the customer page reads,
 built from stored rows on each request.
 
 - session_json: GET /api/session.
@@ -94,6 +94,7 @@ from django.utils.crypto import salted_hmac
 
 from dictation import audio_store as dictation_store  # a signed note's own files (D452)
 from dictation import models as dictation_models
+from dictation import printzone
 
 from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state
 from .fable import CONVERT, DOCUMENT
@@ -938,6 +939,22 @@ def signed_note(encounter):
             .filter(link__revision__encounter_id=encounter.pk).first())
 
 
+def addenda(encounter) -> list:
+    """The signed addenda to the dictated note this document was made from (Dictation.adds_to), oldest first, which its
+    codes were made without: each one's id (/signed/<id>/pdf) and the day it was signed, null while no day can be
+    told."""
+    found = dictation_models.Dictation.objects.filter(
+        adds_to__link__revision__encounter_id=encounter.pk, signed_at__isnull=False).order_by('signed_at')
+    rows = []
+    for one in found:
+        try:
+            signed = printzone.day(one.signed_at)
+        except printzone.ZoneUnavailable:
+            signed = None
+        rows.append({'id': str(one.pk), 'signed': signed})
+    return rows
+
+
 # why Dictation's store refuses a file that says nothing against it (dictation.audio_store.REASONS): an OSError, as for an
 # original. Any other reason is a file that is not the one signed
 _NOT_READ_NOW = {'no_key': StoreKeyUnavailable, 'missing': FileNotFoundError, 'unreadable': OSError}
@@ -1154,7 +1171,8 @@ def document_json(encounter, page_facts=None) -> dict:
     7, C8) serves another PDF at the same view_url, so the page redraws its viewer whole when this changes (integrated
     refutation round 1, viewer-0) - and only then: a later round that reads back the same file names the same
     conversion, so the page keeps its viewer, its zoom and its place (integrated refutation round 2, viewer-1).
-    shown_view is read once, as before: no statement is added."""
+    shown_view is read once, as before: no statement is added. ``addenda``: the signed addenda to a dictated note (one
+    statement asks for them); a document with none is served without the key, as before."""
     base = f'/api/encounters/{encounter.pk}/original'
     source = original_file(encounter)
     if source is None:
@@ -1162,11 +1180,12 @@ def document_json(encounter, page_facts=None) -> dict:
         text = revision.pasted_text if revision is not None and revision.kind == Revision.PASTE else None
         # a dictated note: its text is shown and coded, and its download is the note as signed
         dictated = made_by_dictation(encounter)
+        added = addenda(encounter) if dictated else []
         return {'name': DICTATED if dictated else None, 'media_type': TEXT,
                 'size': len(text.encode('utf-8')) if text is not None else None, 'kind': Revision.PASTE,
                 'original_url': base if dictated else None, 'view_url': f'{base}?view=1' if text is not None else None,
                 'view_media_type': TEXT if text is not None else None, 'converted': False, 'view_conversion': None,
-                'page_check': pagecheck.page_check(page_facts)}
+                'page_check': pagecheck.page_check(page_facts), **({'addenda': added} if added else {})}
     view_type, converted, conversion = None, False, None
     if source.media_type in (PDF, TEXT):
         view_type = source.media_type

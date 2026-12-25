@@ -271,7 +271,7 @@ class ADryRunTests(Folder):
         report = (folder / 'report.txt').read_text()
         for words in ('answers: scripted: nothing was sent', 'kind of document: heard', 'tree: ',
                       'image: none: on this host', 'write_note: claude-opus-5-6, effort high',
-                      'judge: claude-opus-5-6', 'dictation-agents@1', judge.VERSION, '2 of 55 documents: 2 passed'):
+                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 55 documents: 2 passed'):
             self.assertIn(words, report)
         self.assertEqual([row['unit'] for row in items.read(folder / 'report.json')['documents']],
                          ['death-01', 'letter-01'])

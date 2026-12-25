@@ -1186,7 +1186,7 @@ back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch
 practice's wait for a person's date, and the person's batches going; the documents list's status filter takes
 `needs_date` (Need your date) and `left_out` (Left out).
 
-### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-6, D1304)
+### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-19, D1304)
 
 A doctor holds a button and speaks; the speech service writes the words; the doctor confirms them; agents write the note;
 the doctor reviews, corrects and signs it; the signed text is coded as if it had been pasted (`dictation/handoff.py`).
@@ -1231,14 +1231,35 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   could too. The operator removes a person's passkeys on the console, or resets the whole account on the server. They
   are WebAuthn keys of the doctors' own host (`settings.SIGNING_RP_ID`), kept beside the console's and checked by the
   same code (`studio/second_factor.py`): none opens the console, and none of the console's signs a document.
+- *What prints under the practice's name* (`dictation/letterhead.py`): its address, phone and fax, on page 1 of a signed
+  document's two files. An owner of the account sets them. A Save changes only what they typed, whatever another window set
+  since, and answers with what is in force; each change is a new `PracticeDetails` row, the latest is in force, and a
+  signature keeps which row it printed, so a document already signed stays as it is. The review draws them, and the
+  sha256 a Sign names covers them: a letterhead that changed since is read before anything is signed. The signed text
+  holds none of it.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
   exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -
   stands on a page of its own, `/signed/` (`dictation/practice.py`): for every member and outside Dictation's gate, so it
-  opens while the practice's Dictation is off. The recording, the words and an unsigned document stay with the doctor
+  opens while the practice's Dictation is off. Its text is there to be copied, as it was signed (`/signed/<id>/text`):
+  asked for at the press and recorded like its files, never held by the page.
+  The recording, the words and an unsigned document stay with the doctor
   who dictated. When a practice leaves (D448), its export holds each signed dictation, coded or not, with its files, its
   text, the words the doctor confirmed and the note as data (`dictation/export.py`); no recording, and of what is not
   signed only the count.
+- *An addendum* (`Dictation.adds_to`; ruling DA-18): a signed document never changes. What its doctor finds wrong in it
+  or adds to it is a dictation of its own that stands beside it, begun on the signed document's page and then heard,
+  written, checked, read and signed as any other. The document it adds to is that doctor's own, signed, and no addendum
+  itself (`compose.first_locked`, under its row's lock at the start and again at the signature). The header is that
+  document's as it was signed (`compose.signed_fields`); the title, "Addendum: <its title>", and the line that names the
+  document, its reference and its signing are the page's, and neither the doctor nor an agent changes any of them. No
+  kind is heard. WRITE, CHECK and FIX read the signed document and its signed addenda before the dictation, without
+  their headers, and one paragraph more in their instruction (`instructions.WRITE_ADDENDUM`, `CHECK_ADDENDUM`); every
+  other document's requests are byte for byte what they were. An addendum is never coded: the page of the coded document
+  says when one was signed and that the codes are made without it (`customer.addenda`). Dictation Studio and `/signed/`
+  lead from either to the other. A disposal of the document takes every addendum to it, signed or not, under the locks
+  of their rows, for one may be worked on still (`disposal.dictation_ids`, `destroy`); one that a release before addenda
+  coded as a document of its own is disposed of first. A leaving practice's export holds each in its document's folder.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
@@ -1346,7 +1367,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-26` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-27` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

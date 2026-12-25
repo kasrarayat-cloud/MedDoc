@@ -98,6 +98,7 @@ import json
 import logging
 import os
 import re
+import stat
 import threading
 import time
 import unicodedata
@@ -108,7 +109,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.apps import apps
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from psycopg import pq
@@ -740,14 +741,17 @@ def file_counts(entries) -> dict:
 
 # --- Dictation Studio's rows and files (DS-8; revision 5's V1-D-22) -------------------------------------------------------
 # A practice's scope covers every dictation of it; a document's, the dictations it became (DictationLink, to a revision
-# of the document), found before anything is deleted. Their tables (dictation.sweeps.TABLES: children first, each with
+# of the document) and every addendum to those, signed or not (Dictation.adds_to), found before anything is deleted.
+# Their tables (dictation.sweeps.TABLES: children first, each with
 # its path to its Dictation) and, for a whole practice only, the names to print (DICTATION_PRACTICE_TABLES) are deleted
 # in the disposal's transaction; one VendorCopyDeletion row is written there for each speech run that holds a
 # transcription_id; their files - every entry under STATE_DIR/dictation/<practice>/ for a practice, each of its
 # dictations' folders for a document - join the manifest as 'dictation/<practice>/<dictation>/<file>' and are deleted
 # after the commit beside the originals, the practice's dictation folder proved empty and removed.
 DICTATION_TABLES = dictation_sweeps.TABLES
-DICTATION_PRACTICE_TABLES = ((dictation_models.PrintName, 'membership__workspace'),)
+# the names to print, and what prints under the practice's own
+DICTATION_PRACTICE_TABLES = ((dictation_models.PrintName, 'membership__workspace'),
+                             (dictation_models.PracticeDetails, 'membership__workspace'))
 DICTATION_FILE_PREFIX = 'dictation/'
 
 
@@ -757,12 +761,13 @@ def dictation_models_listed() -> list:
 
 
 def dictation_ids(scope):
-    """The dictations ``scope`` covers, as a query of their ids: a practice's every one, a document's those it became."""
+    """The dictations ``scope`` covers, as a query of their ids: a practice's every one, a document's those it became
+    and the addenda to them."""
+    found = dictation_models.Dictation.objects
     if scope.kind == WORKSPACE:
-        found = dictation_models.Dictation.objects.filter(workspace_id=scope.workspace_id)
-    else:
-        found = dictation_models.Dictation.objects.filter(link__revision__encounter__in=scope.encounters())
-    return found.values('pk')
+        return found.filter(workspace_id=scope.workspace_id).values('pk')
+    own = found.filter(link__revision__encounter__in=scope.encounters()).values('pk')
+    return found.filter(Q(pk__in=own) | Q(adds_to__in=own)).values('pk')
 
 
 def dictation_rows(model, scope, ids=None):
@@ -851,12 +856,13 @@ def own_file(workspace_id, name) -> bool:
 
 
 def _delete_disk_file(name) -> bool:
-    """Remove the file ``name`` names (storage.delete_stored for an original): True when one was removed."""
+    """Remove the file ``name`` names, as storage.delete_stored does an original: True when one was removed, False when none
+    was there (once its row is gone the orphan sweep may take it first)."""
     if not is_dictation_file(name):
         return storage.delete_stored(name)
     path = disk_path(name)
     try:
-        if not os.path.isfile(path) or os.path.islink(path):
+        if not stat.S_ISREG(os.lstat(path).st_mode):
             raise storage.StoreRefused('not a stored file')
         os.unlink(path)
     except FileNotFoundError:
@@ -1000,9 +1006,19 @@ def files_named_outside(scope, names) -> int:
     return sources + views
 
 
-def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> list:
+def coded_addenda(scope) -> list:
+    """The documents outside a document's scope that an addendum to it became: only a release before addenda coded one, as
+    a document of its own. The addendum goes with the document it adds to, and what was coded from it would stand without
+    its signed record. A practice's scope holds every document an addendum in it became."""
+    return list(dictation_models.DictationLink.objects.filter(dictation__in=dictation_ids(scope))
+                .exclude(revision__encounter__in=scope.encounters())
+                .order_by('revision__encounter').values_list('revision__encounter', flat=True))
+
+
+def refusals(scope, names=None, *, holds_only=False, closed_required=True, going=()) -> list:
     """Every reason ``scope`` cannot be destroyed now (the install check and the plan's age are the caller's).
-    ``closed_required`` False: a replay's check before it starts, whose destruction closes the practice itself."""
+    ``closed_required`` False: a replay's check before it starts, whose destruction closes the practice itself.
+    ``going``: the documents that same replay destroys before this scope."""
     reasons = []
     if legal_hold.is_held(scope.workspace_id):
         reasons.append('The practice is under a legal hold: nothing of it is destroyed until the hold is released '
@@ -1012,6 +1028,8 @@ def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> li
         reasons.append('The practice was not closed first (dispose --close); its whole data is destroyed only after '
                        'that.')
     reasons += open_work(scope, holds_only=holds_only)
+    reasons += [f'An addendum to this document was coded as a document of its own ({pk}): dispose of that one first.'
+                for pk in coded_addenda(scope) if pk not in going]
     for table, column, count in outside_references(scope):
         reasons.append(f'{count} row(s) of {table} outside the scope refer to it through {column}.')
     if names is not None and files_named_outside(scope, names):
@@ -1463,6 +1481,9 @@ def destroy(scope, *, expected=None, holds_only=False, close=False, record=None)
                           .order_by('pk').values_list('pk', flat=True))
             if scope.kind == WORKSPACE:
                 scope = Scope(WORKSPACE, scope.workspace_id, tuple(sorted(locked)))
+            else:  # and its dictations: an addendum may be worked on still. An addendum before its document, as Sign locks them
+                list(dictation_models.Dictation.objects.select_for_update(of=('self',)).filter(pk__in=dictation_ids(scope))
+                     .order_by(F('adds_to').asc(nulls_last=True), 'pk').values_list('pk', flat=True))
             names = scope_files(scope)
             reasons = refusals(scope, names, holds_only=holds_only)
             if reasons:
@@ -1972,17 +1993,18 @@ def replay(lines, *, execute_it=False, by='', approved_by='', authorization_ref=
     missing = sum(not DisposalEvent.objects.filter(pk=entry['id']).exists() for entry in entries)
     if not execute_it:
         return {'ledger_rows_missing': missing, 'items': items, 'stopped': None}
-    reasons = []  # every entry's refusals first: a replay refuses having changed nothing, or it goes on
+    reasons, going = [], set()  # every entry's refusals first: a replay refuses having changed nothing, or it goes on
     for item in items:
         if not item['needed']:
             continue
         try:
             names = scope_files(item['scope'])
             manifest(names)  # a file that cannot be read refuses here, before any entry is destroyed
-            found = refusals(item['scope'], names, holds_only=True, closed_required=False)
+            found = refusals(item['scope'], names, holds_only=True, closed_required=False, going=going)
         except Refused as exc:
             found = exc.reasons
         reasons += [f'Ledger entry {item["entry"]}: {reason}' for reason in found]
+        going.update(item['scope'].encounter_ids)
     if reasons:
         raise Refused(*reasons)
     with transaction.atomic():

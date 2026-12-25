@@ -29,7 +29,7 @@ from studio import customer, physician_pdf
 from studio import models as house_models
 from studio.fable.document import canonical_text
 
-from . import library, passkeys
+from . import library, passkeys, printzone
 from . import models as dm
 from .agents import note as notes
 from .render import note_document, note_pdf, note_text
@@ -41,6 +41,7 @@ FIELDS = tuple(LABELS)
 DATES = ('date_of_birth', 'date_of_service')
 REQUIRED = ('patient', *DATES)
 CLINICIAN = 'Clinician'  # the signer's line: a surgeon's, a therapist's and a dietitian's note alike
+ADDS_TO = 'Addendum to'  # an addendum's line that names the signed document it adds to
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 FIELD_CHARS, NAME_CHARS = 200, 120
 TYPE_KEYS = ('id', 'name', 'kind', 'coded')  # what the page is told of the type a note is written as
@@ -54,13 +55,14 @@ class Current:
     'failed'; ``asked`` a change the doctor asked for that made no newer draft; ``decided`` what the doctor decided about
     the note against the dictation or a finding, in the sentences the agents are told; ``last`` the highest number a
     finding of this draft has had: a newer check numbers what it raises on from it, so an answer to an older finding, from
-    a page that still shows it, is never one to another."""
+    a page that still shows it, is never one to another. ``adds_to``: an addendum's first document (first_document)."""
     draft: object
     kind: object
     note: dict
     not_said: list
     heard: dict
     fields: dict
+    adds_to: object = None
     changed: dict | None = None
     findings: list = field(default_factory=list)
     decided: list = field(default_factory=list)
@@ -72,7 +74,7 @@ class Current:
 
     @property
     def coded(self) -> bool:
-        return self.draft.answer['type']['coded'] is True
+        return self.adds_to is None and self.draft.answer['type']['coded'] is True
 
     def waiting(self) -> list:
         """The findings the doctor has not answered, as another row of checks keeps them."""
@@ -110,7 +112,10 @@ def heard_type(dictation) -> dict:
 
 
 def kind_of(dictation):
-    """The type ``dictation`` is written as: the library's, or the hearing agent's own for a document no type fits."""
+    """The type ``dictation`` is written as: the library's, the hearing agent's own for a document no type fits, or an
+    addendum."""
+    if dictation.adds_to_id:
+        return library.ADDENDUM
     kind = library.find(dictation.template_id)
     if kind is not None:
         return kind
@@ -120,10 +125,11 @@ def kind_of(dictation):
 
 def read(dictation, draft) -> Current:
     answer = draft.answer
-    made, typed = answer['type'], dictation.typed or {}
-    current = Current(draft=draft, kind=library.find(made['id']) or library.other(made['name'], made['kind']),
-                      note=answer['note'], not_said=answer['not_said'], heard=answer['heard'],
-                      fields={name: tidy(typed.get(name)) for name in FIELDS}, changed=answer.get('changed'))
+    made, typed, first = answer['type'], dictation.typed or {}, first_document(dictation)
+    kind = library.find(made['id']) or library.other(made['name'], made['kind']) if first is None else library.ADDENDUM
+    current = Current(draft=draft, kind=kind, note=answer['note'], not_said=answer['not_said'], heard=answer['heard'],
+                      fields={name: tidy(typed.get(name)) for name in FIELDS}, changed=answer.get('changed'),
+                      adds_to=first)
     for edit in draft.edits.all():
         apply(current, edit.op)
     return current
@@ -140,16 +146,28 @@ def signed(signature):
         return None
 
 
-def field_acts(draft) -> list:
+def field_acts(draft_id) -> list:
     """[(op, who)] of the typed header's edits: a newer draft keeps them."""
-    return [(op, by) for op, by in dm.NoteEdit.objects.filter(draft_id=draft.pk).order_by('id')
+    return [(op, by) for op, by in dm.NoteEdit.objects.filter(draft_id=draft_id).order_by('id')
             .values_list('op', 'created_by_id') if op.get('op') == 'field']
+
+
+def signed_fields(dictation, signature) -> dict:
+    """The typed header of ``dictation`` as ``signature`` signed it, in this release or an earlier one: the form as
+    started with every `field` act of the signed draft applied. Both are append-only, so they read the same at any
+    later time."""
+    fields = {name: str((dictation.typed or {}).get(name, '')) for name in FIELDS}
+    for op, _by in field_acts(signature.draft_id):
+        if op.get('field') in FIELDS:
+            fields[op['field']] = op.get('value', '')
+    return fields
 
 
 def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decided=()):
     """``made`` (agents.note.read_note's, with what else is stored beside the note) kept as the live draft of ``dictation``,
-    which the caller holds locked: the older draft is replaced, and the edits of its typed header go along, as do the
-    findings ``found`` of the note ``before`` that wait on and what the doctor ``decided``."""
+    which the caller holds locked: the older draft is replaced, and the edits of its typed header go along (an addendum's
+    header is its document's), as do the findings ``found`` of the note ``before`` that wait on and what the doctor
+    ``decided``."""
     stored = {'schema': notes.SCHEMA, 'type': {key: getattr(kind, key) for key in (*TYPE_KEYS, 'specialty')}, **made}
     older = dm.NoteDraft.objects.filter(dictation_id=dictation.pk).order_by('-id').first()
     dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(replaced_at=timezone.now())
@@ -157,7 +175,7 @@ def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decid
         dictation=dictation, run=run, transcript=transcript, template_id=kind.id, template_version=kind.version,
         template_sha256=kind.sha256, answer=stored, answer_sha256=hashlib.sha256(json.dumps(
             stored, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest())
-    acts = field_acts(older) if older is not None else []
+    acts = field_acts(older.pk) if older is not None and not dictation.adds_to_id else []  # an addendum's: its document's
     if found or decided:
         acts.append(({'op': 'check', 'state': 'carried', 'decided': list(decided),
                       'findings': notes.carried(found, before.note, made['note'])}, None))
@@ -204,6 +222,14 @@ def apply(current, op) -> None:
             _changed(current, note, {'title': notes.TITLE, 'heading': op.get('section'), 'columns': op.get('section')}
                      .get(act, op.get('id', '')), answers=op.get('finding', ''), columns=act == 'columns')
     current.revision = number
+
+
+def changes_given(current, op) -> bool:
+    """Whether ``op`` would change an addendum's title or its header, which its signed document gives: no such act is
+    taken. One that a release before addenda took is replayed as it stands."""
+    titles = [one['id'] for one in current.findings if one['line'] == notes.TITLE]
+    return current.adds_to is not None and (
+        op['op'] in ('title', 'field') or op.get('as') == 'used' and op.get('id') in titles)
 
 
 def _deleted(section, item) -> str:
@@ -263,6 +289,47 @@ def _changed(current, note, line, *, answers='', columns=False) -> None:
               or about and not (columns and one['do'] == notes.REPLACE)  # a new heading may still replace the one over new columns
               or columns and one['section'] == line and isinstance(one['fix'], list)):  # cells made for the titles as they were
             _withdrawn(one)
+
+
+# --- an addendum (Dictation.adds_to) ----------------------------------------------------------------------------------
+
+def first_locked(pk, workspace_id, author_id):
+    """The document ``pk`` an addendum of this doctor in this practice may add to, locked until the transaction ends:
+    their own, signed, and no addendum itself; None for any other."""
+    return dm.Dictation.objects.select_for_update(of=('self',)).select_related('signature').filter(
+        pk=pk, workspace_id=workspace_id, author_id=author_id, state=dm.Dictation.SIGNED, adds_to__isnull=True).first()
+
+
+def first_document(dictation):
+    """The signature of the signed document the addendum ``dictation`` adds to; None for any other dictation."""
+    return dictation.adds_to.signature if dictation.adds_to_id else None
+
+
+def signed_beside(dictation) -> list:
+    """The signed texts the addendum ``dictation`` is read beside: its document's and the addenda's to it signed by now,
+    oldest first; [] for any other dictation."""
+    first = first_document(dictation)
+    if first is None:
+        return []
+    added = dm.NoteSignature.objects.filter(dictation__adds_to_id=dictation.adds_to_id).order_by('signed_at')
+    return [first.text, *added.values_list('text', flat=True)]
+
+
+def signed_title(signature) -> str:
+    """The title a signed document printed, whichever release signed it: its signed text begins with it."""
+    return signature.text.split('\n', 1)[0]
+
+
+def own_title(dictation) -> str:
+    """The title of the addendum ``dictation``, which the page gives and nobody changes; '' for any other dictation."""
+    first = first_document(dictation)
+    return '' if first is None else f'{library.ADDENDUM.name}: {signed_title(first)}'
+
+
+def named(signature) -> str:
+    """A signed document as an addendum's printed line names it: its title, its reference and when it was signed."""
+    when = printzone.stamp(signature.signed_at)
+    return f'{signed_title(signature)}, {note_document.reference(signature.pk)}, signed {when}'
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------
@@ -377,6 +444,12 @@ def shown(name, value) -> str:
     return value
 
 
+def header(fields) -> list:
+    """The typed header ``fields`` as the page draws them, whether they can be changed or not."""
+    return [{'name': name, 'label': LABELS[name], 'value': fields[name], 'shown': shown(name, fields[name])}
+            for name in FIELDS]
+
+
 def _printed(section) -> dict:
     """A section as it prints: its table, then its lines (agents.note.printed_lines)."""
     numbered, groups = notes.printed_lines(section)
@@ -395,9 +468,10 @@ def composition(current, name) -> dict:
     def if_said(key):
         return [line(key)] if fields[key].strip() else []
 
+    adds_to = [line('addendum_to', ADDS_TO, named(current.adds_to))] if current.adds_to is not None else []
     return {'title': current.note['title'], 'identity': [line('patient'), line('date_of_birth')],
             'header': [line('date_of_service'), *if_said('place_of_service'), line('clinician', CLINICIAN, name),
-                       *if_said('referring_clinician')],
+                       *if_said('referring_clinician'), *adds_to],
             'sections': [_printed(section) for section in current.note['sections']]}
 
 
@@ -406,16 +480,26 @@ def print_name(membership):
     return dm.PrintName.objects.filter(membership_id=membership.pk).order_by('-id').first() if membership else None
 
 
+def practice_details(workspace_id):
+    """The PracticeDetails row in force for the practice (the latest), or None: its name alone prints."""
+    return dm.PracticeDetails.objects.filter(membership__workspace_id=workspace_id).order_by('-id').first()
+
+
+def letterhead(workspace, details) -> dict:
+    """What prints at the top of a document signed with ``details`` in force, as the page shows it."""
+    return {'practice': workspace.name, 'lines': list(note_document.details_lines(details))}
+
+
 # --- the review page ------------------------------------------------------------------------------------------------------
 
-def _remark(current):
+def _remark(current, beside):
     """How the page shows what an agent says beside the note (a finding's sentence, what was not said): naming no vendor or
-    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words, dictated or
-    typed, hold such a name (a Dr. Claude Martin). The note, a finding's correction and the doctor's words are never
-    changed."""
+    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words, dictated, typed
+    or signed ``beside`` this note, hold such a name (a Dr. Claude Martin). The note, a finding's correction and the
+    doctor's words are never changed."""
     own = '\n'.join((current.draft.transcript.text, current.asked, (current.changed or {}).get('asked', ''),
                      *current.fields.values(), *(notes.said(section, item) for section, item in notes.lines(current.note)
-                                                 if item['by'] == notes.DOCTOR)))
+                                                 if item['by'] == notes.DOCTOR), *beside))
     return customer.shown if customer.shown(own) == own else str
 
 
@@ -428,7 +512,8 @@ def _heard(current, name) -> dict:
 
 def _finding(current, one, remark) -> dict:
     """A finding as the page draws it: its correction only while it can be made and changes the note."""
-    fits = not one['answered'] and notes.corrected(current.note, one) is not None
+    fits = not (one['answered'] or changes_given(current, {'op': 'finding', 'id': one['id'], 'as': 'used'})
+                ) and notes.corrected(current.note, one) is not None
     return {**one, 'note': remark(one['note']), 'earlier': one.get('earlier') is True,
             **({} if fits else {'do': '', 'fix': '', 'after': ''})}
 
@@ -438,6 +523,8 @@ def review_payload(dictation) -> dict | None:
     if dictation.state == dm.Dictation.SIGNED:
         signature = dm.NoteSignature.objects.select_related('draft').get(dictation_id=dictation.pk)
         made = signature.draft.answer.get('type') or {'id': signature.draft.template_id}  # an earlier release's has none
+        if dictation.adds_to_id:  # whatever a release before addenda wrote it as
+            made = vars(library.ADDENDUM)
         return {'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': True, 'signature': str(signature.pk),
                 'type': {**{key: made.get(key, '') for key in TYPE_KEYS}, 'coded': made.get('coded') is True}}
     draft = live_draft(dictation)
@@ -450,22 +537,24 @@ def review_payload(dictation) -> dict | None:
     name = row.name if row is not None else ''
     asks = passkeys.asked(membership.user) if membership is not None else ''
     still = open_items(current, name, membership.user.get_username() if membership is not None else '', asks)
-    kind, heard = draft.answer['type'], heard_type(dictation)
+    kind, heard = draft.answer['type'] if current.adds_to is None else vars(current.kind), heard_type(dictation)
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
-    remark = _remark(current)
+    remark = _remark(current, signed_beside(dictation))
+    details = practice_details(dictation.workspace_id)
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,
         'revision': current.revision,
         'type': {**{key: kind[key] for key in TYPE_KEYS}, 'auto': auto, 'sure': not auto or heard.get('sure') is True},
         'print_name': name, 'clinician': CLINICIAN,
-        'fields': [{'name': key, 'label': LABELS[key], 'value': current.fields[key], 'required': key in REQUIRED,
-                    'shown': shown(key, current.fields[key]), 'problem': field_problem(key, current.fields[key]),
-                    **_heard(current, key)} for key in FIELDS],
+        'adds_to': None if current.adds_to is None else {'label': ADDS_TO, 'text': named(current.adds_to)},
+        'fields': [{**one, 'required': one['name'] in REQUIRED, 'problem': field_problem(one['name'], one['value']),
+                    **_heard(current, one['name'])} for one in header(current.fields)],
         'note': {**current.note, 'sections': [{**section, 'heading': note_document.capitals(section['title'])}
                                               for section in current.note['sections']]},
         'by_hand': draft.answer.get('by_hand') is True,
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
                   'findings': [_finding(current, one, remark) for one in current.findings]},
-        'open': still, 'can_sign': not still, 'passkey': asks,
-        'shown_sha256': '' if still else note_text.shown_digest(composition(current, name))}
+        'open': still, 'can_sign': not still, 'passkey': asks, 'letterhead': letterhead(dictation.workspace, details),
+        'shown_sha256': '' if still else note_text.shown_digest(composition(current, name),
+                                                                note_document.details_lines(details))}

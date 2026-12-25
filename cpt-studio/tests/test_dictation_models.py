@@ -29,10 +29,11 @@ from studio.models import ImmutableModel
 from tests import dictation_support as ds
 
 CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link',
-         '0007_choose_mode', '0008_recording_key', '0009_signature_passkey']
+         '0007_choose_mode', '0008_recording_key', '0009_signature_passkey', '0010_dictation_adds_to',
+         '0011_practice_details']
 APPEND_ONLY = {'DictationAccess', 'DictationHold', 'DictationHoldRelease', 'TranscriptVersion', 'NoteEdit',
                'NoteDecision', 'PrintName', 'NoteSignature', 'NoteFile', 'DictationLink', 'VendorCopyDeletion',
-               'VendorCopyDeletionDone', 'RecordingKey'}
+               'VendorCopyDeletionDone', 'RecordingKey', 'PracticeDetails'}
 MUTABLE = {'Dictation', 'AudioSegment', 'DictationJob', 'DictationRun', 'NoteDraft'}
 UUID_KEYS = {'Dictation', 'DictationRun', 'NoteSignature', 'NoteFile'}
 MIGRATIONS = Path(__file__).resolve().parent.parent / 'dictation' / 'migrations'
@@ -43,7 +44,7 @@ def dictation_models():
 
 
 class MigrationChainTests(TestCase):
-    def test_the_chain_is_the_planned_eight_on_studio_0028(self):
+    def test_the_chain_is_the_planned_one_on_studio_0028(self):
         files = sorted(path.stem for path in MIGRATIONS.glob('0*.py'))
         self.assertEqual(files, CHAIN)
         loader = MigrationLoader(None, ignore_no_migrations=True)
@@ -182,6 +183,7 @@ class ImmutableRowTests(TestCase):
             'VendorCopyDeletion': queue,
             'VendorCopyDeletionDone': dm.VendorCopyDeletionDone.objects.create(queue=queue, http_status=200),
             'RecordingKey': dm.RecordingKey.objects.create(dictation=self.dictation, wrapped_key=b'synthetic'),
+            'PracticeDetails': ds.practice_details(signature.print_name.membership, phone='555 0100'),
         }
 
     def test_an_orm_update_or_delete_raises_and_one_raw_statement_deletes(self):
@@ -233,10 +235,11 @@ class ChooseModeTests(TestCase):
         auto = ds.dictation(self.membership)
         dm.Dictation.objects.filter(pk=auto.pk).update(choose_mode=dm.Dictation.AUTO)
         self.assertEqual(dm.Dictation.objects.get(pk=auto.pk).choose_mode, dm.Dictation.AUTO)
-        # an older release's insert names no mode (it knows no such column): the database's own default answers
+        # an older release's insert names no mode and no document it adds to (it knows no such column): the database's
+        # own default answers, and the row adds to none
         quote = connection.ops.quote_name
         columns = [quote(field.column) for field in dm.Dictation._meta.concrete_fields
-                   if field.name not in ('id', 'client_key', 'choose_mode')]
+                   if field.name not in ('id', 'client_key', 'choose_mode', 'adds_to')]
         copy_id = uuid.uuid4()
         with connection.cursor() as cursor:
             cursor.execute(f'INSERT INTO {quote(dm.Dictation._meta.db_table)} (id, client_key, {", ".join(columns)}) '
@@ -246,7 +249,8 @@ class ChooseModeTests(TestCase):
             cursor.execute('SELECT is_nullable, column_default FROM information_schema.columns '
                            'WHERE table_name = %s AND column_name = %s', [dm.Dictation._meta.db_table, 'choose_mode'])
             column = cursor.fetchone()
-        self.assertEqual(dm.Dictation.objects.get(pk=copy_id).choose_mode, dm.Dictation.DOCTOR)
+        copied = dm.Dictation.objects.get(pk=copy_id)
+        self.assertEqual((copied.choose_mode, copied.adds_to_id), (dm.Dictation.DOCTOR, None))
         self.assertEqual(column, ('NO', "'doctor'::character varying"), 'NOT NULL, its default the database\'s')
 
     def test_the_new_state_kind_purpose_and_modes_fit_their_columns(self):
