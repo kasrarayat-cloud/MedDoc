@@ -161,10 +161,10 @@ class SealedReportTests(ReportCase):
         keys = list(models.FileKey.objects.values())  # the document's own: it was stored sealed
         for text in (None, 'not base64!'):
             self.kek(text)
-            for kind, fmt, sentence in (('draft', 'pdf', exports.PDF_NOT_MADE), ('approved', 'xlsx', exports.XLSX_NOT_MADE)):
+            for kind, fmt in (('draft', 'pdf'), ('approved', 'xlsx')):
                 with self.subTest(kek=text, fmt=fmt), self.assertLogs('studio.exports', 'ERROR') as logged:
                     refused = self.export(kind, fmt)
-                self.assertEqual((refused.status_code, refused.json()['error']), (503, sentence))
+                self.assertEqual((refused.status_code, refused.json()['error']), (503, exports.NOT_MADE_NOW))
                 self.assertIn('StoreKeyUnavailable', logged.output[0])
         self.assertFalse(Export.objects.exists())
         self.assertEqual(list(models.FileKey.objects.values()), keys)

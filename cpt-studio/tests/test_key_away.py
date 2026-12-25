@@ -68,9 +68,9 @@ class KeyAwayCase(Sealing, r.CustomerCase, ReviewCase):
             'file': SimpleUploadedFile('synthetic.pdf', f.PDF_BYTES + os.urandom(8).hex().encode('ascii')),
             'synthetic_attestation': 'yes', 'insurance': 'medicare', **(more or {'service_date': '2026-11-02'})})
 
-    def report(self, encounter):
+    def report(self, encounter, kind='draft', fmt='pdf'):
         return self.member.post(f'/api/encounters/{encounter.pk}/reports', json.dumps(
-            {'kind': 'draft', 'fmt': 'pdf', 'round': 1}), content_type='application/json')
+            {'kind': kind, 'fmt': fmt, 'round': 1}), content_type='application/json')
 
     def segment(self, dictation):
         return self.doctor.post(f'/api/dictations/{dictation.pk}/segments', speech.pcm(1600),
@@ -85,8 +85,8 @@ class KeyAwayCase(Sealing, r.CustomerCase, ReviewCase):
 class WebTests(KeyAwayCase):
     def test_every_answer_says_to_try_again_and_nothing_against_the_file(self):
         coded, unreported = self.done(), self.done()
-        made = self.report(coded)
-        self.assertEqual(made.status_code, 201, made.content)
+        made, approved = self.report(coded), self.decide(unreported, 'L1', '45385', 'approve')
+        self.assertEqual((made.status_code, approved.status_code), (201, 201), (made.content, approved.content))
         to_sign, signed = self.in_review(), self.in_review()
         shown, drawn = self.review(to_sign)['shown_sha256'], self.drawn(to_sign)
         with self.captureOnCommitCallbacks(execute=True):
@@ -105,6 +105,7 @@ class WebTests(KeyAwayCase):
                 'a document downloaded': self.member.get(f'{document}/original'),
                 'a dictated document downloaded': self.doctor.get(f'/api/encounters/{dictated.pk}/original'),
                 'a report made': self.report(unreported),
+                'an Excel file made': self.report(unreported, 'approved', 'xlsx'),
                 'a report downloaded': self.member.get(made.json()['download_url']),
                 'a bundle': self.member.get(f'{document}/bundle'),
                 'a piece of a recording': self.segment(recording),
@@ -116,7 +117,8 @@ class WebTests(KeyAwayCase):
             'a document in the page': (409, NOT_NOW), 'a document downloaded': (409, NOT_NOW),
             'a dictated document downloaded': (409, NOT_NOW), 'a report downloaded': (409, NOT_NOW),
             'a bundle': (409, NOT_NOW),
-            'a report made': (503, 'The PDF could not be made. Nothing was saved. Try again.'),
+            **dict.fromkeys(('a report made', 'an Excel file made'),
+                            (503, 'The file cannot be made right now. Nothing was saved. Try again later.')),
             'a piece of a recording': (503, 'This piece of the recording could not be stored. Try again.'),
             'a recording played': (409, 'The recording could not be read. Try again later.'),
             'a signature': (503, 'The document could not be printed and sent for coding, so nothing was signed. '
@@ -144,7 +146,8 @@ class WebTests(KeyAwayCase):
         self.kek(self.right)
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual({place: answer.status_code for place, answer in answers().items()}, {
-                **dict.fromkeys(said, 200), 'an upload': 201, 'a report made': 201, 'a piece of a recording': 201})
+                **dict.fromkeys(said, 200), 'an upload': 201, 'a report made': 201, 'an Excel file made': 201,
+                'a piece of a recording': 201})
 
     def stored(self):
         """Every stored file's name, documents' and dictations'."""

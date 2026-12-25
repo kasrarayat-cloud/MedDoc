@@ -998,7 +998,9 @@ review has changed. Reload to see the latest.", `details` empty - checked before
 downloads a round its member did not see); `409` with `details.blockers` when the export is not available yet; `503`
 "The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made, and "The Excel file could not be
 made for this coding review. Nothing was saved. The approved PDF lists the same codes." when the Excel file cannot be
-(the same saved state refuses it again, so it invites no retry): nothing is stored and no audit row is written.
+(the same saved state refuses it again, so it invites no retry), and "The file cannot be made right now. Nothing was
+saved. Try again later." for either while the key of the stored files is away: nothing is stored and no audit row is
+written.
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
