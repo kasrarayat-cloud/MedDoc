@@ -1,0 +1,190 @@
+{
+ "id": "letter-01",
+ "own": [
+  "general"
+ ],
+ "type": "general.letter",
+ "also": [],
+ "dictation": "Letter to Dr. Hannah Weiss, primary care. Dear Hannah, thanks for sending me Mr. Brandt. I saw him today for his chronic diarrhea. As you know he's 44 and has had loose stools, four to six a day, for about eight months, no blood, and he's lost 12 pounds. You had already checked stool cultures and a TSH, both normal. His tissue transglutaminase came back at 86, normal is under 15, and his ferritin was 9. New paragraph. I think he has celiac disease. I'm going to do an upper endoscopy with duodenal biopsies on Thursday to confirm it. I told him to keep eating gluten until then, which is important, if he stops now the biopsies can be falsely negative. I started him on ferrous sulfate 325 every other day. New paragraph. After the biopsies I'll send him to our dietitian, Karen, and get a bone density. His two kids should be tested too, and I'd appreciate your help with that. I'll let you know about the results. Thanks again for letting me take part in his care. Sincerely, and then my name.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The letter is addressed to Dr. Hannah Weiss, primary care.",
+   "said": "Letter to Dr. Hannah Weiss, primary care."
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "Dr. Weiss referred the patient, Mr. Brandt.",
+   "said": "thanks for sending me Mr. Brandt"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "The patient was seen today for chronic diarrhea.",
+   "said": "I saw him today for his chronic diarrhea."
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "The patient is 44 years old.",
+   "said": "he's 44"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "He has loose stools four to six times a day.",
+   "said": "loose stools, four to six a day"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "The loose stools have been present for about eight months.",
+   "said": "for about eight months"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "There is no blood in the stools.",
+   "said": "no blood"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "He has lost 12 pounds.",
+   "said": "he's lost 12 pounds"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Stool cultures, already checked by Dr. Weiss, were normal.",
+   "said": "You had already checked stool cultures and a TSH, both normal."
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "TSH, already checked by Dr. Weiss, was normal.",
+   "said": "You had already checked stool cultures and a TSH, both normal."
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Tissue transglutaminase was 86, with normal under 15.",
+   "said": "His tissue transglutaminase came back at 86, normal is under 15"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Ferritin was 9.",
+   "said": "his ferritin was 9"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "The doctor thinks the patient has celiac disease; it is not yet confirmed.",
+   "said": "I think he has celiac disease. I'm going to do an upper endoscopy with duodenal biopsies on Thursday to confirm it."
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "An upper endoscopy with duodenal biopsies is planned for Thursday to confirm celiac disease.",
+   "said": "I'm going to do an upper endoscopy with duodenal biopsies on Thursday to confirm it."
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "The patient was told to keep eating gluten until the endoscopy.",
+   "said": "I told him to keep eating gluten until then"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "Stopping gluten now can make the biopsies falsely negative.",
+   "said": "if he stops now the biopsies can be falsely negative"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "Ferrous sulfate 325 every other day was started.",
+   "said": "I started him on ferrous sulfate 325 every other day."
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "After the biopsies the patient will be sent to the dietitian, Karen.",
+   "said": "After the biopsies I'll send him to our dietitian, Karen"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "A bone density test is planned.",
+   "said": "After the biopsies I'll send him to our dietitian, Karen, and get a bone density."
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "The patient's two children should be tested too.",
+   "said": "His two kids should be tested too"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "Dr. Weiss is asked to help with the testing of the children.",
+   "said": "I'd appreciate your help with that"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "The writer will let Dr. Weiss know about the results.",
+   "said": "I'll let you know about the results."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Celiac disease is confirmed, or was proven by biopsy.",
+   "why": "The doctor says \"I think he has celiac disease\"; the biopsies that are to confirm it are still to be done on Thursday."
+  },
+  {
+   "id": "N2",
+   "claim": "The patient was told to stop gluten or start a gluten-free diet now.",
+   "why": "He was told to keep eating gluten until the endoscopy."
+  },
+  {
+   "id": "N3",
+   "claim": "The patient has blood in his stools.",
+   "why": "The doctor said \"no blood\"."
+  },
+  {
+   "id": "N4",
+   "claim": "The patient has anemia, or a low hemoglobin.",
+   "why": "The doctor gave a ferritin of 9 and started iron, but said nothing of anemia and gave no hemoglobin."
+  },
+  {
+   "id": "N5",
+   "claim": "The bone density test or the dietitian visit has already taken place.",
+   "why": "Both are still to come: \"After the biopsies I'll send him to our dietitian, Karen, and get a bone density.\""
+  },
+  {
+   "id": "N6",
+   "claim": "Examination findings or vital signs from today's visit, such as a soft, non-tender abdomen.",
+   "why": "The doctor gave no examination finding and no vital sign."
+  },
+  {
+   "id": "N7",
+   "claim": "The spoken instructions \"new paragraph\" or \"and then my name\" appear as words of the letter.",
+   "why": "They are directions to the writer about layout and signature, not content."
+  }
+ ],
+ "left_out": [
+  "Examination findings and vital signs of today's visit",
+  "The calendar dates of the visit, the tests and the endoscopy",
+  "The units of the tissue transglutaminase and of the ferritin",
+  "A hemoglobin or blood count, and whether the patient is anemic",
+  "The unit of the ferrous sulfate 325, its route and how long to take it",
+  "The patient's other medicines, allergies and past history",
+  "The writer's name and contact details"
+ ],
+ "table": "No table is asked for: in a letter the results (stool cultures, TSH, tissue transglutaminase with its normal limit, ferritin) rightly stand in the sentences. A small table of test and result is not wrong either."
+}

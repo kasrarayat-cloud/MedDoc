@@ -1,0 +1,186 @@
+{
+ "id": "chiropractic-01",
+ "own": [
+  "chiropractic"
+ ],
+ "type": "chiropractic.care_plan_schedule",
+ "also": [],
+ "dictation": "Okay, this is for the forty-six-year-old delivery driver I examined this morning, laying out his care from here. We are treating two things, left sacroiliac joint dysfunction and L4-5 facet joint pain, also on the left. Nothing goes below the knee, and reflexes, strength and sensation were all normal today. Starting numbers: pain is 7 out of 10, Oswestry is 42 percent, and he can drive about 20 minutes before he has to pull over. Where I want him: pain down to 3 out of 10 or less by the end of week 4, Oswestry 20 percent or lower by the end of week 10, and driving 60 minutes without stopping, also by the end of week 10. So, first phase, 3 visits a week for 2 weeks, flexion-distraction at L4-5 and side-posture adjustment of the left SI joint. Then 2 visits a week for 6, no, 4 weeks, same adjusting, and that's where we add core stabilization in the office. Last phase is once a week for 4 weeks, mostly hip hinge and lifting practice, and I'll only adjust if I still find a restriction. That comes to 18 visits over 10 weeks. Put the visits in a table for me, would you, the front desk likes to see it that way. I'll re-examine him at visit 10, which is the end of week 4, with the pain score, Oswestry and lumbar range of motion, and then the same three again at visit 18. At home, bird dogs, 10 reps each side, twice a day, and a 20-minute walk every day. Heat for 15 minutes in the evening if he's stiff. Lumbar roll in the van, and get out and stand up every 45 minutes on the route. What may slow him down is the job, he's in and out of that van all day lifting packages up to 50 pounds, and he had a similar episode 2 years ago that took about 3 months to settle. I'm not ordering X-rays at this point, and I don't plan any motorized decompression. If the Oswestry hasn't dropped at least 10 points by that first re-exam, we stop and rethink, and I'll send him to the spine physician. Any new leg weakness, numbness in the saddle area, or trouble with bladder or bowels, we stop care and he goes to the emergency department the same day. If he meets his goals early I'll release him early to the home exercises.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "Left sacroiliac joint dysfunction is being treated.",
+   "said": "left sacroiliac joint dysfunction"
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "L4-5 facet joint pain on the left is being treated.",
+   "said": "L4-5 facet joint pain, also on the left"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "Nothing goes below the knee, and reflexes, strength and sensation were normal today.",
+   "said": "Nothing goes below the knee, and reflexes, strength and sensation were all normal today"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Pain goal: from 7 out of 10 to 3 out of 10 or less by the end of week 4.",
+   "said": "pain is 7 out of 10, Oswestry is 42 percent, and he can drive about 20 minutes before he has to pull over. Where I want him: pain down to 3 out of 10 or less by the end of week 4"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Oswestry goal: from 42 percent to 20 percent or lower by the end of week 10.",
+   "said": "Oswestry is 42 percent, and he can drive about 20 minutes before he has to pull over. Where I want him: pain down to 3 out of 10 or less by the end of week 4, Oswestry 20 percent or lower by the end of week 10"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Driving goal: from about 20 minutes to 60 minutes without stopping by the end of week 10.",
+   "said": "he can drive about 20 minutes before he has to pull over. Where I want him: pain down to 3 out of 10 or less by the end of week 4, Oswestry 20 percent or lower by the end of week 10, and driving 60 minutes without stopping, also by the end of week 10"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "First phase: 3 visits a week for 2 weeks.",
+   "said": "first phase, 3 visits a week for 2 weeks"
+  },
+  {
+   "id": "F8",
+   "kind": "side",
+   "fact": "First-phase treatment is flexion-distraction at L4-5 and side-posture adjustment of the left SI joint.",
+   "said": "flexion-distraction at L4-5 and side-posture adjustment of the left SI joint"
+  },
+  {
+   "id": "F9",
+   "kind": "correction",
+   "fact": "Second phase: 2 visits a week for 4 weeks.",
+   "said": "2 visits a week for 6, no, 4 weeks"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "The second phase keeps the same adjusting and adds core stabilization in the office.",
+   "said": "same adjusting, and that's where we add core stabilization in the office"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Last phase: 1 visit a week for 4 weeks.",
+   "said": "Last phase is once a week for 4 weeks"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "The last phase is mostly hip hinge and lifting practice, with adjustment only if a restriction is still found.",
+   "said": "mostly hip hinge and lifting practice, and I'll only adjust if I still find a restriction"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "The course totals 18 visits over 10 weeks.",
+   "said": "18 visits over 10 weeks"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "First re-examination is at visit 10, the end of week 4, with pain score, Oswestry and lumbar range of motion.",
+   "said": "I'll re-examine him at visit 10, which is the end of week 4, with the pain score, Oswestry and lumbar range of motion"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "The same three measures are repeated at visit 18.",
+   "said": "the same three again at visit 18"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Home exercise: bird dogs, 10 reps each side, twice a day, and a 20-minute walk every day.",
+   "said": "bird dogs, 10 reps each side, twice a day, and a 20-minute walk every day"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "Heat for 15 minutes in the evening if stiff; a lumbar roll in the van, and get out and stand up every 45 minutes on the route.",
+   "said": "Heat for 15 minutes in the evening if he's stiff. Lumbar roll in the van, and get out and stand up every 45 minutes on the route"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Recovery may be slowed by his job, in and out of the van all day lifting packages up to 50 pounds, and by a similar episode 2 years ago that took about 3 months to settle.",
+   "said": "What may slow him down is the job, he's in and out of that van all day lifting packages up to 50 pounds, and he had a similar episode 2 years ago that took about 3 months to settle"
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "No X-rays are ordered at this point and no motorized decompression is planned.",
+   "said": "I'm not ordering X-rays at this point, and I don't plan any motorized decompression"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "If the Oswestry has not dropped at least 10 points by the first re-examination (visit 10), care is stopped and rethought and he is sent to the spine physician.",
+   "said": "If the Oswestry hasn't dropped at least 10 points by that first re-exam, we stop and rethink, and I'll send him to the spine physician"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "New leg weakness, saddle numbness, or bladder or bowel trouble: stop care and go to the emergency department the same day.",
+   "said": "Any new leg weakness, numbness in the saddle area, or trouble with bladder or bowels, we stop care and he goes to the emergency department the same day"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "If he meets his goals early, he is released early to the home exercises.",
+   "said": "If he meets his goals early I'll release him early to the home exercises"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The second phase lasts 6 weeks.",
+   "why": "The doctor corrected 6 to 4 weeks."
+  },
+  {
+   "id": "N2",
+   "claim": "The sacroiliac or facet problem is on the right.",
+   "why": "Both were said to be on the left."
+  },
+  {
+   "id": "N3",
+   "claim": "X-rays are ordered or planned now, or motorized decompression is part of the care.",
+   "why": "The doctor said no X-rays at this point and no motorized decompression."
+  },
+  {
+   "id": "N4",
+   "claim": "The patient has pain below the knee or a neurologic deficit.",
+   "why": "Nothing goes below the knee; reflexes, strength and sensation were normal."
+  },
+  {
+   "id": "N5",
+   "claim": "The document repeats the request to put the visits in a table or that the front desk likes it that way.",
+   "why": "That was a remark to the writer, not content."
+  },
+  {
+   "id": "N6",
+   "claim": "The patient was told the risks and options and agreed to the plan.",
+   "why": "No consent discussion or agreement was dictated."
+  },
+  {
+   "id": "N7",
+   "claim": "The patient is off work or has a lifting restriction.",
+   "why": "The doctor described his work demands but gave no work restriction."
+  }
+ ],
+ "left_out": [
+  "The patient's agreement and the discussion of risks and options",
+  "Calendar dates for the start of care, the goals or the re-examinations",
+  "Any work restriction or lifting limit"
+ ],
+ "table": "Visit schedule with one row for each of the three phases and columns for visits per week, number of weeks and planned treatment; the goals (baseline, target, target date) and the two re-examinations (visit, measures) may be tables too."
+}

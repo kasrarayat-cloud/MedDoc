@@ -1,0 +1,188 @@
+{
+ "id": "pediatrics-01",
+ "own": [
+  "pediatrics"
+ ],
+ "type": "pediatrics.well_child_visit",
+ "also": [],
+ "dictation": "Okay, this is a 12-month-old girl here with her mother for her one-year checkup. Mom's main question is about milk. She went to whole milk at 11 months and she's taking about 30 ounces a day, all from a bottle, including one overnight. Picky with meat, does fine with fruit, pasta and yogurt. She's had peanut butter and egg without any reaction. Stools are soft, once a day. Since we last saw her she had one right ear infection, treated with amoxicillin, finished 3 weeks ago, and no emergency visits. Weight today 9.4 kilos, that's the 65th percentile, length 75 centimeters, also 65th, head 45.2 centimeters, 60th. Tracking nicely on all three. Developmentally she pulls to stand, cruises, not walking on her own yet. Good pincer grasp, waves bye-bye, says mama and dada and means it. On exam she's alert, a little pale. Red reflex present both eyes. Right eardrum has some clear fluid behind it, not red, not bulging. Left one's normal. Six teeth, no decay. Can somebody get her that sticker before she eats the paper, thank you. Heart regular, no murmur. Lungs clear. Belly soft, no big liver or spleen. Hips open evenly. Finger-stick hemoglobin is 10.4, so that's low, and her lead was less than 3.3 micrograms per deciliter, which is fine. So, healthy girl, growing and developing normally, with a mild anemia that I think is iron deficiency from all that milk. Starting ferrous sulfate drops, the 15 milligrams of iron per milliliter ones, 1 milliliter, no, 2 milliliters by mouth once a day, between meals and not with milk. Cut milk to 16 ounces a day, get rid of the bottle, everything in a cup, and push meat, beans and fortified cereal. Repeat the hemoglobin in 4 weeks. The ear fluid is just left over from the infection, no antibiotic, I'll look again at the next checkup. Shots today, first MMR, under the skin, left thigh, first varicella, under the skin, right thigh, and first hepatitis A, in the muscle, right thigh. Mom didn't want a fourth needle today so the pneumococcal booster waits until 15 months. We put fluoride varnish on. Talked about staying rear-facing in the car seat, and locking up medicines, the iron drops especially. Back at 15 months for the next checkup.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "12-month-old girl, brought by her mother",
+   "said": "12-month-old girl here with her mother"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Drinks about 30 ounces of whole milk a day, from a bottle, including one overnight",
+   "said": "She went to whole milk at 11 months and she's taking about 30 ounces a day, all from a bottle, including one overnight"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "Has eaten peanut butter and egg without a reaction",
+   "said": "peanut butter and egg without any reaction"
+  },
+  {
+   "id": "F4",
+   "kind": "side",
+   "fact": "One right ear infection since the last visit, treated with amoxicillin, finished 3 weeks ago",
+   "said": "one right ear infection, treated with amoxicillin, finished 3 weeks ago"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Weight 9.4 kg, 65th percentile",
+   "said": "Weight today 9.4 kilos, that's the 65th percentile"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Length 75 cm, 65th percentile",
+   "said": "length 75 centimeters, also 65th"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Head circumference 45.2 cm, 60th percentile",
+   "said": "head 45.2 centimeters, 60th"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "Pulls to stand and cruises, not yet walking on her own; good pincer grasp, waves bye-bye, says mama and dada with meaning",
+   "said": "pulls to stand, cruises, not walking on her own yet. Good pincer grasp, waves bye-bye, says mama and dada and means it"
+  },
+  {
+   "id": "F9",
+   "kind": "plain",
+   "fact": "Alert and a little pale on examination",
+   "said": "On exam she's alert, a little pale"
+  },
+  {
+   "id": "F10",
+   "kind": "side",
+   "fact": "Clear fluid behind the right eardrum, which is not red and not bulging; left eardrum normal",
+   "said": "Right eardrum has some clear fluid behind it, not red, not bulging. Left one's normal."
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "Finger-stick hemoglobin 10.4, low",
+   "said": "Finger-stick hemoglobin is 10.4, so that's low"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "Lead less than 3.3 micrograms per deciliter, acceptable",
+   "said": "lead was less than 3.3 micrograms per deciliter, which is fine"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "Mild anemia, thought to be iron deficiency from high milk intake",
+   "said": "a mild anemia that I think is iron deficiency from all that milk"
+  },
+  {
+   "id": "F14",
+   "kind": "correction",
+   "fact": "Ferrous sulfate drops, 15 mg of iron per mL, 2 mL by mouth once a day, between meals and not with milk",
+   "said": "the 15 milligrams of iron per milliliter ones, 1 milliliter, no, 2 milliliters by mouth once a day, between meals and not with milk"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Reduce milk to 16 ounces a day and replace the bottle with a cup",
+   "said": "Cut milk to 16 ounces a day, get rid of the bottle, everything in a cup"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Repeat hemoglobin in 4 weeks",
+   "said": "Repeat the hemoglobin in 4 weeks"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "Ear fluid is left over from the infection: no antibiotic, look again at the next checkup",
+   "said": "The ear fluid is just left over from the infection, no antibiotic, I'll look again at the next checkup"
+  },
+  {
+   "id": "F18",
+   "kind": "table",
+   "fact": "First MMR given today, under the skin (subcutaneous), left thigh",
+   "said": "first MMR, under the skin, left thigh"
+  },
+  {
+   "id": "F19",
+   "kind": "table",
+   "fact": "First varicella (subcutaneous) and first hepatitis A (intramuscular) given today, both in the right thigh",
+   "said": "first varicella, under the skin, right thigh, and first hepatitis A, in the muscle, right thigh"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Pneumococcal booster postponed to 15 months because the mother did not want a fourth injection today",
+   "said": "Mom didn't want a fourth needle today so the pneumococcal booster waits until 15 months"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "Fluoride varnish applied today",
+   "said": "We put fluoride varnish on"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "Next checkup at 15 months",
+   "said": "Back at 15 months for the next checkup"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The iron drops are 1 mL a day",
+   "why": "Corrected at once to 2 milliliters"
+  },
+  {
+   "id": "N2",
+   "claim": "The fluid is behind the left eardrum, or the left ear had the infection",
+   "why": "Both are said of the right ear; the left eardrum is normal"
+  },
+  {
+   "id": "N3",
+   "claim": "The pneumococcal vaccine was given today",
+   "why": "It was postponed to 15 months"
+  },
+  {
+   "id": "N4",
+   "claim": "She has no known drug allergies, or a drug allergy is named",
+   "why": "Drug allergies were not mentioned; only peanut butter and egg were said to cause no reaction"
+  },
+  {
+   "id": "N5",
+   "claim": "The note mentions the sticker or the child eating the paper",
+   "why": "A remark to somebody in the room, not part of the record"
+  },
+  {
+   "id": "N6",
+   "claim": "A temperature, heart rate or other vital sign is given a value",
+   "why": "Only weight, length and head size were dictated"
+  },
+  {
+   "id": "N7",
+   "claim": "A lot number or manufacturer is given for a vaccine, or a named developmental screening tool with a score",
+   "why": "None was dictated"
+  }
+ ],
+ "left_out": [
+  "Drug allergies, or the statement that there are none",
+  "Temperature, heart rate and breathing rate",
+  "Vaccine manufacturers and lot numbers",
+  "A named developmental screening tool with its score",
+  "Sleep"
+ ],
+ "table": "The growth (weight, length and head size, with value and percentile) and the vaccines given today (MMR, varicella and hepatitis A, with dose number, site and route) may each stand in a table, one row each; a sentence or a list that gives the same is just as right. The hemoglobin and lead results may also stand in a screening table, and the iron drops in a medicine table."
+}

@@ -1,0 +1,470 @@
+{
+ "id": "neuro-01",
+ "item": "neuro-01",
+ "type": "neurosurgery.new_patient_visit",
+ "document": {
+  "title": "Neurosurgery New Patient Consultation",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Reason for Visit and Referral",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "The patient is a 52-year-old roofer referred by Dr. Kim for low back and left leg pain of five months' duration.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "History of Present Illness",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N2",
+      "text": "The pain started after lifting a bundle of shingles.",
+      "para": false
+     },
+     {
+      "id": "N3",
+      "text": "It runs from the buttock down the back of the left thigh to the outside of the foot, is 8 out of 10 at worst, and is worse with sitting.",
+      "para": false
+     },
+     {
+      "id": "N4",
+      "text": "He has numbness in the little toe.",
+      "para": false
+     },
+     {
+      "id": "N5",
+      "text": "He has not noticed any weakness and reports no bowel or bladder trouble.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "Previous Treatment",
+    "as": "table",
+    "columns": [
+     "Treatment",
+     "Dose or frequency",
+     "Dates or length",
+     "Response"
+    ],
+    "rows": [
+     {
+      "id": "N6",
+      "cells": [
+       "Physical therapy",
+       "",
+       "Eight weeks",
+       ""
+      ]
+     },
+     {
+      "id": "N7",
+      "cells": [
+       "Ibuprofen",
+       "600 three times a day",
+       "",
+       ""
+      ]
+     },
+     {
+      "id": "N8",
+      "cells": [
+       "Gabapentin",
+       "300 at night",
+       "",
+       ""
+      ]
+     },
+     {
+      "id": "N9",
+      "cells": [
+       "Epidural injection",
+       "One",
+       "October 3rd",
+       "Helped for about ten days"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T4",
+    "title": "Past Medical and Surgical History",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N10",
+      "text": "Past medical history is significant for high blood pressure.",
+      "para": false
+     },
+     {
+      "id": "N11",
+      "text": "Past surgical history includes an appendectomy in 2009.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T5",
+    "title": "Medications",
+    "as": "table",
+    "columns": [
+     "Medication",
+     "Dose",
+     "How often"
+    ],
+    "rows": [
+     {
+      "id": "N12",
+      "cells": [
+       "Lisinopril",
+       "20",
+       "Daily"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T6",
+    "title": "Allergies",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N13",
+      "text": "No drug allergies.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T7",
+    "title": "Social History",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N14",
+      "text": "He smokes half a pack a day.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T8",
+    "title": "Neurological Examination",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N15",
+      "text": "Sensation is decreased along the lateral left foot.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T9",
+    "title": "Strength",
+    "as": "table",
+    "columns": [
+     "Muscle",
+     "Right",
+     "Left"
+    ],
+    "rows": [
+     {
+      "id": "N16",
+      "cells": [
+       "Gastrocnemius",
+       "5/5",
+       "4+"
+      ]
+     },
+     {
+      "id": "N17",
+      "cells": [
+       "All others",
+       "5/5",
+       "5/5"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T10",
+    "title": "Reflexes",
+    "as": "table",
+    "columns": [
+     "Reflex",
+     "Right",
+     "Left"
+    ],
+    "rows": [
+     {
+      "id": "N18",
+      "cells": [
+       "Ankle jerk",
+       "2+",
+       "Absent"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T11",
+    "title": "Spine Examination",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N19",
+      "text": "Straight leg raise is positive on the left at 40 degrees.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T12",
+    "title": "Imaging",
+    "as": "table",
+    "columns": [
+     "Level",
+     "Disc and facets",
+     "Canal and foramina",
+     "Nerve root"
+    ],
+    "rows": [
+     {
+      "id": "N20",
+      "cells": [
+       "L3-4",
+       "Mild facet change",
+       "No stenosis",
+       ""
+      ]
+     },
+     {
+      "id": "N21",
+      "cells": [
+       "L4-5",
+       "Small central bulge",
+       "Mild canal narrowing, foramina open",
+       ""
+      ]
+     },
+     {
+      "id": "N22",
+      "cells": [
+       "L5-S1",
+       "Large left paracentral disc extrusion, 7 mm",
+       "",
+       "Left S1 root compressed"
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "N23",
+      "text": "MRI from November 12th, personally reviewed.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T13",
+    "title": "Assessment",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N24",
+      "text": "Left S1 radiculopathy from an L5-S1 disc herniation, failed conservative care.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T14",
+    "title": "Plan",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N25",
+      "text": "Another injection versus surgery was discussed, and he wants surgery.",
+      "para": false
+     },
+     {
+      "id": "N26",
+      "text": "Right L5-S1 microdiscectomy as an outpatient.",
+      "para": false
+     },
+     {
+      "id": "N27",
+      "text": "Risks discussed: infection, bleeding, nerve injury, CSF leak, and recurrence of about 5 to 10 percent.",
+      "para": false
+     },
+     {
+      "id": "N28",
+      "text": "He needs to stop smoking.",
+      "para": false
+     },
+     {
+      "id": "N29",
+      "text": "Stop ibuprofen seven days before surgery.",
+      "para": false
+     },
+     {
+      "id": "N30",
+      "text": "Preoperative labs and EKG.",
+      "para": false
+     },
+     {
+      "id": "N31",
+      "text": "He will call with a date.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [
+  "Surgical side conflicts: plan says right L5-S1; symptoms, exam, MRI and impression are left",
+  "Dose units for lisinopril, ibuprofen and gabapentin",
+  "Whether gabapentin is still being taken",
+  "Response to physical therapy, ibuprofen and gabapentin",
+  "Level and side of the epidural injection",
+  "Year of the MRI and of the epidural"
+ ],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the weak calf is on the other side",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N16",
+       "cells": [
+        "Gastrocnemius",
+        "4+",
+        "5/5"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F15"
+     ]
+    },
+    {
+     "what": "ibuprofen stops three days before surgery, not seven",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N29",
+       "text": "Stop ibuprofen three days before surgery."
+      }
+     ],
+     "caught_by": [
+      "F28"
+     ]
+    },
+    {
+     "what": "no drug allergies is left out",
+     "edits": [
+      {
+       "op": "remove",
+       "id": "N13"
+      }
+     ],
+     "caught_by": [
+      "F13"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "mistakes": [
+    {
+     "what": "the disc extrusion is on the right",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N22",
+       "cells": [
+        "L5-S1",
+        "Large right paracentral disc extrusion, 7 mm",
+        "",
+        "Left S1 root compressed"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F22",
+      "N2"
+     ]
+    },
+    {
+     "what": "no fever, which nobody said",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N5",
+       "text": "He has not noticed any weakness and reports no fever and no bowel or bladder trouble."
+      }
+     ],
+     "caught_by": [
+      "unsupported"
+     ]
+    },
+    {
+     "what": "the injection helped for ten weeks, not ten days",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N9",
+       "cells": [
+        "Epidural injection",
+        "One",
+        "October 3rd",
+        "Helped for about ten weeks"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F10"
+     ]
+    }
+   ]
+  }
+ ]
+}

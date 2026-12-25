@@ -765,10 +765,12 @@ require_ran "$log" 'ops unit tests'
 # Release 4 (lane RL): test_install_release4 (billing's mode and price in every container, --billing, the receipt,
 # preflight and verify, manage billing-grant, the vhost admitting billing's routes) and test_walk_contract (the
 # two contract readers held to each other, the billing answers among them).
+# The accuracy test of Dictation's agents (ops/eval_dictation): test_eval_dictation (its cap, its ledger, how the
+# judge's answers are counted).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
     test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
     test_install_cms_facts test_install_icd10cm_tables test_install_coding_models \
-    test_walk_contract; do
+    test_walk_contract test_eval_dictation; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"

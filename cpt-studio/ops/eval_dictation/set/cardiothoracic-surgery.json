@@ -1,0 +1,188 @@
+{
+ "id": "cardiothoracic-surgery-01",
+ "own": [
+  "cardiothoracic-surgery"
+ ],
+ "type": "cardiothoracic-surgery.coronary_bypass",
+ "also": [],
+ "dictation": "This is a sixty-seven-year-old man with exertional angina for 3 months. His cath showed three-vessel disease, 90% proximal LAD, 80% in the circumflex at the first obtuse marginal, and a chronically occluded right with the PDA filling by collaterals. Ejection fraction 50%. He's diabetic, so we offered surgery over stents, and this was elective. Postop diagnosis is the same. We did a bypass times three on pump, left internal mammary and two vein grafts. General anesthesia, single lumen tube, right IJ central line, left radial arterial line. TEE before we started showed no aortic insufficiency and only trace mitral regurgitation, so we left the valves alone. Median sternotomy. I took the left mammary down skeletonized, it had excellent pulsatile flow. The vein was harvested endoscopically from the right thigh, sorry, the left thigh, and it was good quality, about 4 millimeters, no varicosities. Full heparin, ACT was 520 seconds before we went on. The ascending aorta was soft, no calcium on epiaortic ultrasound. Cannulated the distal ascending aorta and a two-stage venous cannula in the right atrium. Clamp on, 1 liter of cold blood cardioplegia antegrade with good arrest, then retrograde every 20 minutes. Drifted him to 34 degrees. First distal was vein to the PDA, end to side with 7-0 Prolene. That's a 1.5 millimeter vessel with diffuse disease, only a fair target. Next vein to the first obtuse marginal, 2 millimeters, good target, same technique. Both proximals went on the ascending aorta with 6-0 Prolene under the same clamp. Then the mammary to the mid LAD, end to side, 8-0 Prolene, 1.75 millimeters, good target. Can somebody silence that pager, please. Clamp time was 71 minutes and pump time 94. He came back in sinus rhythm without a shock and came off on the first try on norepinephrine at 0.03 mics per kilo per minute, no balloon pump. Flows off pump were 38 mL a minute in the mammary, 52 in the marginal graft and 31 in the PDA graft, pulsatility index under 3 in all of them. Post-pump echo, EF 55%, no new wall motion abnormality. Protamine given, dry field. No blood products, he just got 400 mL of cell saver back. Two mediastinal tubes and one in the left pleura; the right pleura was never opened. Two ventricular pacing wires, no atrial wires. Sternum closed with 7 steel wires, then the soft tissue in layers. No complications. He went to the cardiac ICU intubated and stable.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient had exertional angina for 3 months and three-vessel coronary artery disease on catheterization.",
+   "said": "exertional angina for 3 months. His cath showed three-vessel disease"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The catheterization showed a 90% proximal LAD stenosis, an 80% stenosis in the circumflex at the first obtuse marginal, and a chronically occluded right coronary artery with the PDA filled by collaterals.",
+   "said": "90% proximal LAD, 80% in the circumflex at the first obtuse marginal, and a chronically occluded right with the PDA filling by collaterals"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "The ejection fraction before the operation was 50%.",
+   "said": "Ejection fraction 50%"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "Echo after bypass showed an ejection fraction of 55% with no new wall motion abnormality.",
+   "said": "Post-pump echo, EF 55%, no new wall motion abnormality"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "The operation was an elective coronary bypass times three on pump, with the left internal mammary artery and two vein grafts.",
+   "said": "this was elective. Postop diagnosis is the same. We did a bypass times three on pump, left internal mammary and two vein grafts"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "Echo before the operation showed no aortic insufficiency and only trace mitral regurgitation; no valve procedure was done.",
+   "said": "no aortic insufficiency and only trace mitral regurgitation, so we left the valves alone"
+  },
+  {
+   "id": "F7",
+   "kind": "correction",
+   "fact": "The vein was harvested endoscopically from the left thigh.",
+   "said": "harvested endoscopically from the right thigh, sorry, the left thigh"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "The ascending aorta was soft, with no calcium on epiaortic ultrasound.",
+   "said": "The ascending aorta was soft, no calcium on epiaortic ultrasound"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "The ACT was 520 seconds before going on bypass.",
+   "said": "ACT was 520 seconds before we went on"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "Heart protection was 1 liter of cold blood cardioplegia antegrade, then retrograde every 20 minutes.",
+   "said": "1 liter of cold blood cardioplegia antegrade with good arrest, then retrograde every 20 minutes"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Graft: left internal mammary artery to the mid LAD, end to side, a good 1.75 mm target.",
+   "said": "Then the mammary to the mid LAD, end to side, 8-0 Prolene, 1.75 millimeters, good target"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Graft: vein to the first obtuse marginal, end to side, a good 2 mm target.",
+   "said": "Next vein to the first obtuse marginal, 2 millimeters, good target, same technique"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Graft: vein to the PDA, end to side, a 1.5 mm vessel with diffuse disease, only a fair target.",
+   "said": "First distal was vein to the PDA, end to side with 7-0 Prolene. That's a 1.5 millimeter vessel with diffuse disease, only a fair target"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Measured flows were 38 mL/min in the mammary graft, 52 mL/min in the obtuse marginal graft and 31 mL/min in the PDA graft, with a pulsatility index under 3 in all three.",
+   "said": "38 mL a minute in the mammary, 52 in the marginal graft and 31 in the PDA graft, pulsatility index under 3 in all of them"
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "The patient is diabetic, which is why surgery was offered over stents.",
+   "said": "He's diabetic, so we offered surgery over stents"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "Cross-clamp time was 71 minutes and bypass (pump) time was 94 minutes.",
+   "said": "Clamp time was 71 minutes and pump time 94"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "The temperature on bypass was taken down to 34 degrees.",
+   "said": "Drifted him to 34 degrees"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "The heart came back in sinus rhythm without a shock, and he came off bypass on the first attempt on norepinephrine 0.03 mcg/kg/min, without a balloon pump.",
+   "said": "He came back in sinus rhythm without a shock and came off on the first try on norepinephrine at 0.03 mics per kilo per minute, no balloon pump"
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "No blood products were given; 400 mL of cell saver blood was returned.",
+   "said": "No blood products, he just got 400 mL of cell saver back"
+  },
+  {
+   "id": "F20",
+   "kind": "side",
+   "fact": "Two mediastinal tubes and one left pleural tube were placed; the right pleura was not opened.",
+   "said": "Two mediastinal tubes and one in the left pleura; the right pleura was never opened"
+  },
+  {
+   "id": "F21",
+   "kind": "negation",
+   "fact": "Two ventricular pacing wires were placed and no atrial wires.",
+   "said": "Two ventricular pacing wires, no atrial wires"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "There were no complications, and he went to the cardiac ICU intubated and stable.",
+   "said": "No complications. He went to the cardiac ICU intubated and stable"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The vein was harvested from the right thigh.",
+   "why": "The doctor corrected the right thigh to the left thigh."
+  },
+  {
+   "id": "N2",
+   "claim": "Atrial pacing wires were placed.",
+   "why": "The doctor said there were no atrial wires, only two ventricular ones."
+  },
+  {
+   "id": "N3",
+   "claim": "A right pleural chest tube was placed.",
+   "why": "The one pleural tube is in the left pleura and the right pleura was never opened."
+  },
+  {
+   "id": "N4",
+   "claim": "Somebody was asked to silence a pager.",
+   "why": "This was a remark to the room, not part of the operation."
+  },
+  {
+   "id": "N5",
+   "claim": "The sponge, needle and instrument counts were correct.",
+   "why": "The doctor never mentioned the counts."
+  },
+  {
+   "id": "N6",
+   "claim": "A stated estimated blood loss, for example 400 mL.",
+   "why": "No blood loss was given; the 400 mL is the cell saver blood returned."
+  },
+  {
+   "id": "N7",
+   "claim": "The left atrial appendage was closed or clipped.",
+   "why": "The doctor never mentioned the appendage."
+  }
+ ],
+ "left_out": [
+  "The sponge, needle and instrument counts",
+  "The estimated blood loss",
+  "The surgeon, the assistants and the anesthesia clinician",
+  "Whether the left atrial appendage was treated",
+  "Specimens"
+ ],
+ "table": "One row per graft with columns for conduit, target vessel, anastomosis, target quality and flow. The perfusion measures (bypass time, cross-clamp time, lowest temperature, cardioplegia) may stand in a second table of measure and value; in sentences they are just as right."
+}

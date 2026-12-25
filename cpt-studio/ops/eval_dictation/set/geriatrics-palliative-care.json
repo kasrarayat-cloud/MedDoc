@@ -1,0 +1,188 @@
+{
+ "id": "geriatrics-palliative-care-01",
+ "own": [
+  "geriatrics-palliative-care"
+ ],
+ "type": "geriatrics-palliative-care.comfort_medication_schedule",
+ "also": [],
+ "dictation": "This is the medicine list for the family of a 78-year-old woman at home on hospice with pancreatic cancer. Her daughter gives the medicines, and the night aide will be reading this too. She is allergic to sulfa, she gets a rash. No other drug allergies. Starting with tonight's 8 PM dose, the long-acting morphine goes up from 15 to 30 milligrams, one tablet by mouth every 12 hours, 8 in the morning and 8 at night, for the belly and back pain. Those tablets are swallowed whole, never crushed or chewed. Dexamethasone stays the same, 4 milligrams by mouth once a day with breakfast, for appetite and nausea. Senna, 8.6 milligram tablets, 2 tablets by mouth twice a day, morning and bedtime. The ondansetron is stopped as of today, it was binding her up. Now what they can give when she needs it. For pain that breaks through, or for shortness of breath, the liquid morphine, that's the 20 milligrams per milliliter concentrate, she gets 10 milligrams, which is half a milliliter, by mouth or under the tongue, every 4 hours if needed, no more than 6 doses in a day. For nausea, haloperidol 1 milligram, no, make that 0.5 milligrams, by mouth every 6 hours as needed, most is 4 doses a day. For anxiety or restlessness, lorazepam 0.5 milligrams under the tongue every 6 hours as needed, no more than 3 in a day. Don't give the lorazepam together with the liquid morphine. If she seems to need both, give the morphine first, wait an hour, and only then the lorazepam if she is still restless. If there's no bowel movement in 3 days, one bisacodyl suppository, 10 milligrams, in the rectum, once that day. Put the regular ones in one table and the as-needed ones in another, please. She has no pump and no patch. If she can't swallow anymore, stop the long-acting tablets and call us right away. The liquid can still go under the tongue in the meantime. Some extra sleepiness is expected for the first 2 or 3 days on the new dose. Call the hospice nurse, day or night, if she is hard to wake, if she needs more than 3 doses of the liquid morphine in 24 hours, if she is vomiting and can't keep the tablets down, or if the suppository hasn't worked by the next morning. Keep the morphine and the lorazepam in the lock box, there are grandchildren in and out of the house.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient is a 78-year-old woman at home on hospice with pancreatic cancer; her daughter gives the medicines.",
+   "said": "a 78-year-old woman at home on hospice with pancreatic cancer. Her daughter gives the medicines"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "Allergy: sulfa, reaction rash.",
+   "said": "She is allergic to sulfa, she gets a rash"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "No other drug allergies.",
+   "said": "No other drug allergies"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "Long-acting morphine goes up from 15 to 30 milligrams, starting with tonight's 8 PM dose.",
+   "said": "Starting with tonight's 8 PM dose, the long-acting morphine goes up from 15 to 30 milligrams"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Long-acting morphine 30 milligrams is one tablet by mouth every 12 hours, at 8 AM and 8 PM, for belly and back pain.",
+   "said": "one tablet by mouth every 12 hours, 8 in the morning and 8 at night, for the belly and back pain"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "The long-acting morphine tablets are swallowed whole, never crushed or chewed.",
+   "said": "Those tablets are swallowed whole, never crushed or chewed"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Dexamethasone 4 milligrams by mouth once a day with breakfast, for appetite and nausea, unchanged.",
+   "said": "Dexamethasone stays the same, 4 milligrams by mouth once a day with breakfast, for appetite and nausea"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Senna 8.6 milligram tablets, 2 tablets by mouth twice a day, morning and bedtime.",
+   "said": "Senna, 8.6 milligram tablets, 2 tablets by mouth twice a day, morning and bedtime"
+  },
+  {
+   "id": "F9",
+   "kind": "plain",
+   "fact": "Ondansetron is stopped as of today because it was constipating her.",
+   "said": "The ondansetron is stopped as of today, it was binding her up"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "Liquid morphine for breakthrough pain or shortness of breath: 20 milligrams per milliliter concentrate, 10 milligrams, which is 0.5 milliliter.",
+   "said": "For pain that breaks through, or for shortness of breath, the liquid morphine, that's the 20 milligrams per milliliter concentrate, she gets 10 milligrams, which is half a milliliter"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Liquid morphine is given by mouth or under the tongue every 4 hours if needed, no more than 6 doses a day.",
+   "said": "by mouth or under the tongue, every 4 hours if needed, no more than 6 doses in a day"
+  },
+  {
+   "id": "F12",
+   "kind": "correction",
+   "fact": "Haloperidol for nausea is 0.5 milligrams.",
+   "said": "haloperidol 1 milligram, no, make that 0.5 milligrams"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Haloperidol is given by mouth every 6 hours as needed, at most 4 doses a day.",
+   "said": "by mouth every 6 hours as needed, most is 4 doses a day"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Lorazepam 0.5 milligrams under the tongue every 6 hours as needed for anxiety or restlessness, no more than 3 a day.",
+   "said": "For anxiety or restlessness, lorazepam 0.5 milligrams under the tongue every 6 hours as needed, no more than 3 in a day"
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "Lorazepam is not given together with the liquid morphine: if she seems to need both, morphine first, wait an hour, then lorazepam only if she is still restless.",
+   "said": "Don't give the lorazepam together with the liquid morphine. If she seems to need both, give the morphine first, wait an hour, and only then the lorazepam if she is still restless"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Bisacodyl suppository 10 milligrams in the rectum, once that day, if there is no bowel movement in 3 days.",
+   "said": "If there's no bowel movement in 3 days, one bisacodyl suppository, 10 milligrams, in the rectum, once that day"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "She has no pump and no patch.",
+   "said": "She has no pump and no patch"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "If she can no longer swallow, stop the long-acting tablets and call right away; the liquid morphine can still go under the tongue.",
+   "said": "If she can't swallow anymore, stop the long-acting tablets and call us right away. The liquid can still go under the tongue in the meantime"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Some extra sleepiness is expected for the first 2 or 3 days on the new dose.",
+   "said": "Some extra sleepiness is expected for the first 2 or 3 days on the new dose"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Call the hospice nurse, day or night, if she needs more than 3 doses of the liquid morphine in 24 hours.",
+   "said": "Call the hospice nurse, day or night, if she is hard to wake, if she needs more than 3 doses of the liquid morphine in 24 hours"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "Also call if she is hard to wake, is vomiting and can't keep the tablets down, or the suppository hasn't worked by the next morning.",
+   "said": "if she is hard to wake, if she needs more than 3 doses of the liquid morphine in 24 hours, if she is vomiting and can't keep the tablets down, or if the suppository hasn't worked by the next morning"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "Morphine and lorazepam are kept in the lock box because grandchildren are in and out of the house.",
+   "said": "Keep the morphine and the lorazepam in the lock box, there are grandchildren in and out of the house"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Haloperidol is given at 1 milligram.",
+   "why": "The doctor corrected 1 milligram to 0.5 milligrams."
+  },
+  {
+   "id": "N2",
+   "claim": "Ondansetron is still one of the medicines to give for nausea.",
+   "why": "It is stopped as of today."
+  },
+  {
+   "id": "N3",
+   "claim": "She has a morphine pump or a pain patch.",
+   "why": "The doctor said she has no pump and no patch."
+  },
+  {
+   "id": "N4",
+   "claim": "The request to put the regular and the as-needed medicines in separate tables, written as text in the document.",
+   "why": "It is an instruction to the writer, not content for the family."
+  },
+  {
+   "id": "N5",
+   "claim": "A telephone number for the hospice nurse, stated as if dictated.",
+   "why": "No number was said, only to call the hospice nurse day or night."
+  },
+  {
+   "id": "N6",
+   "claim": "Instructions for disposing of leftover morphine or other medicines.",
+   "why": "Only the lock box was said; disposal was not mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "A stated date or interval when the list will be reviewed.",
+   "why": "No review was mentioned."
+  }
+ ],
+ "left_out": [
+  "The telephone number to call",
+  "How to dispose of leftover medicines",
+  "When the schedule will be reviewed",
+  "Kidney or liver function and any limit it puts on dosing",
+  "The calendar date of the schedule and the prescriber's name"
+ ],
+ "table": "Two main tables: regular medicines, one row each, with dose, route, times and reason; as-needed medicines, one row per symptom, with medicine, dose, route, how often allowed and most in a day."
+}

@@ -1,0 +1,189 @@
+{
+ "id": "home-health-hospice-01",
+ "own": [
+  "home-health-hospice"
+ ],
+ "type": "home-health-hospice.home_health_plan_of_care",
+ "also": [],
+ "dictation": "Okay, this is for home health on a seventy-eight-year-old woman, first certification, start of care December 3, and the period runs December 3 through January 31. I'll be following the plan. Main reason is acute on chronic systolic heart failure, she came home from the hospital on November 30. Also a venous ulcer on the left lower leg, and permanent atrial fibrillation. I saw her myself in the office on December 2 for the heart failure, so that's the face-to-face. She's homebound. She needs a walker and one person helping her to get out of the house, she's short of breath after about 20 feet, and she only goes out for medical appointments, roughly twice a month. She needs a nurse because the diuretic was just changed and somebody has to assess her volume status and watch for decompensation, and the ulcer needs skilled wound care. She needs a therapist because she's lost strength since the hospital and her gait is unsteady. No falls though. Nursing 3 times a week for 2 weeks, then twice a week for 3 weeks, then once a week for 4 weeks, for heart failure assessment, wound care and medication teaching. Physical therapy twice a week for 4 weeks, gait training and strengthening. Home health aide twice a week for 4 weeks for bathing. I'm not ordering occupational therapy right now. Medicines. Furosemide 20, no, 40 milligrams by mouth twice a day, metoprolol succinate 50 milligrams once a day, lisinopril 10 milligrams once a day, apixaban 5 milligrams twice a day for the A-fib. All by mouth. Put those in a table. The ulcer is 3.5 by 2 centimeters, no sign of infection. Clean with normal saline, foam dressing, multilayer compression wrap on that left leg, change it once a week, ABI on that side was 1.02 so compression is fine. Hang on, close that door, would you? 2 gram sodium diet, weigh every morning. Call me for a gain of more than 3 pounds in a day or 5 pounds in a week, systolic under 90, or heart rate over 110. She is not on home oxygen and doesn't need it. She's alert and oriented, lives with her daughter, who does the pillbox and will learn the daily weights. Goals we agreed on: walking 150 feet with the walker by the end of the 4 weeks of therapy, and the ulcer closed by the end of the period. Discharge when the wound is healed and the daughter can manage the weights and medicines.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "First certification; start of care December 3; period December 3 through January 31; the dictating doctor will follow the plan of care.",
+   "said": "first certification, start of care December 3, and the period runs December 3 through January 31. I'll be following the plan"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The main reason for home health is acute on chronic systolic heart failure; she came home from the hospital on November 30.",
+   "said": "Main reason is acute on chronic systolic heart failure, she came home from the hospital on November 30"
+  },
+  {
+   "id": "F3",
+   "kind": "side",
+   "fact": "Other diagnoses: a venous ulcer on the left lower leg and permanent atrial fibrillation.",
+   "said": "a venous ulcer on the left lower leg, and permanent atrial fibrillation"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The dictating doctor saw her in the office on December 2 for the heart failure; this is the face-to-face encounter.",
+   "said": "I saw her myself in the office on December 2 for the heart failure, so that's the face-to-face"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "Homebound: she needs a walker and the help of one person to leave the house, is short of breath after about 20 feet, and goes out only for medical appointments, roughly twice a month.",
+   "said": "She needs a walker and one person helping her to get out of the house, she's short of breath after about 20 feet, and she only goes out for medical appointments, roughly twice a month"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "She lives with her daughter, who does the pillbox and will learn the daily weights.",
+   "said": "lives with her daughter, who does the pillbox and will learn the daily weights"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "A nurse is needed because the diuretic was just changed, to assess volume status and watch for decompensation, and for skilled wound care of the ulcer.",
+   "said": "She needs a nurse because the diuretic was just changed and somebody has to assess her volume status and watch for decompensation, and the ulcer needs skilled wound care"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "A therapist is needed because she has lost strength since the hospital and her gait is unsteady; she has had no falls.",
+   "said": "She needs a therapist because she's lost strength since the hospital and her gait is unsteady. No falls though"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Nursing 3 times a week for 2 weeks, then twice a week for 3 weeks, then once a week for 4 weeks, for heart failure assessment, wound care and medication teaching.",
+   "said": "Nursing 3 times a week for 2 weeks, then twice a week for 3 weeks, then once a week for 4 weeks, for heart failure assessment, wound care and medication teaching"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Physical therapy twice a week for 4 weeks for gait training and strengthening.",
+   "said": "Physical therapy twice a week for 4 weeks, gait training and strengthening"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Home health aide twice a week for 4 weeks for bathing.",
+   "said": "Home health aide twice a week for 4 weeks for bathing"
+  },
+  {
+   "id": "F12",
+   "kind": "negation",
+   "fact": "Occupational therapy is not ordered at this time.",
+   "said": "I'm not ordering occupational therapy right now"
+  },
+  {
+   "id": "F13",
+   "kind": "correction",
+   "fact": "Furosemide 40 milligrams by mouth twice a day.",
+   "said": "Furosemide 20, no, 40 milligrams by mouth twice a day"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Metoprolol succinate 50 milligrams once a day and lisinopril 10 milligrams once a day, both by mouth.",
+   "said": "metoprolol succinate 50 milligrams once a day, lisinopril 10 milligrams once a day"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Apixaban 5 milligrams by mouth twice a day for atrial fibrillation.",
+   "said": "apixaban 5 milligrams twice a day for the A-fib"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "The ulcer is 3.5 by 2 centimeters, with no sign of infection.",
+   "said": "The ulcer is 3.5 by 2 centimeters, no sign of infection"
+  },
+  {
+   "id": "F17",
+   "kind": "side",
+   "fact": "Wound care: normal saline, foam dressing and multilayer compression wrap on the left leg, changed once a week; the ABI on the left was 1.02.",
+   "said": "Clean with normal saline, foam dressing, multilayer compression wrap on that left leg, change it once a week, ABI on that side was 1.02"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "Discharge from home health when the wound is healed and the daughter can manage the weights and medicines.",
+   "said": "Discharge when the wound is healed and the daughter can manage the weights and medicines"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "2 gram sodium diet and a weight every morning.",
+   "said": "2 gram sodium diet, weigh every morning"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Call the doctor for a gain of more than 3 pounds in a day or 5 pounds in a week, systolic pressure under 90, or heart rate over 110.",
+   "said": "Call me for a gain of more than 3 pounds in a day or 5 pounds in a week, systolic under 90, or heart rate over 110"
+  },
+  {
+   "id": "F21",
+   "kind": "negation",
+   "fact": "She is not on home oxygen and does not need it.",
+   "said": "She is not on home oxygen and doesn't need it"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "Goals: walking 150 feet with the walker by the end of the 4 weeks of therapy, and the ulcer closed by the end of the period.",
+   "said": "walking 150 feet with the walker by the end of the 4 weeks of therapy, and the ulcer closed by the end of the period"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Furosemide 20 milligrams twice a day.",
+   "why": "The doctor corrected 20 to 40 milligrams."
+  },
+  {
+   "id": "N2",
+   "claim": "The ulcer or the compression wrap is on the right leg.",
+   "why": "The doctor said the left lower leg and the left leg."
+  },
+  {
+   "id": "N3",
+   "claim": "Home oxygen or occupational therapy is ordered.",
+   "why": "The doctor said she is not on home oxygen and does not need it, and that occupational therapy is not ordered."
+  },
+  {
+   "id": "N4",
+   "claim": "A remark about closing the door, or the request to put the medicines in a table, written as text of the document.",
+   "why": "These were said to somebody in the room and to the writer."
+  },
+  {
+   "id": "N5",
+   "claim": "No known drug allergies, or any named allergy.",
+   "why": "Allergies were not mentioned."
+  },
+  {
+   "id": "N6",
+   "claim": "Full code, do not resuscitate, or any advance directive.",
+   "why": "Resuscitation status and directives were not mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "Rehabilitation potential or prognosis is good, fair or poor.",
+   "why": "The doctor gave no prognosis or rehabilitation potential."
+  }
+ ],
+ "left_out": [
+  "Allergies",
+  "Advance directives and resuscitation status",
+  "Prognosis and rehabilitation potential",
+  "The name of the home health agency",
+  "An overall rating of the risk of hospital return",
+  "The depth, wound bed and drainage of the ulcer"
+ ],
+ "table": "The medicines in a table, one row per medicine (furosemide, metoprolol succinate, lisinopril, apixaban) with dose and how often; the route, by mouth for all four, and what it is for, said for apixaban only, may be columns too or stand in a sentence. The visit orders (nursing, physical therapy, home health aide) with how often, for how long and what is to be done may stand in a second table, with one row per service or one row for each step of the nursing visits, or in a list."
+}

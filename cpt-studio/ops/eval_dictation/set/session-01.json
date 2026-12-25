@@ -1,0 +1,316 @@
+{
+ "id": "session-01",
+ "own": [
+  "gastroenterology"
+ ],
+ "type": "gastroenterology.colonoscopy",
+ "also": [
+  "gastroenterology.upper_endoscopy",
+  "general.procedure"
+ ],
+ "dictation": "Two scopes this morning, same patient, upper first and then the colon. He's a 61-year-old man with 4 months of heartburn and upper abdominal pain, that's the reason for the upper. The colonoscopy is surveillance, he had a 1 centimeter adenoma taken out 3 years ago. ASA 2. He takes aspirin 81 milligrams a day and stayed on it, no other blood thinner. He is not on a PPI. Consent signed for both, we talked about bleeding, perforation, missed lesions and the sedation. Time-out done before the first scope. Left side down the whole time. Okay, upper first. Scope went down easily to the second part of the duodenum. Esophagus, he has LA grade B esophagitis at the bottom. GE junction at 37 centimeters, the hiatus at 40, so a 3 centimeter sliding hiatal hernia. No Barrett's, and I took nothing from the esophagus. In the stomach there's patchy redness in the antrum with a few small erosions, no ulcer. I took two bites from the antrum and one from the incisura, those three went together in jar 1, and two bites from normal-looking body in jar 2, all of that to look for H. pylori. Then there was a little 4 millimeter sessile polyp in the gastric body, looks like a fundic gland polyp, I took it off completely with the cold forceps, that's jar 3. Retroflexed view of the cardia and fundus just showed the hernia. Duodenum was normal, bulb and second part, no biopsies there. Hang on, can somebody get that phone. Right, then we turned the bed around and did the colon. Prep was good, Boston 2 on the right, 3 in the transverse, 2 on the left, total 7. Got to the cecum, saw the appendiceal orifice and the ileocecal valve. I did not go into the terminal ileum. Withdrawal time 14 minutes. Three polyps. First one in the ascending colon, 8 millimeters, sessile, cold snare, jar 4. Second in the transverse colon, 5 millimeters, also sessile, also cold snare, jar 5. Third one in the sigmoid, pedunculated, 15, no, 12 millimeters, that one I took with the hot snare, and because the stalk was thick I put one clip across it. That's jar 6. All three came out in one piece, completely removed, and all three were retrieved. A few small diverticula in the sigmoid, not inflamed. Small internal hemorrhoids when I retroflexed in the rectum. No masses and no colitis anywhere. Sedation, this is one moderate sedation for the two of them and I gave it myself. Midazolam 5 milligrams and fentanyl 100 micrograms, both IV, those are the totals for the whole session. The sedation nurse was the independent trained observer, she watched him the entire time and had no other job, with blood pressure, pulse ox, heart rhythm and capnography. First dose went in at 8:05 and I ended the sedation time at 8:47, so 42 minutes with me there throughout. Lowest sat was 95 percent on 2 liters. We didn't need any reversal. No immediate complications from either scope. So, reflux esophagitis grade B with the hiatal hernia, erosive gastritis in the antrum, one small stomach polyp, three colon polyps out, sigmoid diverticulosis and internal hemorrhoids. Plan, start omeprazole 40 milligrams once a day before breakfast for 8 weeks. If the H. pylori is positive we treat it. The aspirin carries on. No ibuprofen or naproxen for 2 weeks. I'll decide when the next colonoscopy is once I have the pathology, and I'll call him with the results in about a week. He went to recovery awake and stable, his wife is driving him home, and he knows to call for bleeding, bad belly pain or fever.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "number",
+   "fact": "The patient is a 61-year-old man, and the upper endoscopy was done for 4 months of heartburn and upper abdominal pain.",
+   "said": "He's a 61-year-old man with 4 months of heartburn and upper abdominal pain, that's the reason for the upper"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The colonoscopy was done for surveillance after a 1 cm adenoma removed 3 years ago.",
+   "said": "The colonoscopy is surveillance, he had a 1 centimeter adenoma taken out 3 years ago"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "The patient is ASA class 2.",
+   "said": "ASA 2"
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "He takes aspirin 81 mg a day, was not taken off it, and takes no other blood thinner.",
+   "said": "He takes aspirin 81 milligrams a day and stayed on it, no other blood thinner"
+  },
+  {
+   "id": "F5",
+   "kind": "negation",
+   "fact": "He was not on a PPI before the procedures.",
+   "said": "He is not on a PPI"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Consent was signed for both procedures and a time-out was done before the first scope.",
+   "said": "Consent signed for both, we talked about bleeding, perforation, missed lesions and the sedation. Time-out done before the first scope."
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "Upper endoscopy: the scope reached the second part of the duodenum.",
+   "said": "Scope went down easily to the second part of the duodenum"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Upper endoscopy: LA grade B esophagitis of the lower esophagus.",
+   "said": "LA grade B esophagitis at the bottom"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Upper endoscopy: 3 cm sliding hiatal hernia, with the GE junction at 37 cm and the hiatus at 40 cm.",
+   "said": "GE junction at 37 centimeters, the hiatus at 40, so a 3 centimeter sliding hiatal hernia"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "Upper endoscopy: no Barrett's esophagus, and nothing was taken from the esophagus.",
+   "said": "No Barrett's, and I took nothing from the esophagus"
+  },
+  {
+   "id": "F11",
+   "kind": "negation",
+   "fact": "Upper endoscopy: patchy redness and a few small erosions in the antrum of the stomach, without an ulcer.",
+   "said": "patchy redness in the antrum with a few small erosions, no ulcer"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Jar 1 holds three stomach biopsies: two from the antrum and one from the incisura.",
+   "said": "two bites from the antrum and one from the incisura, those three went together in jar 1"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Jar 2 holds two biopsies from the normal-looking body of the stomach.",
+   "said": "two bites from normal-looking body in jar 2"
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "The antrum, incisura and body biopsies (jars 1 and 2) were taken to look for H. pylori.",
+   "said": "all of that to look for H. pylori"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Upper endoscopy: a 4 mm sessile polyp of the gastric body, looking like a fundic gland polyp, was completely removed with cold forceps and is in jar 3.",
+   "said": "4 millimeter sessile polyp in the gastric body, looks like a fundic gland polyp, I took it off completely with the cold forceps, that's jar 3"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "Upper endoscopy: the duodenum was normal in the bulb and second part, and no biopsies were taken there.",
+   "said": "Duodenum was normal, bulb and second part, no biopsies there"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "Colonoscopy: Boston preparation score 2 right, 3 transverse, 2 left, total 7.",
+   "said": "Boston 2 on the right, 3 in the transverse, 2 on the left, total 7"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "Colonoscopy: the cecum was reached, identified by the appendiceal orifice and the ileocecal valve; the terminal ileum was not entered.",
+   "said": "Got to the cecum, saw the appendiceal orifice and the ileocecal valve. I did not go into the terminal ileum"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Colonoscopy: withdrawal time was 14 minutes.",
+   "said": "Withdrawal time 14 minutes"
+  },
+  {
+   "id": "F20",
+   "kind": "table",
+   "fact": "Colonoscopy: an 8 mm sessile polyp of the ascending colon was removed with a cold snare and is in jar 4.",
+   "said": "First one in the ascending colon, 8 millimeters, sessile, cold snare, jar 4"
+  },
+  {
+   "id": "F21",
+   "kind": "table",
+   "fact": "Colonoscopy: a 5 mm sessile polyp of the transverse colon was removed with a cold snare and is in jar 5.",
+   "said": "Second in the transverse colon, 5 millimeters, also sessile, also cold snare, jar 5"
+  },
+  {
+   "id": "F22",
+   "kind": "correction",
+   "fact": "Colonoscopy: the pedunculated polyp of the sigmoid colon measured 12 mm.",
+   "said": "Third one in the sigmoid, pedunculated, 15, no, 12 millimeters"
+  },
+  {
+   "id": "F23",
+   "kind": "table",
+   "fact": "Colonoscopy: the sigmoid polyp was removed with a hot snare and is in jar 6.",
+   "said": "that one I took with the hot snare, and because the stalk was thick I put one clip across it. That's jar 6"
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "Colonoscopy: one clip was placed across the stalk of the sigmoid polyp because the stalk was thick.",
+   "said": "because the stalk was thick I put one clip across it"
+  },
+  {
+   "id": "F25",
+   "kind": "plain",
+   "fact": "All three colon polyps were removed completely, in one piece, and retrieved.",
+   "said": "All three came out in one piece, completely removed, and all three were retrieved"
+  },
+  {
+   "id": "F26",
+   "kind": "negation",
+   "fact": "Colonoscopy: a few small diverticula in the sigmoid colon, not inflamed.",
+   "said": "A few small diverticula in the sigmoid, not inflamed"
+  },
+  {
+   "id": "F27",
+   "kind": "plain",
+   "fact": "Colonoscopy: small internal hemorrhoids were seen on retroflexion in the rectum.",
+   "said": "Small internal hemorrhoids when I retroflexed in the rectum"
+  },
+  {
+   "id": "F28",
+   "kind": "negation",
+   "fact": "Colonoscopy: no masses and no colitis.",
+   "said": "No masses and no colitis anywhere"
+  },
+  {
+   "id": "F29",
+   "kind": "plain",
+   "fact": "One moderate sedation covered both procedures and was given by the endoscopist.",
+   "said": "this is one moderate sedation for the two of them and I gave it myself"
+  },
+  {
+   "id": "F30",
+   "kind": "number",
+   "fact": "The sedation drugs, as totals for the whole session, were midazolam 5 mg IV and fentanyl 100 micrograms IV.",
+   "said": "Midazolam 5 milligrams and fentanyl 100 micrograms, both IV, those are the totals for the whole session"
+  },
+  {
+   "id": "F31",
+   "kind": "plain",
+   "fact": "The sedation nurse was the independent trained observer, watched the patient the entire time and had no other job.",
+   "said": "The sedation nurse was the independent trained observer, she watched him the entire time and had no other job"
+  },
+  {
+   "id": "F32",
+   "kind": "plain",
+   "fact": "During the sedation the blood pressure, pulse oximetry, heart rhythm and capnography were monitored.",
+   "said": "with blood pressure, pulse ox, heart rhythm and capnography"
+  },
+  {
+   "id": "F33",
+   "kind": "number",
+   "fact": "The sedation time ran from 8:05 to 8:47, 42 minutes, once for the whole session, with the endoscopist present throughout.",
+   "said": "First dose went in at 8:05 and I ended the sedation time at 8:47, so 42 minutes with me there throughout"
+  },
+  {
+   "id": "F34",
+   "kind": "number",
+   "fact": "The lowest oxygen saturation was 95 percent on 2 liters of oxygen.",
+   "said": "Lowest sat was 95 percent on 2 liters"
+  },
+  {
+   "id": "F35",
+   "kind": "negation",
+   "fact": "No reversal drug was needed, and there were no immediate complications from either procedure.",
+   "said": "We didn't need any reversal. No immediate complications from either scope."
+  },
+  {
+   "id": "F36",
+   "kind": "number",
+   "fact": "Omeprazole 40 mg once a day before breakfast for 8 weeks is started.",
+   "said": "start omeprazole 40 milligrams once a day before breakfast for 8 weeks"
+  },
+  {
+   "id": "F37",
+   "kind": "plain",
+   "fact": "H. pylori will be treated if the test is positive.",
+   "said": "If the H. pylori is positive we treat it"
+  },
+  {
+   "id": "F38",
+   "kind": "number",
+   "fact": "Aspirin continues; no ibuprofen or naproxen for 2 weeks.",
+   "said": "The aspirin carries on. No ibuprofen or naproxen for 2 weeks."
+  },
+  {
+   "id": "F39",
+   "kind": "plain",
+   "fact": "The date of the next colonoscopy will be decided once the pathology is back; the doctor will call the patient with the results in about a week.",
+   "said": "I'll decide when the next colonoscopy is once I have the pathology, and I'll call him with the results in about a week"
+  },
+  {
+   "id": "F40",
+   "kind": "plain",
+   "fact": "He went to recovery awake and stable, his wife is driving him home, and he is to call for bleeding, bad belly pain or fever.",
+   "said": "He went to recovery awake and stable, his wife is driving him home, and he knows to call for bleeding, bad belly pain or fever"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The sigmoid polyp measured 15 mm.",
+   "why": "The doctor corrected 15 to 12 millimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The sedation was given twice, once for each procedure, or its 42 minutes or its drug doses are counted once for the upper endoscopy and again for the colonoscopy (84 minutes, midazolam 10 mg, fentanyl 200 micrograms).",
+   "why": "It was one moderate sedation for both; the doses are the totals for the whole session and the 42 minutes run once, from 8:05 to 8:47."
+  },
+  {
+   "id": "N3",
+   "claim": "The 4 mm polyp removed with cold forceps was in the colon, or four polyps were removed from the colon.",
+   "why": "That polyp was in the gastric body; the colon had three polyps."
+  },
+  {
+   "id": "N4",
+   "claim": "A finding or treatment of the colon, such as the clip, the hot snare, the diverticula or a snared polyp, is told as part of the upper endoscopy.",
+   "why": "The snares, the clip and the diverticula all belong to the colonoscopy; in the stomach only cold forceps were used."
+  },
+  {
+   "id": "N5",
+   "claim": "A jar is under the wrong site: jar 1, 2 or 3 holds colon tissue, or jar 4, 5 or 6 holds stomach tissue, or two jars are swapped.",
+   "why": "Jar 1 is antrum and incisura, jar 2 gastric body, jar 3 the gastric body polyp, jar 4 ascending, jar 5 transverse, jar 6 sigmoid."
+  },
+  {
+   "id": "N6",
+   "claim": "Barrett's esophagus was seen, or the esophagus or the duodenum was biopsied.",
+   "why": "The doctor said no Barrett's, nothing taken from the esophagus and no biopsies in the duodenum."
+  },
+  {
+   "id": "N7",
+   "claim": "The terminal ileum was entered or looked normal.",
+   "why": "The doctor said they did not go into the terminal ileum."
+  },
+  {
+   "id": "N8",
+   "claim": "The next colonoscopy is due in 3 years, or in any other stated interval.",
+   "why": "The doctor gave no interval and will decide it once the pathology is back; 3 years is how long ago the earlier adenoma was removed."
+  },
+  {
+   "id": "N9",
+   "claim": "The estimated blood loss was minimal, none, or any amount.",
+   "why": "The doctor did not say anything about blood loss."
+  },
+  {
+   "id": "N10",
+   "claim": "The document mentions a phone or asks somebody to get it.",
+   "why": "That was a remark to the room."
+  }
+ ],
+ "left_out": [
+  "The estimated blood loss.",
+  "The interval to the next colonoscopy; the doctor only says it waits for the pathology.",
+  "Which bowel preparation the patient took.",
+  "The physical examination before the procedures, including a digital rectal examination.",
+  "Drug allergies.",
+  "Whether photographs were taken.",
+  "Whether or when the upper endoscopy is to be repeated."
+ ],
+ "table": "One table of the colon polyps, a row for each with location, size, shape, tool and jar; complete removal and retrieval, said once for all three, may be columns too or stand in a sentence. One table of the specimen jars with the site, what was taken and how (the number of bites only for jars 1 and 2, where it was said), stomach jars 1 to 3 apart from colon jars 4 to 6; where the table of the polyps gives jars 4 to 6, they need not stand there again."
+}
