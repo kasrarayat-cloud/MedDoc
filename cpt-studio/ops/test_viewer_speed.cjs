@@ -649,6 +649,12 @@ test('V12, R2-22: above 200 documents a key that leaves the search words unchang
     await toEnd();
     await page.waitForFunction(() => /could not be loaded/.test(document.querySelector('#listMore')?.textContent || ''));
     assert.match(await more(), /Documents could not be loaded\. The service is not available right now\./, 'the list\'s failed page, under the list');
+    const [glass, words] = await page.evaluate(() => {
+      const field = document.querySelector('#documentSearch'), look = getComputedStyle(field);
+      return [field.parentElement.querySelector('svg').getBoundingClientRect().right,
+        field.getBoundingClientRect().left + parseFloat(look.borderLeftWidth) + parseFloat(look.paddingLeft)];
+    });
+    assert.ok(glass > 0 && glass <= words, `the magnifier stands before the search's words, not on them: ${glass}, ${words}`);
     await page.fill('#documentSearch', 'synthetic');
     await page.waitForFunction(() => state.list?.found?.query === 'synthetic' && !state.list.searching);
     assert.doesNotMatch(await more(), /could not be loaded/, 'not under the search\'s answer');

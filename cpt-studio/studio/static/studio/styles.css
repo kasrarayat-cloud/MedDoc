@@ -118,7 +118,7 @@ select:disabled{opacity:.75}
 .preview-notice svg{margin-top:2px}
 .search-field{position:relative;display:block;flex:1 1 240px;max-width:420px}
 .search-field svg{position:absolute;left:12px;top:13px;color:var(--muted);pointer-events:none}
-.search-field input{padding-left:38px}
+.search-field #documentSearch{padding-left:38px}
 /* ---- headings, cards, notices ---- */
 .heading-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 24px;margin-bottom:22px}
 .heading-row>div:first-child{flex:1 1 320px;min-width:0}
