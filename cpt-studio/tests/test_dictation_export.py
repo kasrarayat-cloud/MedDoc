@@ -109,6 +109,17 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:
             self.assertEqual([row['adds_to'] for row in csv.DictReader(handle)], ['', '', str(note.pk), str(note.pk)])
 
+    def test_the_record_of_an_addendum_keeps_the_line_that_was_printed(self):
+        first, added = self.signed(kind=a.LETTER), self.in_review(kind=a.LETTER)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.sign(added).status_code, 200)
+        folder, manifest, _ = self.export()
+        home = folder / manifest['dictations'][1]['folder']
+        header = json.loads((home / 'record.json').read_text(encoding='utf-8'))['note']['header']
+        [line] = [one['text'] for one in header if one['key'] == 'addendum_to']
+        self.assertIn(line, (home / 'signed-text.txt').read_text(encoding='utf-8'))
+
     def test_what_is_kept_of_a_discarded_one_for_a_hold_is_none_nobody_signed(self):
         dictation = self.in_review(kind=a.LETTER)
         dm.DictationHold.objects.create(account='anthropic', reason='auth', http_status=401, run=dictation.runs.latest('id'))

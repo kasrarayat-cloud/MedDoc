@@ -1007,9 +1007,7 @@ def files_named_outside(scope, names) -> int:
 def coded_addenda(scope) -> list:
     """The documents outside a document's scope that an addendum to it became: only a release before addenda coded one, as
     a document of its own. The addendum goes with the document it adds to, and what was coded from it would stand without
-    its signed record."""
-    if scope.kind != DOCUMENT:
-        return []
+    its signed record. A practice's scope holds every document an addendum in it became."""
     return list(dictation_models.DictationLink.objects.filter(dictation__in=dictation_ids(scope))
                 .exclude(revision__encounter__in=scope.encounters())
                 .order_by('revision__encounter').values_list('revision__encounter', flat=True))
