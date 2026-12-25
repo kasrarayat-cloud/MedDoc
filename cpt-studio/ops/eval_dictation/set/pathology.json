@@ -1,0 +1,187 @@
+{
+ "id": "pathology-01",
+ "own": [
+  "pathology"
+ ],
+ "type": "pathology.prostate_biopsy",
+ "also": [],
+ "dictation": "Okay, prostate cores, seven containers, A through G. The patient is a 67-year-old man, PSA 8.4 nanograms per milliliter, one prior negative biopsy 3 years ago. MRI shows a 1.3 centimeter PI-RADS 4 lesion in the left mid peripheral zone, and that's what G was aimed at. A through F are the systematic cores, 2 per container, and G is 3 targeted cores, so 15 cores in all. Bottom line, prostatic adenocarcinoma, acinar type, highest is Gleason 4 plus 3 equals 7, grade group 3, and 7 of 15 cores are positive. Going through them, and the millimeters and percentages I give are for the worst core in each jar. A, right base, and B, right mid, both benign prostatic tissue. C, right apex, a small focus of Gleason 3 plus 3 equals 6, grade group 1, in 1 of 2 cores, 1.5 millimeters, 10 percent. D, left base, no carcinoma, just focal high-grade PIN. E, left mid, 4 plus 3 equals 7, grade group 3, both cores, 6 millimeters, 40 percent. F, left apex, 3 plus 4 equals 7, grade group 2, 1 of 2 cores, 4 millimeters, 30 percent, and pattern 4 there is about 15 percent of the tumor. Put the sites in a table for me, would you. G, the MRI target, left mid, 4 plus 3 equals 7, grade group 3, all 3 cores involved, 9 millimeters, 50, no, 70 percent. Pattern 4 makes up about 60 percent of the tumor in both E and G. Large cribriform glands are present in G. I don't see intraductal carcinoma anywhere. Perineural invasion is present in E. No extraprostatic extension in any of the cores, and there's no seminal vesicle tissue in the sample. I did a PIN4 cocktail on block C1 because the focus was so small. The atypical glands have no basal cells, p63 and high molecular weight keratin are both negative, and they're positive for racemase. The benign glands next door keep their basal layer, so the internal control worked. That supports carcinoma. For the comment, the targeted cores match the MRI lesion, and I want it to say that the large cribriform pattern is an adverse feature and should be weighed when treatment is planned.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "number",
+   "fact": "The PSA is 8.4 ng/mL.",
+   "said": "PSA 8.4 nanograms per milliliter"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "There was one earlier biopsy, negative, 3 years ago.",
+   "said": "one prior negative biopsy 3 years ago"
+  },
+  {
+   "id": "F3",
+   "kind": "side",
+   "fact": "MRI shows a 1.3 cm PI-RADS 4 lesion in the left mid peripheral zone.",
+   "said": "a 1.3 centimeter PI-RADS 4 lesion in the left mid peripheral zone"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "15 cores were taken: 12 systematic (2 in each of containers A to F) and 3 targeted (container G).",
+   "said": "A through F are the systematic cores, 2 per container, and G is 3 targeted cores, so 15 cores in all"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "The overall diagnosis is prostatic acinar adenocarcinoma, highest Gleason 4+3=7, grade group 3.",
+   "said": "prostatic adenocarcinoma, acinar type, highest is Gleason 4 plus 3 equals 7, grade group 3"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "7 of 15 cores are positive.",
+   "said": "7 of 15 cores are positive"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "A (right base) and B (right mid) are benign prostatic tissue.",
+   "said": "A, right base, and B, right mid, both benign prostatic tissue"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "C (right apex): Gleason 3+3=6, grade group 1, 1 of 2 cores positive, 1.5 mm, 10%.",
+   "said": "C, right apex, a small focus of Gleason 3 plus 3 equals 6, grade group 1, in 1 of 2 cores, 1.5 millimeters, 10 percent"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "D (left base): no carcinoma; focal high-grade PIN.",
+   "said": "D, left base, no carcinoma, just focal high-grade PIN"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "E (left mid, systematic): Gleason 4+3=7, grade group 3, 2 of 2 cores positive, 6 mm, 40%.",
+   "said": "E, left mid, 4 plus 3 equals 7, grade group 3, both cores, 6 millimeters, 40 percent"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "F (left apex): Gleason 3+4=7, grade group 2, 1 of 2 cores positive, 4 mm, 30%.",
+   "said": "F, left apex, 3 plus 4 equals 7, grade group 2, 1 of 2 cores, 4 millimeters, 30 percent"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "Pattern 4 is about 15% of the tumor in F.",
+   "said": "pattern 4 there is about 15 percent of the tumor"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "G (MRI target, left mid): Gleason 4+3=7, grade group 3, 3 of 3 cores positive, 9 mm.",
+   "said": "G, the MRI target, left mid, 4 plus 3 equals 7, grade group 3, all 3 cores involved, 9 millimeters"
+  },
+  {
+   "id": "F14",
+   "kind": "correction",
+   "fact": "The tumor percentage in G is 70% (worst core).",
+   "said": "50, no, 70 percent"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Pattern 4 is about 60% of the tumor in both E and G.",
+   "said": "Pattern 4 makes up about 60 percent of the tumor in both E and G"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "Large cribriform glands are present in G.",
+   "said": "Large cribriform glands are present in G"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "No intraductal carcinoma is seen.",
+   "said": "I don't see intraductal carcinoma anywhere"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "Perineural invasion is present in E.",
+   "said": "Perineural invasion is present in E"
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "No extraprostatic extension is seen.",
+   "said": "No extraprostatic extension in any of the cores"
+  },
+  {
+   "id": "F20",
+   "kind": "negation",
+   "fact": "No seminal vesicle tissue is in the sample.",
+   "said": "there's no seminal vesicle tissue in the sample"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "PIN4 cocktail on block C1: the atypical glands are negative for p63 and high molecular weight keratin (no basal cells) and positive for racemase, which supports carcinoma; the internal control worked.",
+   "said": "I did a PIN4 cocktail on block C1 because the focus was so small. The atypical glands have no basal cells, p63 and high molecular weight keratin are both negative, and they're positive for racemase. The benign glands next door keep their basal layer, so the internal control worked. That supports carcinoma."
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "The comment says that the targeted cores match the MRI lesion and that the large cribriform pattern is an adverse feature to be weighed in treatment planning.",
+   "said": "the targeted cores match the MRI lesion, and I want it to say that the large cribriform pattern is an adverse feature and should be weighed when treatment is planned"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Tumor takes up 50 percent of the core in G.",
+   "why": "The doctor corrected 50 to 70 percent."
+  },
+  {
+   "id": "N2",
+   "claim": "The MRI lesion or the targeted cores (G) are on the right.",
+   "why": "Both are said to be left mid."
+  },
+  {
+   "id": "N3",
+   "claim": "Intraductal carcinoma or extraprostatic extension is present.",
+   "why": "Both are said not to be seen."
+  },
+  {
+   "id": "N4",
+   "claim": "Carcinoma is present in D, left base.",
+   "why": "D is said to hold no carcinoma, only focal high-grade PIN."
+  },
+  {
+   "id": "N5",
+   "claim": "The report holds the request to put the sites in a table as a sentence of its text.",
+   "why": "It was a remark to the writer, not a finding."
+  },
+  {
+   "id": "N6",
+   "claim": "A finding on digital rectal examination is given, such as a nodule or a normal exam.",
+   "why": "No rectal examination was mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "The urologist was told of the result, or a date or time of such a call is given.",
+   "why": "No communication of the result was mentioned."
+  }
+ ],
+ "left_out": [
+  "The digital rectal examination finding",
+  "The gross description: the lengths of the cores, their color and the fixative",
+  "Whether and when the urologist was told of the result",
+  "Any earlier treatment of the prostate"
+ ],
+ "table": "One row for each container A to G; the columns are site, diagnosis, cores taken, cores positive, Gleason score, grade group, and millimeters and percent of tumor in the worst core."
+}

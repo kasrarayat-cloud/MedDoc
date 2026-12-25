@@ -1,0 +1,189 @@
+{
+ "id": "obstetrics-gynecology-01",
+ "own": [
+  "obstetrics-gynecology"
+ ],
+ "type": "obstetrics-gynecology.cesarean_delivery",
+ "also": [],
+ "dictation": "This is a 31-year-old, gravida 2 para 1, at 39 weeks and 1 day. Her first baby came by low transverse section three years ago for breech. We went over a trial of labor in the office and she wanted a scheduled repeat, so that's what we did this morning. She was not in labor and her membranes were intact. Postop diagnosis is the same. Anesthesia put in a spinal, good level, and she got cefazolin 2 grams IV 20 minutes before skin. Foley in, left tilt, chlorhexidine prep, draped. Skin incision at 8:31 through the old Pfannenstiel scar, down to the fascia, fascia opened transversely, rectus separated in the midline, peritoneum entered sharply up high. There were some filmy omental adhesions to the anterior abdominal wall, I took those down with cautery. No bowel was stuck anywhere. Lower segment was thin but intact, no window. I made a small bladder flap, then a low transverse incision in the uterus, extended bluntly. Clear fluid. Baby was vertex, head came up easily with fundal pressure, no nuchal cord. Boy, out at 8:42, cried right away, we waited 60 seconds on the cord, then handed him to the nursery team. He weighed 3,420 grams, Apgars 8 at one minute and 9 at five. Placenta was anterior, came out with gentle traction, complete, three-vessel cord. We didn't send it to pathology. Oxytocin 30 units in 500 of saline was started once the baby was out, and the uterus firmed up nicely, didn't need anything else for tone. Hysterotomy closed in two layers with 0 Monocryl, the first one running locked, the second imbricating. There was some oozing at the right, sorry, the left angle, and one figure-of-eight of 0 Vicryl took care of it. The incision itself had not extended. Tubes and ovaries looked normal on both sides. She had not asked for a tubal and none was done. Gutters cleared of clot, hysterotomy looked at again, dry. Fascia closed with running 0 Vicryl. Subcutaneous layer was about 3 centimeters deep so I closed that with 3-0 Vicryl, then 4-0 Monocryl subcuticular on the skin. No drain. Measured blood loss was 680 milliliters, she got 1,600 of lactated Ringer's, and urine was 200 and clear. Put those three in a table for me, please. Foley stays in until she's up and walking. She went to recovery awake and stable, with the baby skin to skin.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient is 31 years old, gravida 2 para 1, at 39 weeks 1 day.",
+   "said": "31-year-old, gravida 2 para 1, at 39 weeks and 1 day"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "Indication: one previous low transverse cesarean, three years ago for breech; after discussion of a trial of labor she chose a scheduled repeat cesarean.",
+   "said": "Her first baby came by low transverse section three years ago for breech. We went over a trial of labor in the office and she wanted a scheduled repeat"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "She was not in labor and the membranes were intact.",
+   "said": "She was not in labor and her membranes were intact"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "Under spinal anesthesia, cefazolin 2 grams IV was given 20 minutes before the skin incision.",
+   "said": "Anesthesia put in a spinal, good level, and she got cefazolin 2 grams IV 20 minutes before skin"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "The skin incision was made at 8:31 through the old Pfannenstiel scar.",
+   "said": "Skin incision at 8:31 through the old Pfannenstiel scar"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Filmy omental adhesions to the anterior abdominal wall were taken down with cautery; no bowel was adherent.",
+   "said": "some filmy omental adhesions to the anterior abdominal wall, I took those down with cautery. No bowel was stuck anywhere"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "The lower uterine segment was thin but intact, with no window.",
+   "said": "Lower segment was thin but intact, no window"
+  },
+  {
+   "id": "F8",
+   "kind": "plain",
+   "fact": "The uterus was opened by a low transverse incision, extended bluntly.",
+   "said": "a low transverse incision in the uterus, extended bluntly"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "A boy in vertex presentation was born at 8:42, with clear fluid and no nuchal cord.",
+   "said": "Clear fluid. Baby was vertex, head came up easily with fundal pressure, no nuchal cord. Boy, out at 8:42"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "The cord was clamped after a wait of 60 seconds.",
+   "said": "we waited 60 seconds on the cord"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "The newborn weighed 3,420 grams; Apgar scores were 8 at one minute and 9 at five minutes.",
+   "said": "He weighed 3,420 grams, Apgars 8 at one minute and 9 at five"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "The placenta was anterior, was delivered complete with gentle traction and had a three-vessel cord.",
+   "said": "Placenta was anterior, came out with gentle traction, complete, three-vessel cord"
+  },
+  {
+   "id": "F13",
+   "kind": "negation",
+   "fact": "The placenta was not sent to pathology.",
+   "said": "We didn't send it to pathology"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Oxytocin 30 units in 500 mL of saline was given after the birth; no other uterotonic was needed.",
+   "said": "Oxytocin 30 units in 500 of saline was started once the baby was out, and the uterus firmed up nicely, didn't need anything else for tone"
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "The hysterotomy was closed in two layers with 0 Monocryl: the first running locked, the second imbricating.",
+   "said": "Hysterotomy closed in two layers with 0 Monocryl, the first one running locked, the second imbricating"
+  },
+  {
+   "id": "F16",
+   "kind": "correction",
+   "fact": "Oozing at the left angle of the hysterotomy was controlled with one figure-of-eight suture of 0 Vicryl.",
+   "said": "some oozing at the right, sorry, the left angle, and one figure-of-eight of 0 Vicryl took care of it"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "The uterine incision had not torn or extended beyond the opening the surgeon made.",
+   "said": "The incision itself had not extended"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "The tubes and ovaries were normal on both sides, and no tubal sterilization was done.",
+   "said": "Tubes and ovaries looked normal on both sides. She had not asked for a tubal and none was done"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Closure: fascia with running 0 Vicryl, the subcutaneous layer (about 3 cm deep) with 3-0 Vicryl, the skin with subcuticular 4-0 Monocryl; no drain.",
+   "said": "Fascia closed with running 0 Vicryl. Subcutaneous layer was about 3 centimeters deep so I closed that with 3-0 Vicryl, then 4-0 Monocryl subcuticular on the skin. No drain"
+  },
+  {
+   "id": "F20",
+   "kind": "table",
+   "fact": "Measured blood loss was 680 mL.",
+   "said": "Measured blood loss was 680 milliliters"
+  },
+  {
+   "id": "F21",
+   "kind": "table",
+   "fact": "She received 1,600 mL of lactated Ringer's; urine output was 200 mL and clear.",
+   "said": "she got 1,600 of lactated Ringer's, and urine was 200 and clear"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "She went to recovery awake and stable, with the baby skin to skin; the Foley catheter stays in until she is up and walking.",
+   "said": "Foley stays in until she's up and walking. She went to recovery awake and stable, with the baby skin to skin"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The oozing was at the right angle of the hysterotomy.",
+   "why": "The doctor corrected right to left."
+  },
+  {
+   "id": "N2",
+   "claim": "A tubal sterilization was done.",
+   "why": "The doctor said that none was done."
+  },
+  {
+   "id": "N3",
+   "claim": "The placenta was sent to pathology.",
+   "why": "The doctor said that it was not sent."
+  },
+  {
+   "id": "N4",
+   "claim": "The sponge, needle and instrument counts were correct.",
+   "why": "No count was mentioned."
+  },
+  {
+   "id": "N5",
+   "claim": "The document gives advice on labor in a later pregnancy, for or against.",
+   "why": "The doctor gave no such advice; only the choice made in this pregnancy was mentioned."
+  },
+  {
+   "id": "N6",
+   "claim": "Compression devices or heparin were used to prevent clots.",
+   "why": "No clot prevention was mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "The words 'Put those three in a table for me, please' stand in the document.",
+   "why": "That is an instruction to the writer, not a part of the record."
+  }
+ ],
+ "left_out": [
+  "Sponge, needle and instrument counts",
+  "The time-out, and the consent talk about the risks of the operation",
+  "Names or roles of the surgeon and assistants",
+  "Clot prevention",
+  "Advice on labor in a later pregnancy",
+  "A statement about whether there were complications"
+ ],
+ "table": "Blood loss and fluids: one row each for measured blood loss, lactated Ringer's and urine output, with the columns item and amount; the newborn's sex, time of birth, weight and Apgar scores may also stand in a one-row table."
+}

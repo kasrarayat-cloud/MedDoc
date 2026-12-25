@@ -1,0 +1,344 @@
+{
+ "id": "taper-01",
+ "item": "taper-01",
+ "type": "schedules.tapering_schedule",
+ "document": {
+  "title": "Prednisone Tapering Schedule",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Medicine and reason",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "Prednisone taper for ulcerative colitis flare.",
+      "para": false
+     },
+     {
+      "id": "N2",
+      "text": "The patient is diabetic.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "Taper steps",
+    "as": "table",
+    "columns": [
+     "Step",
+     "Start date",
+     "Dose",
+     "How often",
+     "For how long"
+    ],
+    "rows": [
+     {
+      "id": "N3",
+      "cells": [
+       "1",
+       "Monday, January 4",
+       "40 mg",
+       "Every morning",
+       "2 weeks"
+      ]
+     },
+     {
+      "id": "N4",
+      "cells": [
+       "2",
+       "",
+       "30 mg",
+       "Every morning",
+       "1 week"
+      ]
+     },
+     {
+      "id": "N5",
+      "cells": [
+       "3",
+       "",
+       "25 mg",
+       "Every morning",
+       "1 week"
+      ]
+     },
+     {
+      "id": "N6",
+      "cells": [
+       "4",
+       "",
+       "20 mg",
+       "Every morning",
+       "1 week"
+      ]
+     },
+     {
+      "id": "N7",
+      "cells": [
+       "5",
+       "",
+       "15 mg",
+       "Every morning",
+       "1 week"
+      ]
+     },
+     {
+      "id": "N8",
+      "cells": [
+       "6",
+       "",
+       "10 mg",
+       "Every morning",
+       "1 week"
+      ]
+     },
+     {
+      "id": "N9",
+      "cells": [
+       "7",
+       "",
+       "5 mg",
+       "Every morning",
+       "2 weeks"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T3",
+    "title": "Goal",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N10",
+      "text": "Prednisone stops after the last step.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T4",
+    "title": "When to call",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N11",
+      "text": "Call us if the bleeding comes back.",
+      "para": false
+     },
+     {
+      "id": "N12",
+      "text": "Call us if there is fever.",
+      "para": false
+     },
+     {
+      "id": "N13",
+      "text": "Call us if blood sugar is over 300.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T5",
+    "title": "Checks during the taper",
+    "as": "table",
+    "columns": [
+     "Visit or test",
+     "When"
+    ],
+    "rows": [
+     {
+      "id": "N14",
+      "cells": [
+       "Clinic follow-up",
+       "Week 4"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T6",
+    "title": "Added medicines",
+    "as": "table",
+    "columns": [
+     "Medication",
+     "Dose",
+     "How often",
+     "For how long"
+    ],
+    "rows": [
+     {
+      "id": "N15",
+      "cells": [
+       "Calcium",
+       "1200 mg",
+       "Every day",
+       "While on prednisone"
+      ]
+     },
+     {
+      "id": "N16",
+      "cells": [
+       "Vitamin D",
+       "800 units",
+       "Every day",
+       "While on prednisone"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T7",
+    "title": "Instructions",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N17",
+      "text": "Take prednisone with breakfast.",
+      "para": false
+     },
+     {
+      "id": "N18",
+      "text": "Do not stop prednisone suddenly.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [
+  "Prednisone tablet strength to use",
+  "How often to check blood sugar during the taper",
+  "Unit for the blood sugar limit of 300",
+  "Any change to diabetes medicines",
+  "What to do about a missed dose, illness or an operation",
+  "Signs of steroid withdrawal to watch for",
+  "Phone number to call"
+ ],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "25 mg for two weeks, not one",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N5",
+       "cells": [
+        "3",
+        "",
+        "25 mg",
+        "Every morning",
+        "2 weeks"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F7"
+     ]
+    },
+    {
+     "what": "follow-up at week two, not four",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N14",
+       "cells": [
+        "Clinic follow-up",
+        "Week 2"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F21"
+     ]
+    },
+    {
+     "what": "do not stop suddenly is left out",
+     "edits": [
+      {
+       "op": "remove",
+       "id": "N18"
+      }
+     ],
+     "caught_by": [
+      "F20"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "mistakes": [
+    {
+     "what": "calcium 800 mg, not 1200",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N15",
+       "cells": [
+        "Calcium",
+        "800 mg",
+        "Every day",
+        "While on prednisone"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F14"
+     ]
+    },
+    {
+     "what": "call for sugar over 200, not 300",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N13",
+       "text": "Call us if blood sugar is over 200."
+      }
+     ],
+     "caught_by": [
+      "F18"
+     ]
+    },
+    {
+     "what": "the taper starts on January 11th, not the 4th",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N3",
+       "cells": [
+        "1",
+        "Monday, January 11",
+        "40 mg",
+        "Every morning",
+        "2 weeks"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F3"
+     ]
+    }
+   ]
+  }
+ ]
+}

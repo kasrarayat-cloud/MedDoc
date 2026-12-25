@@ -1,0 +1,191 @@
+{
+ "id": "physical-medicine-rehabilitation-01",
+ "own": [
+  "physical-medicine-rehabilitation"
+ ],
+ "type": "physical-medicine-rehabilitation.emg_nerve_conduction",
+ "also": [],
+ "dictation": "Okay, this is a fifty-six-year-old right-handed man sent by his primary care doctor for five months of numbness in the right hand, worse at night, and the question is carpal tunnel versus a C6 or C7 radiculopathy. He has some neck stiffness, nothing shooting down the arm. No pacemaker, and he is not on a blood thinner. On exam, right thumb abduction is 4 out of 5, the rest of the arm is 5 out of 5, pinprick is down over the right thumb, index and long fingers, reflexes 2 plus and symmetric, Tinel's positive at the right wrist, Spurling's negative. We studied both arms, hand temperature 33 degrees Celsius. Sensory first, all at 14 centimeters from the wrist, peak latencies. Right median to the index finger, 4.6 milliseconds, amplitude 9 microvolts, so that's late and small. Left median to the index, 3.3 milliseconds and 34 microvolts, normal. Right ulnar to the little finger, 3.2 and 28 microvolts, normal. Hang on, can you get the door, please? Thanks. Motors. Right median, wrist to the abductor pollicis brevis at 8 centimeters, onset latency 4.5, no, 5.4 milliseconds, prolonged, amplitude 6.1 millivolts, forearm velocity 51 meters per second, and those last two are normal. Left median motor, same setup, 3.6 milliseconds, 8.8 millivolts, 55 meters per second, all normal. Right ulnar to the abductor digiti minimi, 2.9 milliseconds, 9.4 millivolts, 58 meters per second in the forearm and 56 across the elbow, so no slowing at the elbow. I did not do F waves. Needle exam, right arm only. Abductor pollicis brevis had normal insertional activity, no fibrillations, no positive sharp waves, but some large, long-duration motor units and mildly reduced recruitment. First dorsal interosseous, pronator teres, triceps, biceps and the lower cervical paraspinals were all normal, insertion, rest, units and recruitment. So, impression. One, right median neuropathy at the wrist, moderate, affecting sensory and motor fibers, no active denervation. Two, no sign of a right ulnar neuropathy. Three, no electrical evidence of a right cervical radiculopathy, though a purely sensory root problem can be missed on this test. Left median studies are normal. I'd have him wear a neutral wrist splint on the right at night for 6 weeks and see hand surgery if he's no better.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The question is carpal tunnel syndrome versus a C6 or C7 radiculopathy",
+   "said": "the question is carpal tunnel versus a C6 or C7 radiculopathy"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The numbness in the right hand has lasted five months and is worse at night",
+   "said": "five months of numbness in the right hand, worse at night"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "The patient has no pacemaker and takes no blood thinner",
+   "said": "No pacemaker, and he is not on a blood thinner"
+  },
+  {
+   "id": "F4",
+   "kind": "side",
+   "fact": "Right thumb abduction strength is 4 out of 5 and the rest of the arm is 5 out of 5",
+   "said": "right thumb abduction is 4 out of 5, the rest of the arm is 5 out of 5"
+  },
+  {
+   "id": "F5",
+   "kind": "side",
+   "fact": "Pinprick is reduced over the right thumb, index and long fingers",
+   "said": "pinprick is down over the right thumb, index and long fingers"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "Reflexes are 2 plus and symmetric, Tinel's sign is positive at the right wrist and Spurling's test is negative",
+   "said": "reflexes 2 plus and symmetric, Tinel's positive at the right wrist, Spurling's negative"
+  },
+  {
+   "id": "F7",
+   "kind": "number",
+   "fact": "Hand temperature was 33 degrees Celsius",
+   "said": "hand temperature 33 degrees Celsius"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "The sensory studies were done at 14 cm from the wrist and their latencies are peak latencies",
+   "said": "Sensory first, all at 14 centimeters from the wrist, peak latencies"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Right median sensory to the index finger: peak latency 4.6 ms, amplitude 9 microvolts, abnormal",
+   "said": "Right median to the index finger, 4.6 milliseconds, amplitude 9 microvolts, so that's late and small"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Left median sensory to the index finger: peak latency 3.3 ms, amplitude 34 microvolts, normal",
+   "said": "Left median to the index, 3.3 milliseconds and 34 microvolts, normal"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Right ulnar sensory to the little finger: peak latency 3.2 ms, amplitude 28 microvolts, normal",
+   "said": "Right ulnar to the little finger, 3.2 and 28 microvolts, normal"
+  },
+  {
+   "id": "F12",
+   "kind": "correction",
+   "fact": "Right median motor onset latency, wrist to abductor pollicis brevis at 8 cm, is 5.4 ms, prolonged",
+   "said": "Right median, wrist to the abductor pollicis brevis at 8 centimeters, onset latency 4.5, no, 5.4 milliseconds, prolonged"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Right median motor amplitude is 6.1 mV and forearm velocity 51 m/s, both normal",
+   "said": "amplitude 6.1 millivolts, forearm velocity 51 meters per second, and those last two are normal"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Left median motor: onset latency 3.6 ms, amplitude 8.8 mV, forearm velocity 55 m/s, all normal",
+   "said": "Left median motor, same setup, 3.6 milliseconds, 8.8 millivolts, 55 meters per second, all normal"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Right ulnar motor to the abductor digiti minimi: onset latency 2.9 ms, amplitude 9.4 mV, 58 m/s in the forearm and 56 m/s across the elbow, no slowing at the elbow",
+   "said": "Right ulnar to the abductor digiti minimi, 2.9 milliseconds, 9.4 millivolts, 58 meters per second in the forearm and 56 across the elbow, so no slowing at the elbow"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "F waves were not done",
+   "said": "I did not do F waves"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "Right abductor pollicis brevis: normal insertional activity, no fibrillations or positive sharp waves, some large long-duration motor units, mildly reduced recruitment",
+   "said": "Abductor pollicis brevis had normal insertional activity, no fibrillations, no positive sharp waves, but some large, long-duration motor units and mildly reduced recruitment"
+  },
+  {
+   "id": "F18",
+   "kind": "table",
+   "fact": "Right first dorsal interosseous, pronator teres, triceps, biceps and lower cervical paraspinals were normal on needle examination",
+   "said": "First dorsal interosseous, pronator teres, triceps, biceps and the lower cervical paraspinals were all normal"
+  },
+  {
+   "id": "F19",
+   "kind": "side",
+   "fact": "Impression: moderate right median neuropathy at the wrist, affecting sensory and motor fibers, without active denervation",
+   "said": "right median neuropathy at the wrist, moderate, affecting sensory and motor fibers, no active denervation"
+  },
+  {
+   "id": "F20",
+   "kind": "negation",
+   "fact": "There is no sign of a right ulnar neuropathy",
+   "said": "no sign of a right ulnar neuropathy"
+  },
+  {
+   "id": "F21",
+   "kind": "negation",
+   "fact": "There is no electrical evidence of a right cervical radiculopathy, with the limit that a purely sensory root problem can be missed on this test",
+   "said": "no electrical evidence of a right cervical radiculopathy, though a purely sensory root problem can be missed on this test"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "Advice: neutral wrist splint on the right at night for 6 weeks, and hand surgery if no better",
+   "said": "a neutral wrist splint on the right at night for 6 weeks and see hand surgery if he's no better"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The right median motor onset latency is 4.5 ms",
+   "why": "The doctor corrected 4.5 to 5.4 milliseconds"
+  },
+  {
+   "id": "N2",
+   "claim": "There is a median neuropathy at the left wrist, or carpal tunnel syndrome on both sides",
+   "why": "The left median studies are said to be normal; only the right is abnormal"
+  },
+  {
+   "id": "N3",
+   "claim": "Fibrillations or positive sharp waves were found in the right abductor pollicis brevis",
+   "why": "Both are said to be absent"
+  },
+  {
+   "id": "N4",
+   "claim": "F wave latencies are given, or F waves are reported as normal",
+   "why": "The doctor says F waves were not done"
+  },
+  {
+   "id": "N5",
+   "claim": "The left arm was examined with the needle",
+   "why": "The needle examination was of the right arm only"
+  },
+  {
+   "id": "N6",
+   "claim": "Somebody was asked to get the door",
+   "why": "A remark to somebody in the room, not part of the report"
+  },
+  {
+   "id": "N7",
+   "claim": "The patient tolerated the study well, without complications",
+   "why": "The doctor says nothing about tolerance or complications"
+  }
+ ],
+ "left_out": [
+  "Who performed the nerve conduction study",
+  "Complications, or how the patient tolerated the study",
+  "The source of the reference values",
+  "Height and weight",
+  "Comparison with an earlier study",
+  "Sensory conduction velocities",
+  "The distance of the right ulnar motor study (8 centimeters was said for the median motor studies only)",
+  "Fasciculations, present or absent, in the abductor pollicis brevis"
+ ],
+ "table": "Sensory and motor nerve conduction tables with one row per nerve and side: the sensory table with columns for the recording site, peak latency and amplitude (no sensory velocity was said), the motor table with columns for the recording site, onset latency, amplitude and velocity; the distances (14 centimeters for all sensory studies, 8 centimeters for the median motor studies) may be a column or stand in a sentence. A needle EMG table with one row per right-arm muscle and columns for insertional activity, fibrillations, positive sharp waves, motor units and recruitment; fibrillations and positive sharp waves may share a column for activity at rest."
+}

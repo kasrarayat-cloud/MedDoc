@@ -1,0 +1,188 @@
+{
+ "id": "urology-01",
+ "own": [
+  "urology"
+ ],
+ "type": "urology.cystoscopy",
+ "also": [],
+ "dictation": "This is a sixty-eight-year-old man here for his bladder cancer check. He had a 3.5 centimeter low-grade Ta tumor resected from the right lateral wall 14 months ago, and his last look, 5 months ago, was clear. No gross hematuria since then, and he is not on a blood thinner. He got ciprofloxacin 500 milligrams by mouth beforehand, and we put 20 milliliters of 2 percent lidocaine jelly in the urethra and let it sit 10 minutes. No sedation. I used the 16 French flexible scope, white light only. Anterior urethra is normal, no stricture. Sphincter looks intact. Prostate, moderate bilobar enlargement, about 4 centimeters long, no median lobe. Bladder neck is open. Both ureteral orifices are in normal position with clear efflux. Hang on, can you bring that light down a bit, thanks. Okay. There is moderate trabeculation, grade 2, no diverticula and no stones. The old resection scar on the right lateral wall is flat and pale, no recurrence there. But there is something new on the left lateral wall, about 2 centimeters above the left orifice, a single papillary tumor on a thin stalk, 6, no, 4 millimeters. And then on the posterior wall in the midline there's one flat red velvety patch, about 8 millimeters. The dome and the anterior wall are clean, and on retroflexion the bladder neck looks fine. I took a bladder washing for cytology first. Then with the flexible cup forceps I took the little papillary one off completely, that's specimen A, and 2 bites of the red patch, that's specimen B, both to pathology in formalin. I touched up both sites with the Bugbee at 20 watts and it was dry at the end. No catheter left. So my impression is a small papillary recurrence on the left lateral wall, looks low grade, and a red patch on the posterior wall, and I need to rule out carcinoma in situ there. Put the lesions in a little table for me. Plan, I will call him with the pathology in 7 to 10 days. If it is all low grade with no carcinoma in situ, I'll scope him again in 3 months. If either one comes back high grade or carcinoma in situ, he goes to the operating room for a formal resection with blue light. He should drink plenty today, and call us for clots, a fever over 101, or if he can't urinate.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The exam is surveillance for bladder cancer: a 3.5 cm low-grade Ta tumor was resected from the right lateral wall 14 months ago.",
+   "said": "He had a 3.5 centimeter low-grade Ta tumor resected from the right lateral wall 14 months ago"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The last cystoscopy, 5 months ago, was clear.",
+   "said": "his last look, 5 months ago, was clear"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "No gross hematuria since the last exam, and the patient is not on a blood thinner.",
+   "said": "No gross hematuria since then, and he is not on a blood thinner."
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "Ciprofloxacin 500 mg by mouth was given before the exam.",
+   "said": "He got ciprofloxacin 500 milligrams by mouth beforehand"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "20 mL of 2 percent lidocaine jelly was placed in the urethra for 10 minutes; no sedation.",
+   "said": "we put 20 milliliters of 2 percent lidocaine jelly in the urethra and let it sit 10 minutes. No sedation."
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "A 16 French flexible cystoscope was used, with white light only.",
+   "said": "I used the 16 French flexible scope, white light only."
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "The prostate has moderate bilobar enlargement, about 4 cm long, with no median lobe.",
+   "said": "Prostate, moderate bilobar enlargement, about 4 centimeters long, no median lobe."
+  },
+  {
+   "id": "F8",
+   "kind": "side",
+   "fact": "Both ureteral orifices are in normal position with clear efflux.",
+   "said": "Both ureteral orifices are in normal position with clear efflux."
+  },
+  {
+   "id": "F9",
+   "kind": "negation",
+   "fact": "The bladder has moderate, grade 2 trabeculation, with no diverticula and no stones.",
+   "said": "There is moderate trabeculation, grade 2, no diverticula and no stones."
+  },
+  {
+   "id": "F10",
+   "kind": "side",
+   "fact": "The old resection scar on the right lateral wall is flat and pale, with no recurrence there.",
+   "said": "The old resection scar on the right lateral wall is flat and pale, no recurrence there."
+  },
+  {
+   "id": "F11",
+   "kind": "side",
+   "fact": "There is a new single papillary tumor on a thin stalk on the left lateral wall, about 2 cm above the left ureteral orifice.",
+   "said": "something new on the left lateral wall, about 2 centimeters above the left orifice, a single papillary tumor on a thin stalk"
+  },
+  {
+   "id": "F12",
+   "kind": "correction",
+   "fact": "The papillary tumor measures 4 mm.",
+   "said": "6, no, 4 millimeters"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "There is one flat, red, velvety patch of about 8 mm on the posterior wall in the midline.",
+   "said": "on the posterior wall in the midline there's one flat red velvety patch, about 8 millimeters"
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "A bladder washing was taken for cytology before the biopsies.",
+   "said": "I took a bladder washing for cytology first."
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "Specimen A is the papillary tumor, removed completely with flexible cup forceps and sent to pathology in formalin.",
+   "said": "with the flexible cup forceps I took the little papillary one off completely, that's specimen A"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Specimen B is 2 bites of the red patch, sent to pathology in formalin.",
+   "said": "2 bites of the red patch, that's specimen B, both to pathology in formalin"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "Both sites were fulgurated with the Bugbee electrode at 20 watts and were dry at the end.",
+   "said": "I touched up both sites with the Bugbee at 20 watts and it was dry at the end."
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "Impression: a small papillary recurrence on the left lateral wall that looks low grade, and a posterior wall red patch where carcinoma in situ must be ruled out.",
+   "said": "a small papillary recurrence on the left lateral wall, looks low grade, and a red patch on the posterior wall, and I need to rule out carcinoma in situ there"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "The doctor will call the patient with the pathology in 7 to 10 days.",
+   "said": "I will call him with the pathology in 7 to 10 days"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "If the pathology is all low grade with no carcinoma in situ, cystoscopy is repeated in 3 months.",
+   "said": "If it is all low grade with no carcinoma in situ, I'll scope him again in 3 months."
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "If either specimen is high grade or carcinoma in situ, the patient goes to the operating room for a formal resection with blue light.",
+   "said": "If either one comes back high grade or carcinoma in situ, he goes to the operating room for a formal resection with blue light."
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "The patient is told to drink plenty today and to call for clots, a fever over 101, or if he cannot urinate.",
+   "said": "He should drink plenty today, and call us for clots, a fever over 101, or if he can't urinate."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The papillary tumor measures 6 mm.",
+   "why": "The doctor corrected 6 to 4 millimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The new papillary tumor is on the right lateral wall.",
+   "why": "It is on the left lateral wall; the right lateral wall holds only the old scar, with no recurrence."
+  },
+  {
+   "id": "N3",
+   "claim": "Blue light was used during this exam.",
+   "why": "White light only was used; blue light belongs to a possible later resection."
+  },
+  {
+   "id": "N4",
+   "claim": "Carcinoma in situ was diagnosed at this exam.",
+   "why": "It is only to be ruled out; the pathology is pending."
+  },
+  {
+   "id": "N5",
+   "claim": "The document holds the request to bring the light down or the request for a table as part of its text.",
+   "why": "These are remarks to somebody in the room and to the writer."
+  },
+  {
+   "id": "N6",
+   "claim": "Consent was obtained or a time-out was done.",
+   "why": "The doctor said nothing about consent or a time-out."
+  },
+  {
+   "id": "N7",
+   "claim": "There were no complications, or the patient tolerated the procedure well.",
+   "why": "The doctor made no statement on complications or tolerance."
+  }
+ ],
+ "left_out": [
+  "Consent talk and time-out",
+  "Urine check before the exam",
+  "Bladder residual after voiding",
+  "A statement on complications or how the patient tolerated the procedure",
+  "Patient position"
+ ],
+ "table": "One row for each lesion (the left lateral wall papillary tumor and the posterior wall red patch), with columns for location, size, number and appearance; the other findings by area (urethra, prostate, bladder walls) may stand in a second table of area and finding."
+}

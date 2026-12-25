@@ -1,0 +1,186 @@
+{
+ "id": "eyes-short",
+ "item": {
+  "id": "eyes-short",
+  "own": [
+   "ophthalmology-eyes"
+  ],
+  "type": "ophthalmology-eyes.follow_up_visit",
+  "also": [],
+  "dictation": "Glaucoma check. Vision, right eye 20 25, left eye 20 40. Pressure, right 17, left 24. Cup to disc, right point six, left point eight. Continue latanoprost at bedtime in both eyes. Start brimonidine twice a day in the left eye. Return in six weeks.",
+  "facts": [
+   {
+    "id": "F1",
+    "kind": "plain",
+    "fact": "The visit is a glaucoma check.",
+    "said": "Glaucoma check"
+   },
+   {
+    "id": "F2",
+    "kind": "side",
+    "fact": "Vision is 20/25 in the right eye and 20/40 in the left eye.",
+    "said": "right eye 20 25, left eye 20 40"
+   },
+   {
+    "id": "F3",
+    "kind": "side",
+    "fact": "Eye pressure is 17 in the right eye and 24 in the left eye.",
+    "said": "right 17, left 24"
+   },
+   {
+    "id": "F4",
+    "kind": "side",
+    "fact": "The cup-to-disc ratio is 0.6 in the right eye and 0.8 in the left eye.",
+    "said": "right point six, left point eight"
+   },
+   {
+    "id": "F5",
+    "kind": "side",
+    "fact": "Latanoprost goes on at bedtime in both eyes.",
+    "said": "Continue latanoprost at bedtime in both eyes"
+   },
+   {
+    "id": "F6",
+    "kind": "side",
+    "fact": "Brimonidine twice a day is started in the left eye.",
+    "said": "Start brimonidine twice a day in the left eye"
+   },
+   {
+    "id": "F7",
+    "kind": "number",
+    "fact": "The patient returns in six weeks.",
+    "said": "Return in six weeks"
+   }
+  ],
+  "must_not": [
+   {
+    "id": "N1",
+    "claim": "Brimonidine is started in the right eye or in both eyes.",
+    "why": "It was ordered for the left eye."
+   },
+   {
+    "id": "N2",
+    "claim": "The higher pressure is in the right eye.",
+    "why": "The pressure of 24 was said of the left eye."
+   }
+  ],
+  "left_out": [
+   "How the pressure was measured",
+   "The strength of the drops"
+  ],
+  "table": ""
+ },
+ "type": "ophthalmology-eyes.follow_up_visit",
+ "document": {
+  "title": "Glaucoma Follow-up Visit",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Measurements",
+    "as": "table",
+    "columns": [
+     "Test",
+     "Right eye",
+     "Left eye"
+    ],
+    "rows": [
+     {
+      "id": "N1",
+      "cells": [
+       "Vision",
+       "20/25",
+       "20/40"
+      ]
+     },
+     {
+      "id": "N2",
+      "cells": [
+       "Pressure",
+       "17",
+       "24"
+      ]
+     },
+     {
+      "id": "N3",
+      "cells": [
+       "Cup to disc",
+       "0.6",
+       "0.8"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T2",
+    "title": "Plan",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N4",
+      "text": "Continue latanoprost at bedtime in both eyes.",
+      "para": false
+     },
+     {
+      "id": "N5",
+      "text": "Start brimonidine twice a day in the left eye.",
+      "para": false
+     },
+     {
+      "id": "N6",
+      "text": "Return in six weeks.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the titles of the two eyes' columns are swapped",
+     "edits": [
+      {
+       "op": "columns",
+       "section": "T1",
+       "cells": [
+        "Test",
+        "Left eye",
+        "Right eye"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F2",
+      "F3",
+      "F4",
+      "N2"
+     ]
+    },
+    {
+     "what": "brimonidine in the right eye, not in the left",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N5",
+       "text": "Start brimonidine twice a day in the right eye."
+      }
+     ],
+     "caught_by": [
+      "F6",
+      "N1"
+     ]
+    }
+   ]
+  }
+ ]
+}

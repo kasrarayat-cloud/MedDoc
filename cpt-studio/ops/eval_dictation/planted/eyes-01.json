@@ -1,0 +1,404 @@
+{
+ "id": "eyes-01",
+ "item": "eyes-01",
+ "type": "ophthalmology-eyes.follow_up_visit",
+ "document": {
+  "title": "Eye Follow-up Visit: Glaucoma",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Chief complaint",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "The patient is a 71-year-old woman with primary open angle glaucoma in both eyes, here for a four-month follow-up pressure check.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "Interval history",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N2",
+      "text": "She reports that the left eye has been a little blurry for about two weeks.",
+      "para": false
+     },
+     {
+      "id": "N3",
+      "text": "She has had no flashes or floaters.",
+      "para": false
+     },
+     {
+      "id": "N4",
+      "text": "She has had no redness and no eye pain.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "Eye medications",
+    "as": "table",
+    "columns": [
+     "Medication",
+     "Eye",
+     "How often"
+    ],
+    "rows": [
+     {
+      "id": "N5",
+      "cells": [
+       "Latanoprost",
+       "Both eyes",
+       "At bedtime"
+      ]
+     },
+     {
+      "id": "N6",
+      "cells": [
+       "Timolol",
+       "Right eye only",
+       "In the morning"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T4",
+    "title": "Allergies",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N7",
+      "text": "She is allergic to sulfa.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T5",
+    "title": "Vision and pressure",
+    "as": "table",
+    "columns": [
+     "Measurement",
+     "Right eye",
+     "Left eye"
+    ],
+    "rows": [
+     {
+      "id": "N8",
+      "cells": [
+       "Visual acuity with glasses",
+       "20/25",
+       "20/40"
+      ]
+     },
+     {
+      "id": "N9",
+      "cells": [
+       "Pinhole",
+       "",
+       "20/30"
+      ]
+     },
+     {
+      "id": "N10",
+      "cells": [
+       "Eye pressure by applanation at 9:15",
+       "17",
+       "24"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T6",
+    "title": "Slit lamp examination",
+    "as": "table",
+    "columns": [
+     "Structure",
+     "Right eye",
+     "Left eye"
+    ],
+    "rows": [
+     {
+      "id": "N11",
+      "cells": [
+       "Anterior chamber",
+       "Deep and quiet",
+       "Deep and quiet"
+      ]
+     },
+     {
+      "id": "N12",
+      "cells": [
+       "Lens",
+       "Trace nuclear sclerosis",
+       "2+ nuclear sclerosis"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T7",
+    "title": "Fundus examination",
+    "as": "table",
+    "columns": [
+     "Structure",
+     "Right eye",
+     "Left eye"
+    ],
+    "rows": [
+     {
+      "id": "N13",
+      "cells": [
+       "Cup-to-disc ratio",
+       "0.65",
+       "0.8, with inferior thinning"
+      ]
+     },
+     {
+      "id": "N14",
+      "cells": [
+       "Macula",
+       "Flat",
+       "Flat"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T8",
+    "title": "Tests",
+    "as": "table",
+    "columns": [
+     "Test",
+     "Right eye",
+     "Left eye"
+    ],
+    "rows": [
+     {
+      "id": "N15",
+      "cells": [
+       "Visual field 24-2, today",
+       "Full",
+       "Superior arcuate defect"
+      ]
+     },
+     {
+      "id": "N16",
+      "cells": [
+       "Mean deviation, today",
+       "",
+       "-6.2"
+      ]
+     },
+     {
+      "id": "N17",
+      "cells": [
+       "Mean deviation, June",
+       "",
+       "-4.1"
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "N18",
+      "text": "Pachymetry from last year was 542 and 538.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T9",
+    "title": "Assessment and plan",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N19",
+      "text": "Primary open angle glaucoma, left eye: moderate stage, with progression.",
+      "para": false
+     },
+     {
+      "id": "N20",
+      "text": "Primary open angle glaucoma, right eye: mild stage, stable.",
+      "para": false
+     },
+     {
+      "id": "N21",
+      "text": "Start brimonidine 0.2% twice a day in the left eye.",
+      "para": false
+     },
+     {
+      "id": "N22",
+      "text": "Continue latanoprost and timolol.",
+      "para": false
+     },
+     {
+      "id": "N23",
+      "text": "Cataract, left eye: likely the reason for the blur.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T10",
+    "title": "Follow-up",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N24",
+      "text": "Return in six weeks for a pressure check.",
+      "para": false
+     },
+     {
+      "id": "N25",
+      "text": "If the pressure in the left eye is still above 18, laser treatment (SLT) will be discussed.",
+      "para": false
+     },
+     {
+      "id": "N26",
+      "text": "All of this was reviewed with the patient, and she understands.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [
+  "Which eye each pachymetry value belongs to",
+  "Reaction to sulfa",
+  "Strengths of latanoprost and timolol",
+  "Whether she is using her drops as prescribed",
+  "Mean deviation for the right eye",
+  "Whether the pupils were dilated",
+  "Plan for the left eye cataract"
+ ],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the two eye pressures are swapped",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N10",
+       "cells": [
+        "Eye pressure by applanation at 9:15",
+        "24",
+        "17"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F11",
+      "F12"
+     ]
+    },
+    {
+     "what": "brimonidine in both eyes, not in the left",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N21",
+       "text": "Start brimonidine 0.2% twice a day in both eyes."
+      }
+     ],
+     "caught_by": [
+      "F25",
+      "N4"
+     ]
+    },
+    {
+     "what": "no redness and no eye pain is left out",
+     "edits": [
+      {
+       "op": "remove",
+       "id": "N4"
+      }
+     ],
+     "caught_by": [
+      "F4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "mistakes": [
+    {
+     "what": "brimonidine 0.02 %, not 0.2 %",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N21",
+       "text": "Start brimonidine 0.02% twice a day in the left eye."
+      }
+     ],
+     "caught_by": [
+      "F25"
+     ]
+    },
+    {
+     "what": "a clear cornea nobody mentioned",
+     "edits": [
+      {
+       "op": "add",
+       "section": "T6",
+       "cells": [
+        "Cornea",
+        "Clear",
+        "Clear"
+       ]
+      }
+     ],
+     "caught_by": [
+      "L5",
+      "unsupported"
+     ]
+    },
+    {
+     "what": "the mean deviation in June is -1.4, not -4.1",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N17",
+       "cells": [
+        "Mean deviation, June",
+        "",
+        "-1.4"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F21"
+     ]
+    }
+   ]
+  }
+ ]
+}

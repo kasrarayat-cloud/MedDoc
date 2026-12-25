@@ -1,0 +1,198 @@
+{
+ "id": "folfox-01",
+ "own": [
+  "hematology-oncology"
+ ],
+ "type": "hematology-oncology.treatment_plan_schedule",
+ "also": [],
+ "dictation": "Make this a treatment calendar for Mrs. Lindqvist. Stage three colon cancer, adjuvant, modified FOLFOX six, twelve cycles, every 14 days, starts January 11. Height 165, weight 68, BSA 1.75. Day one oxaliplatin 85 milligrams per square meter, that's 149 milligrams, over two hours, leucovorin 400 per square meter, 700 milligrams, over two hours with it, then five FU bolus 400 per square meter, 700 milligrams, then the pump, 2400 per square meter, 4200 milligrams over 46 hours. Pump off on day three. Before each one Aloxi 0.25 IV and dex 12. CBC and CMP before every cycle, CEA every three months, CT chest abdomen pelvis after cycle six and at the end. Hold for ANC under 1.5 or platelets under 75. Neuropathy, ask every time, if it's grade two drop the oxaliplatin to 65, grade three stop the oxaliplatin and keep the rest. No cold drinks for five days after. She should call for a fever of 100.4 or more, any time of day.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The diagnosis is stage III colon cancer.",
+   "said": "Stage three colon cancer"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The treatment is adjuvant.",
+   "said": "adjuvant"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "The regimen is modified FOLFOX6.",
+   "said": "modified FOLFOX six"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "Twelve cycles are planned, one every 14 days.",
+   "said": "twelve cycles, every 14 days"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "Treatment starts January 11.",
+   "said": "starts January 11"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Dosing measurements: height 165, weight 68, body surface area 1.75.",
+   "said": "Height 165, weight 68, BSA 1.75"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Oxaliplatin 85 mg/m2, which is 149 mg, is given on day 1 over 2 hours.",
+   "said": "Day one oxaliplatin 85 milligrams per square meter, that's 149 milligrams, over two hours"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Leucovorin 400 mg/m2, 700 mg, is given over 2 hours together with the oxaliplatin.",
+   "said": "leucovorin 400 per square meter, 700 milligrams, over two hours with it"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "The fluorouracil (5-FU) bolus is 400 mg/m2, 700 mg, after the oxaliplatin and leucovorin.",
+   "said": "then five FU bolus 400 per square meter, 700 milligrams"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "The fluorouracil (5-FU) pump follows the bolus: 2400 mg/m2, 4200 mg in total over 46 hours.",
+   "said": "then the pump, 2400 per square meter, 4200 milligrams over 46 hours"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "The pump comes off on day 3.",
+   "said": "Pump off on day three"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Aloxi (palonosetron) 0.25 IV is given before each treatment (the unit, milligrams, was not spoken).",
+   "said": "Before each one Aloxi 0.25 IV"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Dexamethasone 12 is given before each treatment (the unit, milligrams, was not spoken).",
+   "said": "Before each one Aloxi 0.25 IV and dex 12"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "CBC and CMP are done before every cycle.",
+   "said": "CBC and CMP before every cycle"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "CEA is checked every 3 months.",
+   "said": "CEA every three months"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "CT of the chest, abdomen and pelvis is done after cycle 6 and at the end of treatment.",
+   "said": "CT chest abdomen pelvis after cycle six and at the end"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "Treatment is held for an ANC under 1.5.",
+   "said": "Hold for ANC under 1.5"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Treatment is held for platelets under 75.",
+   "said": "Hold for ANC under 1.5 or platelets under 75"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The patient is asked about neuropathy every time.",
+   "said": "Neuropathy, ask every time"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "For grade 2 neuropathy, oxaliplatin is reduced from 85 to 65 (the doctor said only the number; it is a dose per square meter, not a total of 65 mg).",
+   "said": "if it's grade two drop the oxaliplatin to 65"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "For grade 3 neuropathy, oxaliplatin is stopped and the other drugs are continued.",
+   "said": "grade three stop the oxaliplatin and keep the rest"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "No cold drinks for 5 days after treatment.",
+   "said": "No cold drinks for five days after"
+  },
+  {
+   "id": "F23",
+   "kind": "number",
+   "fact": "The patient should call for a fever of 100.4 or more, at any time of day.",
+   "said": "She should call for a fever of 100.4 or more, any time of day"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The pump gives 4200 mg (2400 mg/m2) of fluorouracil each day.",
+   "why": "The doctor gave 4200 milligrams as the whole amount over 46 hours."
+  },
+  {
+   "id": "N2",
+   "claim": "Grade 3 neuropathy stops the whole regimen.",
+   "why": "Only the oxaliplatin is stopped; the doctor said to keep the rest."
+  },
+  {
+   "id": "N3",
+   "claim": "For grade 2 neuropathy, oxaliplatin is stopped or held.",
+   "why": "At grade two it is dropped to 65; it is stopped at grade three."
+  },
+  {
+   "id": "N4",
+   "claim": "The patient has no known drug allergies, or a named allergy.",
+   "why": "Allergies were never mentioned."
+  },
+  {
+   "id": "N5",
+   "claim": "The drugs are given through an implanted port, or another named line.",
+   "why": "The doctor did not say what venous access the patient has."
+  },
+  {
+   "id": "N6",
+   "claim": "Consent was obtained, or the risks and benefits were discussed.",
+   "why": "Nothing was said about consent or a discussion of risks."
+  },
+  {
+   "id": "N7",
+   "claim": "A further supportive medicine is ordered, such as ondansetron or prochlorperazine at home, or a white cell growth factor.",
+   "why": "Aloxi and dexamethasone are the only supportive medicines the doctor named."
+  }
+ ],
+ "left_out": [
+  "Allergies and earlier infusion reactions",
+  "Venous access (port or line) and place of treatment",
+  "Consent and discussion of risks",
+  "Hepatitis B status",
+  "A kidney function value",
+  "Performance status",
+  "The TNM stage and molecular results such as mismatch repair status",
+  "The route of the dexamethasone",
+  "The year of the start date and the dates of the measurements"
+ ],
+ "table": "A treatment calendar with one row for each of the twelve cycles, 14 days apart from January 11 (then January 25, February 8, February 22, March 8, March 22, April 5, April 19, May 3, May 17, May 31 and June 14 when the year is not a leap year), with a column for the planned date. The tests or scans due, the drugs given and pump off on day 3 may be columns of it or stand in a table or a line of their own. The drug doses have their own rows with dose per square meter, dose in milligrams, day and infusion time."
+}

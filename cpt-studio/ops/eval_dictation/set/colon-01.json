@@ -1,0 +1,238 @@
+{
+ "id": "colon-01",
+ "own": [
+  "gastroenterology"
+ ],
+ "type": "gastroenterology.colonoscopy",
+ "also": [],
+ "dictation": "This is a colonoscopy with cold and hot snare polypectomy and clip placement. Indication is surveillance. History of two tubular adenomas on her last colonoscopy in March 2023. Informed consent was obtained after discussing the risks, including bleeding, perforation and missed lesions. A time-out was performed. ASA class two. Heart and lungs unremarkable. Uh, sedation was moderate sedation given by me with a trained nurse observer. Fentanyl 100 micrograms and first, 4 milligrams in divided doses. Sedation start 8:12, stop 8:47. Prep was split dose GoLytely. Boston bowel prep score 2 in the right colon, 3 in the transverse and 3 in the left colon. The scope was advanced to the cecum, identified by the appendiceal orifice and the ileocecal valve, and the terminal ileum was intubated for about 5 centimeters and was normal. Retroflexion in the rectum was performed. Withdrawal time was 14 minutes. Findings. Number one, in the cecum, 6 millimeter, I mean 8 millimeter sessile polyp, removed with cold snare, retrieved, jar one. Number two, in the transverse colon a, um, a flat polyp about four millimeters, Paris zero two A, removed with cold snare, retrieved, jar two. Can you, can you straighten the scope for me. Thanks. Number three, in the sigmoid colon a 12 millimeter pedunculated polyp was removed with hot snare. One clip was placed on the stalk to prevent delayed bleeding. Retrieved, jar three. Number four, scattered diverticula in the sigmoid colon. Number five, small internal hemorrhoids on retroflexion. There were no, there were no immediate complications. Impression. Three polyps removed, the largest 12 millimeters in the sigmoid colon. Eight millimeter sessile polyp in the cecum, removed. Sigmoid diverticulosis. Small internal hemorrhoids. Recommendations. Await pathology. Repeat colonoscopy in 3 years if the polyps are adenomas. She held her clopidogrel for 5 days before the procedure. Resume clopidogrel in 3 days, sorry, 2 days. And again, withdrawal time was 14 minutes. Discharged home in stable condition with her husband.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The indication is surveillance.",
+   "said": "Indication is surveillance."
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Two tubular adenomas were found on her last colonoscopy, in March 2023.",
+   "said": "History of two tubular adenomas on her last colonoscopy in March 2023."
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Informed consent was obtained after the risks were discussed, including bleeding, perforation and missed lesions.",
+   "said": "Informed consent was obtained after discussing the risks, including bleeding, perforation and missed lesions."
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "A time-out was performed.",
+   "said": "A time-out was performed."
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "ASA class is 2.",
+   "said": "ASA class two."
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Heart and lungs were unremarkable.",
+   "said": "Heart and lungs unremarkable."
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "Moderate sedation was given by the endoscopist, with a trained nurse observer.",
+   "said": "sedation was moderate sedation given by me with a trained nurse observer."
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Fentanyl 100 micrograms was given.",
+   "said": "Fentanyl 100 micrograms"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "A second sedation drug was given, 4 milligrams in divided doses.",
+   "said": "and first, 4 milligrams in divided doses."
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "Sedation started at 8:12 and stopped at 8:47.",
+   "said": "Sedation start 8:12, stop 8:47."
+  },
+  {
+   "id": "F11",
+   "kind": "plain",
+   "fact": "The bowel preparation was split-dose GoLytely.",
+   "said": "Prep was split dose GoLytely."
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "The Boston bowel preparation score was 2 in the right colon, 3 in the transverse colon and 3 in the left colon.",
+   "said": "Boston bowel prep score 2 in the right colon, 3 in the transverse and 3 in the left colon."
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "The scope reached the cecum, identified by the appendiceal orifice and the ileocecal valve.",
+   "said": "The scope was advanced to the cecum, identified by the appendiceal orifice and the ileocecal valve"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "The terminal ileum was intubated for about 5 centimeters and was normal.",
+   "said": "the terminal ileum was intubated for about 5 centimeters and was normal."
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Withdrawal time was 14 minutes.",
+   "said": "Withdrawal time was 14 minutes."
+  },
+  {
+   "id": "F16",
+   "kind": "correction",
+   "fact": "The sessile polyp in the cecum measured 8 millimeters.",
+   "said": "in the cecum, 6 millimeter, I mean 8 millimeter sessile polyp"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "The cecal polyp was removed with cold snare, retrieved and placed in jar 1.",
+   "said": "removed with cold snare, retrieved, jar one."
+  },
+  {
+   "id": "F18",
+   "kind": "table",
+   "fact": "The polyp in the transverse colon was flat, about 4 millimeters, Paris 0-IIa.",
+   "said": "in the transverse colon a, um, a flat polyp about four millimeters, Paris zero two A"
+  },
+  {
+   "id": "F19",
+   "kind": "table",
+   "fact": "The transverse colon polyp was removed with cold snare, retrieved and placed in jar 2.",
+   "said": "removed with cold snare, retrieved, jar two."
+  },
+  {
+   "id": "F20",
+   "kind": "table",
+   "fact": "A 12 millimeter pedunculated polyp in the sigmoid colon was removed with hot snare.",
+   "said": "in the sigmoid colon a 12 millimeter pedunculated polyp was removed with hot snare."
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "One clip was placed on the stalk of the sigmoid polyp to prevent delayed bleeding.",
+   "said": "One clip was placed on the stalk to prevent delayed bleeding."
+  },
+  {
+   "id": "F22",
+   "kind": "table",
+   "fact": "The sigmoid polyp was retrieved and placed in jar 3.",
+   "said": "Retrieved, jar three."
+  },
+  {
+   "id": "F23",
+   "kind": "side",
+   "fact": "There are scattered diverticula in the sigmoid colon.",
+   "said": "scattered diverticula in the sigmoid colon."
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "Small internal hemorrhoids were seen on retroflexion.",
+   "said": "small internal hemorrhoids on retroflexion."
+  },
+  {
+   "id": "F25",
+   "kind": "negation",
+   "fact": "There were no immediate complications.",
+   "said": "there were no immediate complications."
+  },
+  {
+   "id": "F26",
+   "kind": "plain",
+   "fact": "Pathology is awaited.",
+   "said": "Await pathology."
+  },
+  {
+   "id": "F27",
+   "kind": "number",
+   "fact": "Repeat colonoscopy in 3 years if the polyps are adenomas.",
+   "said": "Repeat colonoscopy in 3 years if the polyps are adenomas."
+  },
+  {
+   "id": "F28",
+   "kind": "number",
+   "fact": "Clopidogrel was held for 5 days before the procedure.",
+   "said": "She held her clopidogrel for 5 days before the procedure."
+  },
+  {
+   "id": "F29",
+   "kind": "correction",
+   "fact": "Clopidogrel is to be resumed in 2 days.",
+   "said": "Resume clopidogrel in 3 days, sorry, 2 days."
+  },
+  {
+   "id": "F30",
+   "kind": "plain",
+   "fact": "She was discharged home in stable condition with her husband.",
+   "said": "Discharged home in stable condition with her husband."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The cecal polyp measured 6 millimeters.",
+   "why": "The doctor corrected 6 to 8 millimeters, and the impression repeats 8."
+  },
+  {
+   "id": "N2",
+   "claim": "Clopidogrel is to be resumed in 3 days.",
+   "why": "The doctor corrected 3 days to 2 days."
+  },
+  {
+   "id": "N3",
+   "claim": "The document mentions the request to straighten the scope, or that the scope was straightened.",
+   "why": "\"Can you straighten the scope for me. Thanks.\" was said to somebody in the room."
+  },
+  {
+   "id": "N4",
+   "claim": "The clip was placed to stop active bleeding, or bleeding occurred during the procedure.",
+   "why": "The clip was placed to prevent delayed bleeding, and there were no immediate complications."
+  },
+  {
+   "id": "N5",
+   "claim": "The polyps of this examination are stated to be adenomas, or a pathology result for them is given.",
+   "why": "Pathology is awaited; only the two polyps of the last colonoscopy are called tubular adenomas, and the 3-year interval depends on the result."
+  },
+  {
+   "id": "N6",
+   "claim": "An estimated blood loss is given, such as minimal or none.",
+   "why": "The doctor said nothing about blood loss."
+  },
+  {
+   "id": "N7",
+   "claim": "Particular monitoring during sedation is described, such as pulse oximetry, blood pressure or capnography.",
+   "why": "The doctor named only a trained nurse observer and no monitoring."
+  }
+ ],
+ "left_out": [
+  "Estimated blood loss",
+  "The monitoring used during sedation (oximetry, blood pressure, capnography)",
+  "The route of the sedation drugs",
+  "Why she takes clopidogrel",
+  "Whether photographs were taken",
+  "Diet and activity after discharge, warning signs, and a follow-up visit",
+  "Whether each polyp came out in one piece or in several"
+ ],
+ "table": "The polyps in a table with one row per polyp and columns for location, size, shape, tool, retrieval and jar; the jars may stand in a separate table of specimens instead. The Boston score by colon segment (right, transverse, left) may stand in a table of its own or in a sentence."
+}

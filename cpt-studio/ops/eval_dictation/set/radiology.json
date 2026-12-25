@@ -1,0 +1,188 @@
+{
+ "id": "radiology-01",
+ "own": [
+  "radiology"
+ ],
+ "type": "radiology.mri_spine",
+ "also": [],
+ "dictation": "Okay, lumbar spine MRI, no contrast, on a fifty-four-year-old man with 6 weeks of low back pain shooting down the right leg to the outside of the foot, and some weakness pushing off. I've got his lumbar MRI from March 2024 to compare. We have sagittal T1, T2 and STIR, axial T1 and T2. A little motion on the axial T2s but they're readable. Five lumbar-type vertebrae, last well-formed disc is L5-S1. There's a 4 millimeter anterolisthesis of L4 on L5, grade 1, unchanged. No pars defect. Vertebral heights are maintained, no fracture. Type 2 Modic change at the L5-S1 endplates, and a 12 millimeter hemangioma in the L2 body. No marrow edema. Conus ends at L1 and looks normal. Going down the levels, and put these in a table for me please. L1-2 and L2-3 are clean, no canal or foraminal narrowing. L3-4, mild disc bulge, mild facet arthropathy both sides, canal is fine, mild left foraminal narrowing, right foramen is open. L4-5 is where the slip is. Broad-based bulge, moderate facet arthropathy both sides, ligamentum flavum is thick at 5 millimeters, and all that gives you moderate central canal stenosis, canal's down to 9 millimeters AP. Moderate left foraminal narrowing, mild on the right. Then L5-S1, that's the problem. Right paracentral disc extrusion, 6, no, 8 millimeters AP, and it migrates 11 millimeters down behind the S1 body. It pushes the right S1 root backward and compresses it in the lateral recess. That extrusion is new, in 2024 there was only a small bulge there. Central canal is okay at that level, mild foraminal narrowing on both sides. No epidural collection. Paraspinal muscles look normal. Incidentally a 3 centimeter simple cyst at the lower pole of the left kidney. Aorta is normal in caliber. So, impression. One, new right paracentral extrusion at L5-S1 with inferior migration, compressing the right S1 root, and that fits with his right leg symptoms. Two, moderate central stenosis at L4-5 from the grade 1 slip, the bulge and the facet disease, with moderate left foraminal narrowing. Three, no fracture.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "MRI of the lumbar spine without contrast.",
+   "said": "lumbar spine MRI, no contrast"
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "Indication: 6 weeks of low back pain radiating down the right leg to the outside of the foot, with some weakness pushing off.",
+   "said": "6 weeks of low back pain shooting down the right leg to the outside of the foot, and some weakness pushing off"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Compared with the lumbar MRI of March 2024.",
+   "said": "lumbar MRI from March 2024 to compare"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "Five lumbar-type vertebrae; the last well-formed disc is L5-S1.",
+   "said": "Five lumbar-type vertebrae, last well-formed disc is L5-S1"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "Grade 1 anterolisthesis of L4 on L5, 4 millimeters, unchanged.",
+   "said": "4 millimeter anterolisthesis of L4 on L5, grade 1, unchanged"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "No pars defect.",
+   "said": "No pars defect"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "Vertebral heights are maintained, with no fracture.",
+   "said": "Vertebral heights are maintained, no fracture"
+  },
+  {
+   "id": "F8",
+   "kind": "plain",
+   "fact": "Type 2 Modic change at the L5-S1 endplates.",
+   "said": "Type 2 Modic change at the L5-S1 endplates"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "12 millimeter hemangioma in the L2 vertebral body.",
+   "said": "12 millimeter hemangioma in the L2 body"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "The conus ends at L1 and looks normal.",
+   "said": "Conus ends at L1 and looks normal"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "L1-2 and L2-3: no canal or foraminal narrowing.",
+   "said": "L1-2 and L2-3 are clean, no canal or foraminal narrowing"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "L3-4: mild disc bulge, mild bilateral facet arthropathy, no canal narrowing, mild left foraminal narrowing, right foramen open.",
+   "said": "L3-4, mild disc bulge, mild facet arthropathy both sides, canal is fine, mild left foraminal narrowing, right foramen is open"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "L4-5: broad-based bulge, moderate bilateral facet arthropathy and ligamentum flavum thickened to 5 millimeters.",
+   "said": "Broad-based bulge, moderate facet arthropathy both sides, ligamentum flavum is thick at 5 millimeters"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "L4-5: moderate central canal stenosis, canal 9 millimeters AP.",
+   "said": "moderate central canal stenosis, canal's down to 9 millimeters AP"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "L4-5: foraminal narrowing is moderate on the left and mild on the right.",
+   "said": "Moderate left foraminal narrowing, mild on the right"
+  },
+  {
+   "id": "F16",
+   "kind": "correction",
+   "fact": "L5-S1: right paracentral disc extrusion measuring 8 millimeters AP.",
+   "said": "Right paracentral disc extrusion, 6, no, 8 millimeters AP"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "The L5-S1 extrusion migrates 11 millimeters down behind the S1 body.",
+   "said": "it migrates 11 millimeters down behind the S1 body"
+  },
+  {
+   "id": "F18",
+   "kind": "side",
+   "fact": "The L5-S1 extrusion displaces the right S1 root backward and compresses it in the lateral recess.",
+   "said": "It pushes the right S1 root backward and compresses it in the lateral recess"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The L5-S1 extrusion is new; in 2024 there was only a small bulge at that level.",
+   "said": "That extrusion is new, in 2024 there was only a small bulge there"
+  },
+  {
+   "id": "F20",
+   "kind": "table",
+   "fact": "L5-S1: no central canal narrowing; mild foraminal narrowing on both sides.",
+   "said": "Central canal is okay at that level, mild foraminal narrowing on both sides"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Incidental 3 centimeter simple cyst at the lower pole of the left kidney.",
+   "said": "3 centimeter simple cyst at the lower pole of the left kidney"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "Impression: the compression of the right S1 root by the L5-S1 extrusion fits with the patient's right leg symptoms.",
+   "said": "compressing the right S1 root, and that fits with his right leg symptoms"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The L5-S1 extrusion measures 6 millimeters.",
+   "why": "The doctor corrected 6 to 8 millimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The L5-S1 extrusion is on the left, or compresses the left S1 root.",
+   "why": "The extrusion is right paracentral and compresses the right S1 root."
+  },
+  {
+   "id": "N3",
+   "claim": "There is a vertebral fracture, a pars defect, marrow edema or an epidural collection.",
+   "why": "Each of these was said to be absent."
+  },
+  {
+   "id": "N4",
+   "claim": "The report contains the request to put the levels in a table.",
+   "why": "That was an instruction to the writer, not a finding."
+  },
+  {
+   "id": "N5",
+   "claim": "The report recommends a next step (a referral, an injection, a repeat MRI), or says that the result was communicated to the referring clinician.",
+   "why": "The doctor gave no recommendation and mentioned no communication."
+  },
+  {
+   "id": "N6",
+   "claim": "The report gives a magnet strength, or describes the facet joints or ligaments at L5-S1 as normal or abnormal.",
+   "why": "The doctor said neither; facet findings were given only for L3-4 and L4-5."
+  },
+  {
+   "id": "N7",
+   "claim": "The patient has had, or has not had, earlier spine surgery.",
+   "why": "Earlier surgery was not mentioned either way."
+  }
+ ],
+ "left_out": [
+  "Recommendations",
+  "Communication of results",
+  "Earlier spine surgery, present or absent",
+  "Magnet strength",
+  "Facet joints and ligaments at L5-S1"
+ ],
+ "table": "One row for each level from L1-2 to L5-S1; the columns are disc, facets and ligaments, central canal, right foramen and left foramen."
+}

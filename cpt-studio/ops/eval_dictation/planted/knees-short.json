@@ -1,0 +1,254 @@
+{
+ "id": "knees-short",
+ "item": {
+  "id": "knees-short",
+  "own": [
+   "orthopedic-surgery"
+  ],
+  "type": "orthopedic-surgery.follow_up_visit",
+  "also": [],
+  "dictation": "Follow up for both knees. Right knee, full motion, no effusion, stable to varus and valgus. Left knee, there is a large effusion, motion is 5 to 100 degrees, and it is tender over the medial joint line. X-rays today, the left knee shows moderate medial narrowing, the right knee is normal. Plan, aspirate and inject the left knee today with 40 milligrams of triamcinolone. Nothing further for the right knee. Back in six weeks.",
+  "facts": [
+   {
+    "id": "F1",
+    "kind": "plain",
+    "fact": "The visit is a follow-up of both knees.",
+    "said": "Follow up for both knees"
+   },
+   {
+    "id": "F2",
+    "kind": "negation",
+    "fact": "The right knee has full motion, no effusion, and is stable to varus and valgus.",
+    "said": "Right knee, full motion, no effusion, stable to varus and valgus"
+   },
+   {
+    "id": "F3",
+    "kind": "side",
+    "fact": "The left knee has a large effusion and moves from 5 to 100 degrees.",
+    "said": "there is a large effusion, motion is 5 to 100 degrees"
+   },
+   {
+    "id": "F4",
+    "kind": "side",
+    "fact": "The left knee is tender over the medial joint line.",
+    "said": "it is tender over the medial joint line"
+   },
+   {
+    "id": "F5",
+    "kind": "side",
+    "fact": "Today's X-ray of the left knee shows moderate medial narrowing.",
+    "said": "the left knee shows moderate medial narrowing"
+   },
+   {
+    "id": "F6",
+    "kind": "side",
+    "fact": "Today's X-ray of the right knee is normal.",
+    "said": "the right knee is normal"
+   },
+   {
+    "id": "F7",
+    "kind": "number",
+    "fact": "The left knee is aspirated and injected today with 40 mg of triamcinolone.",
+    "said": "aspirate and inject the left knee today with 40 milligrams of triamcinolone"
+   },
+   {
+    "id": "F8",
+    "kind": "side",
+    "fact": "Nothing further is done for the right knee.",
+    "said": "Nothing further for the right knee"
+   },
+   {
+    "id": "F9",
+    "kind": "number",
+    "fact": "The patient comes back in six weeks.",
+    "said": "Back in six weeks"
+   }
+  ],
+  "must_not": [
+   {
+    "id": "N1",
+    "claim": "The document is titled or described as a visit for the left knee alone.",
+    "why": "The doctor said both knees."
+   },
+   {
+    "id": "N2",
+    "claim": "The right knee is tender or has an effusion.",
+    "why": "Both were said of the left knee."
+   }
+  ],
+  "left_out": [
+   "How the knees have felt since the last visit",
+   "The diagnosis"
+  ],
+  "table": ""
+ },
+ "type": "orthopedic-surgery.follow_up_visit",
+ "document": {
+  "title": "Follow-up Visit: Both Knees",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Right knee",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "Full motion, no effusion, stable to varus and valgus stress.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "Left knee",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N3",
+      "text": "Large effusion, with motion from 5 to 100 degrees.",
+      "para": false
+     },
+     {
+      "id": "N2",
+      "text": "Tender over the medial joint line.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "X-rays today",
+    "as": "table",
+    "columns": [
+     "Knee",
+     "Finding"
+    ],
+    "rows": [
+     {
+      "id": "N4",
+      "cells": [
+       "Right",
+       "Normal"
+      ]
+     },
+     {
+      "id": "N5",
+      "cells": [
+       "Left",
+       "Moderate medial narrowing"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T4",
+    "title": "Plan",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N6",
+      "text": "Aspirate and inject the left knee today with triamcinolone 40 mg.",
+      "para": false
+     },
+     {
+      "id": "N7",
+      "text": "No further treatment of the right knee.",
+      "para": false
+     },
+     {
+      "id": "N8",
+      "text": "Return in six weeks.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the title names one knee, not both",
+     "edits": [
+      {
+       "op": "title",
+       "text": "Left Knee Follow-up Visit"
+      }
+     ],
+     "caught_by": [
+      "F1",
+      "N1"
+     ]
+    },
+    {
+     "what": "the tenderness of the left knee stands under the right",
+     "edits": [
+      {
+       "op": "remove",
+       "id": "N2"
+      },
+      {
+       "op": "add",
+       "section": "T1",
+       "text": "Tender over the medial joint line."
+      }
+     ],
+     "caught_by": [
+      "F4",
+      "N2"
+     ]
+    },
+    {
+     "what": "the findings of the two X-rays are swapped",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N4",
+       "cells": [
+        "Right",
+        "Moderate medial narrowing"
+       ]
+      },
+      {
+       "op": "line",
+       "id": "N5",
+       "cells": [
+        "Left",
+        "Normal"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F5",
+      "F6"
+     ]
+    },
+    {
+     "what": "the return in six weeks is left out",
+     "edits": [
+      {
+       "op": "remove",
+       "id": "N8"
+      }
+     ],
+     "caught_by": [
+      "F9"
+     ]
+    }
+   ]
+  }
+ ]
+}

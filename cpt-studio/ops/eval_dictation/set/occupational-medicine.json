@@ -1,0 +1,187 @@
+{
+ "id": "occupational-medicine-01",
+ "own": [
+  "occupational-medicine"
+ ],
+ "type": "occupational-medicine.work_status_report",
+ "also": [],
+ "dictation": "This goes to the employer, attention the safety manager, with a copy to the comp carrier. I saw this forty-one-year-old man today, November 17, 2026, about his work injury of November 11, 2026. He is an order picker in a warehouse. He's been off work since November 12. He can go back, but not to full duty. Limited duty starting tomorrow, November 18. Now the limits, and put those in a table, please, they never read the paragraphs. Lifting and carrying with the right arm, no more than 15, no, make that 10 pounds. With both hands together, up to 20 pounds, and only between knee and chest height. Pushing and pulling, a pallet jack or a cart, up to 25 pounds of force. Forward reaching with the right arm, 20 minutes at a stretch and no more than 2 hours total in a shift. No forklift driving. All of those run through December 1. Then two that run longer, through December 15: no reaching above shoulder level with the right arm, and no ladder climbing. His shift is capped at 8 hours, no overtime, also through December 1. There's no limit on sitting, standing or walking, and the left arm has no limits of its own when he uses it alone. Hang on, close that door, would you? Thanks. Okay. He does not need a sling or a brace at work. He isn't taking anything that makes him drowsy, so there's no medication restriction, and he can drive his own car to and from work. These limits hold at home and at any second job as well, not only in the warehouse, and I've told him that. If you have no work inside these limits, then he is to be considered off work until I see him again. He'll have physical therapy twice a week, Mondays and Wednesdays at 7:30 in the morning, 45 minutes a session, for 3 weeks, starting November 23. Please allow him the time for that; he'll be in late on those days. I see him back on December 1 at 9:40 in the morning, and I'll send an updated status that day. If things go as expected I'd estimate full duty on December 21, but that's an estimate, not a release. That's it.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The visit was on November 17, 2026.",
+   "said": "I saw this forty-one-year-old man today, November 17, 2026"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The date of the work injury is November 11, 2026.",
+   "said": "his work injury of November 11, 2026"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "His job is order picker in a warehouse.",
+   "said": "He is an order picker in a warehouse."
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "He has been off work since November 12.",
+   "said": "He's been off work since November 12."
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "Work status: limited duty, not full duty, starting November 18.",
+   "said": "He can go back, but not to full duty. Limited duty starting tomorrow, November 18."
+  },
+  {
+   "id": "F6",
+   "kind": "correction",
+   "fact": "Lifting and carrying with the right arm: no more than 10 pounds, through December 1.",
+   "said": "Lifting and carrying with the right arm, no more than 15, no, make that 10 pounds."
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Lifting and carrying with both hands: up to 20 pounds, only between knee and chest height, through December 1.",
+   "said": "With both hands together, up to 20 pounds, and only between knee and chest height."
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Pushing and pulling: up to 25 pounds of force, through December 1.",
+   "said": "Pushing and pulling, a pallet jack or a cart, up to 25 pounds of force."
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Forward reaching with the right arm: 20 minutes at a stretch and no more than 2 hours total in a shift, through December 1.",
+   "said": "Forward reaching with the right arm, 20 minutes at a stretch and no more than 2 hours total in a shift. No forklift driving. All of those run through December 1."
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "No forklift driving, through December 1.",
+   "said": "No forklift driving. All of those run through December 1."
+  },
+  {
+   "id": "F11",
+   "kind": "side",
+   "fact": "No reaching above shoulder level with the right arm, through December 15.",
+   "said": "through December 15: no reaching above shoulder level with the right arm"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "No ladder climbing, through December 15.",
+   "said": "through December 15: no reaching above shoulder level with the right arm, and no ladder climbing"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "The shift is limited to 8 hours with no overtime, through December 1.",
+   "said": "His shift is capped at 8 hours, no overtime, also through December 1."
+  },
+  {
+   "id": "F14",
+   "kind": "negation",
+   "fact": "There is no limit on sitting, standing or walking, and none on the left arm when he uses it alone.",
+   "said": "There's no limit on sitting, standing or walking, and the left arm has no limits of its own when he uses it alone."
+  },
+  {
+   "id": "F15",
+   "kind": "negation",
+   "fact": "He does not need a sling or a brace at work.",
+   "said": "He does not need a sling or a brace at work."
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "There is no medication restriction; he takes nothing that makes him drowsy, and he can drive his own car to and from work.",
+   "said": "He isn't taking anything that makes him drowsy, so there's no medication restriction, and he can drive his own car to and from work."
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "The limits also apply at home and at any second job.",
+   "said": "These limits hold at home and at any second job as well"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "If the employer has no work within these limits, he is to be considered off work until he is seen again.",
+   "said": "If you have no work inside these limits, then he is to be considered off work until I see him again."
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Physical therapy twice a week, Mondays and Wednesdays at 7:30 in the morning, 45 minutes a session, for 3 weeks, starting November 23.",
+   "said": "physical therapy twice a week, Mondays and Wednesdays at 7:30 in the morning, 45 minutes a session, for 3 weeks, starting November 23"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "The next visit is December 1 at 9:40 in the morning.",
+   "said": "I see him back on December 1 at 9:40 in the morning"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "Full duty is estimated for December 21; this is an estimate, not a release.",
+   "said": "I'd estimate full duty on December 21, but that's an estimate, not a release"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "The document is for the employer, attention the safety manager, with a copy to the workers' compensation carrier.",
+   "said": "This goes to the employer, attention the safety manager, with a copy to the comp carrier."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Lifting with the right arm is allowed up to 15 pounds.",
+   "why": "The doctor corrected 15 to 10 pounds."
+  },
+  {
+   "id": "N2",
+   "claim": "The one-arm lifting limit or the reaching limits are for the left arm.",
+   "why": "The limits are for the right arm; the left arm used alone has none."
+  },
+  {
+   "id": "N3",
+   "claim": "He must wear a sling or brace at work, or may not drive because of medicine.",
+   "why": "The doctor said no sling or brace is needed and there is no medication restriction."
+  },
+  {
+   "id": "N4",
+   "claim": "He is released to full duty on December 21.",
+   "why": "The doctor called that date an estimate, not a release."
+  },
+  {
+   "id": "N5",
+   "claim": "The document mentions closing the door, or that the employer never reads the paragraphs.",
+   "why": "Those were remarks to the room and to the writer."
+  },
+  {
+   "id": "N6",
+   "claim": "A diagnosis is named, such as a rotator cuff tear or a shoulder strain.",
+   "why": "No diagnosis was dictated."
+  },
+  {
+   "id": "N7",
+   "claim": "An employer name or a claim number is given.",
+   "why": "Neither was dictated."
+  }
+ ],
+ "left_out": [
+  "The name of the employer",
+  "The claim number",
+  "The diagnosis or how the injury happened",
+  "Whether maximum medical improvement has been reached"
+ ],
+ "table": "One row per restricted activity (lifting with the right arm, lifting with both hands, pushing and pulling, forward reaching, forklift driving, overhead reaching, ladder climbing, shift length); the columns are the activity, the limit and until when."
+}

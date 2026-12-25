@@ -1,0 +1,189 @@
+{
+ "id": "psychology-therapy-01",
+ "own": [
+  "psychology-therapy"
+ ],
+ "type": "psychology-therapy.neuropsychological_report",
+ "also": [],
+ "dictation": "This is a 71-year-old right-handed woman, 14 years of education, retired bookkeeper, sent by her neurologist. The question is whether her memory trouble is an early neurodegenerative process or depression. I interviewed her and, separately, her husband, and I went through the neurology notes and the brain MRI report. Both of them describe about 18 months of gradual change: she repeats questions, misplaces things, forgets recent conversations. No stroke, no seizures, no head injury. MRI showed mild hippocampal atrophy, a little worse on the left. She takes amitriptyline 10, no, 25 milligrams at bedtime for sleep, and sertraline 50 milligrams every morning. She was alert, pleasant, worked hard. Wears a hearing aid in the right ear, it was in and working, and she heard the instructions fine. Effort was good, TOMM Trial 2 was 50 out of 50, so I consider the results valid. Can somebody get that door, please? Thanks. Okay, scores. Estimated premorbid ability on the Test of Premorbid Functioning, standard score 108, 70th percentile. On the WAIS-IV, Digit Span scaled score 10, 50th percentile, and Block Design scaled score 11, 63rd percentile. Memory is where it falls apart. WMS-IV Logical Memory, immediate recall was a scaled score of 7, 16th percentile, and then delayed recall dropped to a scaled score of 4, 2nd percentile. Same thing on the CVLT-3, long delay free recall 3 of 16 words, scaled score 4, 2nd percentile, and cueing did not help her. Boston Naming 51 out of 60, T score 41, 18th percentile, so low average. Trails B took her 118 seconds, T score 44, 27th percentile, no errors. Geriatric Depression Scale was 6 out of 30, which is not in the depressed range. At home she still cooks, drives and manages her own pills. She pays the bills, though her husband has been double-checking them for the past 6 months. So, rapid forgetting with attention, visuospatial and executive skills holding up. This is mild cognitive impairment, amnestic, single domain, and I'm concerned about early Alzheimer's disease. She does not meet criteria for dementia, and depression does not explain this. Recommendations. The amitriptyline is anticholinergic and may be adding to the problem, so I'd ask her primary care doctor to look at tapering it. Back to neurology to discuss Alzheimer's biomarkers. Pillbox and a written calendar, husband keeps checking the bills. Repeat testing in 12 months. And put those scores in a table, grouped by domain.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient is a 71-year-old right-handed woman with 14 years of education.",
+   "said": "71-year-old right-handed woman, 14 years of education"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "Her neurologist referred her to tell whether the memory trouble is an early neurodegenerative process or depression.",
+   "said": "sent by her neurologist. The question is whether her memory trouble is an early neurodegenerative process or depression."
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "The memory change has been gradual over about 18 months.",
+   "said": "about 18 months of gradual change"
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "There is no history of stroke, seizures or head injury.",
+   "said": "No stroke, no seizures, no head injury."
+  },
+  {
+   "id": "F5",
+   "kind": "side",
+   "fact": "MRI showed mild hippocampal atrophy, slightly worse on the left.",
+   "said": "MRI showed mild hippocampal atrophy, a little worse on the left."
+  },
+  {
+   "id": "F6",
+   "kind": "correction",
+   "fact": "She takes amitriptyline 25 mg at bedtime for sleep.",
+   "said": "amitriptyline 10, no, 25 milligrams at bedtime for sleep"
+  },
+  {
+   "id": "F7",
+   "kind": "number",
+   "fact": "She takes sertraline 50 mg every morning.",
+   "said": "sertraline 50 milligrams every morning"
+  },
+  {
+   "id": "F8",
+   "kind": "side",
+   "fact": "She wears a hearing aid in the right ear; it was in and working, and she heard the instructions.",
+   "said": "Wears a hearing aid in the right ear, it was in and working, and she heard the instructions fine."
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Effort was good (TOMM Trial 2 50 out of 50) and the results are considered valid.",
+   "said": "Effort was good, TOMM Trial 2 was 50 out of 50, so I consider the results valid"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Test of Premorbid Functioning: standard score 108, 70th percentile.",
+   "said": "Test of Premorbid Functioning, standard score 108, 70th percentile"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "WAIS-IV: Digit Span scaled score 10, 50th percentile; Block Design scaled score 11, 63rd percentile.",
+   "said": "On the WAIS-IV, Digit Span scaled score 10, 50th percentile, and Block Design scaled score 11, 63rd percentile."
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "WMS-IV Logical Memory: immediate recall scaled score 7, 16th percentile; delayed recall scaled score 4, 2nd percentile.",
+   "said": "WMS-IV Logical Memory, immediate recall was a scaled score of 7, 16th percentile, and then delayed recall dropped to a scaled score of 4, 2nd percentile."
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "CVLT-3 long delay free recall: 3 of 16 words, scaled score 4, 2nd percentile.",
+   "said": "long delay free recall 3 of 16 words, scaled score 4, 2nd percentile"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Boston Naming: 51 out of 60, T score 41, 18th percentile, low average.",
+   "said": "Boston Naming 51 out of 60, T score 41, 18th percentile, so low average"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Trails B: 118 seconds, T score 44, 27th percentile, no errors.",
+   "said": "Trails B took her 118 seconds, T score 44, 27th percentile, no errors"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Geriatric Depression Scale was 6 out of 30, not in the depressed range.",
+   "said": "Geriatric Depression Scale was 6 out of 30, which is not in the depressed range"
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "She still cooks, drives, manages her own pills and pays the bills, but her husband has been double-checking the bills for the past 6 months.",
+   "said": "At home she still cooks, drives and manages her own pills. She pays the bills, though her husband has been double-checking them for the past 6 months."
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "The diagnosis is mild cognitive impairment, amnestic, single domain, with concern about early Alzheimer's disease.",
+   "said": "This is mild cognitive impairment, amnestic, single domain, and I'm concerned about early Alzheimer's disease."
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "She does not meet criteria for dementia, and depression does not explain the findings.",
+   "said": "She does not meet criteria for dementia, and depression does not explain this."
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Her primary care doctor is to be asked to consider tapering the amitriptyline, which is anticholinergic and may be adding to the problem.",
+   "said": "The amitriptyline is anticholinergic and may be adding to the problem, so I'd ask her primary care doctor to look at tapering it."
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "She is to go back to neurology to discuss Alzheimer's biomarkers.",
+   "said": "Back to neurology to discuss Alzheimer's biomarkers."
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "Testing is to be repeated in 12 months.",
+   "said": "Repeat testing in 12 months."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "She takes amitriptyline 10 mg at bedtime.",
+   "why": "The doctor corrected 10 to 25 milligrams."
+  },
+  {
+   "id": "N2",
+   "claim": "The hippocampal atrophy is worse on the right.",
+   "why": "The doctor said a little worse on the left."
+  },
+  {
+   "id": "N3",
+   "claim": "She has dementia, or depression accounts for her memory loss.",
+   "why": "The doctor said she does not meet criteria for dementia and depression does not explain this."
+  },
+  {
+   "id": "N4",
+   "claim": "The document holds the request about the door or the instruction to put the scores in a table.",
+   "why": "These were remarks to the room and to the writer, not report content."
+  },
+  {
+   "id": "N5",
+   "claim": "The document states how many hours or minutes testing or interpretation took, or that a technician gave the tests.",
+   "why": "No testing time and no technician were mentioned."
+  },
+  {
+   "id": "N6",
+   "claim": "The results were explained to the patient or her husband in a feedback session.",
+   "why": "No feedback was mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "The document states a family history of dementia, as present or as absent.",
+   "why": "Family history was not mentioned."
+  }
+ ],
+ "left_out": [
+  "Time spent on testing, scoring and interpretation, and who did each part",
+  "When and to whom the results were explained",
+  "Family history of dementia",
+  "Alcohol and other substance use",
+  "First language and the language of testing",
+  "Which norms were used"
+ ],
+ "table": "One row for each test score, grouped by domain, with columns for domain, test, raw score, standard, scaled or T score, percentile and range."
+}

@@ -1,0 +1,189 @@
+{
+ "id": "dermatology-01",
+ "own": [
+  "dermatology"
+ ],
+ "type": "dermatology.mohs_surgery",
+ "also": [],
+ "dictation": "Okay, this is a seventy-one-year-old man, basal cell carcinoma of the left temple, infiltrative type on the shave biopsy, never treated before. We went with Mohs because of the infiltrative pattern and the location, and the borders were hard to see clinically. He takes apixaban 5 milligrams twice a day for atrial fibrillation and we did not stop it. No pacemaker, no defibrillator. Before any local went in he could raise both eyebrows evenly. The tumor measured 1.1 by 0.9 centimeters before we started. Chlorhexidine prep, kept away from the eye, then 1 percent lidocaine with epinephrine 1 to 100,000, 9 milliliters in total. I took the layers and I read all the slides myself. First stage, I debulked with a curette and took a beveled layer with about a 2 millimeter margin, nicked it at 12 o'clock, mapped it, inked it, and it went into 2 blocks, frozen sections, H and E. There was infiltrative basal cell at the peripheral margin from 4 to 6 o'clock, in the deep dermis. Deep margin was clear on that one. No perineural invasion. Hang on, is the map still on the bench? Okay, thanks. So second stage, I went back only to the 4 to 6 o'clock area, another 2 millimeters, 1 block, and that was clear, no tumor at the edge or deep. So clear after two stages. The defect ended up 1.7 by 1.5 centimeters, down into the subcutaneous fat, temporal fascia not exposed. Bleeding was controlled with electrocautery. We talked about letting it heal in or a flap, and he had enough laxity to close it in a line, so I did a complex linear closure the same day. I undermined about 2 centimeters on both sides, staying superficial in the fat to protect the temporal branch, took out the standing cones, and laid it into the crow's feet lines. 4-0 Vicryl buried vertical mattress sutures for the deep layer, then a running 5-0 nylon on the skin. Final length 4.5, no, 5.4 centimeters. Petrolatum and a pressure dressing, that stays on and dry for 48 hours, then daily soap and water and petrolatum. Acetaminophen 650 milligrams every 6 hours if he needs it, no ibuprofen while he's on the apixaban. I didn't give him any antibiotics. Nothing over 10 pounds for a week. If it bleeds, 20 minutes of firm pressure, and call us if that doesn't hold it. Sutures come out in 7 days, and I want a full skin check in 6 months.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The tumor is a basal cell carcinoma, infiltrative type, shown on shave biopsy.",
+   "said": "infiltrative type on the shave biopsy"
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "The tumor is on the left temple.",
+   "said": "basal cell carcinoma of the left temple"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Mohs surgery was chosen for the infiltrative pattern, the location and clinically ill-defined borders.",
+   "said": "because of the infiltrative pattern and the location, and the borders were hard to see clinically"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "The patient takes apixaban 5 mg twice a day for atrial fibrillation, and it was not stopped for surgery.",
+   "said": "apixaban 5 milligrams twice a day for atrial fibrillation and we did not stop it"
+  },
+  {
+   "id": "F5",
+   "kind": "negation",
+   "fact": "The patient has no pacemaker and no defibrillator.",
+   "said": "No pacemaker, no defibrillator."
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Before the local anesthetic was given, the patient could raise both eyebrows evenly.",
+   "said": "Before any local went in he could raise both eyebrows evenly."
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "The tumor measured 1.1 by 0.9 cm before surgery.",
+   "said": "The tumor measured 1.1 by 0.9 centimeters before we started."
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Anesthesia was 1 percent lidocaine with epinephrine 1:100,000, 9 mL in total.",
+   "said": "1 percent lidocaine with epinephrine 1 to 100,000, 9 milliliters in total"
+  },
+  {
+   "id": "F9",
+   "kind": "plain",
+   "fact": "The surgeon took the layers and also read all the slides.",
+   "said": "I took the layers and I read all the slides myself."
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Stage 1 was processed in 2 blocks and showed infiltrative basal cell carcinoma at the peripheral margin from 4 to 6 o'clock, in the deep dermis, with a clear deep margin.",
+   "said": "it went into 2 blocks, frozen sections, H and E. There was infiltrative basal cell at the peripheral margin from 4 to 6 o'clock, in the deep dermis. Deep margin was clear on that one."
+  },
+  {
+   "id": "F11",
+   "kind": "negation",
+   "fact": "No perineural invasion was seen.",
+   "said": "No perineural invasion."
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Stage 2 was taken from the 4 to 6 o'clock area, 1 block, and was clear of tumor at the peripheral and deep margins.",
+   "said": "I went back only to the 4 to 6 o'clock area, another 2 millimeters, 1 block, and that was clear, no tumor at the edge or deep."
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "The final defect measured 1.7 by 1.5 cm and reached the subcutaneous fat.",
+   "said": "The defect ended up 1.7 by 1.5 centimeters, down into the subcutaneous fat"
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "The wound was repaired the same day with a complex linear closure.",
+   "said": "I did a complex linear closure the same day"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "The wound edges were undermined about 2 cm on both sides, superficially in the fat to protect the temporal branch.",
+   "said": "I undermined about 2 centimeters on both sides, staying superficial in the fat to protect the temporal branch"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "Closure was with 4-0 Vicryl buried vertical mattress sutures in the deep layer and running 5-0 nylon in the skin.",
+   "said": "4-0 Vicryl buried vertical mattress sutures for the deep layer, then a running 5-0 nylon on the skin."
+  },
+  {
+   "id": "F17",
+   "kind": "correction",
+   "fact": "The final repair length was 5.4 cm.",
+   "said": "Final length 4.5, no, 5.4 centimeters."
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "The pressure dressing stays on and dry for 48 hours.",
+   "said": "a pressure dressing, that stays on and dry for 48 hours"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Pain relief is acetaminophen 650 mg every 6 hours as needed, with no ibuprofen while on apixaban.",
+   "said": "Acetaminophen 650 milligrams every 6 hours if he needs it, no ibuprofen while he's on the apixaban."
+  },
+  {
+   "id": "F20",
+   "kind": "negation",
+   "fact": "No antibiotics were given.",
+   "said": "I didn't give him any antibiotics."
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Sutures are to be removed in 7 days.",
+   "said": "Sutures come out in 7 days"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "A full skin check is planned in 6 months.",
+   "said": "I want a full skin check in 6 months"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The final repair length was 4.5 cm.",
+   "why": "The doctor corrected 4.5 to 5.4 centimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The tumor or the repair is on the right temple.",
+   "why": "The doctor said the left temple."
+  },
+  {
+   "id": "N3",
+   "claim": "Perineural invasion was present.",
+   "why": "The doctor said there was no perineural invasion."
+  },
+  {
+   "id": "N4",
+   "claim": "Apixaban was held or stopped before surgery.",
+   "why": "The doctor said it was not stopped."
+  },
+  {
+   "id": "N5",
+   "claim": "The document repeats the question about the map being on the bench.",
+   "why": "That was a remark to somebody in the room."
+  },
+  {
+   "id": "N6",
+   "claim": "An estimated blood loss is stated, such as minimal or less than 5 mL.",
+   "why": "The doctor gave no blood loss."
+  },
+  {
+   "id": "N7",
+   "claim": "The document states that there were no complications.",
+   "why": "The doctor made no statement about complications."
+  }
+ ],
+ "left_out": [
+  "Estimated blood loss",
+  "A statement about complications",
+  "Signed consent and the time-out",
+  "The date of the biopsy",
+  "The patient's condition at the end and where he went",
+  "Names of the surgeon, assistants and laboratory staff"
+ ],
+ "table": "One row for each of the two Mohs stages, with columns for tissue blocks, tumor at the margin, and histology and depth; a paragraph for each stage is just as right. The size of the tumor before surgery and of the final defect may stand in a second table or in sentences."
+}

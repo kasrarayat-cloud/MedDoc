@@ -1,0 +1,190 @@
+{
+ "id": "anesthesia-01",
+ "own": [
+  "anesthesia"
+ ],
+ "type": "anesthesia.general_anesthesia_record",
+ "also": [],
+ "dictation": "Okay, this is the 62-year-old man with cancer of the cecum, laparoscopic right hemicolectomy. ASA 3 for COPD and sleep apnea, 84 kilos, no drug allergies. I saw him again right before we went back, nothing new. Anesthesia start 7:32. Standard monitors plus a twitch monitor. No arterial line for this one. He came with an 18 gauge in the left forearm and that's all we used. Before induction he was 142 over 80, heart rate 78, sat 95 percent on room air. Preoxygenated, induced at 7:41 with fentanyl 100 micrograms, lidocaine 80 milligrams, propofol 160 milligrams, all IV. Easy mask with an oral airway. Then rocuronium 60, no, 50 milligrams. Mac 3, direct laryngoscopy, grade 2 view, 7.5 cuffed tube on the first attempt, end-tidal CO2 and equal breath sounds on both sides. Eyes taped. At 7:50 he sagged to 82 over 46 with a rate of 64, so I gave phenylephrine 100 micrograms, repeated it once at 7:53, and he came up to 112 over 64. Didn't need a drip. Cefazolin 2 grams and metronidazole 500 milligrams were in at 7:55, dexamethasone 4 milligrams with them. Hang on, can somebody silence that pump? Okay. Supine, both arms tucked and padded, forced air warmer on. Incision 8:14. Sevoflurane around 2 percent in oxygen and air, volume control. Rocuronium 20 more at 8:50 and another 10 at 9:35. At 9:15 he was 118 over 66, rate 72, sat 98, end-tidal 36. Hydromorphone 0.5 milligrams at 9:50 and ondansetron 4 milligrams at 10:10. Surgery finished at 10:26. He had 2 twitches out of 4, so sugammadex 200 milligrams at 10:28, and the ratio came up to 0.95. Suctioned, awake, following commands, good tidal volumes, extubated at 10:36 in the room. No bronchospasm, no laryngospasm. Ins and outs: 1,600 of lactated Ringer's, no blood products, blood loss 75 mL, urine 220 mL. To recovery on 3 liters nasal cannula, 128 over 74, rate 84, sat 96, breathing comfortably. Report given to the recovery nurse, anesthesia end 10:48. Put the drugs in a table with the times, please.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The operation was a laparoscopic right hemicolectomy for cancer of the cecum.",
+   "said": "cancer of the cecum, laparoscopic right hemicolectomy"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The patient is ASA class 3, for COPD and sleep apnea, and weighs 84 kilograms.",
+   "said": "ASA 3 for COPD and sleep apnea, 84 kilos"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "The patient has no drug allergies.",
+   "said": "no drug allergies"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Anesthesia started at 7:32.",
+   "said": "Anesthesia start 7:32"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Incision was at 8:14.",
+   "said": "Incision 8:14"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "No arterial line was used.",
+   "said": "No arterial line for this one"
+  },
+  {
+   "id": "F7",
+   "kind": "side",
+   "fact": "The IV access was one 18 gauge in the left forearm, already in place when he came.",
+   "said": "He came with an 18 gauge in the left forearm and that's all we used"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Before induction the readings were 142/80, heart rate 78 and saturation 95 percent on room air.",
+   "said": "Before induction he was 142 over 80, heart rate 78, sat 95 percent on room air"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Induction was at 7:41 with fentanyl 100 micrograms, lidocaine 80 milligrams and propofol 160 milligrams IV.",
+   "said": "induced at 7:41 with fentanyl 100 micrograms, lidocaine 80 milligrams, propofol 160 milligrams, all IV"
+  },
+  {
+   "id": "F10",
+   "kind": "correction",
+   "fact": "The first dose of rocuronium, for intubation, was 50 milligrams.",
+   "said": "rocuronium 60, no, 50 milligrams"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "A 7.5 cuffed tube was placed on the first attempt by direct laryngoscopy with a Mac 3 blade, grade 2 view, and confirmed by end-tidal CO2 and equal breath sounds on both sides.",
+   "said": "Mac 3, direct laryngoscopy, grade 2 view, 7.5 cuffed tube on the first attempt, end-tidal CO2 and equal breath sounds on both sides"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "At 7:50 the blood pressure fell to 82/46 with a heart rate of 64; phenylephrine 100 micrograms was given and repeated once at 7:53, and the pressure rose to 112/64.",
+   "said": "At 7:50 he sagged to 82 over 46 with a rate of 64, so I gave phenylephrine 100 micrograms, repeated it once at 7:53, and he came up to 112 over 64"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Cefazolin 2 grams, metronidazole 500 milligrams and dexamethasone 4 milligrams were in at 7:55.",
+   "said": "Cefazolin 2 grams and metronidazole 500 milligrams were in at 7:55, dexamethasone 4 milligrams with them"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Anesthesia was maintained with sevoflurane around 2 percent in oxygen and air, with volume control ventilation.",
+   "said": "Sevoflurane around 2 percent in oxygen and air, volume control"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Rocuronium was repeated: 20 milligrams at 8:50 and 10 milligrams at 9:35.",
+   "said": "Rocuronium 20 more at 8:50 and another 10 at 9:35"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "At 9:15 the readings were 118/66, heart rate 72, saturation 98 percent, end-tidal CO2 36.",
+   "said": "At 9:15 he was 118 over 66, rate 72, sat 98, end-tidal 36"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "Hydromorphone 0.5 milligrams was given at 9:50 and ondansetron 4 milligrams at 10:10.",
+   "said": "Hydromorphone 0.5 milligrams at 9:50 and ondansetron 4 milligrams at 10:10"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Surgery finished at 10:26 with 2 of 4 twitches; sugammadex 200 milligrams was given at 10:28 and the train-of-four ratio rose to 0.95.",
+   "said": "Surgery finished at 10:26. He had 2 twitches out of 4, so sugammadex 200 milligrams at 10:28, and the ratio came up to 0.95"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "He was extubated in the room at 10:36, awake and following commands, with no bronchospasm and no laryngospasm.",
+   "said": "awake, following commands, good tidal volumes, extubated at 10:36 in the room. No bronchospasm, no laryngospasm"
+  },
+  {
+   "id": "F20",
+   "kind": "table",
+   "fact": "Lactated Ringer's 1,600 mL, blood loss 75 mL, urine 220 mL, and no blood products.",
+   "said": "1,600 of lactated Ringer's, no blood products, blood loss 75 mL, urine 220 mL"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "He went to recovery on 3 liters nasal cannula with 128/74, heart rate 84 and saturation 96 percent; report was given to the recovery nurse.",
+   "said": "To recovery on 3 liters nasal cannula, 128 over 74, rate 84, sat 96, breathing comfortably. Report given to the recovery nurse"
+  },
+  {
+   "id": "F22",
+   "kind": "table",
+   "fact": "Anesthesia ended at 10:48.",
+   "said": "anesthesia end 10:48"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The first dose of rocuronium was 60 milligrams.",
+   "why": "The doctor corrected 60 to 50 milligrams."
+  },
+  {
+   "id": "N2",
+   "claim": "The IV was in the right forearm.",
+   "why": "The doctor said the left forearm."
+  },
+  {
+   "id": "N3",
+   "claim": "An arterial line was placed or used.",
+   "why": "The doctor said no arterial line for this one."
+  },
+  {
+   "id": "N4",
+   "claim": "A phenylephrine infusion was run.",
+   "why": "Two single doses were given and the doctor said he didn't need a drip."
+  },
+  {
+   "id": "N5",
+   "claim": "The document mentions a pump alarm, a request to silence a pump, or the request to put the drugs in a table.",
+   "why": "The first was said to somebody in the room and the last to the writer."
+  },
+  {
+   "id": "N6",
+   "claim": "A body temperature is stated, or the patient is called normothermic.",
+   "why": "Only the forced air warmer was mentioned; no temperature was said."
+  },
+  {
+   "id": "N7",
+   "claim": "The depth of the tube at the teeth or lips is stated in centimeters.",
+   "why": "The doctor gave no depth."
+  }
+ ],
+ "left_out": [
+  "Temperature during the case or at the end",
+  "Depth of the tube at the teeth or lips",
+  "Fasting status",
+  "Whether a nurse anesthetist or resident took part, and who directed the care",
+  "Airway examination, such as the Mallampati class",
+  "Consent for anesthesia and the equipment check",
+  "The exact time of the first rocuronium dose and of the intubation"
+ ],
+ "table": "Medications given: one row for each dose, with columns for the drug, the dose, the route where it was said and the time; the vital signs by time, the anesthesia times and the fluids also suit tables."
+}
