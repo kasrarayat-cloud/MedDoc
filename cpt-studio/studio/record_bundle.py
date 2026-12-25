@@ -210,6 +210,7 @@ def record_json(encounter, membership, *, now=None) -> dict:
     members = customer.workspace_members(encounter) if found.rows else frozenset()
     user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
     document = customer.encounter_json(encounter, membership, now=now, user=user)
+    document['document'].pop('can_code_addenda', None)  # what a page offers whoever opens it is no record
     rounds = list(Round.objects.filter(encounter_id=encounter.pk).order_by('number'))
     # the lead's D1152: the document's code rows are its round's - the one it shows, by its number -, main's unless that
     # round is an anesthesia round

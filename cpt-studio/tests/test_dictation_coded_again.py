@@ -488,6 +488,9 @@ class ToldOnceCodedTests(CodedAgainCase):
         files, block = held()
         named = [{'id': str(addendum.pk), 'signed': customer.signed_stamp(addendum.signed_at)}]
         self.assertEqual((block['addenda'], 'addenda_coded' in block, 'can_code_addenda' in block), (named, False, False))
+        with mock.patch.object(customer, 'withdrawn_ids', return_value=frozenset({uuid.uuid4()})):
+            # CPT Studio withdrew an answer it had found: the record is then read for the member by name, as a page is
+            self.assertEqual(held(), (files, block))
         self.assertEqual(files.pop('original/pasted-text.txt'), note.signature.text_sha256)
         self.assertEqual(sorted(files), sorted(
             f'{folder}/{one.download_name}' for folder, made in (('original', note), ('addenda', addendum))
