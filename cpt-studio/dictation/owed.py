@@ -11,8 +11,6 @@ These are descriptions for the operator, compared with nothing: no product decis
 """
 
 OWED = (
-    'stored files sealed (FILES_ENCRYPTION on, with its key on the server): each recording then has a key of its own, and '
-    'deleting it is a cryptographic erase (V1-D-11)',
     'the accuracy harness and its re-run on the pinned model (DS-33)',
     'Zero Retention Mode seen to work on the vendor\'s enterprise account: every speech send asks for it once real '
     'patients are allowed, and what it answers for a copy to delete is not known (SPEC 6.7 item 3)',

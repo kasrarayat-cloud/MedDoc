@@ -1,7 +1,6 @@
-"""Stored reports sealed (F1's second half; studio.exports and studio.record_bundle over studio.file_crypto), built and
-switched off.
+"""Stored reports sealed (F1's second half; studio.exports and studio.record_bundle over studio.file_crypto).
 
-- Off, a report is stored as it was made, as ever: no key made, none asked for.
+- Off, as a release before this one has it, a report is stored as it was made: no key made, none asked for.
 - On, the database holds a report sealed for its practice and its own id; its sha256 stays the file's as it was made.
 - One reader (exports.stored_bytes) gives the download, the bundle and the practice export the same bytes, sealed or
   plain, whatever the switch says now.

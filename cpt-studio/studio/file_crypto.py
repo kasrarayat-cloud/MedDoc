@@ -1,5 +1,5 @@
-"""Encryption of stored files and report PDFs (release 1, F1; RELEASE-1-SPEC 3.3), built and switched off
-(settings.FILES_ENCRYPTION, OWNER DECISION D16). The storage (Lane 4) and the reports (Lane 3) call it.
+"""Encryption of stored files and report PDFs (release 1, F1; RELEASE-1-SPEC 3.3), on by settings.FILES_ENCRYPTION
+(OWNER DECISION D16). The storage (Lane 4) and the reports (Lane 3) call it.
 
     seal(workspace_id, data, aad)          ``data`` sealed with the practice's own data key (AES-256-GCM)
     open_sealed(workspace_id, blob, aad)   the data back; NotAuthentic for a changed byte, another practice or another
@@ -18,8 +18,8 @@ settings.FILES_KEK_FILE names (its line CPT_STUDIO_FILES_KEK=...), or from the p
 named. Both at once is refused as ambiguous. It is never read from or written to the database, and no message here ever
 holds it. A destroyed data key (destroyed_at: D1's crypto-erase) seals and opens nothing.
 
-Turned on, the key is required: check_files_key, a Django system check (studio.apps), refuses `manage.py check` and the
-worker's start without a usable key-encryption key.
+While files are sealed the key is required: check_files_key, a Django system check (studio.apps), refuses
+`manage.py check` and the worker's start without a usable key-encryption key.
 """
 from __future__ import annotations
 
@@ -194,6 +194,6 @@ def check_files_key(app_configs=None, **kwargs):
     except KeyUnavailable as exc:
         return [checks.Error(f'Stored files are sealed (FILES_ENCRYPTION is on) with no usable key: {exc}',
                              hint=f'Provide {KEK_NAME} (32 bytes, base64) in the protected environment file that '
-                                  'CPT_STUDIO_FILES_KEK_FILE names, or turn FILES_ENCRYPTION off.',
+                                  'CPT_STUDIO_FILES_KEK_FILE names.',
                              id='studio.E101')]
     return []

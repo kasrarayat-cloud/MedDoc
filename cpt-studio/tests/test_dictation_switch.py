@@ -337,13 +337,13 @@ class OnForTests(TestCase):
         self.assertTrue(access.on_for(membership))  # SYNTHETIC_ONLY back on: owed items do not matter
 
     def test_owed_names_revision_fives_items(self):
-        """Five of its eleven are built: the doctor's own document, the practice's way to every signed one, what is
-        signed in a leaving practice's export, the legal hold, and the passkey a signature asks for. One is decided: a
-        recording is not scanned for malware (DA-13). The key per recording is built; its item now asks for the sealing
-        that uses it."""
-        self.assertEqual(len(owed.OWED), 5)
-        self.assertEqual(len(set(owed.OWED)), 5)
-        for words in ('FILES_ENCRYPTION on', 'accuracy harness', 'Zero Retention Mode', 'pre-roll', 'moderate sedation'):
+        """Six of its eleven are built: the doctor's own document, the practice's way to every signed one, what is
+        signed in a leaving practice's export, the legal hold, the passkey a signature asks for, and the sealing of what
+        is stored, each recording with a key of its own. One is decided: a recording is not scanned for malware
+        (DA-13)."""
+        self.assertEqual(len(owed.OWED), 4)
+        self.assertEqual(len(set(owed.OWED)), 4)
+        for words in ('accuracy harness', 'Zero Retention Mode', 'pre-roll', 'moderate sedation'):
             with self.subTest(item=words):
                 self.assertEqual(sum(words in item for item in owed.OWED), 1)
 

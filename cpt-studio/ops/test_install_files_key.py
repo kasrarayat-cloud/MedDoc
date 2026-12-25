@@ -1042,12 +1042,14 @@ class InTheImageTests(DatabaseTest):
         self.assertEqual(run_in_image(install.SEALED_FILES, {}), {**NONE_SEALED, 'usable': False})  # given none
 
     def test_a_sealed_original_is_told_too(self):
+        from django.test import override_settings
         from studio import file_crypto, models, storage
         encounter = self.encounter('original')
         self.key(os.urandom(32))
         file_crypto.seal(encounter.workspace_id, b'', 'the practice has a key')
         text = b'%PDF-1.7\n% synthetic\n%%EOF\n'
-        name, digest, _ = storage.store_original(encounter.workspace_id, text, 'note.pdf')
+        with override_settings(FILES_ENCRYPTION='off'):  # as an earlier release stored it
+            name, digest, _ = storage.store_original(encounter.workspace_id, text, 'note.pdf')
         models.SourceFile.objects.create(
             encounter=encounter, original_name='note.pdf', storage_name=name,
             media_type='application/pdf', size=len(text), sha256=digest, uploaded_by=encounter.created_by)
@@ -1157,7 +1159,7 @@ class ManualTests(unittest.TestCase):
 
     def test_what_the_owner_must_know_is_said(self):
         section = ' '.join(self.section('The key of the stored files').split())
-        for said in ('**Files are not sealed yet.**',
+        for said in ('**This release seals.**',
                      'everything that was sealed, for good.',
                      'Nor is any install or any way back possible from then on while a practice has a file key: `app`, '
                      '`switch-back` and `files-key` all refuse.',

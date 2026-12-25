@@ -91,9 +91,8 @@ class MemoryStore:
 
 @contextlib.contextmanager
 def sealing(switch: str):
-    """FILES_ENCRYPTION pinned to ``switch`` with exactly one key source (V1-D-11: every test that stores or reads bytes
-    pins both, so release 1b's flip changes no Dictation test): 'on' with a fresh test key in the environment, 'off' with
-    none; FILES_KEK_FILE empty either way."""
+    """FILES_ENCRYPTION pinned to ``switch`` with exactly one key source (V1-D-11): 'on' with a fresh test key in the
+    environment, 'off' with none; FILES_KEK_FILE empty either way."""
     environment = {name: value for name, value in os.environ.items() if name != file_crypto.KEK_NAME}
     if switch == 'on':
         environment[file_crypto.KEK_NAME] = base64.b64encode(os.urandom(32)).decode('ascii')

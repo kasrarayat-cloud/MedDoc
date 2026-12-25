@@ -1117,7 +1117,7 @@ and CSV of earlier releases), `Cache-Control: no-store` and no hash header; `404
 export is never made again on download: one made from an earlier round, or before a later decision - or before release
 3.1's AMA line, which it then does not carry -, is served exactly as it was made and listed with `current: false`. One
 that no longer matches its sha256, or is stored sealed and does not open, answers `409`, as a stored file does
-([`ARCHITECTURE.md`](ARCHITECTURE.md) 5.1; none is sealed today).
+([`ARCHITECTURE.md`](ARCHITECTURE.md) 5.1).
 
 ### `GET /api/members` (owners only)
 
