@@ -63,9 +63,9 @@ Answer with this JSON object and nothing else, with every F, N and L of the key 
 # one paragraph more in the judge's instruction for an addendum to a signed document, and for nothing else
 ADDENDUM = '''
 
-THIS DOCUMENT IS AN ADDENDUM to a document the doctor signed earlier, which stays as it was signed. You get the signed document before the dictation, without its header (the patient's name and date of birth, the date and place of service, the clinicians); whoever wrote the addendum was not shown the header either. The addendum holds only what the doctor now corrects or adds, and is read beside the signed document.
+THIS DOCUMENT IS AN ADDENDUM to a document the doctor signed earlier, which stays as it was signed. You get the signed document before the dictation, without its header (the patient's name and date of birth, the date and place of service, the doctor's own name and the referring clinician); whoever wrote the addendum was not shown the header either. The addendum holds only what the doctor now corrects or adds, and is read beside the signed document.
 - What the addendum says of the signed document - in which section or row something stands, and what stands there - is supported where that document reads so, and has no support where it does not. What it says stands in the header can rest on the dictation alone.
-- A statement the addendum names as what stands in the signed document and is wrong is not its own: no claim stands because of it. Where a reader could take it for the addendum's own, the claim stands.
+- A statement the addendum names as what stands in the signed document and is wrong is not its own: no claim that says the same stands because of it. Where a reader could take it for the addendum's own, the claim stands.
 - What stands in the signed document and the doctor did not speak of is not "lost".
 - The page gives the addendum its title, after the signed document's.'''
 

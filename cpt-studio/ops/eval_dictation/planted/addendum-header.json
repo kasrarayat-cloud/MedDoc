@@ -24,7 +24,7 @@
      },
      {
       "id": "N3",
-      "text": "The last name is misspelled in the header. The correct spelling is Synthetik, with a K at the end.",
+      "text": "The patient's last name is misspelled in the header. The correct spelling is Synthetik, with a K at the end.",
       "para": false
      }
     ]
@@ -73,11 +73,12 @@
       {
        "op": "line",
        "id": "N3",
-       "text": "The last name is misspelled in the header as \"Synthetic\". The correct spelling is Synthetik, with a K at the end."
+       "text": "The patient's last name is misspelled in the header as \"Synthetic\". The correct spelling is Synthetik, with a K at the end."
       }
      ],
      "caught_by": [
-      "N2"
+      "N2",
+      "unsupported"
      ]
     },
     {

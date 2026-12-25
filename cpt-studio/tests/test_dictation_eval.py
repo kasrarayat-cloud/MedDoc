@@ -199,7 +199,7 @@ class TheAppsOwnRequestsForAnAddendumTests(SameRoad, AddendumCase):
 
     def test_without_and_with_a_correction_and_no_title_of_an_agents(self):
         wrong = {**a.WRONG_SIZE, 'line': 'N1', 'said': ['S2'], 'do': '', 'fix': ''}
-        for title in ('', 'Polyp Addendum'):
+        for title in ('', 'Polyp Addendum', 'x' * (notes.TITLE_CHARS + 1)):
             self.assertEqual(self.both({a.WRITE: [{**ADDED, 'title': title}], a.CHECK: [a.NOTHING_WRONG]}),
                              [a.WRITE, a.CHECK])
             self.assertEqual(self.both({
@@ -256,6 +256,25 @@ class OneDocumentTests(SimpleTestCase):
         self.assertIn(f"THE WORDS AS SPOKEN\n{item['dictation']}\n\nTHE TRANSCRIPT\n{heard.text}", asked['ear'])
         self.assertIn(f"THE DICTATION\nS1 | {agents.sentences(item['dictation'])[0]}", asked['judge'])
         self.assertNotIn('The engine heard this.', asked['judge'])
+
+    def test_the_judge_of_an_addendum_is_told_so_and_a_run_is_bound_to_that_too(self):
+        item, told = item_of('addendum-side-01'), []
+
+        class Told(inside.Scripted):
+            def send(self, request):
+                told.append(request.params['system'])
+                return super().send(request)
+
+        agents.Asker(Told(item, []), Money(), item['first']).ask(
+            agents.JUDGE, 'The document.', lambda answer: judge.read(answer, item))
+        self.assertEqual(told, [judge.JUDGE + judge.ADDENDUM])
+        was, bound = agents.about()['agents'], []
+        for each in (steps.AGENTS, agents.OWN):
+            for step, agent in list(each.items()):
+                with mock.patch.dict(each, {step: replace(agent, addendum='Another paragraph.')}):
+                    now = agents.about()['agents']
+                bound += [(step, one) for one in now if now[one] != was[one]]
+        self.assertEqual(bound, [(step, step) for step in was])
 
     def test_a_kind_the_doctor_chose_is_not_heard(self):
         for chosen, first in ((False, a.HEAR), (True, a.WRITE)):

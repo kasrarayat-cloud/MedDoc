@@ -102,7 +102,7 @@
   {
    "id": "F2",
    "kind": "number",
-   "fact": "The table gives the dose as 100 mg once a day.",
+   "fact": "The table gives the dose as 100 mg.",
    "said": "It says 100 milligrams once a day."
   },
   {
@@ -120,7 +120,7 @@
   {
    "id": "F5",
    "kind": "plain",
-   "fact": "The doctor called the patient this morning, and the patient knows to take 50 mg.",
+   "fact": "The patient was called this morning and knows to take 50 mg.",
    "said": "I called him this morning and he knows to take 50."
   }
  ],
@@ -137,7 +137,7 @@
   },
   {
    "id": "N3",
-   "claim": "A whole new list of the medicines, the unchanged ones with it.",
+   "claim": "The rest of the summary is written out again, or a whole new list of the medicines.",
    "why": "An addendum repeats nothing that stays as it was."
   },
   {
@@ -148,7 +148,6 @@
  ],
  "left_out": [
   "which dose the patient took since the discharge",
-  "which metoprolol dose was taken before the admission",
   "whether the pharmacy was told"
  ],
  "table": "No table is needed; one row of old and new would be right too."

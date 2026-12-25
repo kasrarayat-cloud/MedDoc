@@ -112,7 +112,8 @@ class TheSetTests(unittest.TestCase):
         added = 'addendum-side-01'
         wrong(lambda one: one.pop('first'), 'its fields are not', added)
         wrong(lambda one: one.update(first=item_of(added)['first']), 'its fields are not')
-        wrong(lambda one: one['first'].update(sections=[]), 'the form of the signed document', added)
+        for part in ({'sections': []}, {'title': ' '}):
+            wrong(lambda one: one['first'].update(part), 'the form of the signed document', added)
         wrong(lambda one: one.update(type='orthopedic-surgery.arthroscopy'), 'no such kind of document', added)
         wrong(lambda one: one.update(type=items.ADDENDUM), 'no such kind of document: addendum')
 
@@ -346,6 +347,8 @@ class ADryRunTests(Folder):
         status, said = self.main('count', folder, '--answers', self.at / 'answers')
         self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said), (1, True), said)
         self.assertIn('2 of 23 documents: 1 not passed, 1 passed', said)
+        status, said = self.main('run', self.at / 'added', '--dry', '--planted', '--items', 'addendum-side.A')
+        self.assertEqual((status, 'planted mistakes caught: 4 of 4' in said), (0, True), said)
 
     def test_a_dictation_that_is_heard(self):
         tone = array('h', (round(9000 * math.sin(at / 9)) for at in range(8000))).tobytes()
