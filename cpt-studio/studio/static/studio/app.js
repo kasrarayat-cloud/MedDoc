@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-27: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-28: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-27';
+const CLIENT_VERSION = 'customer-2026-12-28';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -179,12 +179,14 @@ const QUEUE_GROUPS = [
   ['ready', 'Ready for approval', 'Nothing here waits on an answer or a review: approve or reject the lines that are ready.'],
 ];
 const FINISHED_URL = '/api/encounters?list=finished';
+const ADDENDA_URL = '/api/encounters?list=addenda';
 const FINISHED_SHOWN = 5;
 const LIST_SORTS = ['-uploaded', 'uploaded', 'title', '-title', 'state', '-state', 'service_date', '-service_date'];
 const SORT_COLUMNS = [['title', 'Document'], ['state', 'Status'], ['service_date', 'Service date'], ['uploaded', 'Uploaded']];
 const THEME_COOKIE = 'cpt_theme';
 const THEMES = new Set(['light', 'dark']);
 const THEME_YEAR = 31536000;  // the theme cookie's Max-Age: one year
+const ADDENDUM_TOAST_MS = 12000;  // the word after an act that names an addendum too: three sentences to read
 // the billing script's places (lane CB), each drawn empty
 const SLOTS = { billingLine: '#billingLine', overviewBilling: '#overviewBilling', uploadPrice: '#uploadPrice' };
 const VIEW_NAME = /^[a-z][a-z-]{0,30}$/;
@@ -1463,13 +1465,19 @@ function stateBadge(stateName, label) {
   return badge(lookup(STATE_TONES, stateName, 'gray'), stateLabel(stateName, label), iconName);
 }
 
+// What a row whose dictated note has a signed addendum says of it: with the day, where the server could tell one.
+function addendumSigned(row) {
+  return Object.hasOwn(row, 'addendum_signed') ? ['Addendum signed', text(row.addendum_signed)].filter(Boolean).join(' ') : '';
+}
+
 // Release 4: the upload time is drawn by the stylesheet from data-uploaded, so the row's text stays the one the server's
-// search rebuilds (studio/customer.py; tests/test_lists.py).
+// search rebuilds (studio/customer.py; tests/test_lists.py). So is a signed addendum, from data-addendum.
 function documentRow(row) {
   const tone = lookup(STATE_TONES, row.state, 'gray');
   const meta = [lookup(KIND_LABELS, row.kind, ''), lookup(INSURANCE_SHOWN, row.insurance, '')].filter(Boolean).join(' · ');
   const uploaded = formatTimestamp(row.created_at);
-  return `<a class="document-row" href="#doc/${escapeHtml(encodeURIComponent(row.id))}"><span class="doc-row-main"><span class="doc-file-icon${tone === 'amber' ? ' amber' : ''}">${icon('file')}</span><span><strong>${escapeHtml(text(row.title) || 'Untitled document')}</strong><small>${escapeHtml(meta)}</small></span></span><span>${stateBadge(row.state, row.state_label)}</span><span class="doc-row-date">${escapeHtml(formatDate(row.service_date) || 'Not entered')}</span><span class="doc-row-uploaded"${uploaded ? ` data-uploaded="${escapeHtml(`Uploaded ${uploaded}`)}"` : ''}></span>${icon('chevron', 'row-arrow')}</a>`;
+  const addendum = addendumSigned(row);
+  return `<a class="document-row" href="#doc/${escapeHtml(encodeURIComponent(row.id))}"><span class="doc-row-main"><span class="doc-file-icon${tone === 'amber' ? ' amber' : ''}">${icon('file')}</span><span${addendum ? ` data-addendum="${escapeHtml(addendum)}"` : ''}><strong>${escapeHtml(text(row.title) || 'Untitled document')}</strong><small>${escapeHtml(meta)}</small></span></span><span>${stateBadge(row.state, row.state_label)}</span><span class="doc-row-date">${escapeHtml(formatDate(row.service_date) || 'Not entered')}</span><span class="doc-row-uploaded"${uploaded ? ` data-uploaded="${escapeHtml(`Uploaded ${uploaded}`)}"` : ''}></span>${icon('chevron', 'row-arrow')}</a>`;
 }
 
 function inQueue(row) {
@@ -1558,13 +1566,35 @@ function specialtyNotice(states, canReview = true) {
   return `${icon('info')}<div><p>${escapeHtml(canReview ? words : words.replace(/ Open .*/, ''))}</p><button type="button" class="button secondary" data-tile="other_specialty">${count === 1 ? 'Show it' : 'Show them'}</button></div>`;
 }
 
+// What the Overview says of the time since: `said` of the server's total and the first few rows, each with what `beside`
+// says of it. The others it listed are opened beside that status, not in it, or they would be spoken all at once; `rest`
+// follows the number of those it counted and did not list.
+function sinceMarkup(mark, rows, total, said, beside = () => '', rest = '') {
+  if (!Number.isInteger(total) || total < 1) return '';
+  const shown = objects(rows).map(row => `<li><a href="#doc/${escapeHtml(encodeURIComponent(row.id))}">${escapeHtml(text(row.title) || 'Untitled document')}</a>${escapeHtml(beside(row))}</li>`);
+  const beyond = Math.max(0, total - shown.length);
+  const others = shown.splice(FINISHED_SHOWN);
+  const more = others.length + beyond;
+  if (beyond) (others.length ? others : shown).push(`<li>and ${beyond} more${rest}</li>`);
+  return `${icon(mark)}<div><div role="status"><strong>${escapeHtml(said(total))}</strong><ul>${shown.join('')}</ul></div>`
+    + `${others.length ? `<details><summary>and ${more} more</summary><ul>${others.join('')}</ul></details>` : ''}</div>`;
+}
+
 // The reviews finished since the previous sign-in (J7's list=finished): its total, and the newest few.
 function finishedMarkup(rows, total) {
-  if (!Number.isInteger(total) || total < 1) return '';
-  const shown = objects(rows).slice(0, FINISHED_SHOWN);
-  const more = total - shown.length;
-  const links = shown.map(row => `<li><a href="#doc/${escapeHtml(encodeURIComponent(row.id))}">${escapeHtml(text(row.title) || 'Untitled document')}</a></li>`).join('');
-  return `${icon('circle-check')}<div><strong>${escapeHtml(`${total === 1 ? 'One coding review' : `${total} coding reviews`} finished since your previous sign-in.`)}</strong><ul>${links}${more > 0 ? `<li>${escapeHtml(`and ${more} more`)}</li>` : ''}</ul></div>`;
+  return sinceMarkup('circle-check', rows, total, count => `${count === 1 ? 'One coding review' : `${count} coding reviews`} finished since your previous sign-in.`);
+}
+
+// The documents to whose dictated note an addendum was signed (list=addenda), with when the newest was: in the server's
+// `days`, or since the previous sign-in where it says none. The practice's signed documents name every one.
+function addendaMarkup(rows, total, days) {
+  const time = Number.isInteger(days) ? `in the last ${plural(days, 'day', 'days')}` : 'since your previous sign-in';
+  const states = objects(rows).map(row => row.state);
+  const coded = states.some(name => name === 'reviewed' || QUEUE_STATES.has(name));
+  return sinceMarkup('info', rows, total, count => (count === 1
+    ? `One document has an addendum signed ${time}.${madeWithout(coded && 'Its codes are', states, 'it')}`
+    : `${count} documents have addenda signed ${time}.${madeWithout(coded && 'Their codes are', states, 'them')}`),
+  row => (text(row.addendum_signed) ? ` · addendum signed ${row.addendum_signed}` : ''), ' in <a href="/signed/">Signed documents</a>');
 }
 
 // R2-22: a page of a list - its rows, the next page's place (null on the last), the list's size (a first page's) - or
@@ -1611,7 +1641,7 @@ function stateFilter(view = null) {
 // Release 4: the design's Overview; its three steps moved to How it works.
 function overviewView() {
   return `<section class="view-entrance"><div class="heading-row home-heading"><div><span class="eyebrow">A CLEARER VIEW OF EVERY CODE</span><h1>Precision starts with the evidence.</h1><p>A focused workspace that reads clinical documentation and suggests CPT® codes, each with its reason and the passages it rests on, with the ICD-10-CM diagnoses it lists. Your team checks each one beside the original, and decides.</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div>`
-    + '<div class="overview-billing" id="overviewBilling"></div><div class="notice ok finished-since" id="finishedSince" role="status" hidden></div><div class="notice" id="specialtyNotice" role="status" hidden></div><div class="state-tiles" id="stateTiles" hidden></div>'
+    + '<div class="overview-billing" id="overviewBilling"></div><div class="notice info finished-since" id="addendaSince" hidden></div><div class="notice ok finished-since" id="finishedSince" hidden></div><div class="notice" id="specialtyNotice" role="status" hidden></div><div class="state-tiles" id="stateTiles" hidden></div>'
     + `<div class="home-grid"><section class="upload-panel" aria-label="New document"><button type="button" class="drop-zone" id="overviewDrop" data-action="upload"><span class="upload-icon">${icon('upload')}</span><strong>Drop a document here, or choose a file</strong><span>A PDF, Word or text file, or a photo or scan, up to 15 MB. You can also paste text. Synthetic documents only.</span></button><div class="upload-footnote">${icon('info')}<span>Synthetic documents only. Do not upload real patient information.</span></div></section>`
     + `<aside class="recent-card" aria-label="Most recent document"><div class="sample-invite" id="recentInvite">${inviteMarkup(null)}</div></aside></div>`
     + `<section class="card list-card" aria-labelledby="recentTitle"><div class="section-heading"><h2 id="recentTitle">Newest documents</h2><a href="#documents">View all</a></div><div class="document-list" id="documentsTable">${LIST_HEADER}<p class="empty-state">Loading documents…</p></div></section></section>`;
@@ -1669,20 +1699,42 @@ function reviewMeta(doc) {
   return [`<span>${stateBadge(doc?.state, doc?.state_label)}</span>`, ...items.map(item => `<span>${escapeHtml(item)}</span>`)].join('');
 }
 
-// The signed addenda to a dictated note: when each was signed, and its files, which every member may open.
+// The signed addenda to a dictated note.
+function addendaOf(doc) {
+  return objects(doc?.document?.addenda).filter(one => UUID.test(one.id));
+}
+
+// What is made without the addenda (`them`): the `codes`, where there are any, else the coding review - one that found none,
+// or is still at work - of one of the `states`; nothing where none was made: a coding that failed, was stopped or never began.
+function madeWithout(codes, states, them) {
+  const made = codes || (states.some(name => name === 'processing' || CODED_STATES.has(name)) && 'The coding review is');
+  return made ? ` ${made} made without ${them}.` : '';
+}
+
+// That they were signed, when (`signed`, a part of each), and what lacks them: the same words wherever it is said.
+function addendaSaid(doc, many, signed) {
+  const when = `signed ${signed.join(' and ')}`.trim();
+  const codes = codesOf(doc).length + diagnosesOf(doc).length > 0 && 'The codes on this page are';
+  return `${many ? 'Addenda' : 'An addendum'} to this document ${many ? 'were' : 'was'} ${when}.${madeWithout(codes, [doc?.state], many ? 'them' : 'it')}`;
+}
+
+// The same in words alone, a time once: for the review dialog and the word after an act.
+function addendaWords(doc, addenda) {
+  const times = addenda.map(one => text(one.signed)).filter(Boolean).map(time => `on ${time}`);
+  return addenda.length ? addendaSaid(doc, addenda.length > 1, [...new Set(times)]) : '';
+}
+
+// The heading's notice: when each was signed, and its files, which every member may open.
 function addendaNotice(doc) {
-  const addenda = objects(doc?.document?.addenda).filter(one => UUID.test(one.id));
+  const addenda = addendaOf(doc);
   if (!addenda.length) return '';
-  const many = addenda.length > 1;
   const signed = addenda.map(one => {
     const on = text(one.signed) ? `on ${escapeHtml(one.signed)} ` : '';
     const link = (format, word) => `<a href="/signed/${one.id}/${format}" aria-label="`
       + `${`${word} of the addendum signed ${on}`.trim()}">${word}</a>`;
     return `${on}(${link('pdf', 'PDF')}, ${link('docx', 'Word')})`;
-  }).join(' and ');
-  return `<p class="notice info" id="addendaNotice">${icon('info')}<span>${many ? 'Addenda' : 'An addendum'} to this `
-    + `document ${many ? 'were' : 'was'} signed ${signed}. The codes on this page are made without `
-    + `${many ? 'them' : 'it'}.</span></p>`;
+  });
+  return `<p class="notice info" id="addendaNotice">${icon('info')}<span>${addendaSaid(doc, addenda.length > 1, signed)}</span></p>`;
 }
 
 function reviewHeading(doc) {
@@ -2183,14 +2235,15 @@ function xlsxOption(enabled, busy) {
     + '<p class="export-pdf-note" id="exportXlsxNote">The same approved codes as the PDF, in a spreadsheet (.xlsx).</p>';
 }
 
-// An export no longer current is still listed and linked, and says so.
-function reportItem(report) {
+// An export no longer current is still listed and linked, and says so; of a document with signed addenda (`added`), that
+// one of them may be what came after it.
+function reportItem(report, added = false) {
   const url = safeDownloadUrl(report.download_url);
   const name = text(report.filename) || 'Download';
   const kind = report.kind === 'approved' ? 'Approved codes' : 'Codes (draft)';
   const meta = [kind, lookup(FORMAT_LABELS, report.fmt, ''), formatTimestamp(report.generated_at)].filter(Boolean).join(' · ');
   const link = url ? `<a href="${escapeHtml(url)}" download>${escapeHtml(name)}</a>` : `<span>${escapeHtml(name)}</span>`;
-  if (report.current !== true) return `<li class="report-item earlier">${link}<small>${escapeHtml(`${meta} · Earlier: made before a later decision or coding review; it may not show the current codes`)}</small></li>`;
+  if (report.current !== true) return `<li class="report-item earlier">${link}<small>${escapeHtml(`${meta} · Earlier: made before a later decision${added ? ', coding review or addendum' : ' or coding review'}; it may not show the current codes`)}</small></li>`;
   return `<li class="report-item">${link}<small>${escapeHtml(meta)}</small></li>`;
 }
 
@@ -2202,6 +2255,7 @@ function exportOptions(doc, making = null, made = null) {
   const allowed = { draft: readiness.draft === true, approved: readiness.approved === true };
   const blockers = strings(readiness.blockers);
   const reports = objects(doc?.reports);
+  const added = addendaOf(doc).length > 0;
   const waiting = Boolean(making);
   const busy = (kind, fmt) => waiting && making.kind === kind && making.fmt === fmt;
   const free = (kind, fmt) => allowed[kind] && !waiting && !(made && made.kind === kind && made.fmt === fmt);
@@ -2210,7 +2264,7 @@ function exportOptions(doc, making = null, made = null) {
   const why = !allowed.approved && blockers.length ? `<div class="export-blockers"><p>Not available yet:</p><ul>${blockers.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>` : '';
   const group = ([kind, words]) => `${opening(kind)}${label(kind, words)}${pdfOption(kind, free(kind, 'pdf'), busy(kind, 'pdf'))}${kind === 'approved' ? xlsxOption(free(kind, 'xlsx'), busy(kind, 'xlsx')) + why : ''}</div>`;
   return EXPORT_GROUPS.map(group).join('')
-    + (reports.length ? `${opening('earlier')}${label('earlier', 'Earlier downloads')}<ul class="report-list">${reports.map(reportItem).join('')}</ul></div>` : '');
+    + (reports.length ? `${opening('earlier')}${label('earlier', 'Earlier downloads')}<ul class="report-list">${reports.map(report => reportItem(report, added)).join('')}</ul></div>` : '');
 }
 
 // What the export dialog's status says while a file is made, and once the server has made it.
@@ -2344,12 +2398,12 @@ async function api(path, { method = 'GET', json, form, poll = false, whole = fal
   throw new ApiError('The server answered in a way this page cannot read. Reload the page and try again.', response.status);
 }
 
-function toast(message) {
+function toast(message, stays = 4200) {
   clearTimeout(state.toastTimer);
   const element = $('#toast');
   element.textContent = message;
   element.classList.add('visible');
-  state.toastTimer = setTimeout(() => element.classList.remove('visible'), 4200);
+  state.toastTimer = setTimeout(() => element.classList.remove('visible'), stays);
 }
 
 function showError(id, message) {
@@ -2672,7 +2726,10 @@ async function showList(name, serial) {
   list.address = listAddress(name, state.listView);
   const asked = api(list.address);
   const counted = name !== 'documents' && serial > 1 ? loadSession() : null;  // the tiles' counts, read with it (CU-r2-0-0)
-  if (name === 'workspace') loadFinished(serial);  // after the list's own read is asked
+  if (name === 'workspace') {  // after the list's own read is asked
+    loadSince(serial, FINISHED_URL, '#finishedSince', finishedMarkup);
+    if ($('#signedNav')) loadSince(serial, ADDENDA_URL, '#addendaSince', addendaMarkup);  // a practice with signed documents
+  }
   try {
     page = listPage(await asked);
     await counted;
@@ -2835,18 +2892,19 @@ function appendRows(list, rows) {
 }
 
 // Release 4: read with each Overview drawn; a server without the list draws nothing.
-async function loadFinished(serial) {
-  let page;
+async function loadSince(serial, address, place, markup) {
+  let answer, page;
   try {
-    page = listPage(await api(FINISHED_URL));
+    answer = await api(address);
+    page = listPage(answer);
   } catch {
     return;
   }
   if (serial !== state.routeSerial || state.route?.name !== 'workspace') return;
   if (page.workspace && state.session?.workspace?.id && page.workspace !== state.session.workspace.id) return;
-  const box = $('#finishedSince');
+  const box = $(place);
   if (!box) return;
-  const html = finishedMarkup(page.rows, page.total ?? page.rows.length);
+  const html = markup(page.rows, page.total ?? page.rows.length, answer.since_days);
   box.innerHTML = html;
   box.hidden = !html;
 }
@@ -4783,7 +4841,7 @@ async function openReview(line, action) {
     return;
   }
   const copy = REVIEW_COPY[action];
-  state.review = { ...target, action };
+  state.review = { ...target, action, addenda: addendaOf(state.doc) };  // those this dialog names, and no other
   $('#reviewEyebrow').textContent = copy.eyebrow;
   $('#reviewTitle').textContent = copy.title;
   $('#reviewCopy').textContent = reviewCopyText(action, isAgent());
@@ -4791,17 +4849,20 @@ async function openReview(line, action) {
   $('#reviewLine').textContent = diagnosis ? text(code.title) || text(record(code.reference).text) : lineDetail(code);
   $('#reviewStatus').textContent = codeStatus(code).label;
   $('#reviewSummary').textContent = text(code.reason);
-  // release 4.5: the line's page note, or else the document's page warnings - both where the note names no page (D995)
+  // release 4.5: the line's page note, or else the document's page warnings - both where the note names no page (D995);
+  // before them its signed addenda, whose notice stands at the head of the page, out of sight of most lines
   const note = record(code.page_note), noted = text(note.text);
-  const pages = noted && list(note.pages).length ? [noted] : [noted, ...pageCheckLines(state.doc)].filter(Boolean);
-  $('#reviewPages').textContent = pages.join(' ');
-  $('#reviewPages').hidden = !pages.length;
+  const pages = noted && list(note.pages).length ? [noted] : [noted, ...pageCheckLines(state.doc)];
+  const beside = [addendaWords(state.doc, state.review.addenda), ...pages].filter(Boolean);
+  $('#reviewPages').textContent = beside.join(' ');
+  $('#reviewPages').hidden = !beside.length;
   $('#reviewAcknowledgement').hidden = action !== 'approve';
   $('#reviewAckBox').checked = false;
   $('#reviewAckText').textContent = action === 'approve' ? acknowledgement : '';
   $('#reviewNote').value = '';
   $('#reviewNotice').textContent = 'A review decision records a judgement; it is not billing advice.';
   $('#saveReviewLabel').textContent = copy.button;
+  setBusy($('#saveReview'), false);  // another line's act may be on its way
   $('#saveReview').disabled = action === 'approve';
   hideError('reviewError');
   openDialog('reviewDialog');
@@ -4822,10 +4883,16 @@ function postDecision(encounter, body) {
 }
 
 // an act's answer that finds a card shown came from elsewhere (D652 (1)): a late answer, drawing nothing (D643; R11A-2)
-async function afterChange(message) {
+// An addendum signed meanwhile stops no act: once the document is read again, the word that the act was recorded names each
+// one the person was not `told` of - by the act's own dialog, as it was opened, else by the page - and stays long enough
+// to be read.
+async function afterChange(message, told = { encounter: state.doc?.id, addenda: addendaOf(state.doc) }) {
   toast(message);
   loadSession();
   await refreshDocument();
+  if (state.doc?.id !== told.encounter) return;
+  const since = addendaOf(state.doc).filter(one => !told.addenda.some(known => known.id === one.id));
+  if (since.length) toast(`${message} ${addendaWords(state.doc, since)}`, ADDENDUM_TOAST_MS);
 }
 
 // A decision refused because the coding review changed under the page: nothing was recorded, so the page says so and
@@ -4845,7 +4912,11 @@ function submitReview(event) {
     showError('reviewError', 'Confirm the statement above to approve this code.');
     return undefined;
   }
-  return guarded('review', async () => {
+  // two lines can be decided at once: an answer touches the dialog only while it names this very decision, opened again
+  // meanwhile or not
+  const own = () => $('#reviewDialog').open
+    && ['encounter', 'round', 'line', 'code', 'action'].every(part => state.review?.[part] === review[part]);
+  return guarded(`review:${review.encounter}:${review.line}`, async () => {
     const button = $('#saveReview');
     setBusy(button, true);
     hideError('reviewError');
@@ -4853,17 +4924,19 @@ function submitReview(event) {
     const body = decisionBody(review, review.action, approve ? said : '', $('#reviewNote').value);
     try {
       await postDecision(review.encounter, body);
-      closeDialog('reviewDialog');
-      await afterChange(approve ? `Approval recorded for ${review.code}.` : `Rejection recorded for ${review.code}.`);
+      if (own()) closeDialog('reviewDialog');
+      await afterChange(approve ? `Approval recorded for ${review.code}.` : `Rejection recorded for ${review.code}.`, review);
     } catch (error) {
       if (changedUnderPage(error)) {
-        closeDialog('reviewDialog');
+        if (own()) closeDialog('reviewDialog');
         await afterConflict();
-      } else {
-        showError('reviewError', error.message);
-      }
+      } else if (own()) showError('reviewError', error.message);
+      else toast(`${review.code}: ${error.message}`);
     } finally {
-      setBusy(button, approve && !$('#reviewAckBox').checked);
+      if (own()) {
+        setBusy(button, false);
+        button.disabled = approve && !$('#reviewAckBox').checked;
+      }
     }
   });
 }
@@ -5249,7 +5322,9 @@ function progressAction(action, button) {
 
 // The export dialog is built from the document and coding review it was opened on, and a download names that review, so
 // one changed under it is refused. Opened again while a file is made or downloads, it says so and its options wait;
-// while the page loads the latest after a refused download, it says so and offers nothing (redrawExportDialog).
+// while the page loads the latest after a refused download, it says so and offers nothing (redrawExportDialog). Opened on a
+// dictated note it reads the document again: an addendum signed since the page was drawn makes a report it lists an earlier
+// one.
 function openExport() {
   if (!state.doc) return;
   const doc = state.doc;
@@ -5261,6 +5336,7 @@ function openExport() {
   drawExportOptions();
   hideError('exportError');
   openDialog('exportDialog');
+  if (!loading && doc.document?.kind === 'paste' && doc.document.original_url) refreshDocument();
 }
 
 // The status of a dialog on document `encounter` while a file is made or downloads ('' when none is).
@@ -6148,10 +6224,10 @@ if (typeof module === 'object' && module.exports) {
     toggleReject, forgetPicks, redrawColumn, sendNote, ANSWERING, DX_TITLE, CANNOT_APPROVE, FOUND_LABEL, READ_AS, NOT_DOCUMENTED,
     CHOSEN_LABEL, CORRECT_DATE, SEND_CHANGES, CODE_CHARS, uiState,
     // release 4
-    routeTitle, themeCookie, listHeader, nextSort, listAddress, queueBody, stateTiles, finishedMarkup, stateFilter,
-    tally, reviewBar, drawStateTiles, showView, drawListMore, appendRows, loadFinished, setListView, effectiveTheme, toggleTheme,
+    routeTitle, themeCookie, listHeader, nextSort, listAddress, queueBody, stateTiles, finishedMarkup, addendaMarkup, stateFilter,
+    tally, reviewBar, drawStateTiles, showView, drawListMore, appendRows, loadSince, setListView, effectiveTheme, toggleTheme,
     startTheme, setPasteMode, downloadBundle, jumpTo, apiPath, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
-    STATE_TILES, QUEUE_GROUPS, FINISHED_URL, LIST_SORTS, SORT_COLUMNS, THEME_COOKIE, SLOTS, DESCRIPTOR_NOTE, DESCRIPTOR_LABEL,
+    STATE_TILES, QUEUE_GROUPS, FINISHED_URL, ADDENDA_URL, LIST_SORTS, SORT_COLUMNS, THEME_COOKIE, SLOTS, DESCRIPTOR_NOTE, DESCRIPTOR_LABEL,
     REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
     // D572
     progressButtons, specialtyNotice, CODE_IT, NOT_CODED_ASK,

@@ -6,14 +6,18 @@ from __future__ import annotations
 
 import hashlib
 import io
+import uuid
 import zipfile
+from datetime import timedelta
 from types import SimpleNamespace
 
 from dictation import audio_store
 from dictation import models as dm
-from studio import customer, physician_report, read_audit
+from studio import customer, physician_report, read_audit, record_bundle
 from studio import models as house
 from tests import dictation_support as ds
+from tests.support import coding
+from tests.test_dictation_api import with_files
 from tests.test_dictation_review import ReviewCase
 
 WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -48,6 +52,33 @@ class ASignedNoteIsThePracticesTests(ReviewCase):
                                         for _, fmt, _ in FORMATS])
         shown = self.colleague.get(f'{self.base}?view=1')
         self.assertEqual(shown.content.decode(), dm.NoteSignature.objects.get().text, 'the page shows the text that is coded')
+
+    def test_they_stay_the_notes_own_once_addenda_were_coded_with_it(self):
+        """A release after this one codes the document again together with addenda to its note, and links each, as the note
+        is linked, to the revision it came into. The note is the one the document was made of, whichever of their random
+        ids sorts first; and the record still hands out each addendum signed to it."""
+        note = dm.NoteSignature.objects.get()
+        copied = {name: getattr(note, name) for name in ('draft', 'print_name', 'text', 'text_sha256', 'shown_sha256',
+                                                         'signed_by', 'signed_at')}
+        record = [('original/pasted-text.txt', note.text.encode('utf-8')),
+                  *((f'original/{self.files[fmt].download_name}',
+                     audio_store.read_note_file(self.dictation, self.files[fmt].stored_name, self.files[fmt].sha256))
+                    for fmt in ('pdf', 'docx'))]
+        for minute, place in enumerate((2 ** 128 - 1, 0), 1):  # one whose id sorts after the note's, then one before it
+            added = ds.addendum_to(self.dictation)
+            signature = dm.NoteSignature.objects.create(pk=uuid.UUID(int=place), dictation=added, **copied)
+            dm.Dictation.objects.filter(pk=added.pk).update(state=dm.Dictation.SIGNED,
+                                                            signed_at=note.signed_at + timedelta(minutes=minute))
+            data = with_files(audio_store, added)
+            ds.handed_over(added, coding.paste(self.encounter, self.dictation.author, text=signature.text))
+            record += [(f'addenda/QuillMD-note-DS-SYNTH-v1.{fmt}', data[fmt]) for fmt in ('pdf', 'docx')]
+            with self.subTest(sorts=place):
+                self.assertEqual(customer.signed_note(self.encounter), note)
+                for query, fmt, _ in FORMATS:
+                    answer = self.colleague.get(self.base + query)
+                    self.assertEqual((answer.status_code, hashlib.sha256(answer.content).hexdigest()),
+                                     (200, self.files[fmt].sha256))
+                self.assertEqual(record_bundle.document_files(self.encounter), record)
 
     def test_nobody_else_reads_them(self):
         elsewhere = ds.doctor_client(ds.owner(ds.practice('Another synthetic practice'))[0])

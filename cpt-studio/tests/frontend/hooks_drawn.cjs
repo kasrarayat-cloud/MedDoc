@@ -77,8 +77,8 @@ function pages(app, templates) {
   app.state.views.delete('billing');
   let overview = fill(app.overviewView(), `${app.LIST_HEADER}${loading}`, app.listBody('workspace', rows));
   overview = fill(overview, '<div class="state-tiles" id="stateTiles" hidden></div>', `<div class="state-tiles" id="stateTiles">${app.stateTiles(states)}</div>`);
-  overview = fill(overview, '<div class="notice ok finished-since" id="finishedSince" role="status" hidden></div>',
-    `<div class="notice ok finished-since" id="finishedSince" role="status">${app.finishedMarkup(rows, rows.length)}</div>`);
+  overview = fill(overview, '<div class="notice ok finished-since" id="finishedSince" hidden></div>',
+    `<div class="notice ok finished-since" id="finishedSince">${app.finishedMarkup(rows, rows.length)}</div>`);
   overview = fill(overview, `<div class="sample-invite" id="recentInvite">${app.inviteMarkup(null)}</div>`, `<div class="sample-invite" id="recentInvite">${app.inviteMarkup(rows)}</div>`);
   let documents = fill(app.documentsView('documents', view), `${app.listHeader('documents', view)}${loading}`, app.listBody('documents', rows, view));
   documents = fill(documents, '<div class="list-more" id="listMore" hidden></div>', `<div class="list-more" id="listMore">${more}</div>`);

@@ -1,5 +1,5 @@
 """Frontend shell: templates render under the CSP, the approved stylesheet is intact, the customer page's synthetic
-fixtures carry the customer contract (client contract customer-2026-12-27, the build specification's section 6 with the
+fixtures carry the customer contract (client contract customer-2026-12-28, the build specification's section 6 with the
 fix passes' line identity, decision ids and download rounds, as ops/verification/customer-contract.json holds it), and
 the browser logic's own tests pass (node). Release 3.1 (R4-7): the footer under every view prints the AMA's line from its
 one constant (studio.ama.AMA_LINE), and the page names the CPT® code set with its mark wherever it names it. Release 4
@@ -178,8 +178,8 @@ def _strings(value):
 
 @override_settings(STORAGES=PLAIN_STATIC)
 class ShellTemplateTests(SimpleTestCase):
-    def render_index(self, specialty='Gastroenterology'):
-        return render_to_string('studio/index.html', {'release': 'test-release', 'specialty': specialty},
+    def render_index(self, specialty='Gastroenterology', **more):
+        return render_to_string('studio/index.html', {'release': 'test-release', 'specialty': specialty, **more},
                                 request=RequestFactory().get('/'))
 
     def test_index_renders_static_paths_and_a_csrf_token_from_the_request_alone(self):
@@ -304,7 +304,9 @@ class ShellTemplateTests(SimpleTestCase):
         for selector in re.findall(r"\$\$?\('([^']*)'", script):
             looked_up.update(re.findall(r'#([A-Za-z][\w-]*)', selector))
         missing = sorted(looked_up - index_ids - rendered_ids)
-        self.assertEqual(missing, [])
+        # ruling DA-18: the script asks whether the shell has the menu entry a practice with signed documents alone gets
+        self.assertEqual(missing, ['signedNav'])
+        self.assertIn('signedNav', _audit(self.render_index(signed_documents=True)).ids)
         # the coding review page (2026-11-20): the review dialog's statement is the label #reviewAcknowledgement, its
         # checkbox #reviewAckBox; the addendum dialog and the modifier choice are gone with the old page
         # the fix pass (2026-11-21): the review dialog states the line it decides - its units and modifiers - as #reviewLine
@@ -426,7 +428,7 @@ class StaticAssetTests(SimpleTestCase):
 
     def test_the_page_sends_the_client_version_of_this_contract(self):
         script = (STATIC / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-27';", script)
+        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-28';", script)
         self.assertRegex(script, r'\[CLIENT_HEADER\]: CLIENT_VERSION')
 
 
