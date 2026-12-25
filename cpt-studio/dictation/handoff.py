@@ -98,6 +98,7 @@ NO_OWNER = 'dictation.coding_no_owner'
 REFUSED_TEXT = 'The signed note could not be sent for coding, so nothing was signed. Try again.'
 # what a member reads when a note is not coded again with its addenda (code_with_addenda), beside the coding's own words
 PERSON_ADDS = 'On real documents a person codes a note again with its addendum.'
+ADDENDA_CHANGED = 'This document has changed since the page showed it, so no new coding review was started.'
 ADDENDUM_CODED = 'An addendum to this note was coded as a document of its own, so it cannot be coded together with the note.'
 TOGETHER_TOO_LONG = 'The note and its addenda are too long to be coded together: at most {:,} characters.'
 # the one date form the API reads (studio.api._DATE): date.fromisoformat alone also reads a basic or week date
@@ -293,7 +294,7 @@ def code_with_addenda(encounter, user, round_number, named):
     from then on, by every later round of it too. The document is the one charged already, so nothing more is.
 
     ``round_number`` and ``named`` say what the page showed: its round, and the ids of the addenda its codes were made
-    without. Refused as changed when either is another by now, so two presses make one round; and as an answer is refused
+    without. Refused when either is another by now, so two presses make one round; and as an answer is refused
     (jobs.start_round's reasons, a send that awaits an operator, a document the specialty check stopped). On real
     documents a person presses it, never the automated agent."""
     if customer.agent_on_real_documents(user):
@@ -305,10 +306,10 @@ def code_with_addenda(encounter, user, round_number, named):
         added = list(customer.signed_addenda(**{customer.ADDED_TO: locked.pk}).select_related('signature')
                      .annotate(coded_in=F('link__revision__encounter')))
         fresh = [one for one in added if one.coded_in != locked.pk]
-        # an addendum's document has its note and a round: the hand-off wrote the three together
-        if (not fresh or not isinstance(named, list) or round_.number != round_number
-                or {str(one) for one in named} != {str(one.pk) for one in fresh}):
+        if round_ is None or round_.number != round_number:
             raise decisions.Refused(409, decisions.ROUND_CHANGED)
+        if not fresh or not isinstance(named, list) or {str(one) for one in named} != {str(one.pk) for one in fresh}:
+            raise decisions.Refused(409, ADDENDA_CHANGED)
         if any(one.coded_in for one in fresh):  # by a release before addenda, which coded one as any document
             raise decisions.Refused(409, ADDENDUM_CODED)
         if jobs.busy(locked):
@@ -317,7 +318,7 @@ def code_with_addenda(encounter, user, round_number, named):
             raise jobs.Refused(jobs.RECONCILE_FIRST)
         if round_.state == studio_models.CodingRound.FAILED and round_.failure_kind == state.SPECIALTY_STOP:
             raise jobs.Refused(jobs.SPECIALTY_CHOOSE_FIRST)  # "Code it" is a choice of its own
-        signatures = [note, *(one.signature for one in added)]
+        signatures = [note, *(one.signature for one in added)]  # there is a note where there are addenda to it
         try:
             for signature in signatures:
                 _signed_text(signature.text, signature)

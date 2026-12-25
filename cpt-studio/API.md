@@ -176,11 +176,10 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
   running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
 - `addenda` (an addendum to a signed document, ruling DA-18): the documents to whose dictated note an addendum was signed
-  that their codes are made without (`document.addenda`), since the member's newest sign-in at least seven days old, or in
-  the last seven days where there is none: the one with the newest addendum first, one page of at most 50 rows, its total
-  always given. So each addendum is told of for seven days from the member's first sign-in after it was signed. The answer
-  has one key more, `since_days`: in how many days all of it was signed, seven or more, a day begun counted as one. The
-  Overview asks for it where the practice has signed documents.
+  that their codes are made without (`document.addenda`), in the last `since_days` days: the answer's one key more, seven,
+  or as many whole days as reach back to the member's newest sign-in at least seven days old. The one with the newest
+  addendum first, one page of at most 50 rows, its total always given. So each addendum is told of for seven days from the
+  member's first sign-in after it was signed. The Overview asks for it where the practice has signed documents.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
   whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
   or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.
@@ -204,10 +203,10 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   counted. It is `null` for `recent` and for a later page.
 - `kind` is `dictated` for a document made from a note signed in Dictation Studio ("Dictated note" on the page, and to
   the search); its own page's `document.kind` stays `paste`, with that name.
-- `addendum_signed` (ruling DA-18) is on the row of a document to whose dictated note an addendum was signed, in every
-  list and in the search's answers: when the newest one was signed as Dictation Studio prints it, with the time and its
-  zone ("14 Jan 2027, 9:30 PM PST"), null while no time can be told. Every other row is without the key. The page shows
-  it outside the row's text, so no search reads it.
+- `addendum_signed` (ruling DA-18) is on the row of a document to whose dictated note an addendum was signed that its
+  codes are made without, in every list and in the search's answers: when the newest of those was signed as Dictation
+  Studio prints it, with the time and its zone ("14 Jan 2027, 9:30 PM PST"), null while no time can be told. Every other
+  row is without the key. The page shows it outside the row's text, so no search reads it.
 - `opens_pdf` (R2-16) is true when the document's first stored file is a PDF of at most 1 MiB, so the page may ask for
   its view at the click. A Word document's converted view is not hinted.
 - `workspace` is the id of the practice the page was read in: the caller's active practice at that request (for a
@@ -932,8 +931,8 @@ round).
   own quotations, not matched to the file word for word" where every excerpt is one; R46-LENS-8) - so a PDF stored
   before release 4.6 with such a quote, which records none, or one printed in words a later release rewrites, is
   earlier and made again; a PDF whose quotes are all cited records none and is judged as before. Ruling DA-18: the state
-  names the signed addenda to the dictated note, when there are any, so a report made before one was signed is earlier
-  and made again, with the sentence on it; a document without one is judged as before. The page's sentence for an
+  names the signed addenda its codes were made without, when there are any, so a report made before one was signed is
+  earlier and made again, with the sentence on it; a document without one is judged as before. The page's sentence for an
   earlier report is unchanged ("made before a later decision or coding review"), but for a document with a signed
   addendum, where it reads "made before a later decision, coding review or addendum".
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
@@ -1006,12 +1005,13 @@ practice's. Reads and answers no document.
 dictated note coded again together with every addendum signed to it: `201 {"round": {...}}`, the document's next round
 (trigger `retry`). It reads the note and then each addendum, oldest first, as they were signed, and so does every round
 after it. Decisions stay with the round they were made on, as after a Retry, and the document is not charged again.
-Refused, with nothing written: `409 "This coding review has changed. Reload to see the latest."` when the latest round or
-the addenda its codes were made without are others by now (a second press too), or there are none; `409` as an answer is
-refused (a job that runs, a request whose outcome is not known yet, a document the specialty check stopped or the
-practice chose not to code, a closed practice, billing's own reasons); `409` with a sentence of its own when the texts
-are too long together, or when a release before addenda coded one of them as a document of its own; `403` for a viewer,
-and for an automated agent on real documents: `"On real documents a person codes a note again with its addendum."`
+Refused, with nothing written: `409 "This coding review has changed. Reload to see the latest."` when the latest round is
+another by now (a second press too); `409 "This document has changed since the page showed it, so no new coding review was
+started."` when the addenda its codes were made without are others, or there are none; `409` as an answer is refused (a
+job that runs, a request whose outcome is not known yet, a document the specialty check stopped or the practice chose not
+to code, a closed practice, billing's own reasons); `409` with a sentence of its own when the texts are too long together,
+or when a release before addenda coded one of them as a document of its own; `403` for a viewer, and for an automated
+agent on real documents: `"On real documents a person codes a note again with its addendum."`
 
 ### `POST /api/encounters/<id>/reports` (any member)
 

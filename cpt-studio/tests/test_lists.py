@@ -1768,8 +1768,8 @@ class AddendumRowTests(ListCase):
 
 
 class AddendaListTests(ListCase):
-    """GET /api/encounters?list=addenda - the practice's live documents to whose dictated note an addendum was signed since
-    the member's newest sign-in at least seven days old, or in the last seven days where there is none
+    """GET /api/encounters?list=addenda - the practice's live documents to whose dictated note an addendum was signed in the
+    last seven days, or in as many whole days as reach back to the member's newest sign-in that old
     (customer.addenda_since) - in the list's shape, the one with the newest addendum first, on one page of at most 50 with
     its total and how many days it looks back (since_days), recorded as member.list with filters.list 'addenda' as
     list=finished is (FinishedListTests)."""
@@ -1790,13 +1790,13 @@ class AddendaListTests(ListCase):
         return enc
 
     def test_the_list_is_the_documents_whose_note_was_added_to_since_a_sign_in_seven_days_ago_or_more(self):
-        since, day = self.before_visit, timedelta(days=1)
+        since, day = self.now - timedelta(days=10), timedelta(days=1)  # that sign-in, to the whole day before it
         made = iter(self.now - timedelta(minutes=minutes) for minutes in range(100, 0, -5))
-        listed = [self.document('Synthetic note added to just since', since + timedelta(seconds=1), made=next(made)),
+        listed = [self.document('Synthetic note added to just since', since + timedelta(hours=1), made=next(made)),
                   self.document('Synthetic note added to again since', since - day, since + 3 * day, since + 2 * day,
                                 made=next(made)),  # once, however many, and by its newest
                   self.document('Synthetic note added to since', since + day, made=next(made))]
-        for signed in ((since - day,),  # added to before that sign-in
+        for signed in ((since - day,),  # added to before that
                        (since,),  # at it, not after it
                        (None,),  # begun and not signed: its doctor's alone
                        ()):
@@ -1811,7 +1811,7 @@ class AddendaListTests(ListCase):
         expected = [str(listed[place].pk) for place in (1, 2, 0)]  # the newest addendum first, not the newest document
         self.assertEqual([row['id'] for row in page['encounters']], expected)
         self.assertEqual((page['next'], page['total'], page['workspace'], page['since_days']),
-                         (None, 3, str(self.ws.pk), 10))  # nine and a half
+                         (None, 3, str(self.ws.pk), 10))  # nine and a half since the sign-in
         customers = rounds.scan_customer()
         self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
         record = Record.objects.filter(filters__list='addenda').get()
@@ -1847,6 +1847,18 @@ class AddendaListTests(ListCase):
         bare.force_login(self.reviewer)
         self.assertEqual(told(bare), (one, 1, 7))
 
+    def test_the_days_it_names_are_the_days_it_lists(self):
+        """A member who signs in every morning: seven days and an hour ago is said as eight days, and so eight are listed."""
+        for days in range(12):
+            signed_in(self.reviewer, self.now - timedelta(days=days, hours=1))
+        day = timedelta(days=1)
+        late, week, older = (self.document(f'Synthetic note added to {ago} ago', self.now - ago)
+                             for ago in (2 * day, 7 * day + timedelta(hours=3), 7 * day + timedelta(hours=20)))
+        self.document('Synthetic note added to earlier', self.now - 8 * day)
+        page = self.page('addenda')
+        self.assertEqual(([row['id'] for row in page['encounters']], page['total'], page['since_days']),
+                         ([str(enc.pk) for enc in (late, week, older)], 3, 8))
+
     def test_an_addendum_is_told_of_for_seven_days_from_the_first_sign_in_after_it(self):
         """Signed while the member was away for two weeks; from their return on they sign in twice a day."""
         day = timedelta(days=1)
@@ -1865,8 +1877,8 @@ class AddendaListTests(ListCase):
         self.assertEqual({visit: told for visit, told in days.items() if told is not None},
                          {visit / 2: math.ceil(14 + visit / 2 + 5 / 1440) for visit in range(14)})
         for ago, whole in ((None, 7), (7 * day, 7), (7 * day + timedelta(microseconds=1), 8), (14 * day, 14)):
-            since = self.now - (ago or 7 * day)
-            self.assertEqual(customer.addenda_since(ago and since, self.now), (since, whole), ago)
+            self.assertEqual(customer.addenda_since(ago and self.now - ago, self.now),
+                             (self.now - whole * day, whole), ago)
 
     def test_the_list_of_the_finished_reviews_asks_as_it_did(self):
         """By the statement it was, which names no such bound."""

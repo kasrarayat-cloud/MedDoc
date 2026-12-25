@@ -152,6 +152,13 @@ class TheNextRoundTests(CodedAgainCase):
         self.assertEqual([one['id'] for one in customer.document_json(document)['addenda_coded']],
                          [str(second.pk), str(first.pk)])
 
+    def test_those_signed_at_one_moment_come_in_one_order(self):
+        """By their ids, so that the page, the text that is coded and the reports name them alike."""
+        document, _note, addenda = coded(self.membership, *[FIRST] * 5)
+        dm.Dictation.objects.filter(pk__in=[one.pk for one in addenda]).update(signed_at=addenda[0].signed_at)
+        self.assertEqual([one['id'] for one in self.page(document)['document']['addenda']],
+                         sorted(str(one.pk) for one in addenda))
+
     def test_every_round_after_it_reads_the_same_text(self):
         """The practice's answers, a corrected date, a Retry, a Stop and its Resume."""
         with override_settings(ICD10='on', FEATURE_SPECIALTIES=(ds.GI,)):
@@ -244,24 +251,26 @@ class RefusedTests(CodedAgainCase):
             f.paste(one, self.user)
         r.write_round(pasted)
         changed = decisions.ROUND_CHANGED
+        others_now = 'This document has changed since the page showed it, so no new coding review was started.'
         for number in (2, None, '1'):
             self.assert_refused(press(self.client, document, addenda, number), 409, changed, document)
         for named in ([], others, addenda + others):
-            self.assert_refused(press(self.client, document, named), 409, changed, document)
+            self.assert_refused(press(self.client, document, named), 409, others_now, document)
         for body in ({'round': 1}, {'round': 1, 'addenda': str(addenda[0].pk)}, {'round': 1, 'addenda': [{}]}, {}):
             answer = self.client.post(f'/api/encounters/{document.pk}/addenda', json.dumps(body),
                                       content_type='application/json')
-            self.assert_refused(answer, 409, changed, document)
-        self.assert_refused(press(self.client, alone, []), 409, changed, alone)
-        for one in (pasted, earlier):
+            self.assert_refused(answer, 409, others_now if body else changed, document)
+        self.assert_refused(press(self.client, alone, []), 409, others_now, alone)
+        for one, sentence in ((pasted, others_now), (earlier, changed)):
             answer = press(self.client, one, [])
-            self.assertEqual((answer.status_code, answer.json()['error']), (409, changed))
+            self.assertEqual((answer.status_code, answer.json()['error']), (409, sentence))
         late = signed(self.membership, SECOND, 1, note)
-        self.assert_refused(press(self.client, document, addenda), 409, changed, document)
+        self.assert_refused(press(self.client, document, addenda), 409, others_now, document)
         self.pressed(document, [*addenda, late])
-        for number in (1, 2):  # and once they came in there is none left, on the page before and on the one after
-            answer = press(self.client, document, [*addenda, late] if number == 1 else [], number)
-            self.assertEqual((answer.status_code, answer.json()['error']), (409, changed))
+        # and once they came in there is none left, on the page before and on the one after
+        for number, named, sentence in ((1, [*addenda, late], changed), (2, [], others_now)):
+            answer = press(self.client, document, named, number)
+            self.assertEqual((answer.status_code, answer.json()['error']), (409, sentence))
 
     def test_as_an_answer_is_refused(self):
         stopped, declined = ({'state_': Round.FAILED, 'failure_kind': kind}
@@ -299,6 +308,9 @@ class RefusedTests(CodedAgainCase):
         self.assertEqual(press(agent, document, addenda).status_code, 201)
 
     def test_a_text_that_is_not_the_one_signed_or_is_too_long(self):
+        document, _note, addenda = coded(self.membership, FIRST)
+        with override_settings(MAX_PASTE_CHARS=len(f'{NOTE}\n\n{FIRST}')):  # as long as a paste may be
+            self.assertEqual(press(self.client, document, addenda).status_code, 201)
         document, note, addenda = coded(self.membership, FIRST)
         with override_settings(MAX_PASTE_CHARS=1200):
             QuerySet(dm.NoteSignature).filter(dictation=note).update(text='x' * 1100, text_sha256=ds.sha('x' * 1100))
@@ -365,8 +377,11 @@ class ToldTests(CodedAgainCase):
             self.assertEqual([row['text'] for row in self.page(document)['activity']],
                              [f'{self.user.label()} added the signed {word} to the text that is coded.',
                               f'{self.user.label()} asked for the coding review again.'])
+            self.code(document)
         self.assertEqual(console.EVENT_LABELS['encounter.addenda_added'], 'Signed addenda added to the coded text')
         self.assertIn('encounter.addenda_added', console.KINDS['coding'][1])
+        spent = dict(console.spending()['upload_rows'])  # among the retries, for the round's trigger is one
+        self.assertEqual(spent['A retry, or a note coded again with its addendum']['count'], 2)
 
     def test_an_addendum_taken_in_leaves_the_list_of_documents_no_coding_holds_and_keeps_its_files_address(self):
         """And its own page and the practice's export name the document whose codes are made with it."""
@@ -410,7 +425,7 @@ class ToldOnceCodedTests(CodedAgainCase):
         two = str(later.pk)
         self.assertEqual(self.told(document), ([two], [one], True, stamp(later.signed_at), True))
         answer = press(self.client, document, [first, later], 2)  # it names those left out, not every one
-        self.assertEqual((answer.status_code, answer.json()['error']), (409, decisions.ROUND_CHANGED))
+        self.assertEqual((answer.status_code, answer.json()['error']), (409, handoff.ADDENDA_CHANGED))
         self.pressed(document, [later], 2)
         self.assertEqual(self.told(document), ([], [one, two], None, None, False))
         revisions = list(house.SourceRevision.objects.filter(encounter=document).order_by('number'))

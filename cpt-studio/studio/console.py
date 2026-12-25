@@ -1065,10 +1065,10 @@ def upload_figures(runs) -> dict:
     """The cost of one coding round by how it started, and of one document, from ``runs`` (the range's): each round's
     known cost is the sum of its runs' known costs, a round with a run of unknown cost left out (counted in
     ``left_out``); a first pass is a round its upload started, an answers round one that answers (or a date correction)
-    started, a retry one a retry started. One statement for the rounds' triggers. One document is a document coded, as
-    spend.document_costs reads it - the billing console's average - one with a run in the range that is not a date
-    read: a document with date reads alone (left out, or waiting for its date) is no document here either
-    (REFUTE-16's R16-PAGEMERGE-5; REFUTE-3's R3-DATE-8 for the billing console)."""
+    started, a retry one a retry, or a note coded again with its addendum, started. One statement for the rounds'
+    triggers. One document is a document coded, as spend.document_costs reads it - the billing console's average - one
+    with a run in the range that is not a date read: a document with date reads alone (left out, or waiting for its date)
+    is no document here either (REFUTE-16's R16-PAGEMERGE-5; REFUTE-3's R3-DATE-8 for the billing console)."""
     rounds, unknown, documents, unknown_documents, coded = {}, set(), {}, set(), set()
     for run, spent in runs:
         cost = spent[0]
@@ -1218,7 +1218,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
         'upload': figures, 'first_day': first_day, 'earliest': earliest,
         'upload_rows': [('First pass: the round an upload starts', figures['first_pass']),
                         ('Each answers round: after answers or a date correction', figures['answers']),
-                        ('A retry', figures['retry']),
+                        ('A retry, or a note coded again with its addendum', figures['retry']),
                         ('One document: its runs in this range', figures['document'])],
         'dictation': dictation_spending(first_day, RANGE_LABELS.get(range_, RANGE_LABELS[DEFAULT_RANGE])),
     }

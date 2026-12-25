@@ -69,9 +69,10 @@ for the documents list, a state filter and a sort with a cursor of its own (sect
 adds whether the round was coded with ICD-10-CM on (icd10) and whether a send that corrected the date of service started
 it (date_correction, derived from the rounds' own contexts: started_by_date_correction).
 
-An addendum signed to a dictated note (ruling DA-18) changes no code, so it is said wherever the note's document is met:
-on its page (addenda), on its row in every list (list_rows_of), in the list of the documents added to of late
-(list=addenda), and in the reports made from then on (studio.exports) - with one time, Dictation's own (signed_stamp).
+An addendum signed to a dictated note (ruling DA-18) changes no code until the note is coded again with it
+(addenda_coded), so until then it is said wherever the note's document is met: on its page (addenda), on its row in every
+list (list_rows_of), in the list of the documents added to of late (list=addenda), and in the reports made from then on
+(studio.exports) - with one time, Dictation's own (signed_stamp).
 """
 from __future__ import annotations
 
@@ -491,12 +492,12 @@ def document_kind(encounter, has_file=None) -> str:
 #   row names no reference) the list is empty: it claims nothing. The documents list's shape, order and cursor, 50 rows a
 #   page, its total on a first page.
 # - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed that their
-#   codes are made without (addenda_left_out), since the member's newest sign-in at least ADDENDA_DAYS days old, or in the
-#   last ADDENDA_DAYS days where there is none (addenda_since): an approved document waits in no list, and an idle session
-#   soon ends, so an addendum is told of for that long from the member's first sign-in after it was signed. The one with
-#   the newest addendum first, however old the document; one page as recent is, of at most 50 rows, with its total and
-#   since_days, in how many days all of it was signed. Read from the addenda (added_to_since): order, total and the rows'
-#   ids in one statement, the rows then by those ids.
+#   codes are made without (addenda_left_out), in the last ADDENDA_DAYS days, or in as many whole days as reach back to the
+#   member's newest sign-in that old (addenda_since): an approved document waits in no list, and an idle session soon ends,
+#   so an addendum is told of for ADDENDA_DAYS from the member's first sign-in after it was signed. The one with the newest
+#   addendum first, however old the document; one page as recent is, of at most 50 rows, with its total and since_days, the
+#   days it looks back. Read from the addenda (added_to_since): order, total and the rows' ids in one statement, the rows
+#   then by those ids.
 # - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
 #   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
 #   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
@@ -542,9 +543,9 @@ def list_rows_of(found) -> list:
     page's ids that have a coding round, then each one's first stored file (one DISTINCT ON read), each row then built
     by release 1's rules, with opens_pdf. The rounds' read also tells which documents a signed dictation made: the
     hand-over writes the document, its round and its link in one transaction, so such a document is never without one.
-    For those alone one read more finds the signed addenda (ruling DA-18): a document with any carries
-    ``addendum_signed``, when the newest was signed (signed_stamp), and every other row is without the key. The page
-    draws it outside the row's text, which stays the one the search rebuilds (search_row_text_sql)."""
+    For those alone one read more finds the signed addenda (ruling DA-18): a document with any its codes are made without
+    carries ``addendum_signed``, when the newest of those was signed (signed_stamp), and every other row is without the
+    key. The page draws it outside the row's text, which stays the one the search rebuilds (search_row_text_sql)."""
     ids = [row['pk'] for row in found]
     from_dictation = Exists(dictation_models.DictationLink.objects.filter(revision=OuterRef('revision')))
     rounds, dictated = set(), set()
@@ -623,11 +624,12 @@ def finished_since(queryset, since):
 
 
 def addenda_since(signed_in, now) -> tuple:
-    """(what list=addenda looks back to, how many days that is, a day begun counted as one): ``signed_in``, the member's
-    newest sign-in at least ADDENDA_DAYS old, or ADDENDA_DAYS before ``now`` where there is none. So each addendum is told
-    of for ADDENDA_DAYS from the member's first sign-in after it was signed, however often they signed in since."""
-    since = signed_in or now - timedelta(days=ADDENDA_DAYS)
-    return since, -((since - now) // timedelta(days=1))
+    """(what list=addenda looks back to, how many days that is): as many whole days before ``now`` as reach back to
+    ``signed_in``, the member's newest sign-in at least ADDENDA_DAYS old, or ADDENDA_DAYS where there is none. So each
+    addendum is told of for ADDENDA_DAYS from the member's first sign-in after it was signed, however often they signed in
+    since, and the list holds what was signed in the days the page names."""
+    days = -((signed_in - now) // timedelta(days=1)) if signed_in else ADDENDA_DAYS
+    return now - timedelta(days=days), days
 
 
 def added_to_since(workspace_id, since) -> list:
@@ -1009,7 +1011,7 @@ ADDED_TO = 'adds_to__link__revision__encounter_id'  # an addendum's: the documen
 def signed_addenda(**to):
     """The signed addenda (Dictation.adds_to), oldest first, limited by ``to``: one begun and not signed is its doctor's
     alone, and nothing here ever tells of it."""
-    return dictation_models.Dictation.objects.filter(signed_at__isnull=False, **to).order_by('signed_at')
+    return dictation_models.Dictation.objects.filter(signed_at__isnull=False, **to).order_by('signed_at', 'pk')
 
 
 def addenda_left_out(**to):

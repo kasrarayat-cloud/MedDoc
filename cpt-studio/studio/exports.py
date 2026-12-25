@@ -79,13 +79,14 @@ before the line's words changed is never answered again as current: the next req
 it is now, and the stored copy stays listed, earlier, and is served exactly as stored. This module is otherwise as
 release 3 left it.
 
-An addendum signed to the dictated note a document was made of (ruling DA-18). No coding review reads one, so a report
-made once one is signed says it, with when, and that its codes, or the coding review that found none, were made without
-it (physician_report's words, the PDF's and the Excel file's), whenever they were approved: the snapshot carries the
-signed addenda under 'addenda' and the state names their ids (customer.MADE_FROM), both from one reading, made under the
-document's lock, and both only when there are any: any other report and its state are as before, and of a document no
-dictation made the statements too. An addendum signed later makes a stored report earlier (customer.changed_since) and
-the next request makes it again, with the sentence.
+An addendum signed to the dictated note a document was made of (ruling DA-18). No coding review reads one until the note
+is coded again with it, so a report made before that, once one is signed, says it, with when, and that its codes, or the
+coding review that found none, were made without it (physician_report's words, the PDF's and the Excel file's), whenever
+they were approved: the snapshot carries those addenda under 'addenda' and the state names their ids (customer.MADE_FROM),
+both from one reading, made under the document's lock, and both only when there are any: any other report and its state
+are as before, and of a document no dictation made the statements too. An addendum signed later makes a stored report
+earlier (customer.changed_since) and the next request makes it again, with the sentence. A report of a coding review that
+read the note with its addendum says that: the snapshot carries it under 'addenda_coded', and the state names none.
 """
 from __future__ import annotations
 
