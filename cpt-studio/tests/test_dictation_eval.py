@@ -40,14 +40,14 @@ BUSY = a.refused(529, 'overloaded_error', kind='busy')
 
 
 class Kept(a.Sender):
-    """The scripted sender of the agents' tests; ``requests`` holds each request it counted or sent, as its bytes."""
+    """The scripted sender of the agents' tests; ``kept`` holds each request it counted or sent, as its bytes."""
 
     def __init__(self, answers, **more):
         super().__init__(answers, **more)
-        self.requests = []
+        self.kept = []
 
     def _keep(self, what, request):
-        self.requests.append((what, self.step_of[request.params['system']], fable_client.canonical(request.params)))
+        self.kept.append((what, self.step_of[request.params['system']], fable_client.canonical(request.params)))
 
     def count_input_tokens(self, request):
         self._keep('counted', request)
@@ -101,8 +101,8 @@ class TheAppsOwnRequestsTests(TestCase):
         with override_settings(**a.LIVE), mock.patch.object(steps, 'BUSY_SECONDS', 0):
             made = agents.write(agents.Asker(here, Money()), access.specialties(self.membership.workspace), list(said),
                                 chosen)
-        self.assertEqual([one[:2] for one in here.requests], [one[:2] for one in app.requests])
-        for (what, step, mine), (_what, _step, the_apps) in zip(here.requests, app.requests):
+        self.assertEqual([one[:2] for one in here.kept], [one[:2] for one in app.kept])
+        for (what, step, mine), (_what, _step, the_apps) in zip(here.kept, app.kept):
             self.assertEqual(mine, the_apps, f'{what} {step}')
         current = compose.read(dictation, compose.live_draft(dictation))
         self.assertEqual({key: made[key] for key in ('kind', 'note', 'not_said', 'heard', 'found')},
@@ -110,7 +110,7 @@ class TheAppsOwnRequestsTests(TestCase):
                           'heard': current.heard, 'found': current.waiting()})
         _identity, page = note_text.shown(compose.composition(current, 'Dr Reviewer Synthetic'))
         self.assertEqual(agents.printed(made['note']), [page[0], *page[page.index(''):-1]])  # all but the typed header
-        sent = [(step, json.loads(data)) for what, step, data in app.requests if what == 'sent']
+        sent = [(step, json.loads(data)) for what, step, data in app.kept if what == 'sent']
         self.rooms = {step: request['max_tokens'] for step, request in sent}
         self.assertEqual(made['corrected'], a.FIX in self.rooms)
         return [step for step, _request in sent]
