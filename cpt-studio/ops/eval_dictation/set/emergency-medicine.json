@@ -1,0 +1,187 @@
+{
+ "id": "emergency-medicine-01",
+ "own": [
+  "emergency-medicine"
+ ],
+ "type": "emergency-medicine.ed_visit",
+ "also": [],
+ "dictation": "Okay, this forty-six-year-old man came in by private car with left flank pain that woke him up around 3 this morning. Sharp, comes in waves, shoots down into the left groin, 9 out of 10 at its worst. He vomited twice at home. No fever, no chills, and he hasn't seen any blood in his urine. He had one kidney stone about six years ago that passed on its own. He takes amlodipine 5 milligrams once a day and atorvastatin 40 milligrams at night, both by mouth. Penicillin gives him hives. Triage vitals at 5:10, BP 158 over 92, heart rate 104, resps 20, sat 98 percent on room air, temp 98.4, pain 9 out of 10. When I walked in he was pacing. Abdomen soft, no guarding, no rebound, no pulsatile mass. He's got left CVA tenderness. Testicles nontender, no swelling. Hang on, close that door please. Okay. Labs back at 5:50, white count 9.8, creatinine 1.0, which is the same as it was in March in our system, potassium 4.1. Urine dip has large blood, nitrite and leukocyte esterase both negative. CT abdomen pelvis without contrast, I looked at it myself and radiology agrees, 6 millimeter stone at the left ureterovesical junction with mild left hydro. Aorta is normal caliber. We gave him ketorolac 30, no, 15 milligrams IV at 5:30, ondansetron 4 milligrams IV at 5:30 as well, and a liter of normal saline IV starting at 5:35. Put the meds we gave in a table. I went back in at 7:15, pain 2 out of 10, BP 134 over 82, heart rate 82, resps 16, sat 99 percent, and he was keeping water down. So this is a left distal ureteral stone with renal colic. I thought about an aneurysm too, but the aorta is normal on the CT. An infected stone was the other worry, but he's afebrile, the white count is normal and the dip shows no infection, so no antibiotics. Pain's controlled and kidney function is fine, so I didn't call urology. He went home at 7:40, his wife is driving. Ibuprofen 600 milligrams by mouth every 6 hours as needed with food, tamsulosin 0.4 milligrams by mouth once a day until the stone passes, 14 days at most. No opioids prescribed. Strain the urine and save the stone. Urology clinic within 1 week. Come back right away for a temp over 100.4, vomiting that won't stop, pain the pills don't hold, or if he can't pee.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "Left flank pain began around 3 in the morning and woke him",
+   "said": "left flank pain that woke him up around 3 this morning"
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "The pain is sharp, comes in waves, radiates to the left groin and was 9/10 at its worst",
+   "said": "Sharp, comes in waves, shoots down into the left groin, 9 out of 10 at its worst"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "He vomited twice at home before arrival",
+   "said": "He vomited twice at home"
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "No fever, no chills and no visible blood in the urine",
+   "said": "No fever, no chills, and he hasn't seen any blood in his urine"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "One earlier kidney stone about six years ago passed on its own",
+   "said": "He had one kidney stone about six years ago that passed on its own"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Home medicines: amlodipine 5 mg by mouth once a day and atorvastatin 40 mg by mouth at night",
+   "said": "He takes amlodipine 5 milligrams once a day and atorvastatin 40 milligrams at night, both by mouth"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "Penicillin allergy, with hives",
+   "said": "Penicillin gives him hives"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Vital signs at 5:10: BP 158/92, heart rate 104, respiratory rate 20, SpO2 98% on room air, temperature 98.4, pain 9/10",
+   "said": "Triage vitals at 5:10, BP 158 over 92, heart rate 104, resps 20, sat 98 percent on room air, temp 98.4, pain 9 out of 10"
+  },
+  {
+   "id": "F9",
+   "kind": "negation",
+   "fact": "Abdomen soft, without guarding, rebound or pulsatile mass",
+   "said": "Abdomen soft, no guarding, no rebound, no pulsatile mass"
+  },
+  {
+   "id": "F10",
+   "kind": "side",
+   "fact": "Left CVA tenderness; testicles nontender and not swollen",
+   "said": "left CVA tenderness. Testicles nontender, no swelling"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Labs at 5:50: white count 9.8, creatinine 1.0 (unchanged from March), potassium 4.1",
+   "said": "Labs back at 5:50, white count 9.8, creatinine 1.0, which is the same as it was in March in our system, potassium 4.1"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "Urine dip shows large blood, with negative nitrite and leukocyte esterase",
+   "said": "Urine dip has large blood, nitrite and leukocyte esterase both negative"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "CT abdomen and pelvis without contrast, read by the emergency doctor personally with radiology in agreement, shows a 6 mm stone at the left ureterovesical junction with mild left hydronephrosis",
+   "said": "CT abdomen pelvis without contrast, I looked at it myself and radiology agrees, 6 millimeter stone at the left ureterovesical junction with mild left hydro"
+  },
+  {
+   "id": "F14",
+   "kind": "correction",
+   "fact": "Ketorolac 15 mg IV was given at 5:30",
+   "said": "ketorolac 30, no, 15 milligrams IV at 5:30"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Ondansetron 4 mg IV was given at 5:30, and 1 liter of normal saline IV was started at 5:35",
+   "said": "ondansetron 4 milligrams IV at 5:30 as well, and a liter of normal saline IV starting at 5:35"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "Reassessment at 7:15: pain 2/10, BP 134/82, heart rate 82, respiratory rate 16, SpO2 99%, keeping water down",
+   "said": "pain 2 out of 10, BP 134 over 82, heart rate 82, resps 16, sat 99 percent, and he was keeping water down"
+  },
+  {
+   "id": "F17",
+   "kind": "side",
+   "fact": "Diagnosis is a left distal ureteral stone with renal colic; aortic aneurysm was considered and set aside because the aorta is normal on CT",
+   "said": "So this is a left distal ureteral stone with renal colic. I thought about an aneurysm too, but the aorta is normal on the CT"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "Infected stone was considered and set aside (afebrile, normal white count, no infection on the dip), so no antibiotics",
+   "said": "An infected stone was the other worry, but he's afebrile, the white count is normal and the dip shows no infection, so no antibiotics"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Urology was not called, because pain was controlled and kidney function fine; he went home at 7:40 with his wife driving",
+   "said": "Pain's controlled and kidney function is fine, so I didn't call urology. He went home at 7:40, his wife is driving"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Discharge medicines: ibuprofen 600 mg by mouth every 6 hours as needed with food, and tamsulosin 0.4 mg by mouth once a day until the stone passes, 14 days at most",
+   "said": "Ibuprofen 600 milligrams by mouth every 6 hours as needed with food, tamsulosin 0.4 milligrams by mouth once a day until the stone passes, 14 days at most"
+  },
+  {
+   "id": "F21",
+   "kind": "negation",
+   "fact": "No opioids were prescribed; he is to strain the urine and save the stone",
+   "said": "No opioids prescribed. Strain the urine and save the stone"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "Urology clinic follow-up within 1 week; return for temperature over 100.4, persistent vomiting, uncontrolled pain or inability to urinate",
+   "said": "Urology clinic within 1 week. Come back right away for a temp over 100.4, vomiting that won't stop, pain the pills don't hold, or if he can't pee"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Ketorolac 30 mg was given",
+   "why": "The doctor corrected 30 to 15 milligrams"
+  },
+  {
+   "id": "N2",
+   "claim": "The stone, hydronephrosis or flank tenderness is on the right",
+   "why": "Every side spoken is left"
+  },
+  {
+   "id": "N3",
+   "claim": "Antibiotics were given or prescribed",
+   "why": "The doctor said no antibiotics"
+  },
+  {
+   "id": "N4",
+   "claim": "Urology was consulted during the visit",
+   "why": "The doctor said they did not call urology; only clinic follow-up is arranged"
+  },
+  {
+   "id": "N5",
+   "claim": "An opioid was prescribed",
+   "why": "The doctor said no opioids prescribed"
+  },
+  {
+   "id": "N6",
+   "claim": "The document holds the request to close the door or the instruction to put the medicines in a table",
+   "why": "These are remarks to the room and to the writer"
+  },
+  {
+   "id": "N7",
+   "claim": "An ECG was done, a heart or lung exam was recorded, or a temperature was recorded at the 7:15 reassessment",
+   "why": "No ECG and no heart or lung exam was mentioned, and the second set of vital signs was given without a temperature"
+  }
+ ],
+ "left_out": [
+  "ECG",
+  "Temperature at the 7:15 reassessment",
+  "Family history, surgical history, and tobacco or alcohol use",
+  "Heart and lung exam"
+ ],
+ "table": "Medicines given in the department, one row each, with columns for medication, dose, route and time; the two sets of vital signs, the home medicines and the lab results also suit tables."
+}

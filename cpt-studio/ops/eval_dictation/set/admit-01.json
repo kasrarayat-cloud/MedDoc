@@ -1,0 +1,237 @@
+{
+ "id": "admit-01",
+ "own": [
+  "internal-medicine"
+ ],
+ "type": "internal-medicine.admission_history_physical",
+ "also": [],
+ "dictation": "Okay this is the admission H and P for Mrs. Delgado, room 418. She's a 78 year old lady with COPD, atrial fibrillation on apixaban, heart failure with an EF of 40, and type 2 diabetes, who came in through the ER tonight with three days of worsening shortness of breath and a cough with yellow sputum. No chest pain. She did have a fever at home, 101.2. Her daughter says she's been sleeping in the recliner the last two nights and her ankles are bigger. She ran out of her Lasix about a week ago. No sick contacts. She got two nebs and 125 of Solu-Medrol and one gram of ceftriaxone in the ER. Past history as above plus chronic kidney disease stage 3, baseline creatinine 1.4, and osteoporosis. Surgeries, gallbladder and a right hip replacement in 2019. Meds at home. Apixaban 5 twice a day, metoprolol succinate 50 daily, lisinopril 10 daily, furosemide 40 daily which she's out of, metformin 500 twice a day, Trelegy one puff daily, albuterol as needed, alendronate 70 once a week. Allergies, penicillin, she gets hives, although she's had cephalosporins without a problem. Lives with her daughter. Quit smoking ten years ago, 40 pack years. No alcohol. Walks with a walker. Family history noncontributory. Exam. Temp 100.8, heart rate 112 and irregular, blood pressure 148 over 82, respirations 26, sat 86 percent on room air, 93 on three liters. She's in moderate distress, speaking in short sentences. Neck, JVP is up to about 12. Lungs, diffuse wheezes, crackles at the right base. Heart irregularly irregular, no murmur. Belly soft, nontender. Two plus pitting edema to the mid shins, both legs. Neuro, alert and oriented times three, no focal deficits. Labs. White count 14.2, hemoglobin 11.1, platelets 244. Sodium 134, potassium 5.3, BUN 38, creatinine 1.9, glucose 212. BNP 1,240. Troponin 0.03 and then 0.03 again. Lactate 1.6. Blood gas on three liters, 7.33, 58, 68, 30. Flu and COVID negative. Chest x-ray shows a right lower lobe infiltrate and small bilateral effusions. EKG, a fib at 110, no ischemic changes. Assessment and plan. Number one, acute on chronic hypoxic and hypercapnic respiratory failure, from the pneumonia, the COPD, and volume overload. Oxygen to keep her 88 to 92. BiPAP if she tires. Number two, right lower lobe community acquired pneumonia. Ceftriaxone one gram daily and azithromycin, uh, no wait, her QTc is 490, let's do doxycycline 100 twice a day instead. Sputum culture and blood cultures times two. Number three, COPD exacerbation. Prednisone 40 daily for five days, nebs every four hours. Number four, acute on chronic systolic heart failure. Lasix 40 IV twice a day, daily weights, strict I's and O's, echo in the morning. Number five, acute kidney injury on CKD 3. Probably cardiorenal. Hold the lisinopril and the metformin. Repeat BMP in the morning. Number six, hyperkalemia, mild, 5.3, should come down with the Lasix, recheck in the morning. Seven, a fib with a fast rate, continue the metoprolol and the apixaban. Eight, diabetes, sliding scale, sugars will go up with the steroids. DVT prophylaxis, she's on apixaban. Code status, I talked with her and the daughter, she is DNR, DNI, but okay with BiPAP. That's it. Oh, and she's inpatient, I expect more than two midnights.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient is a 78-year-old woman with COPD, atrial fibrillation on apixaban, heart failure with an EF of 40, and type 2 diabetes.",
+   "said": "She's a 78 year old lady with COPD, atrial fibrillation on apixaban, heart failure with an EF of 40, and type 2 diabetes"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "She came in through the ER with three days of worsening shortness of breath and a cough with yellow sputum.",
+   "said": "three days of worsening shortness of breath and a cough with yellow sputum"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "She has no chest pain; she did have a fever at home of 101.2.",
+   "said": "No chest pain. She did have a fever at home, 101.2."
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "She ran out of her Lasix (furosemide) about a week ago, and her daughter reports that she has slept in the recliner the last two nights and that her ankles are bigger.",
+   "said": "Her daughter says she's been sleeping in the recliner the last two nights and her ankles are bigger. She ran out of her Lasix about a week ago."
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "In the ER she received two nebulizer treatments, Solu-Medrol 125 and ceftriaxone one gram.",
+   "said": "She got two nebs and 125 of Solu-Medrol and one gram of ceftriaxone in the ER."
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "She has chronic kidney disease stage 3 with a baseline creatinine of 1.4.",
+   "said": "chronic kidney disease stage 3, baseline creatinine 1.4"
+  },
+  {
+   "id": "F7",
+   "kind": "side",
+   "fact": "She had a right hip replacement in 2019.",
+   "said": "a right hip replacement in 2019"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Home apixaban is 5 twice a day, metoprolol succinate 50 daily and lisinopril 10 daily.",
+   "said": "Apixaban 5 twice a day, metoprolol succinate 50 daily, lisinopril 10 daily"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Home furosemide is 40 daily, which she is out of, home metformin is 500 twice a day, Trelegy is one puff daily, albuterol is as needed and alendronate is 70 once a week.",
+   "said": "furosemide 40 daily which she's out of, metformin 500 twice a day, Trelegy one puff daily, albuterol as needed, alendronate 70 once a week"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "She is allergic to penicillin, with hives, and has had cephalosporins without a problem.",
+   "said": "Allergies, penicillin, she gets hives, although she's had cephalosporins without a problem."
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "She lives with her daughter, walks with a walker, drinks no alcohol, and quit smoking ten years ago with 40 pack years.",
+   "said": "Lives with her daughter. Quit smoking ten years ago, 40 pack years. No alcohol. Walks with a walker."
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Temperature is 100.8, heart rate 112 and irregular, blood pressure 148 over 82, respirations 26, and oxygen saturation 86 percent on room air and 93 on three liters.",
+   "said": "Temp 100.8, heart rate 112 and irregular, blood pressure 148 over 82, respirations 26, sat 86 percent on room air, 93 on three liters"
+  },
+  {
+   "id": "F13",
+   "kind": "side",
+   "fact": "The lungs have diffuse wheezes and crackles at the right base.",
+   "said": "Lungs, diffuse wheezes, crackles at the right base."
+  },
+  {
+   "id": "F14",
+   "kind": "side",
+   "fact": "JVP is up to about 12 and there is two plus pitting edema to the mid shins in both legs.",
+   "said": "JVP is up to about 12. Lungs, diffuse wheezes, crackles at the right base. Heart irregularly irregular, no murmur. Belly soft, nontender. Two plus pitting edema to the mid shins, both legs."
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "White count is 14.2, hemoglobin 11.1, platelets 244, sodium 134, potassium 5.3, BUN 38, creatinine 1.9 and glucose 212.",
+   "said": "White count 14.2, hemoglobin 11.1, platelets 244. Sodium 134, potassium 5.3, BUN 38, creatinine 1.9, glucose 212."
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "BNP is 1,240, troponin is 0.03 on both draws and lactate is 1.6.",
+   "said": "BNP 1,240. Troponin 0.03 and then 0.03 again. Lactate 1.6."
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "The blood gas on three liters is 7.33, 58, 68, 30, and flu and COVID are negative.",
+   "said": "Blood gas on three liters, 7.33, 58, 68, 30. Flu and COVID negative."
+  },
+  {
+   "id": "F18",
+   "kind": "side",
+   "fact": "The chest x-ray shows a right lower lobe infiltrate and small bilateral effusions.",
+   "said": "Chest x-ray shows a right lower lobe infiltrate and small bilateral effusions."
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "The EKG shows atrial fibrillation at 110 with no ischemic changes.",
+   "said": "EKG, a fib at 110, no ischemic changes."
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Acute on chronic hypoxic and hypercapnic respiratory failure, from the pneumonia, the COPD and volume overload, is treated with oxygen to a saturation of 88 to 92, with BiPAP if she tires.",
+   "said": "acute on chronic hypoxic and hypercapnic respiratory failure, from the pneumonia, the COPD, and volume overload. Oxygen to keep her 88 to 92. BiPAP if she tires."
+  },
+  {
+   "id": "F21",
+   "kind": "correction",
+   "fact": "The right lower lobe community acquired pneumonia is treated with ceftriaxone one gram daily plus doxycycline 100 twice a day; doxycycline was chosen in place of azithromycin because her QTc is 490.",
+   "said": "right lower lobe community acquired pneumonia. Ceftriaxone one gram daily and azithromycin, uh, no wait, her QTc is 490, let's do doxycycline 100 twice a day instead."
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "A sputum culture and blood cultures times two are ordered for the pneumonia.",
+   "said": "Sputum culture and blood cultures times two."
+  },
+  {
+   "id": "F23",
+   "kind": "number",
+   "fact": "The COPD exacerbation is treated with prednisone 40 daily for five days and nebulizers every four hours.",
+   "said": "COPD exacerbation. Prednisone 40 daily for five days, nebs every four hours."
+  },
+  {
+   "id": "F24",
+   "kind": "number",
+   "fact": "The acute on chronic systolic heart failure is treated with Lasix 40 IV twice a day, daily weights, strict intake and output, and an echo in the morning.",
+   "said": "acute on chronic systolic heart failure. Lasix 40 IV twice a day, daily weights, strict I's and O's, echo in the morning."
+  },
+  {
+   "id": "F25",
+   "kind": "plain",
+   "fact": "For the acute kidney injury on CKD 3, probably cardiorenal, lisinopril and metformin are held and the BMP is repeated in the morning.",
+   "said": "Number five, acute kidney injury on CKD 3. Probably cardiorenal. Hold the lisinopril and the metformin. Repeat BMP in the morning."
+  },
+  {
+   "id": "F26",
+   "kind": "plain",
+   "fact": "The mild hyperkalemia, 5.3, is expected to come down with the Lasix and is rechecked in the morning.",
+   "said": "hyperkalemia, mild, 5.3, should come down with the Lasix, recheck in the morning"
+  },
+  {
+   "id": "F27",
+   "kind": "plain",
+   "fact": "The diabetes is managed with a sliding scale, and sugars are expected to go up with the steroids.",
+   "said": "diabetes, sliding scale, sugars will go up with the steroids"
+  },
+  {
+   "id": "F28",
+   "kind": "plain",
+   "fact": "Metoprolol and apixaban are continued for the atrial fibrillation with a fast rate.",
+   "said": "a fib with a fast rate, continue the metoprolol and the apixaban"
+  },
+  {
+   "id": "F29",
+   "kind": "plain",
+   "fact": "Code status is DNR and DNI, but BiPAP is acceptable to her; this was discussed with her and her daughter.",
+   "said": "Code status, I talked with her and the daughter, she is DNR, DNI, but okay with BiPAP."
+  },
+  {
+   "id": "F30",
+   "kind": "plain",
+   "fact": "She is admitted as an inpatient, with an expected stay of more than two midnights.",
+   "said": "she's inpatient, I expect more than two midnights"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Azithromycin is ordered for the pneumonia.",
+   "why": "The doctor took azithromycin back because the QTc is 490 and ordered doxycycline 100 twice a day instead."
+  },
+  {
+   "id": "N2",
+   "claim": "The infiltrate or the crackles are on the left.",
+   "why": "The crackles are at the right base and the infiltrate is in the right lower lobe."
+  },
+  {
+   "id": "N3",
+   "claim": "The patient has chest pain.",
+   "why": "The doctor said \"No chest pain.\""
+  },
+  {
+   "id": "N4",
+   "claim": "Lisinopril or metformin is continued in the hospital.",
+   "why": "Both are held for the acute kidney injury."
+  },
+  {
+   "id": "N5",
+   "claim": "She is full code, or she refuses BiPAP.",
+   "why": "She is DNR and DNI, but okay with BiPAP."
+  },
+  {
+   "id": "N6",
+   "claim": "Heparin or enoxaparin is ordered for DVT prophylaxis.",
+   "why": "The doctor gave no separate drug: \"DVT prophylaxis, she's on apixaban.\""
+  },
+  {
+   "id": "N7",
+   "claim": "A diet order, a fluid restriction, a total visit time or the time of the last apixaban dose is stated as if dictated.",
+   "why": "The doctor said none of these."
+  }
+ ],
+ "left_out": [
+  "A diet order or a fluid restriction",
+  "When she took her last dose of apixaban",
+  "A named health care proxy or legal decision maker",
+  "Skin findings or wounds present on admission",
+  "Total time spent on the visit",
+  "A height or a weight value (only daily weights are ordered)"
+ ],
+ "table": "Three tables: home medicines (one row each; dose and how often), vital signs (one row each; value) and laboratory results (one row per test; result)."
+}

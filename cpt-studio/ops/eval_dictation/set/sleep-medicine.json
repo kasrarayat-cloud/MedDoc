@@ -1,0 +1,193 @@
+{
+ "id": "sleep-medicine-01",
+ "own": [
+  "sleep-medicine"
+ ],
+ "type": "sleep-medicine.polysomnogram",
+ "also": [],
+ "dictation": "Overnight study in the lab, attended, full EEG montage. This is a 52-year-old man with loud snoring, pauses his wife has seen, and he's sleepy, Epworth 14 out of 24. BMI 33.8, neck 17 inches. He had a home test in the fall that failed, only about 2 hours of usable signal, so we brought him in. He took his usual losartan 50 milligrams that evening. No sleep aid. Lights out at 10:30 PM, lights on at 5:54 AM, so 444 minutes of recording and 372 minutes of sleep, efficiency 83.8 percent. He fell asleep in 16 minutes, REM latency was 118, and he was awake 56 minutes after sleep onset. Stages, and put these in a table for me: N1 38 minutes, 10.2 percent, N2 214 minutes, 57.5 percent, N3 48 minutes, 12.9 percent, and REM 72 minutes, 19.4 percent. Breathing: 31 obstructive apneas, 2 centrals, no mixed apneas, and 122 hypopneas, scored with the 3 percent desaturation or arousal rule. That makes an overall AHI of 25.0. It's very positional. On his back, 124 minutes of sleep, the AHI was 45.0, and off his back, 248 minutes, it was 15.0. In REM it was 40.0, non-REM 21.4. Awake saturation on room air was 95 percent. The lowest was 81, no, correction, 79 percent, in supine REM, and he spent 22 minutes at or below 88 percent. Arousal index 28.4, mostly from the breathing. Periodic limb movement index 6.1, only 1.0 with arousal, so I'm not making anything of that. Sinus rhythm all night, average rate 68, a few isolated PVCs, no atrial fibrillation. No epileptiform activity on the EEG, and nothing on video to suggest a parasomnia. He didn't meet our criteria to split the night, so no CPAP was put on. So, moderate obstructive sleep apnea, much worse on his back and in REM, with significant oxygen desaturation. No significant central apnea. I'd start him on auto-adjusting CPAP, 5 to 15 centimeters of water, with heated humidity and a mask fitting. Until that's going he should stay off his back when he sleeps. Weight loss. No alcohol or sedatives near bedtime, and he is not to drive when he's drowsy. See him back in the sleep clinic in 8 weeks with the download from the machine.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "number",
+   "fact": "The patient is a 52-year-old man with loud snoring, witnessed pauses and sleepiness; Epworth score 14 out of 24.",
+   "said": "52-year-old man with loud snoring, pauses his wife has seen, and he's sleepy, Epworth 14 out of 24"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Body mass index 33.8 and neck size 17 inches.",
+   "said": "BMI 33.8, neck 17 inches"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "An earlier home sleep test failed, with only about 2 hours of usable signal.",
+   "said": "He had a home test in the fall that failed, only about 2 hours of usable signal"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "He took losartan 50 milligrams on the evening of the study and no sleep aid.",
+   "said": "He took his usual losartan 50 milligrams that evening. No sleep aid."
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Lights out 10:30 PM, lights on 5:54 AM; recording time 444 minutes, sleep time 372 minutes, sleep efficiency 83.8 percent.",
+   "said": "Lights out at 10:30 PM, lights on at 5:54 AM, so 444 minutes of recording and 372 minutes of sleep, efficiency 83.8 percent"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Sleep latency 16 minutes, REM latency 118 minutes, wake after sleep onset 56 minutes.",
+   "said": "He fell asleep in 16 minutes, REM latency was 118, and he was awake 56 minutes after sleep onset"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Sleep stages: N1 38 minutes (10.2 percent), N2 214 minutes (57.5 percent), N3 48 minutes (12.9 percent), REM 72 minutes (19.4 percent).",
+   "said": "N1 38 minutes, 10.2 percent, N2 214 minutes, 57.5 percent, N3 48 minutes, 12.9 percent, and REM 72 minutes, 19.4 percent"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Breathing events: 31 obstructive apneas, 2 central apneas, no mixed apneas, 122 hypopneas, with hypopneas scored by the 3 percent desaturation or arousal rule.",
+   "said": "31 obstructive apneas, 2 centrals, no mixed apneas, and 122 hypopneas, scored with the 3 percent desaturation or arousal rule"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "The overall apnea-hypopnea index was 25.0 per hour.",
+   "said": "overall AHI of 25.0"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "AHI on the back 45.0 (124 minutes of sleep); off the back 15.0 (248 minutes).",
+   "said": "On his back, 124 minutes of sleep, the AHI was 45.0, and off his back, 248 minutes, it was 15.0"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "AHI in REM sleep 40.0; in non-REM sleep 21.4.",
+   "said": "In REM it was 40.0, non-REM 21.4"
+  },
+  {
+   "id": "F12",
+   "kind": "correction",
+   "fact": "The lowest oxygen saturation was 79 percent, in supine REM sleep.",
+   "said": "The lowest was 81, no, correction, 79 percent, in supine REM"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "Awake saturation on room air was 95 percent.",
+   "said": "Awake saturation on room air was 95 percent"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Time at or below 88 percent saturation was 22 minutes.",
+   "said": "he spent 22 minutes at or below 88 percent"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Arousal index 28.4, mostly from breathing events; periodic limb movement index 6.1, 1.0 with arousal.",
+   "said": "Arousal index 28.4, mostly from the breathing. Periodic limb movement index 6.1, only 1.0 with arousal"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "Sinus rhythm, average rate 68, a few isolated PVCs, no atrial fibrillation.",
+   "said": "Sinus rhythm all night, average rate 68, a few isolated PVCs, no atrial fibrillation"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "No epileptiform activity on EEG and nothing on video to suggest a parasomnia.",
+   "said": "No epileptiform activity on the EEG, and nothing on video to suggest a parasomnia"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "The criteria to split the night were not met and no CPAP was applied during the study.",
+   "said": "He didn't meet our criteria to split the night, so no CPAP was put on"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "Impression: moderate obstructive sleep apnea, much worse on the back and in REM sleep, with significant oxygen desaturation; no significant central apnea.",
+   "said": "moderate obstructive sleep apnea, much worse on his back and in REM, with significant oxygen desaturation. No significant central apnea."
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Plan: auto-adjusting CPAP at 5 to 15 centimeters of water with heated humidity and a mask fitting.",
+   "said": "auto-adjusting CPAP, 5 to 15 centimeters of water, with heated humidity and a mask fitting"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "Advice: stay off the back in sleep until CPAP is started, lose weight, no alcohol or sedatives near bedtime, and no driving when drowsy.",
+   "said": "Until that's going he should stay off his back when he sleeps. Weight loss. No alcohol or sedatives near bedtime, and he is not to drive when he's drowsy"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "Follow-up in the sleep clinic in 8 weeks with the device download.",
+   "said": "See him back in the sleep clinic in 8 weeks with the download from the machine"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The lowest oxygen saturation was 81 percent.",
+   "why": "The doctor corrected 81 to 79 percent."
+  },
+  {
+   "id": "N2",
+   "claim": "CPAP was applied during the study, or this was a split-night study.",
+   "why": "The doctor said the criteria to split were not met and no CPAP was put on."
+  },
+  {
+   "id": "N3",
+   "claim": "The AHI was 45.0 off the back, or the apnea was worse off the back.",
+   "why": "45.0 was on the back; off the back it was 15.0."
+  },
+  {
+   "id": "N4",
+   "claim": "Atrial fibrillation, epileptiform activity or a parasomnia was seen.",
+   "why": "Each was said to be absent."
+  },
+  {
+   "id": "N5",
+   "claim": "The document repeats the request to put the stages in a table.",
+   "why": "That remark was for the writer."
+  },
+  {
+   "id": "N6",
+   "claim": "The raw data were personally reviewed by the doctor, or a scoring manual version is named.",
+   "why": "Neither was said."
+  },
+  {
+   "id": "N7",
+   "claim": "A carbon dioxide value, or an average saturation for the night, is stated.",
+   "why": "Neither was said."
+  }
+ ],
+ "left_out": [
+  "Height and weight",
+  "Date of the study",
+  "Name of the attending technologist",
+  "Version of the scoring manual",
+  "Carbon dioxide measurement",
+  "Average oxygen saturation during sleep",
+  "Respiratory effort-related arousals",
+  "That the raw data were personally reviewed",
+  "How the patient compared the night with sleep at home",
+  "Past medical history (losartan was named, but high blood pressure was not)"
+ ],
+ "table": "Sleep stages: one row for each stage (N1, N2, N3, REM), with columns for minutes and percent of sleep time."
+}

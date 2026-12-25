@@ -1,0 +1,191 @@
+{
+ "id": "pain-management-01",
+ "own": [
+  "pain-management"
+ ],
+ "type": "pain-management.facet_medial_branch_block",
+ "also": [],
+ "dictation": "Okay, this is the second diagnostic block for this sixty-one-year-old woman with right-sided low back pain, lumbar spondylosis without radiculopathy, about 14 months now. It's axial, worse with standing and with extension, she can't stand at the sink more than 10 minutes. No leg pain, no numbness. On exam she's tender over the lower right paraspinals and loading the facets on the right brings it on, straight leg raise is negative. She did 8 weeks of physical therapy and took naproxen without lasting benefit. The first block was on November 19, same nerves, same side, with 2% lidocaine, and she got 80 percent relief for about 3 hours. So today, right side only, we did the L3 and L4 medial branches and the L5 dorsal ramus, to cover the L4-5 and L5-S1 facet joints. I did the procedure myself. No sedation, she was awake and talking to us throughout. Prone on the table, prepped and draped in sterile fashion. Skin was numbed with 1% lidocaine, 1 milliliter at each site. Under fluoroscopy, AP, oblique and lateral views, I took a 25 gauge 3.5 inch spinal needle to each target, that's the junction of the superior articular process and the transverse process at L4 and at L5, and the sacral ala for the L5 dorsal ramus. Negative aspiration at all three. Contrast was iohexol 240, 0.2 milliliters at each level, good local spread, no vascular uptake. Then 0.5% bupivacaine, 0.3, no, 0.5 milliliters at each nerve. No steroid was used. Hang on, can somebody get her a chair, please. Right, so pain before the block was 7 out of 10 standing and bending back. At 15 minutes it was 3 out of 10, and at 30 minutes 1 out of 10, doing the same extension, and she calls that 85 percent better. No complications. Leg strength was 5 out of 5 on both sides before she left, and she walked out on her own. She'll keep the pain diary every hour for the next 8 hours, and she should do the things that normally hurt today, not rest. She'll call us tomorrow with the diary. If this one holds up like the first, the plan is radiofrequency ablation of the same nerves on the right. I'll see her back in 2 weeks. Put the pain scores in a little table for me.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The diagnosis is lumbar spondylosis without radiculopathy, with right-sided low back pain for about 14 months.",
+   "said": "right-sided low back pain, lumbar spondylosis without radiculopathy, about 14 months now"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "She cannot stand at the sink for more than 10 minutes.",
+   "said": "she can't stand at the sink more than 10 minutes"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "There is no leg pain and no numbness.",
+   "said": "No leg pain, no numbness"
+  },
+  {
+   "id": "F4",
+   "kind": "side",
+   "fact": "On examination the lower right paraspinals are tender, loading the facets on the right brings the pain on, and straight leg raise is negative.",
+   "said": "she's tender over the lower right paraspinals and loading the facets on the right brings it on, straight leg raise is negative"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "8 weeks of physical therapy, and naproxen, gave no lasting benefit.",
+   "said": "She did 8 weeks of physical therapy and took naproxen without lasting benefit"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "This is the second diagnostic block.",
+   "said": "this is the second diagnostic block"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "The first block, on November 19 with 2% lidocaine at the same nerves on the right, gave 80 percent relief for about 3 hours.",
+   "said": "The first block was on November 19, same nerves, same side, with 2% lidocaine, and she got 80 percent relief for about 3 hours"
+  },
+  {
+   "id": "F8",
+   "kind": "side",
+   "fact": "The nerves blocked were the right L3 and L4 medial branches and the right L5 dorsal ramus.",
+   "said": "right side only, we did the L3 and L4 medial branches and the L5 dorsal ramus"
+  },
+  {
+   "id": "F9",
+   "kind": "side",
+   "fact": "The facet joints covered were L4-5 and L5-S1.",
+   "said": "to cover the L4-5 and L5-S1 facet joints"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "No sedation was given.",
+   "said": "No sedation, she was awake and talking to us throughout"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "The skin was numbed with 1% lidocaine, 1 milliliter at each site.",
+   "said": "Skin was numbed with 1% lidocaine, 1 milliliter at each site"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "A 25 gauge 3.5 inch spinal needle was used under fluoroscopy with AP, oblique and lateral views.",
+   "said": "Under fluoroscopy, AP, oblique and lateral views, I took a 25 gauge 3.5 inch spinal needle to each target"
+  },
+  {
+   "id": "F13",
+   "kind": "side",
+   "fact": "The needle targets were the junction of the superior articular process and the transverse process at L4 and at L5, and the sacral ala for the L5 dorsal ramus.",
+   "said": "the junction of the superior articular process and the transverse process at L4 and at L5, and the sacral ala for the L5 dorsal ramus"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Aspiration was negative at all three sites, and iohexol 240 contrast, 0.2 milliliters at each level, showed good local spread and no vascular uptake.",
+   "said": "Negative aspiration at all three. Contrast was iohexol 240, 0.2 milliliters at each level, good local spread, no vascular uptake"
+  },
+  {
+   "id": "F15",
+   "kind": "correction",
+   "fact": "0.5 milliliters of 0.5% bupivacaine was injected at each nerve.",
+   "said": "0.5% bupivacaine, 0.3, no, 0.5 milliliters at each nerve"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "No steroid was used.",
+   "said": "No steroid was used"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "Pain before the block was 7 out of 10, standing and bending back.",
+   "said": "pain before the block was 7 out of 10 standing and bending back"
+  },
+  {
+   "id": "F18",
+   "kind": "table",
+   "fact": "Pain on the same extension was 3 out of 10 at 15 minutes and 1 out of 10 at 30 minutes, which she calls 85 percent better.",
+   "said": "At 15 minutes it was 3 out of 10, and at 30 minutes 1 out of 10, doing the same extension, and she calls that 85 percent better"
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "There were no complications.",
+   "said": "No complications"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Leg strength was 5 out of 5 on both sides before she left.",
+   "said": "Leg strength was 5 out of 5 on both sides before she left"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "She keeps a pain diary every hour for the next 8 hours, does the things that normally hurt today instead of resting, and calls with the diary tomorrow.",
+   "said": "She'll keep the pain diary every hour for the next 8 hours, and she should do the things that normally hurt today, not rest. She'll call us tomorrow with the diary"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "If this block holds up like the first, the plan is radiofrequency ablation of the same nerves on the right; she returns in 2 weeks.",
+   "said": "If this one holds up like the first, the plan is radiofrequency ablation of the same nerves on the right. I'll see her back in 2 weeks"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "0.3 milliliters of bupivacaine was injected at each nerve.",
+   "why": "The doctor corrected 0.3 to 0.5 milliliters."
+  },
+  {
+   "id": "N2",
+   "claim": "The block was done on the left or on both sides.",
+   "why": "The doctor said right side only."
+  },
+  {
+   "id": "N3",
+   "claim": "A steroid was injected with the bupivacaine.",
+   "why": "The doctor said no steroid was used."
+  },
+  {
+   "id": "N4",
+   "claim": "Sedation was given, or a sedative drug is named.",
+   "why": "The doctor said no sedation."
+  },
+  {
+   "id": "N5",
+   "claim": "Somebody was asked to get the patient a chair.",
+   "why": "That was said to the room and does not belong in the document."
+  },
+  {
+   "id": "N6",
+   "claim": "Blood thinners were checked, stopped or denied.",
+   "why": "The doctor said nothing about blood thinners."
+  },
+  {
+   "id": "N7",
+   "claim": "Informed or written consent was obtained, or a time-out was done.",
+   "why": "The doctor mentioned neither consent nor a time-out."
+  }
+ ],
+ "left_out": [
+  "Informed consent and the time-out",
+  "Blood thinner and infection check",
+  "Allergies",
+  "Whether she had a driver",
+  "A function or disability score",
+  "Vital signs or the monitoring used",
+  "The name of the skin antiseptic",
+  "Whether fluoroscopy images were saved"
+ ],
+ "table": "Pain response: one row for each time (before, 15 minutes, 30 minutes), with columns for the pain score, the percent relief (85 percent at 30 minutes; none was said for 15 minutes) and the activity tested; the earlier block and the medicines injected at each nerve may also stand in tables."
+}

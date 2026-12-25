@@ -1,0 +1,186 @@
+{
+ "id": "ear-nose-throat-01",
+ "own": [
+  "ear-nose-throat"
+ ],
+ "type": "ear-nose-throat.audiogram_report",
+ "also": [],
+ "dictation": "Okay, reading today's hearing test on this 58-year-old woman. She's had 5 months of ringing in the left ear and she's stopped using the phone on that side. No vertigo. Pure tones with insert earphones, reliability was good. Right ear air conduction: 15 at 250, 15 at 500, 20 at 1000, 30 at 2000, 40 at 3000, 45 at 4000 and 55 at 8000. Left ear is clearly worse: 30 at 250, 30 at 500, 40 at 1000, 55 at 2000, 65 at 3000, 70 at 4000, 75 at 8000. All of those in dB HL, and air didn't need masking. Put the thresholds in a table for me, please, frequency down the side and one column for each ear. Bone on the right, unmasked, 15 at 500, 20 at 1000, 30 at 2000, 40 at 4000. Left bone was masked, 25 at 500, 40 at 1000, 50 at 2000, 65 at 4000. So no significant air-bone gap in either ear. Three-frequency pure-tone average is 22 on the right and 42 on the left. Speech reception thresholds agree with that, 20 dB right, 40 dB left. Word recognition on the right 96 percent at 60 dB HL. On the left 78, sorry, 68 percent, presented at 80 dB HL with masking in the right ear. Tymps are type A on both sides, peak pressure minus 10 on the right and minus 15 on the left, daPa, compliance 0.6 mL right and 0.7 mL left. We did not do acoustic reflexes today. I have her outside test from March 2023 to compare. The right ear hasn't moved, everything within 5 dB. The left was 50 at 4000 back then, so that's a 20 dB drop. So my read: right ear, normal hearing through 1000 Hz, then a mild sloping to moderate sensorineural loss. Left ear, mild sloping to severe sensorineural loss, with word recognition down as well. That's an asymmetric sensorineural loss and it needs an explanation. I want an MRI of the internal auditory canals with and without gadolinium to rule out a retrocochlear lesion. Hold off on a hearing aid for the left until we have the MRI, and if that's clean she can have a hearing aid evaluation. Repeat the hearing test in 6 months, sooner if the hearing drops suddenly or she gets dizzy.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The test was done for 5 months of ringing in the left ear, and she has stopped using the phone on that side.",
+   "said": "She's had 5 months of ringing in the left ear and she's stopped using the phone on that side"
+  },
+  {
+   "id": "F2",
+   "kind": "negation",
+   "fact": "She has no vertigo.",
+   "said": "No vertigo"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Pure tones were tested with insert earphones and reliability was good.",
+   "said": "Pure tones with insert earphones, reliability was good"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Right air conduction in dB HL: 15 at 250 Hz, 15 at 500, 20 at 1000, 30 at 2000, 40 at 3000, 45 at 4000, 55 at 8000.",
+   "said": "15 at 250, 15 at 500, 20 at 1000, 30 at 2000, 40 at 3000, 45 at 4000 and 55 at 8000"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Left air conduction in dB HL: 30 at 250 Hz, 30 at 500, 40 at 1000, 55 at 2000, 65 at 3000, 70 at 4000, 75 at 8000.",
+   "said": "30 at 250, 30 at 500, 40 at 1000, 55 at 2000, 65 at 3000, 70 at 4000, 75 at 8000"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Right bone conduction, unmasked: 15 at 500 Hz, 20 at 1000, 30 at 2000, 40 at 4000.",
+   "said": "Bone on the right, unmasked, 15 at 500, 20 at 1000, 30 at 2000, 40 at 4000"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Left bone conduction, masked: 25 at 500 Hz, 40 at 1000, 50 at 2000, 65 at 4000.",
+   "said": "Left bone was masked, 25 at 500, 40 at 1000, 50 at 2000, 65 at 4000"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "There is no significant air-bone gap in either ear.",
+   "said": "no significant air-bone gap in either ear"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "The three-frequency pure-tone average is 22 on the right and 42 on the left.",
+   "said": "Three-frequency pure-tone average is 22 on the right and 42 on the left"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "The speech reception threshold is 20 dB on the right and 40 dB on the left.",
+   "said": "20 dB right, 40 dB left"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "Right word recognition is 96 percent at 60 dB HL.",
+   "said": "Word recognition on the right 96 percent at 60 dB HL"
+  },
+  {
+   "id": "F12",
+   "kind": "correction",
+   "fact": "Left word recognition is 68 percent, presented at 80 dB HL with masking in the right ear.",
+   "said": "On the left 78, sorry, 68 percent, presented at 80 dB HL with masking in the right ear"
+  },
+  {
+   "id": "F13",
+   "kind": "side",
+   "fact": "Tympanograms are type A in both ears.",
+   "said": "Tymps are type A on both sides"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Tympanogram peak pressure is minus 10 daPa on the right and minus 15 daPa on the left; compliance is 0.6 mL on the right and 0.7 mL on the left.",
+   "said": "peak pressure minus 10 on the right and minus 15 on the left, daPa, compliance 0.6 mL right and 0.7 mL left"
+  },
+  {
+   "id": "F15",
+   "kind": "negation",
+   "fact": "Acoustic reflexes were not tested.",
+   "said": "We did not do acoustic reflexes today"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Compared with an outside test from March 2023, the right ear is unchanged, within 5 dB.",
+   "said": "I have her outside test from March 2023 to compare. The right ear hasn't moved, everything within 5 dB"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "The left threshold at 4000 Hz was 50 in March 2023 and is now 20 dB worse.",
+   "said": "The left was 50 at 4000 back then, so that's a 20 dB drop"
+  },
+  {
+   "id": "F18",
+   "kind": "side",
+   "fact": "Right ear: normal hearing through 1000 Hz, then a mild sloping to moderate sensorineural loss.",
+   "said": "right ear, normal hearing through 1000 Hz, then a mild sloping to moderate sensorineural loss"
+  },
+  {
+   "id": "F19",
+   "kind": "side",
+   "fact": "Left ear: mild sloping to severe sensorineural loss, so the sensorineural loss is asymmetric.",
+   "said": "Left ear, mild sloping to severe sensorineural loss, with word recognition down as well. That's an asymmetric sensorineural loss"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "MRI of the internal auditory canals with and without gadolinium is wanted to rule out a retrocochlear lesion.",
+   "said": "I want an MRI of the internal auditory canals with and without gadolinium to rule out a retrocochlear lesion"
+  },
+  {
+   "id": "F21",
+   "kind": "side",
+   "fact": "A hearing aid for the left ear waits until the MRI is back; if the MRI is clean she can have a hearing aid evaluation.",
+   "said": "Hold off on a hearing aid for the left until we have the MRI, and if that's clean she can have a hearing aid evaluation"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "The hearing test is to be repeated in 6 months, sooner if hearing drops suddenly or she gets dizzy.",
+   "said": "Repeat the hearing test in 6 months, sooner if the hearing drops suddenly or she gets dizzy"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Left word recognition is 78 percent.",
+   "why": "The doctor corrected 78 to 68 percent."
+  },
+  {
+   "id": "N2",
+   "claim": "The right ear is the worse ear, or the ringing is in the right ear.",
+   "why": "The left ear has the ringing and the worse thresholds."
+  },
+  {
+   "id": "N3",
+   "claim": "Acoustic reflexes were present, normal or absent on testing.",
+   "why": "The doctor said reflexes were not done, so there is no result."
+  },
+  {
+   "id": "N4",
+   "claim": "There is a conductive or mixed hearing loss.",
+   "why": "The doctor said there is no significant air-bone gap and called the loss sensorineural in both ears."
+  },
+  {
+   "id": "N5",
+   "claim": "The ear canals were clear or the eardrums looked normal on inspection.",
+   "why": "The doctor said nothing about looking in the ears."
+  },
+  {
+   "id": "N6",
+   "claim": "The document repeats the request to put the thresholds in a table, frequency down the side.",
+   "why": "That was an instruction to the writer, not content of the report."
+  },
+  {
+   "id": "N7",
+   "claim": "A retrocochlear lesion or vestibular schwannoma has been found.",
+   "why": "The MRI has only been requested, to rule such a lesion out."
+  }
+ ],
+ "left_out": [
+  "What was seen in each ear canal and eardrum before testing",
+  "The ear canal volume on tympanometry",
+  "Any history of noise exposure or advice on hearing protection"
+ ],
+ "table": "Hearing thresholds: one row for each frequency, one column for the right ear and one for the left ear, for air conduction and for bone conduction."
+}

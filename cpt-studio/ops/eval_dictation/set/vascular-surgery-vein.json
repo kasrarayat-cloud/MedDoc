@@ -1,0 +1,181 @@
+{
+ "id": "vascular-surgery-vein-01",
+ "own": [
+  "vascular-surgery-vein"
+ ],
+ "type": "vascular-surgery-vein.venous_duplex",
+ "also": [],
+ "dictation": "This is a left leg reflux study, complete, left side only. We did not scan the right leg today. Fifty-seven-year-old woman with about two years of aching and heaviness in the left leg, worse by evening, ankle swelling, and now some brown pigmentation above the medial ankle, so C4a. She was examined standing with her weight on the right leg, and reflux was tested with a rapid cuff inflation and release on the calf. Our cutoffs are more than 1 second for the femoral and popliteal veins and more than 0.5 seconds for the superficial veins and perforators. Deep system first. Common femoral, femoral, popliteal, posterior tibial and peroneal veins all compress fully, no clot anywhere. Reflux time in the common femoral is 0.7 seconds, femoral 0.4, popliteal 0.5, so all of that is within normal limits. Now the great saphenous. At the saphenofemoral junction it's 8.4 millimeters with 2.8 seconds of reflux. Proximal thigh 7.1 millimeters, 3.2 seconds. Mid thigh 5.3, no, sorry, 6.3 millimeters, and 3 seconds there. At the knee 5.2 millimeters, 2.1 seconds. Hang on, can you turn that monitor toward me? Thanks. Just below the knee the reflux leaves the trunk into a big tributary that feeds the varicosities on the medial calf, and those measure up to 5 millimeters. Below that the great saphenous in the calf is only 2.9 millimeters and it's competent. No thrombus in the great saphenous or in the varicosities. Small saphenous is 2.6 millimeters at the saphenopopliteal junction, compressible, no reflux. There is one incompetent perforator, medial calf, 14 centimeters above the medial malleolus, 3.7 millimeters, with 0.8 seconds of outward flow. Incidentally there's a Baker's cyst behind the left knee, 3.1 by 1.2 centimeters, and it does not look ruptured. So, bottom line. One, no deep vein thrombosis in the left leg and no significant deep reflux. Two, left great saphenous reflux from the junction down to the knee, feeding the medial calf varicosities. Three, a single incompetent medial calf perforator. Four, small saphenous is normal. Five, small Baker's cyst.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "The study is a complete reflux study of the left leg only.",
+   "said": "This is a left leg reflux study, complete, left side only."
+  },
+  {
+   "id": "F2",
+   "kind": "negation",
+   "fact": "The right leg was not scanned.",
+   "said": "We did not scan the right leg today."
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Indication: about two years of aching and heaviness in the left leg with ankle swelling and pigmentation above the medial ankle.",
+   "said": "about two years of aching and heaviness in the left leg, worse by evening, ankle swelling, and now some brown pigmentation above the medial ankle"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "The clinical class is C4a.",
+   "said": "so C4a"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "She was examined standing with her weight on the right leg, and reflux was tested by rapid cuff inflation and release on the calf.",
+   "said": "She was examined standing with her weight on the right leg, and reflux was tested with a rapid cuff inflation and release on the calf."
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "The reflux cutoffs are more than 1 second for the femoral and popliteal veins and more than 0.5 seconds for superficial veins and perforators.",
+   "said": "more than 1 second for the femoral and popliteal veins and more than 0.5 seconds for the superficial veins and perforators"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "The left common femoral, femoral, popliteal, posterior tibial and peroneal veins compress fully and hold no clot.",
+   "said": "Common femoral, femoral, popliteal, posterior tibial and peroneal veins all compress fully, no clot anywhere."
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Deep reflux times are 0.7 seconds common femoral, 0.4 seconds femoral and 0.5 seconds popliteal, within normal limits.",
+   "said": "Reflux time in the common femoral is 0.7 seconds, femoral 0.4, popliteal 0.5, so all of that is within normal limits."
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Left great saphenous at the saphenofemoral junction: 8.4 mm, reflux 2.8 seconds.",
+   "said": "At the saphenofemoral junction it's 8.4 millimeters with 2.8 seconds of reflux."
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Left great saphenous in the proximal thigh: 7.1 mm, reflux 3.2 seconds.",
+   "said": "Proximal thigh 7.1 millimeters, 3.2 seconds."
+  },
+  {
+   "id": "F11",
+   "kind": "correction",
+   "fact": "Left great saphenous in the mid thigh is 6.3 mm in diameter.",
+   "said": "Mid thigh 5.3, no, sorry, 6.3 millimeters"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Left great saphenous in the mid thigh has 3 seconds of reflux.",
+   "said": "and 3 seconds there"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Left great saphenous at the knee: 5.2 mm, reflux 2.1 seconds.",
+   "said": "At the knee 5.2 millimeters, 2.1 seconds."
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Just below the knee the reflux leaves the great saphenous trunk into a large tributary feeding medial calf varicosities of up to 5 mm.",
+   "said": "Just below the knee the reflux leaves the trunk into a big tributary that feeds the varicosities on the medial calf, and those measure up to 5 millimeters."
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "The great saphenous in the calf is 2.9 mm and competent.",
+   "said": "the great saphenous in the calf is only 2.9 millimeters and it's competent"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "There is no thrombus in the great saphenous vein or the varicosities.",
+   "said": "No thrombus in the great saphenous or in the varicosities."
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "The left small saphenous is 2.6 mm at the saphenopopliteal junction, compressible, without reflux.",
+   "said": "Small saphenous is 2.6 millimeters at the saphenopopliteal junction, compressible, no reflux."
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "One incompetent left medial calf perforator, 14 cm above the medial malleolus, 3.7 mm, with 0.8 seconds of outward flow.",
+   "said": "There is one incompetent perforator, medial calf, 14 centimeters above the medial malleolus, 3.7 millimeters, with 0.8 seconds of outward flow."
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "There is a Baker's cyst behind the left knee, 3.1 by 1.2 cm, that does not look ruptured.",
+   "said": "there's a Baker's cyst behind the left knee, 3.1 by 1.2 centimeters, and it does not look ruptured"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Impression: no left leg deep vein thrombosis and no significant deep reflux.",
+   "said": "no deep vein thrombosis in the left leg and no significant deep reflux"
+  },
+  {
+   "id": "F21",
+   "kind": "side",
+   "fact": "Impression: left great saphenous reflux from the junction to the knee, feeding the medial calf varicosities.",
+   "said": "left great saphenous reflux from the junction down to the knee, feeding the medial calf varicosities"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The great saphenous vein measures 5.3 mm in the mid thigh.",
+   "why": "The doctor corrected 5.3 to 6.3 millimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The right leg was studied, or the reflux, perforator or cyst is on the right.",
+   "why": "Only the left leg was scanned; every finding is on the left."
+  },
+  {
+   "id": "N3",
+   "claim": "The small saphenous vein, the calf great saphenous vein or the deep veins have abnormal reflux.",
+   "why": "The small saphenous has no reflux, the calf great saphenous is competent and the deep reflux times are within normal limits."
+  },
+  {
+   "id": "N4",
+   "claim": "A request to turn the monitor appears in the report.",
+   "why": "It was said to somebody in the room."
+  },
+  {
+   "id": "N5",
+   "claim": "The findings are compared with an earlier study, or it is stated that no earlier study exists.",
+   "why": "The doctor said nothing about an earlier study."
+  },
+  {
+   "id": "N6",
+   "claim": "An ablation, compression stockings or another treatment is recommended.",
+   "why": "The doctor gave findings and conclusions only, no recommendation."
+  },
+  {
+   "id": "N7",
+   "claim": "The anterior accessory saphenous vein is described as normal or refluxing.",
+   "why": "The doctor did not mention that vein."
+  }
+ ],
+ "left_out": [
+  "An earlier study for comparison and its date",
+  "Whether the study had any technical limit",
+  "The anterior accessory saphenous vein",
+  "Any earlier vein procedure or earlier clot"
+ ],
+ "table": "One row per vein segment of the left leg (deep veins, great and small saphenous segments, perforator), with columns for diameter, reflux time and compression or clot; deep, superficial and perforator veins may be separate tables."
+}

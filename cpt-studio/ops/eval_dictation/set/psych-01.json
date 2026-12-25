@@ -1,0 +1,236 @@
+{
+ "id": "psych-01",
+ "own": [
+  "psychiatry"
+ ],
+ "type": "psychiatry.followup_with_therapy",
+ "also": [],
+ "dictation": "Follow up, 34 year old woman with bipolar two and PTSD, seen by video, she's at home in Fresno and I'm in the office. Uh, she consented to telehealth. Last seen six weeks ago. She says mood has been, quote, mostly flat, sleeping five to six hours, nightmares two or three nights a week which is down from every night. Energy low. She had one stretch of about three days where she was up till 3 cleaning and spent 400 dollars online, no, sorry, 900 dollars. No psychosis. She has had passive thoughts of not wanting to wake up, last time about two weeks ago, no plan, no intent, no attempts since 2017. No guns in the home. Drinks one glass of wine on weekends, no cannabis now, she stopped in September. Meds, lamotrigine 150 daily, she's missed maybe two doses this month, no rash. Prazosin 2 at bedtime, gets a little dizzy. Hydroxyzine 25 as needed, uses it twice a week. Mental status, casually dressed, good eye contact, speech normal, mood flat, affect constricted, thought process linear, no delusions, no hallucinations, insight good, judgment fair. PHQ nine is 14, it was 17. GAD seven is 11. PCL five is 41, was 52. Assessment, bipolar two, current episode depressed, moderate, with a recent hypomanic stretch. PTSD, improving. Suicide risk low acute, moderate chronic. Plan. Raise lamotrigine to 200. Raise prazosin to 3 if the dizziness is okay, sit up slowly, check blood pressure at home. No SSRI. Continue hydroxyzine. Safety plan reviewed, she has 988 and her sister. Keep going with her therapist, EMDR weekly. Labs, CBC and CMP. Back in four weeks. I spent 32 minutes, 18 of that was therapy, supportive and CBT.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The visit was by video, with the patient at home in Fresno and the clinician in the office, and she consented to telehealth.",
+   "said": "seen by video, she's at home in Fresno and I'm in the office. Uh, she consented to telehealth"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "She describes her mood as mostly flat, and her energy is low.",
+   "said": "mood has been, quote, mostly flat, sleeping five to six hours, nightmares two or three nights a week which is down from every night. Energy low"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "She sleeps five to six hours, with nightmares two or three nights a week, down from every night.",
+   "said": "sleeping five to six hours, nightmares two or three nights a week which is down from every night"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "She had one stretch of about three days of being up till 3 cleaning.",
+   "said": "one stretch of about three days where she was up till 3 cleaning"
+  },
+  {
+   "id": "F5",
+   "kind": "correction",
+   "fact": "She spent 900 dollars online during that stretch.",
+   "said": "spent 400 dollars online, no, sorry, 900 dollars"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "She has had passive thoughts of not wanting to wake up, last about two weeks ago.",
+   "said": "passive thoughts of not wanting to wake up, last time about two weeks ago"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "She has no suicidal plan and no intent.",
+   "said": "no plan, no intent"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "There have been no suicide attempts since 2017.",
+   "said": "no attempts since 2017"
+  },
+  {
+   "id": "F9",
+   "kind": "negation",
+   "fact": "There are no guns in the home.",
+   "said": "No guns in the home"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "She drinks one glass of wine on weekends and uses no cannabis now, having stopped in September.",
+   "said": "Drinks one glass of wine on weekends, no cannabis now, she stopped in September"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "She currently takes lamotrigine 150 daily, has missed maybe two doses this month and has no rash.",
+   "said": "lamotrigine 150 daily, she's missed maybe two doses this month, no rash"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "She currently takes prazosin 2 at bedtime and gets a little dizzy.",
+   "said": "Prazosin 2 at bedtime, gets a little dizzy"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "She takes hydroxyzine 25 as needed and uses it twice a week.",
+   "said": "Hydroxyzine 25 as needed, uses it twice a week"
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "On mental status examination mood is flat, affect constricted and thought process linear.",
+   "said": "mood flat, affect constricted, thought process linear"
+  },
+  {
+   "id": "F15",
+   "kind": "negation",
+   "fact": "On mental status examination there are no delusions and no hallucinations.",
+   "said": "no delusions, no hallucinations"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "PHQ-9 is 14; it was 17.",
+   "said": "PHQ nine is 14, it was 17"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "GAD-7 is 11.",
+   "said": "GAD seven is 11"
+  },
+  {
+   "id": "F18",
+   "kind": "table",
+   "fact": "PCL-5 is 41; it was 52.",
+   "said": "PCL five is 41, was 52"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The diagnosis is bipolar two, current episode depressed, moderate, with a recent hypomanic stretch.",
+   "said": "bipolar two, current episode depressed, moderate, with a recent hypomanic stretch"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "PTSD is improving.",
+   "said": "PTSD, improving"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "Suicide risk is assessed as low acute and moderate chronic.",
+   "said": "Suicide risk low acute, moderate chronic"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "The plan is to raise lamotrigine to 200.",
+   "said": "Raise lamotrigine to 200"
+  },
+  {
+   "id": "F23",
+   "kind": "number",
+   "fact": "The plan is to raise prazosin to 3 if the dizziness is okay, with sitting up slowly and blood pressure checks at home.",
+   "said": "Raise prazosin to 3 if the dizziness is okay, sit up slowly, check blood pressure at home"
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "The safety plan was reviewed; she has 988 and her sister.",
+   "said": "Safety plan reviewed, she has 988 and her sister"
+  },
+  {
+   "id": "F25",
+   "kind": "negation",
+   "fact": "No SSRI is to be used.",
+   "said": "No SSRI"
+  },
+  {
+   "id": "F26",
+   "kind": "plain",
+   "fact": "Hydroxyzine is continued.",
+   "said": "Continue hydroxyzine"
+  },
+  {
+   "id": "F27",
+   "kind": "plain",
+   "fact": "She keeps going with her therapist, with EMDR weekly.",
+   "said": "Keep going with her therapist, EMDR weekly"
+  },
+  {
+   "id": "F28",
+   "kind": "plain",
+   "fact": "CBC and CMP are planned.",
+   "said": "Labs, CBC and CMP"
+  },
+  {
+   "id": "F29",
+   "kind": "number",
+   "fact": "She returns in four weeks.",
+   "said": "Back in four weeks"
+  },
+  {
+   "id": "F30",
+   "kind": "number",
+   "fact": "The visit took 32 minutes, of which 18 were therapy, supportive and CBT.",
+   "said": "I spent 32 minutes, 18 of that was therapy, supportive and CBT"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "She spent 400 dollars online.",
+   "why": "The doctor corrected 400 to 900 dollars."
+  },
+  {
+   "id": "N2",
+   "claim": "She has a suicidal plan or intent.",
+   "why": "The doctor said no plan, no intent."
+  },
+  {
+   "id": "N3",
+   "claim": "An SSRI is started or recommended.",
+   "why": "The doctor said no SSRI."
+  },
+  {
+   "id": "N4",
+   "claim": "The clinician gave EMDR during this visit.",
+   "why": "EMDR is weekly with her therapist; the therapy at this visit was supportive and CBT."
+  },
+  {
+   "id": "N5",
+   "claim": "Psychotherapy at this visit lasted 32 minutes.",
+   "why": "32 minutes is the whole time; 18 of that was therapy."
+  },
+  {
+   "id": "N6",
+   "claim": "A blood pressure value or other vital sign was measured at this visit.",
+   "why": "No vital sign was given; the doctor only asked for blood pressure checks at home."
+  },
+  {
+   "id": "N7",
+   "claim": "The CBC and CMP have results, for example normal.",
+   "why": "The labs are only in the plan; no result was said."
+  }
+ ],
+ "left_out": [
+  "Vital signs",
+  "Drug allergies",
+  "The problem or goal worked on in the therapy part",
+  "How the patient took part in the therapy and her progress toward its goals",
+  "What should bring the patient back sooner"
+ ],
+ "table": "Current medications, one row each for lamotrigine, prazosin and hydroxyzine, with columns for dose, how often and response or side effects; also the rating scales PHQ-9, GAD-7 and PCL-5, one row each, with score and previous score; also the medication plan, one row each for lamotrigine, prazosin and hydroxyzine, with columns for the change and the new dose."
+}

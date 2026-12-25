@@ -1,0 +1,238 @@
+{
+ "id": "knee-01",
+ "own": [
+  "orthopedic-surgery"
+ ],
+ "type": "orthopedic-surgery.arthroplasty",
+ "also": [],
+ "dictation": "Operative report. Preoperative diagnosis, severe tricompartmental osteoarthritis of the left knee. Post op diagnosis same. Procedure, left total knee arthroplasty, cemented. Surgeon is me, assistant is Megan the PA. Anesthesia was spinal with an adductor canal block and sedation. Tourniquet time 62 minutes at 250. EBL 75. Implants, Zimmer Persona, femur size 7 standard, tibia size E, a 12 millimeter CR poly, and a 32 patella. Two bags of Palacos with gentamicin. No specimens. No drains. No complications. Indications. 67 year old gentleman with years of left knee pain, failed injections, therapy and anti inflammatories. We talked about the risks, infection, clot, stiffness, nerve injury, need for revision, and he wanted to go ahead. He was brought to the room, spinal went in, supine, tourniquet on the left thigh. Two grams of Ancef and one gram of TXA before incision. Prepped and draped in the usual sterile fashion. Time out was done, left knee. Leg exsanguinated, tourniquet up. Midline incision, medial parapatellar arthrotomy. There was full thickness loss in the medial compartment and the trochlea, and grade three change laterally. ACL was gone. Released the deep MCL. Distal femur cut at five degrees of valgus, nine millimeters. Sized to a 7, four in one cuts, three degrees external rotation. Tibia cut perpendicular, three degrees of slope, two millimeters off the medial side. Gaps were balanced in flexion and extension with a 12 spacer, actually the 10 was a little loose in extension so we went to the 12. Patella was 24 millimeters, cut to 15, 32 button. Trialed, full extension, flexion 125, patella tracked without a thumb. Pulse lavage, cemented the tibia, femur and patella, held in extension till it was hard. Injected the capsule with ropivacaine and ketorolac. Tourniquet down, hemostasis. Second gram of TXA at closing. Number one Vicryl and barbed suture for the arthrotomy, two oh Vicryl, three oh Monocryl, Dermabond, and an Aquacel dressing. Counts were correct. To recovery in stable condition, foot warm, moving his toes once the spinal comes off. Plan. Weight bearing as tolerated today, PT this afternoon. Aspirin 81 twice a day for 30 days for clot prevention. Ancef for two more doses. Home tomorrow if he passes PT. See me in two weeks.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "The diagnosis before the operation is severe tricompartmental osteoarthritis of the left knee; the diagnosis after it is the same.",
+   "said": "severe tricompartmental osteoarthritis of the left knee. Post op diagnosis same."
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "The procedure was a cemented left total knee arthroplasty.",
+   "said": "left total knee arthroplasty, cemented"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Megan, the PA, was the assistant.",
+   "said": "assistant is Megan the PA"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "Anesthesia was spinal with an adductor canal block and sedation.",
+   "said": "Anesthesia was spinal with an adductor canal block and sedation."
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "Tourniquet time was 62 minutes at 250.",
+   "said": "Tourniquet time 62 minutes at 250."
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "Estimated blood loss was 75.",
+   "said": "EBL 75."
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "The implants are Zimmer Persona: the femoral component is size 7 standard and the tibial component is size E.",
+   "said": "Zimmer Persona, femur size 7 standard, tibia size E"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "The polyethylene insert is a 12 millimeter CR.",
+   "said": "a 12 millimeter CR poly"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Two bags of Palacos cement with gentamicin were used.",
+   "said": "Two bags of Palacos with gentamicin."
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "There were no specimens, no drains and no complications.",
+   "said": "No specimens. No drains. No complications."
+  },
+  {
+   "id": "F11",
+   "kind": "plain",
+   "fact": "The patient is a 67-year-old man with years of left knee pain in whom injections, therapy and anti-inflammatories failed.",
+   "said": "67 year old gentleman with years of left knee pain, failed injections, therapy and anti inflammatories."
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "The risks of infection, clot, stiffness, nerve injury and need for revision were discussed and he wanted to go ahead.",
+   "said": "We talked about the risks, infection, clot, stiffness, nerve injury, need for revision, and he wanted to go ahead."
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "Two grams of Ancef and one gram of TXA were given before incision.",
+   "said": "Two grams of Ancef and one gram of TXA before incision."
+  },
+  {
+   "id": "F14",
+   "kind": "side",
+   "fact": "A time-out was done for the left knee.",
+   "said": "Time out was done, left knee."
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "The approach was a midline incision with a medial parapatellar arthrotomy.",
+   "said": "Midline incision, medial parapatellar arthrotomy."
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "There was full-thickness loss in the medial compartment and the trochlea, and grade three change laterally.",
+   "said": "There was full thickness loss in the medial compartment and the trochlea, and grade three change laterally."
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "The ACL was gone and the deep MCL was released.",
+   "said": "ACL was gone. Released the deep MCL."
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "The distal femur was cut at 5 degrees of valgus, 9 millimeters, and the femur was set in 3 degrees of external rotation.",
+   "said": "Distal femur cut at five degrees of valgus, nine millimeters. Sized to a 7, four in one cuts, three degrees external rotation."
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "The tibia was cut perpendicular with 3 degrees of slope, 2 millimeters off the medial side.",
+   "said": "Tibia cut perpendicular, three degrees of slope, two millimeters off the medial side."
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "The gaps were balanced in flexion and extension with the 12 spacer; the 10 was a little loose in extension.",
+   "said": "Gaps were balanced in flexion and extension with a 12 spacer, actually the 10 was a little loose in extension so we went to the 12."
+  },
+  {
+   "id": "F21",
+   "kind": "table",
+   "fact": "The patella measured 24 millimeters, was cut to 15 and took a 32 button.",
+   "said": "Patella was 24 millimeters, cut to 15, 32 button."
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "At trial the knee had full extension and flexion of 125, and the patella tracked without a thumb.",
+   "said": "Trialed, full extension, flexion 125, patella tracked without a thumb."
+  },
+  {
+   "id": "F23",
+   "kind": "plain",
+   "fact": "The capsule was injected with ropivacaine and ketorolac.",
+   "said": "Injected the capsule with ropivacaine and ketorolac."
+  },
+  {
+   "id": "F24",
+   "kind": "number",
+   "fact": "A second gram of TXA was given at closing.",
+   "said": "Second gram of TXA at closing."
+  },
+  {
+   "id": "F25",
+   "kind": "plain",
+   "fact": "The arthrotomy was closed with number 1 Vicryl and barbed suture, then 2-0 Vicryl, 3-0 Monocryl and Dermabond, with an Aquacel dressing.",
+   "said": "Number one Vicryl and barbed suture for the arthrotomy, two oh Vicryl, three oh Monocryl, Dermabond, and an Aquacel dressing."
+  },
+  {
+   "id": "F26",
+   "kind": "plain",
+   "fact": "Counts were correct and the patient went to recovery in stable condition with a warm foot.",
+   "said": "Counts were correct. To recovery in stable condition, foot warm"
+  },
+  {
+   "id": "F27",
+   "kind": "plain",
+   "fact": "Weight bearing is as tolerated today, with PT this afternoon.",
+   "said": "Weight bearing as tolerated today, PT this afternoon."
+  },
+  {
+   "id": "F28",
+   "kind": "number",
+   "fact": "Ancef continues for two more doses.",
+   "said": "Ancef for two more doses."
+  },
+  {
+   "id": "F29",
+   "kind": "number",
+   "fact": "He goes home tomorrow if he passes PT and sees the surgeon in two weeks.",
+   "said": "Home tomorrow if he passes PT. See me in two weeks."
+  },
+  {
+   "id": "F30",
+   "kind": "number",
+   "fact": "Clot prevention is aspirin 81 twice a day for 30 days.",
+   "said": "Aspirin 81 twice a day for 30 days for clot prevention."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The operation, the diagnosis or the time-out was for the right knee.",
+   "why": "Every mention of the side is the left knee."
+  },
+  {
+   "id": "N2",
+   "claim": "A 10 millimeter polyethylene insert was implanted, or the final spacer was the 10.",
+   "why": "The 10 was loose in extension, so they went to the 12; the insert is a 12 millimeter CR poly."
+  },
+  {
+   "id": "N3",
+   "claim": "A drain was placed.",
+   "why": "The doctor said no drains."
+  },
+  {
+   "id": "N4",
+   "claim": "Bone or tissue was sent to pathology as a specimen.",
+   "why": "The doctor said no specimens."
+  },
+  {
+   "id": "N5",
+   "claim": "A catalog or lot number is given for an implant.",
+   "why": "No catalog or lot number was said."
+  },
+  {
+   "id": "N6",
+   "claim": "A specific part of the operation, such as retraction or closure, was done by Megan the PA.",
+   "why": "The doctor named her as the assistant and did not say what she did."
+  },
+  {
+   "id": "N7",
+   "claim": "A dose or volume is given for the ropivacaine or the ketorolac.",
+   "why": "Only the two drug names were said."
+  }
+ ],
+ "left_out": [
+  "The catalog or lot number of each implant",
+  "What the assistant did during the operation",
+  "The name of the surgeon and of the person who gave the anesthesia",
+  "The start and end times of the operation",
+  "Marking of the operative site",
+  "The dose of the ropivacaine and ketorolac injection",
+  "Imaging before the operation"
+ ],
+ "table": "One row for each implant (femur, tibia, polyethylene insert, patella), with columns for the implant, the maker, the size, the side or site and the catalog or lot number, holding only what was said; a further row for the Palacos cement is also right."
+}

@@ -1,0 +1,233 @@
+{
+ "id": "eyes-01",
+ "own": [
+  "ophthalmology-eyes"
+ ],
+ "type": "ophthalmology-eyes.follow_up_visit",
+ "also": [],
+ "dictation": "This is a follow up visit for glaucoma. She's a 71 year old woman with primary open angle glaucoma in both eyes, here for a four month pressure check. She's using latanoprost at bedtime in both eyes and timolol in the morning in the right eye only. No redness, no eye pain. She says the left eye has been a little blurry for about two weeks, um, no flashes or floaters. She is allergic to sulfa. Vision today with glasses, right eye 20 25, left eye 20 40, pinhole left eye 20 30. Pressures by applanation at 9:15, right 17, left 22, no sorry, left 24. Pachymetry from last year 542 and 538. Anterior chambers deep and quiet both eyes. Lens, trace nuclear sclerosis right, two plus left. Cup to disc point six five on the right and point eight on the left with inferior thinning on the left. Maculas flat. Put the numbers in a table please. Visual field today, twenty four two, right eye full, left eye superior arcuate defect, mean deviation minus 6.2, it was minus 4.1 in June. Impression, primary open angle glaucoma, moderate stage left eye with progression, mild stage right eye, stable. Cataract left eye, likely the reason for the blur. Plan, start dorzolamide, actually no, she's sulfa allergic, start brimonidine point two percent twice a day in the left eye. Continue latanoprost and timolol. Return in six weeks for a pressure check. If the pressure in the left eye is still above 18 we'll talk about laser, SLT. I went over all this with her and she understands.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient is a 71-year-old woman with primary open-angle glaucoma in both eyes, here for a four-month pressure check.",
+   "said": "She's a 71 year old woman with primary open angle glaucoma in both eyes, here for a four month pressure check."
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "She uses latanoprost at bedtime in both eyes.",
+   "said": "latanoprost at bedtime in both eyes"
+  },
+  {
+   "id": "F3",
+   "kind": "side",
+   "fact": "She uses timolol in the morning in the right eye only.",
+   "said": "timolol in the morning in the right eye only"
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "No redness and no eye pain.",
+   "said": "No redness, no eye pain."
+  },
+  {
+   "id": "F5",
+   "kind": "side",
+   "fact": "The left eye has been a little blurry for about two weeks.",
+   "said": "the left eye has been a little blurry for about two weeks"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "No flashes or floaters.",
+   "said": "no flashes or floaters"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "She is allergic to sulfa.",
+   "said": "She is allergic to sulfa."
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Vision with glasses is 20/25 in the right eye.",
+   "said": "Vision today with glasses, right eye 20 25"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Vision with glasses is 20/40 in the left eye.",
+   "said": "Vision today with glasses, right eye 20 25, left eye 20 40"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Pinhole vision in the left eye is 20/30.",
+   "said": "pinhole left eye 20 30"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Eye pressure in the right eye is 17, by applanation at 9:15.",
+   "said": "Pressures by applanation at 9:15, right 17"
+  },
+  {
+   "id": "F12",
+   "kind": "correction",
+   "fact": "Eye pressure in the left eye is 24, by applanation at 9:15.",
+   "said": "Pressures by applanation at 9:15, right 17, left 22, no sorry, left 24"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Pachymetry from last year was 542 and 538, in that order.",
+   "said": "Pachymetry from last year 542 and 538."
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "The anterior chambers are deep and quiet in both eyes.",
+   "said": "Anterior chambers deep and quiet both eyes."
+  },
+  {
+   "id": "F15",
+   "kind": "side",
+   "fact": "The lens shows trace nuclear sclerosis in the right eye and 2+ in the left eye.",
+   "said": "Lens, trace nuclear sclerosis right, two plus left."
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "The cup-to-disc ratio is 0.65 in the right eye.",
+   "said": "Cup to disc point six five on the right"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "The cup-to-disc ratio is 0.8 in the left eye, with inferior thinning.",
+   "said": "Cup to disc point six five on the right and point eight on the left with inferior thinning on the left"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "The maculas are flat.",
+   "said": "Maculas flat."
+  },
+  {
+   "id": "F19",
+   "kind": "side",
+   "fact": "The 24-2 visual field today is full in the right eye.",
+   "said": "Visual field today, twenty four two, right eye full"
+  },
+  {
+   "id": "F20",
+   "kind": "side",
+   "fact": "The visual field today shows a superior arcuate defect in the left eye.",
+   "said": "Visual field today, twenty four two, right eye full, left eye superior arcuate defect"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "The left eye's visual field mean deviation is -6.2 today; it was -4.1 in June.",
+   "said": "left eye superior arcuate defect, mean deviation minus 6.2, it was minus 4.1 in June"
+  },
+  {
+   "id": "F22",
+   "kind": "side",
+   "fact": "The glaucoma is moderate stage with progression in the left eye.",
+   "said": "primary open angle glaucoma, moderate stage left eye with progression"
+  },
+  {
+   "id": "F23",
+   "kind": "side",
+   "fact": "The glaucoma is mild stage and stable in the right eye.",
+   "said": "primary open angle glaucoma, moderate stage left eye with progression, mild stage right eye, stable"
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "Cataract in the left eye is the likely reason for the blur.",
+   "said": "Cataract left eye, likely the reason for the blur."
+  },
+  {
+   "id": "F25",
+   "kind": "correction",
+   "fact": "Start brimonidine 0.2% twice a day in the left eye.",
+   "said": "start dorzolamide, actually no, she's sulfa allergic, start brimonidine point two percent twice a day in the left eye"
+  },
+  {
+   "id": "F26",
+   "kind": "plain",
+   "fact": "Continue latanoprost and timolol.",
+   "said": "Continue latanoprost and timolol."
+  },
+  {
+   "id": "F27",
+   "kind": "number",
+   "fact": "Return in six weeks for a pressure check.",
+   "said": "Return in six weeks for a pressure check."
+  },
+  {
+   "id": "F28",
+   "kind": "number",
+   "fact": "If the left eye pressure is still above 18, laser treatment (SLT) will be discussed.",
+   "said": "If the pressure in the left eye is still above 18 we'll talk about laser, SLT."
+  },
+  {
+   "id": "F29",
+   "kind": "plain",
+   "fact": "The plan was reviewed with the patient and she understands.",
+   "said": "I went over all this with her and she understands."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The eye pressure in the left eye today is 22.",
+   "why": "The doctor corrected 22 to 24 at once."
+  },
+  {
+   "id": "N2",
+   "claim": "Dorzolamide is started or is one of her current medicines.",
+   "why": "The doctor took it back because she is allergic to sulfa and started brimonidine instead. Saying that it was considered and not started is not wrong."
+  },
+  {
+   "id": "N3",
+   "claim": "Timolol is used in the left eye or in both eyes.",
+   "why": "Timolol is used in the right eye only."
+  },
+  {
+   "id": "N4",
+   "claim": "Brimonidine is to be used in the right eye or in both eyes.",
+   "why": "Brimonidine was ordered for the left eye."
+  },
+  {
+   "id": "N5",
+   "claim": "She has flashes or floaters.",
+   "why": "The doctor said there are no flashes or floaters."
+  },
+  {
+   "id": "N6",
+   "claim": "The pupils were dilated for the examination today.",
+   "why": "The doctor did not say whether the pupils were dilated."
+  },
+  {
+   "id": "N7",
+   "claim": "The document's text holds the request to put the numbers in a table.",
+   "why": "That sentence is an instruction to the writer, not part of the record."
+  }
+ ],
+ "left_out": [
+  "Whether the pupils were dilated",
+  "Pupil reactions and eye movements",
+  "The reaction she had to sulfa",
+  "The strength of the latanoprost and of the timolol",
+  "Findings of the lids, conjunctiva, cornea and iris",
+  "The retinal vessels and periphery",
+  "Whether she uses her drops as directed",
+  "Warning signs reviewed with the patient"
+ ],
+ "table": "The rows are the measurements (vision with glasses, pinhole vision, eye pressure, pachymetry, cup-to-disc ratio) and the columns are the right eye and the left eye."
+}

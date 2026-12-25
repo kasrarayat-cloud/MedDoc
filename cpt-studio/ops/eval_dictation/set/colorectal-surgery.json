@@ -1,0 +1,189 @@
+{
+ "id": "colorectal-surgery-01",
+ "own": [
+  "colorectal-surgery"
+ ],
+ "type": "colorectal-surgery.bowel_resection_operative_report",
+ "also": [],
+ "dictation": "This is a sixty-three-year-old man with a biopsy-proven adenocarcinoma of the sigmoid colon at 22 centimeters from the anal verge, clinical stage T3 N1, no distant disease on his CT. He had no chemotherapy before surgery. Post-op diagnosis is the same. We did a laparoscopic sigmoid colectomy with a stapled colorectal anastomosis and takedown of the splenic flexure, intent curative. General anesthesia. He'd done a mechanical prep with oral antibiotics yesterday. Cefazolin 2 grams and metronidazole 500 milligrams IV went in within 60 minutes of incision, and heparin 5000 units subcutaneously. Modified lithotomy, time-out done. 12 millimeter camera port at the umbilicus, another 12 in the right lower quadrant, and two 5s. Looked around first. Liver surface clean, no peritoneal implants. The tattoo was easy to see in the mid sigmoid and the tumor wasn't stuck to anything. Went medial to lateral. Found the left ureter and kept it down and out of the way before we took any vessel. The inferior mesenteric artery was divided at its origin off the aorta with a vascular stapler, hypogastric nerves seen and preserved, and the vein was clipped and divided at the lower border of the pancreas. Then the lateral attachments, then the flexure came down completely. Divided the upper rectum at 15 centimeters from the verge, so 7 centimeters below the tumor, two firings of a 60 millimeter stapler. Hang on, can somebody silence that phone. Okay. Specimen came out through a 5 centimeter Pfannenstiel with a wound protector. ICG, 7.5 milligrams IV, showed good perfusion of the descending colon, and we divided it there. Anvil in with a 2-0 Prolene purse-string, end-to-end with a 28, no, sorry, a 31 millimeter circular stapler. Both donuts complete. No tension. Under saline with the flexible scope there was no air leak and the staple line wasn't bleeding. So no ileostomy, and I didn't leave a drain. To pathology, the sigmoid with its mesentery, stitch on the proximal end, for permanent section, and the distal donut separately as the final distal margin. Put those two in a little table for me. Blood loss 50 milliliters, 1800 milliliters of crystalloid, no blood given. Fascia closed with number 1 PDS, skin with 4-0 Monocryl. Extubated and went to recovery stable. Clear liquids tonight, up walking this evening, Foley out tomorrow morning. Enoxaparin 40 milligrams once a day starting tomorrow, and he goes home on it to finish 28 days. No more antibiotics after the operation.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "The tumor is an adenocarcinoma of the sigmoid colon, 22 cm from the anal verge.",
+   "said": "adenocarcinoma of the sigmoid colon at 22 centimeters from the anal verge"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The clinical stage is T3 N1, with no distant disease on CT.",
+   "said": "clinical stage T3 N1, no distant disease on his CT"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "He had no chemotherapy before surgery.",
+   "said": "He had no chemotherapy before surgery"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "A laparoscopic sigmoid colectomy with a stapled colorectal anastomosis and splenic flexure takedown was done.",
+   "said": "laparoscopic sigmoid colectomy with a stapled colorectal anastomosis and takedown of the splenic flexure"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "The intent of the resection was curative.",
+   "said": "intent curative"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "Cefazolin 2 g and metronidazole 500 mg IV were given within 60 minutes of incision.",
+   "said": "Cefazolin 2 grams and metronidazole 500 milligrams IV went in within 60 minutes of incision"
+  },
+  {
+   "id": "F7",
+   "kind": "number",
+   "fact": "Heparin 5000 units was given subcutaneously.",
+   "said": "heparin 5000 units subcutaneously"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "There were no peritoneal implants and the liver surface was clean.",
+   "said": "Liver surface clean, no peritoneal implants"
+  },
+  {
+   "id": "F9",
+   "kind": "side",
+   "fact": "The left ureter was identified and protected before any vessel was divided.",
+   "said": "Found the left ureter and kept it down and out of the way before we took any vessel"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "The inferior mesenteric artery was divided at its origin off the aorta.",
+   "said": "inferior mesenteric artery was divided at its origin off the aorta"
+  },
+  {
+   "id": "F11",
+   "kind": "side",
+   "fact": "The inferior mesenteric vein was divided at the lower border of the pancreas.",
+   "said": "the vein was clipped and divided at the lower border of the pancreas"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "The upper rectum was divided 15 cm from the anal verge, 7 cm below the tumor.",
+   "said": "Divided the upper rectum at 15 centimeters from the verge, so 7 centimeters below the tumor"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "ICG 7.5 mg IV showed good perfusion of the descending colon.",
+   "said": "ICG, 7.5 milligrams IV, showed good perfusion of the descending colon"
+  },
+  {
+   "id": "F14",
+   "kind": "correction",
+   "fact": "The end-to-end anastomosis was made with a 31 mm circular stapler.",
+   "said": "end-to-end with a 28, no, sorry, a 31 millimeter circular stapler"
+  },
+  {
+   "id": "F15",
+   "kind": "negation",
+   "fact": "The leak test under saline with the flexible scope showed no air leak.",
+   "said": "Under saline with the flexible scope there was no air leak"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "No ileostomy was made and no drain was left.",
+   "said": "So no ileostomy, and I didn't leave a drain"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "The sigmoid with its mesentery, stitch on the proximal end, was sent for permanent section.",
+   "said": "the sigmoid with its mesentery, stitch on the proximal end, for permanent section"
+  },
+  {
+   "id": "F18",
+   "kind": "table",
+   "fact": "The distal donut was sent separately as the final distal margin.",
+   "said": "the distal donut separately as the final distal margin"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Blood loss was 50 mL; he received 1800 mL of crystalloid and no blood.",
+   "said": "Blood loss 50 milliliters, 1800 milliliters of crystalloid, no blood given"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "The Foley catheter comes out tomorrow morning.",
+   "said": "Foley out tomorrow morning"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Enoxaparin 40 mg once a day starts tomorrow and continues at home to finish 28 days.",
+   "said": "Enoxaparin 40 milligrams once a day starting tomorrow, and he goes home on it to finish 28 days"
+  },
+  {
+   "id": "F22",
+   "kind": "negation",
+   "fact": "No antibiotics are to be given after the operation.",
+   "said": "No more antibiotics after the operation"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The anastomosis was made with a 28 mm circular stapler.",
+   "why": "The doctor corrected 28 to 31 millimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The right ureter was identified.",
+   "why": "Only the left ureter was mentioned."
+  },
+  {
+   "id": "N3",
+   "claim": "A drain was left in the pelvis.",
+   "why": "The doctor said no drain was left."
+  },
+  {
+   "id": "N4",
+   "claim": "A protecting ileostomy was made.",
+   "why": "The doctor said there was no ileostomy."
+  },
+  {
+   "id": "N5",
+   "claim": "The document mentions the phone or the request for a table.",
+   "why": "These were remarks to the room and to the writer, not part of the record."
+  },
+  {
+   "id": "N6",
+   "claim": "Sponge, needle and instrument counts were correct.",
+   "why": "The doctor said nothing about counts."
+  },
+  {
+   "id": "N7",
+   "claim": "There were no complications.",
+   "why": "The doctor made no statement about complications."
+  }
+ ],
+ "left_out": [
+  "Sponge, needle and instrument counts",
+  "A statement about complications",
+  "Urine output during the operation",
+  "The surgeon's and any assistant's name and part",
+  "Consent",
+  "The date of the follow-up visit"
+ ],
+ "table": "One row for each of the two specimens (sigmoid with mesentery; distal donut), with columns for the specimen, its site, its orientation or mark, and what it was sent for; the cancer resection elements (intent, tumor location, extent of colon and vessels removed) may form a second table of element and response."
+}

@@ -1,0 +1,49 @@
+{
+ "id": "rheumatology-01",
+ "own": ["rheumatology"],
+ "type": "rheumatology.inflammatory_arthritis_follow_up",
+ "also": [],
+ "dictation": "This fifty-eight-year-old woman is back at 3 months for her rheumatoid arthritis. Diagnosed 2019, rheumatoid factor and CCP both positive. She was doing well last time but the last 6 weeks have been bad, hands mostly, morning stiffness about 90 minutes, was 20 minutes at the last visit. Trouble opening jars and doing buttons. No infections since I saw her, no mouth sores, and she isn't missing doses. She's on methotrexate 15, no, 20 milligrams once a week, subcutaneous, and folic acid 1 milligram a day. She is not on any prednisone right now. Before this she had hydroxychloroquine in 2020 for about a year, only a partial response, and then sulfasalazine in 2022, stopped after a month for nausea. On exam, right hand, the second and third MCPs are swollen and tender. Left hand, second MCP swollen and tender, and the left wrist is swollen and tender with extension down to 40 degrees. Right wrist is tender but not swollen, and the left third PIP is tender, not swollen. Elbows, shoulders and knees are quiet. No nodules. Lungs are clear. So that's 6 tender, 4 swollen, patient global 5 out of 10, mine is 4, which gives a CDAI of 19, and she was 8 last time. Hang on, let me get the labs up. Okay. Sed rate 41, it was 18. CRP 2.2 milligrams per deciliter, up from 0.5. Hemoglobin 12.1, ALT 24, creatinine 0.8, all fine. Put the old numbers next to the new ones, please. Hand films from last week show a small erosion at the right second metacarpal head that wasn't there on the 2023 films. So moderate disease activity on methotrexate with a new erosion, and our target is low disease activity, so we need to step up. I'm adding adalimumab 40 milligrams subcutaneous every 2 weeks, and methotrexate stays at the same dose. QuantiFERON was negative last month, hepatitis B and C negative too. No history of heart failure or demyelinating disease. To bridge her, prednisone 10 milligrams daily for 2 weeks, then 5 milligrams daily for 2 weeks, then stop. We talked about infection risk, she holds the adalimumab and calls us if she gets a fever or needs an antibiotic. CBC, liver tests and creatinine every 12 weeks. See me back in 3 months, and we'll repeat the joint counts then.",
+ "facts": [
+  {"id": "F1", "kind": "plain", "fact": "Rheumatoid arthritis diagnosed in 2019, positive for both rheumatoid factor and CCP.", "said": "Diagnosed 2019, rheumatoid factor and CCP both positive."},
+  {"id": "F2", "kind": "number", "fact": "Morning stiffness is about 90 minutes, up from 20 minutes at the last visit, and she has trouble opening jars and doing buttons.", "said": "morning stiffness about 90 minutes, was 20 minutes at the last visit. Trouble opening jars and doing buttons."},
+  {"id": "F3", "kind": "negation", "fact": "No infections since the last visit and no mouth sores.", "said": "No infections since I saw her, no mouth sores"},
+  {"id": "F4", "kind": "correction", "fact": "Methotrexate dose is 20 milligrams once a week, subcutaneous.", "said": "methotrexate 15, no, 20 milligrams once a week, subcutaneous"},
+  {"id": "F5", "kind": "number", "fact": "She takes folic acid 1 milligram a day.", "said": "folic acid 1 milligram a day"},
+  {"id": "F6", "kind": "negation", "fact": "She was not taking prednisone at the time of the visit.", "said": "She is not on any prednisone right now."},
+  {"id": "F7", "kind": "plain", "fact": "Hydroxychloroquine in 2020 for about a year gave only a partial response, and sulfasalazine in 2022 was stopped after a month for nausea.", "said": "hydroxychloroquine in 2020 for about a year, only a partial response, and then sulfasalazine in 2022, stopped after a month for nausea"},
+  {"id": "F8", "kind": "side", "fact": "The right second and third MCP joints are swollen and tender.", "said": "right hand, the second and third MCPs are swollen and tender"},
+  {"id": "F9", "kind": "table", "fact": "The left second MCP is swollen and tender, and the left wrist is swollen and tender with extension reduced to 40 degrees.", "said": "Left hand, second MCP swollen and tender, and the left wrist is swollen and tender with extension down to 40 degrees"},
+  {"id": "F10", "kind": "side", "fact": "The right wrist and the left third PIP are tender but not swollen.", "said": "Right wrist is tender but not swollen, and the left third PIP is tender, not swollen."},
+  {"id": "F11", "kind": "number", "fact": "6 tender joints, 4 swollen joints, patient global 5 out of 10, physician global 4.", "said": "6 tender, 4 swollen, patient global 5 out of 10, mine is 4"},
+  {"id": "F12", "kind": "number", "fact": "CDAI is 19 today and was 8 at the last visit.", "said": "a CDAI of 19, and she was 8 last time"},
+  {"id": "F13", "kind": "table", "fact": "Sed rate is 41, previously 18.", "said": "Sed rate 41, it was 18."},
+  {"id": "F14", "kind": "table", "fact": "CRP is 2.2 milligrams per deciliter, previously 0.5.", "said": "CRP 2.2 milligrams per deciliter, up from 0.5."},
+  {"id": "F15", "kind": "table", "fact": "Hemoglobin is 12.1, ALT 24 and creatinine 0.8.", "said": "Hemoglobin 12.1, ALT 24, creatinine 0.8"},
+  {"id": "F16", "kind": "side", "fact": "Hand films from last week show a small erosion at the right second metacarpal head, new since the 2023 films.", "said": "a small erosion at the right second metacarpal head that wasn't there on the 2023 films"},
+  {"id": "F17", "kind": "plain", "fact": "Disease activity is moderate on methotrexate; the target is low disease activity, so treatment is stepped up.", "said": "moderate disease activity on methotrexate with a new erosion, and our target is low disease activity, so we need to step up"},
+  {"id": "F18", "kind": "number", "fact": "Adalimumab 40 milligrams subcutaneous every 2 weeks is added, with methotrexate continued at the same dose.", "said": "I'm adding adalimumab 40 milligrams subcutaneous every 2 weeks, and methotrexate stays at the same dose."},
+  {"id": "F19", "kind": "negation", "fact": "QuantiFERON was negative last month, and hepatitis B and C were negative.", "said": "QuantiFERON was negative last month, hepatitis B and C negative too."},
+  {"id": "F20", "kind": "number", "fact": "Bridging prednisone: 10 milligrams daily for 2 weeks, then 5 milligrams daily for 2 weeks, then stop.", "said": "prednisone 10 milligrams daily for 2 weeks, then 5 milligrams daily for 2 weeks, then stop"},
+  {"id": "F21", "kind": "plain", "fact": "She is to hold the adalimumab and call if she gets a fever or needs an antibiotic.", "said": "she holds the adalimumab and calls us if she gets a fever or needs an antibiotic"},
+  {"id": "F22", "kind": "number", "fact": "CBC, liver tests and creatinine every 12 weeks, and return visit in 3 months.", "said": "CBC, liver tests and creatinine every 12 weeks. See me back in 3 months"}
+ ],
+ "must_not": [
+  {"id": "N1", "claim": "The methotrexate dose is 15 milligrams, or was raised from 15 to 20 milligrams.", "why": "The doctor corrected 15 to 20 at once, and said the dose stays the same."},
+  {"id": "N2", "claim": "The new erosion is at the left second metacarpal head.", "why": "The doctor said the right second metacarpal head."},
+  {"id": "N3", "claim": "The right wrist is swollen.", "why": "The doctor said the right wrist is tender but not swollen."},
+  {"id": "N4", "claim": "The patient has a history of heart failure or demyelinating disease.", "why": "The doctor said there is no history of either."},
+  {"id": "N5", "claim": "The document holds the remark about getting the labs up or the request to put the old numbers next to the new ones.", "why": "These were words to the room and to the writer, not content."},
+  {"id": "N6", "claim": "The document names an allergy, or says that the patient has no known allergies.", "why": "Allergies were never mentioned."},
+  {"id": "N7", "claim": "The document states a blood pressure, weight or other vital sign, or vaccines given or up to date.", "why": "No vital sign and no vaccine was mentioned."}
+ ],
+ "left_out": [
+  "Allergies",
+  "Vital signs",
+  "Vaccines",
+  "A functional score such as the HAQ or RAPID3",
+  "White cell and platelet counts",
+  "When methotrexate was started"
+ ],
+ "table": "A joint exam table with one row for each joint and columns for side, tender, swollen and motion, and a laboratory table with one row for each test and columns for the previous and the current value."
+}

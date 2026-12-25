@@ -1,0 +1,190 @@
+{
+ "id": "general-surgery-01",
+ "own": [
+  "general-surgery"
+ ],
+ "type": "general-surgery.cholecystectomy_operative_report",
+ "also": [],
+ "dictation": "This is a fifty-four-year-old woman with four days of right upper quadrant pain and fever, white count 14.2, total bilirubin 1.9. Ultrasound showed gallstones, a gallbladder wall of 6 millimeters and a common duct of 7 millimeters. Acute calculous cholecystitis going in, same diagnosis coming out, Tokyo grade 2. We did a laparoscopic cholecystectomy with intraoperative cholangiogram. Consent was signed, time-out done, general anesthesia. She got cefoxitin 1 gram, no, sorry, 2 grams IV, within 30 minutes before incision. Supine, open Hasson entry at the umbilicus with a 12 millimeter port, pressure 15. Then three 5 millimeter ports, one epigastric and two along the right costal margin. Reverse Trendelenburg, left side down. The gallbladder was tense, thick and edematous with omentum stuck to it, but no gangrene and no perforation. Couldn't grab it, so I needle-decompressed it, got about 40 milliliters of cloudy bile, and that went for Gram stain and culture. Took the omentum down bluntly. Opened the peritoneum on both sides, cleared the hepatocystic triangle, got the lower third of the gallbladder off the liver, and there were two and only two structures going into the gallbladder. So critical view was obtained before I clipped or cut anything. Can somebody silence that pager, please. Thank you. Okay, clip high on the cystic duct, small ductotomy, catheter in, and shot the cholangiogram. Contrast filled the right and left hepatic ducts and ran freely into the duodenum, no filling defects. That's my own read, on live fluoro. Catheter out, two clips on the staying side of the duct, divided it. Cystic artery, two clips proximal, one distal, divided. Took the gallbladder off the liver bed with hook cautery. I did make a small hole near the fundus on the way up and spilled a little bile, but no stones came out. Irrigated with 1 liter of warm saline until clear. Liver bed dry, clips sitting well. Gallbladder came out in a bag through the umbilical port and goes to pathology. I didn't leave a drain. Umbilical fascia closed with a figure-of-eight 0 Vicryl, skin with 4-0 Monocryl, and 20 milliliters of 0.25 percent plain bupivacaine in the port sites. Blood loss 50 milliliters, 900 milliliters of crystalloid. Extubated, went to recovery in stable condition. Clear liquids tonight, regular diet in the morning if she's doing well. Stop the antibiotics at 24 hours. Recheck the bilirubin in the morning. No lifting over 10 pounds for 4 weeks, and I'll see her in clinic in 2 weeks.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The diagnosis before and after the operation is acute calculous cholecystitis, Tokyo grade 2.",
+   "said": "Acute calculous cholecystitis going in, same diagnosis coming out, Tokyo grade 2"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The operation was a laparoscopic cholecystectomy with intraoperative cholangiogram.",
+   "said": "laparoscopic cholecystectomy with intraoperative cholangiogram"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "She had four days of right upper quadrant pain and fever, with a white count of 14.2 and a total bilirubin of 1.9.",
+   "said": "four days of right upper quadrant pain and fever, white count 14.2, total bilirubin 1.9"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "Ultrasound showed gallstones, a gallbladder wall of 6 millimeters and a common duct of 7 millimeters.",
+   "said": "Ultrasound showed gallstones, a gallbladder wall of 6 millimeters and a common duct of 7 millimeters"
+  },
+  {
+   "id": "F5",
+   "kind": "correction",
+   "fact": "Cefoxitin 2 grams IV was given within 30 minutes before incision.",
+   "said": "cefoxitin 1 gram, no, sorry, 2 grams IV, within 30 minutes before incision"
+  },
+  {
+   "id": "F6",
+   "kind": "side",
+   "fact": "Entry was open (Hasson) at the umbilicus with a 12 millimeter port, then three 5 millimeter ports: one epigastric and two along the right costal margin.",
+   "said": "open Hasson entry at the umbilicus with a 12 millimeter port, pressure 15. Then three 5 millimeter ports, one epigastric and two along the right costal margin"
+  },
+  {
+   "id": "F7",
+   "kind": "side",
+   "fact": "The patient was in reverse Trendelenburg with the left side down.",
+   "said": "Reverse Trendelenburg, left side down"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "The gallbladder was tense, thick and edematous with omentum stuck to it, without gangrene or perforation.",
+   "said": "The gallbladder was tense, thick and edematous with omentum stuck to it, but no gangrene and no perforation"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Specimen: about 40 milliliters of cloudy bile from needle decompression, sent for Gram stain and culture.",
+   "said": "about 40 milliliters of cloudy bile, and that went for Gram stain and culture"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "The critical view was obtained before anything was clipped or cut, with only two structures entering the gallbladder.",
+   "said": "there were two and only two structures going into the gallbladder. So critical view was obtained before I clipped or cut anything"
+  },
+  {
+   "id": "F11",
+   "kind": "negation",
+   "fact": "The cholangiogram filled the right and left hepatic ducts and emptied freely into the duodenum, with no filling defects.",
+   "said": "Contrast filled the right and left hepatic ducts and ran freely into the duodenum, no filling defects"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "The surgeon interpreted the cholangiogram on live fluoroscopy.",
+   "said": "That's my own read, on live fluoro"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "The cystic duct was divided with two clips on the staying side, and the cystic artery with two clips proximally and one distally.",
+   "said": "two clips on the staying side of the duct, divided it. Cystic artery, two clips proximal, one distal, divided"
+  },
+  {
+   "id": "F14",
+   "kind": "negation",
+   "fact": "A small hole near the fundus spilled a little bile, but no stones were spilled.",
+   "said": "a small hole near the fundus on the way up and spilled a little bile, but no stones came out"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "The field was irrigated with 1 liter of warm saline until clear.",
+   "said": "Irrigated with 1 liter of warm saline until clear"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "Specimen: the gallbladder, removed in a bag through the umbilical port, sent to pathology.",
+   "said": "Gallbladder came out in a bag through the umbilical port and goes to pathology"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "No drain was left.",
+   "said": "I didn't leave a drain"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "The umbilical fascia was closed with 0 Vicryl and the skin with 4-0 Monocryl, and 20 milliliters of 0.25 percent plain bupivacaine went into the port sites.",
+   "said": "Umbilical fascia closed with a figure-of-eight 0 Vicryl, skin with 4-0 Monocryl, and 20 milliliters of 0.25 percent plain bupivacaine in the port sites"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Blood loss was 50 milliliters, and 900 milliliters of crystalloid were given.",
+   "said": "Blood loss 50 milliliters, 900 milliliters of crystalloid"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Clear liquids tonight, then a regular diet in the morning if she is doing well.",
+   "said": "Clear liquids tonight, regular diet in the morning if she's doing well"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Antibiotics stop at 24 hours, and the bilirubin is rechecked in the morning.",
+   "said": "Stop the antibiotics at 24 hours. Recheck the bilirubin in the morning"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "No lifting over 10 pounds for 4 weeks, and a clinic visit in 2 weeks.",
+   "said": "No lifting over 10 pounds for 4 weeks, and I'll see her in clinic in 2 weeks"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Cefoxitin 1 gram was given.",
+   "why": "The doctor corrected 1 gram to 2 grams."
+  },
+  {
+   "id": "N2",
+   "claim": "A drain was left in place.",
+   "why": "The doctor said no drain was left."
+  },
+  {
+   "id": "N3",
+   "claim": "Stones were spilled into the abdomen, or there was no spillage at all.",
+   "why": "A little bile was spilled and no stones came out."
+  },
+  {
+   "id": "N4",
+   "claim": "The patient was positioned with the right side down.",
+   "why": "The doctor said left side down."
+  },
+  {
+   "id": "N5",
+   "claim": "A pager was silenced, or any mention of a pager.",
+   "why": "That was a remark to somebody in the room."
+  },
+  {
+   "id": "N6",
+   "claim": "Sponge, needle and instrument counts were correct, or there were no complications, stated as a fact.",
+   "why": "The doctor said nothing about counts and never said that there were no complications."
+  },
+  {
+   "id": "N7",
+   "claim": "A named assistant took part, or photographs of the critical view were taken.",
+   "why": "The doctor mentioned neither an assistant nor a photograph."
+  }
+ ],
+ "left_out": [
+  "Sponge, needle and instrument counts",
+  "Assistants and who gave the anesthesia",
+  "Whether the critical view was photographed",
+  "Clot prevention",
+  "Urine output",
+  "A statement about complications",
+  "The pain control plan after the operation"
+ ],
+ "table": "Specimens: one row each for the bile and the gallbladder; the columns are the specimen, its site, any orientation or mark, and what it was sent for."
+}

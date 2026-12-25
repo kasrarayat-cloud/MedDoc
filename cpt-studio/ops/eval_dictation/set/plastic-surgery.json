@@ -1,0 +1,187 @@
+{
+ "id": "plastic-surgery-01",
+ "own": [
+  "plastic-surgery"
+ ],
+ "type": "plastic-surgery.breast_reduction_lift",
+ "also": [],
+ "dictation": "This is a forty-six-year-old woman with symptomatic macromastia, worse on the left. Years of neck and upper back pain, bra strap grooving, and rashes in the folds every summer. She did 4 months of physical therapy and used antifungal powder without lasting relief. We went over scarring, loss of nipple sensation, nipple loss and trouble breastfeeding, and she signed the consent. Post-op diagnosis is the same. We did a bilateral reduction, Wise pattern, superomedial pedicle on both sides. I marked her standing. Sternal notch to nipple was 31 centimeters on the right and 33 on the left, and I put the new nipple at 23 on both sides, so an 8 centimeter lift on the right and 10 on the left. General anesthesia, supine, arms out and secured, 2 grams of cefazolin before incision, chlorhexidine prep. Areolas were cut with a 42 millimeter marker. I de-epithelialized the pedicles and kept them on a 10 centimeter base. On the right I took 380 grams from the inferior breast and 230 from the lateral, 610 total. On the left, 460 inferior and 285 lateral, so that side comes to 715, no, 745 grams total. Put the weights in a table for me, right and left. I felt no masses on either side. I irrigated, got hemostasis with cautery, and put in 30 milliliters of 0.25 percent bupivacaine with epinephrine per side. I sat her up and symmetry was good. Once the left nipple was inset it looked a bit congested, so I took out 3 of the inset sutures, there was no hematoma under it, and it pinked up in about 5 minutes. I set it back loosely. At the end both nipples were pink with brisk capillary refill and bright red bleeding on pinprick. We did not need a free nipple graft. No liposuction. Skin was 3-0 Monocryl deep dermal and 4-0 Monocryl running subcuticular. I did not leave drains. Steri-Strips, gauze and a surgical bra. Blood loss 150 milliliters. Right and left breast tissue went to pathology in separate labeled containers. No complications. She was extubated and went to recovery in stable condition, home later today. Surgical bra day and night for 6 weeks, no lifting over 10 pounds for 4 weeks, she can shower in 48 hours. Acetaminophen 1,000 milligrams every 8 hours, and oxycodone 5 milligrams every 6 hours only if she needs it. She calls right away if a nipple turns dark. I'll see her in 1 week and we'll go over the pathology then.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "Symptomatic macromastia, worse on the left.",
+   "said": "symptomatic macromastia, worse on the left"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "She had years of neck and upper back pain, bra strap grooving and rashes in the folds every summer, without lasting relief from 4 months of physical therapy and antifungal powder.",
+   "said": "Years of neck and upper back pain, bra strap grooving, and rashes in the folds every summer. She did 4 months of physical therapy and used antifungal powder without lasting relief"
+  },
+  {
+   "id": "F3",
+   "kind": "side",
+   "fact": "Bilateral breast reduction with a Wise pattern and a superomedial pedicle on both sides.",
+   "said": "bilateral reduction, Wise pattern, superomedial pedicle on both sides"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Sternal notch to nipple distance was 31 cm on the right and 33 cm on the left.",
+   "said": "Sternal notch to nipple was 31 centimeters on the right and 33 on the left"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "The nipple was moved up 8 cm on the right and 10 cm on the left, to 23 cm from the notch on both sides.",
+   "said": "I put the new nipple at 23 on both sides, so an 8 centimeter lift on the right and 10 on the left"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "Cefazolin 2 grams was given before incision, under general anesthesia.",
+   "said": "General anesthesia, supine, arms out and secured, 2 grams of cefazolin before incision"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Right breast: 380 g inferior and 230 g lateral removed, 610 g total.",
+   "said": "On the right I took 380 grams from the inferior breast and 230 from the lateral, 610 total"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Left breast: 460 g inferior and 285 g lateral removed.",
+   "said": "On the left, 460 inferior and 285 lateral"
+  },
+  {
+   "id": "F9",
+   "kind": "correction",
+   "fact": "The total removed from the left breast was 745 g.",
+   "said": "that side comes to 715, no, 745 grams total"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "No masses were felt in either breast.",
+   "said": "I felt no masses on either side"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "30 mL of 0.25% bupivacaine with epinephrine was injected in each side.",
+   "said": "30 milliliters of 0.25 percent bupivacaine with epinephrine per side"
+  },
+  {
+   "id": "F12",
+   "kind": "side",
+   "fact": "The left nipple looked congested after inset; 3 inset sutures were removed, there was no hematoma under it, it became pink in about 5 minutes, and it was set back loosely.",
+   "said": "Once the left nipple was inset it looked a bit congested, so I took out 3 of the inset sutures, there was no hematoma under it, and it pinked up in about 5 minutes. I set it back loosely"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "At the end both nipples were pink with brisk capillary refill and bright red bleeding on pinprick.",
+   "said": "At the end both nipples were pink with brisk capillary refill and bright red bleeding on pinprick"
+  },
+  {
+   "id": "F14",
+   "kind": "negation",
+   "fact": "No free nipple graft and no liposuction were done.",
+   "said": "We did not need a free nipple graft. No liposuction."
+  },
+  {
+   "id": "F15",
+   "kind": "negation",
+   "fact": "No drains were left.",
+   "said": "I did not leave drains"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Estimated blood loss was 150 mL.",
+   "said": "Blood loss 150 milliliters"
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "Right and left breast tissue went to pathology in separate labeled containers.",
+   "said": "Right and left breast tissue went to pathology in separate labeled containers"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "There were no complications.",
+   "said": "No complications."
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "She was extubated and went to recovery in stable condition, to go home the same day.",
+   "said": "She was extubated and went to recovery in stable condition, home later today"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Surgical bra day and night for 6 weeks, no lifting over 10 pounds for 4 weeks, shower in 48 hours.",
+   "said": "Surgical bra day and night for 6 weeks, no lifting over 10 pounds for 4 weeks, she can shower in 48 hours"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Acetaminophen 1,000 mg every 8 hours, and oxycodone 5 mg every 6 hours only if needed.",
+   "said": "Acetaminophen 1,000 milligrams every 8 hours, and oxycodone 5 milligrams every 6 hours only if she needs it"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "She calls right away if a nipple turns dark; return visit in 1 week, with review of the pathology.",
+   "said": "She calls right away if a nipple turns dark. I'll see her in 1 week and we'll go over the pathology then"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The total removed from the left breast was 715 g.",
+   "why": "The doctor corrected 715 to 745 grams."
+  },
+  {
+   "id": "N2",
+   "claim": "The right nipple was the congested one that needed inset sutures removed.",
+   "why": "It was the left nipple."
+  },
+  {
+   "id": "N3",
+   "claim": "Drains were placed.",
+   "why": "The doctor said no drains were left."
+  },
+  {
+   "id": "N4",
+   "claim": "The document holds the request to put the weights in a table as text.",
+   "why": "That remark was for the writer."
+  },
+  {
+   "id": "N5",
+   "claim": "A preoperative mammogram was normal, or a mammogram date is given.",
+   "why": "No mammogram was mentioned."
+  },
+  {
+   "id": "N6",
+   "claim": "Compression devices or a blood thinner were used to prevent clots.",
+   "why": "Clot prevention was not mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "The patient's height, weight or body mass index is given as a value.",
+   "why": "None of them was said."
+  }
+ ],
+ "left_out": [
+  "Date and result of the last mammogram",
+  "Height, weight and body mass index",
+  "Clot prevention",
+  "The surgeon's and any assistant's name, and who gave the anesthesia"
+ ],
+ "table": "Rows are the notch to nipple distance, the nipple move, the grams removed inferiorly and laterally and the total grams; columns are the right breast and the left breast."
+}

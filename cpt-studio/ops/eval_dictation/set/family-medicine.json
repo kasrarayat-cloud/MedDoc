@@ -1,0 +1,188 @@
+{
+ "id": "family-medicine-01",
+ "own": [
+  "family-medicine"
+ ],
+ "type": "family-medicine.chronic_follow_up",
+ "also": [],
+ "dictation": "This sixty-one-year-old man is back for his diabetes, blood pressure and cholesterol. Last seen three months ago. He feels well. He takes his pills every morning, says he misses the evening metformin maybe twice a week. No low sugars, no chest pain, no swelling in the legs. He's been checking his pressure at home, and he brought me three from this month: December 3rd it was 148 over 86, December 10th 144 over 84, and December 17th 150 over 88. Put those in a little table for me please. Medicines, all by mouth: metformin 1000 milligrams twice a day, lisinopril 40 milligrams once a day, and atorvastatin 20, no, 40 milligrams at bedtime. He's walking about 20 minutes, four days a week, and he admits the evening snacking is back. Today weight is 212 pounds, blood pressure 146 over 88, and I repeated it myself after five minutes sitting, 142 over 84. Lungs are clear. Heart regular, no murmur. No edema. Feet: skin is intact, no ulcers, pulses 2 plus in both feet. Monofilament is reduced at the left great toe, normal everywhere else on both feet, and that's new. Labs from last week: A1c 7.9 percent, it was 7.2 in June. LDL 64. Creatinine 0.9, eGFR 97, potassium 4.4. Urine albumin to creatinine ratio is 52 milligrams per gram, first time it's been high. So, type 2 diabetes, not at goal, we want him under 7, and now with early loss of feeling in that left great toe. I'm starting empagliflozin 10 milligrams once every morning, and we keep the metformin where it is. I told him about genital yeast infections and to hold the empagliflozin if he's vomiting or can't eat or drink. Hypertension, above goal, both here and at home. He's already on the full lisinopril dose, so I'm adding amlodipine 5 milligrams once a day. Goal is under 130 over 80. Cholesterol is at goal, no change to the atorvastatin. The urine albumin, I'll repeat that in three months before I call it kidney disease. He's overdue for his eye exam, last one was over two years ago, so I'm referring him to ophthalmology for a dilated exam. He should look at his feet every day. Can somebody close that door, thanks. Keep up the home pressures and bring me the log. Basic metabolic panel in four weeks with a nurse blood pressure check, and I see him back in three months with a repeat A1c.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "table",
+   "fact": "Home blood pressure was 148/86 on December 3, 144/84 on December 10 and 150/88 on December 17.",
+   "said": "December 3rd it was 148 over 86, December 10th 144 over 84, and December 17th 150 over 88"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "He misses the evening metformin about twice a week.",
+   "said": "he misses the evening metformin maybe twice a week"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "He has had no low sugars, no chest pain and no leg swelling.",
+   "said": "No low sugars, no chest pain, no swelling in the legs"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Current medicine: metformin 1000 mg by mouth twice a day.",
+   "said": "Medicines, all by mouth: metformin 1000 milligrams twice a day"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Current medicine: lisinopril 40 mg by mouth once a day.",
+   "said": "lisinopril 40 milligrams once a day"
+  },
+  {
+   "id": "F6",
+   "kind": "correction",
+   "fact": "Current medicine: atorvastatin 40 mg by mouth at bedtime.",
+   "said": "atorvastatin 20, no, 40 milligrams at bedtime"
+  },
+  {
+   "id": "F7",
+   "kind": "number",
+   "fact": "Weight today is 212 pounds.",
+   "said": "weight is 212 pounds"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Blood pressure today was 146/88, and 142/84 on repeat after five minutes sitting.",
+   "said": "blood pressure 146 over 88, and I repeated it myself after five minutes sitting, 142 over 84"
+  },
+  {
+   "id": "F9",
+   "kind": "side",
+   "fact": "Monofilament sensation is reduced at the left great toe, a new finding, and normal elsewhere on both feet.",
+   "said": "Monofilament is reduced at the left great toe, normal everywhere else on both feet, and that's new"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "The skin of the feet is intact, with no ulcers, and pulses are 2+ in both feet.",
+   "said": "skin is intact, no ulcers, pulses 2 plus in both feet"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "A1c is 7.9 percent, up from 7.2 in June.",
+   "said": "A1c 7.9 percent, it was 7.2 in June"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "Cholesterol is at goal and atorvastatin is not changed.",
+   "said": "Cholesterol is at goal, no change to the atorvastatin"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "LDL is 64, creatinine 0.9, eGFR 97 and potassium 4.4.",
+   "said": "LDL 64. Creatinine 0.9, eGFR 97, potassium 4.4"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Urine albumin to creatinine ratio is 52 mg/g, high for the first time.",
+   "said": "Urine albumin to creatinine ratio is 52 milligrams per gram, first time it's been high"
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "Type 2 diabetes is not at goal; the A1c goal is under 7.",
+   "said": "type 2 diabetes, not at goal, we want him under 7"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Empagliflozin 10 mg once every morning is started, and metformin is kept unchanged.",
+   "said": "I'm starting empagliflozin 10 milligrams once every morning, and we keep the metformin where it is"
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "He was told about genital yeast infections and to hold empagliflozin if he is vomiting or cannot eat or drink.",
+   "said": "I told him about genital yeast infections and to hold the empagliflozin if he's vomiting or can't eat or drink"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Hypertension is above goal in the office and at home, and amlodipine 5 mg once a day is added.",
+   "said": "Hypertension, above goal, both here and at home. He's already on the full lisinopril dose, so I'm adding amlodipine 5 milligrams once a day"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "The blood pressure goal is under 130/80.",
+   "said": "Goal is under 130 over 80"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "The urine albumin will be repeated in three months before kidney disease is diagnosed.",
+   "said": "I'll repeat that in three months before I call it kidney disease"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "The eye exam is overdue, the last being over two years ago, and he is referred to ophthalmology for a dilated exam.",
+   "said": "He's overdue for his eye exam, last one was over two years ago, so I'm referring him to ophthalmology for a dilated exam"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "A basic metabolic panel and a nurse blood pressure check are due in four weeks, and the return visit with a repeat A1c is in three months.",
+   "said": "Basic metabolic panel in four weeks with a nurse blood pressure check, and I see him back in three months with a repeat A1c"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Atorvastatin dose is 20 mg.",
+   "why": "The doctor corrected 20 to 40 milligrams."
+  },
+  {
+   "id": "N2",
+   "claim": "Monofilament sensation is reduced at the right great toe, or in both feet.",
+   "why": "Only the left great toe was reduced; everywhere else on both feet was normal."
+  },
+  {
+   "id": "N3",
+   "claim": "The patient has chronic kidney disease or diabetic kidney disease as an established diagnosis.",
+   "why": "The doctor will repeat the urine albumin before calling it kidney disease."
+  },
+  {
+   "id": "N4",
+   "claim": "The patient has had low blood sugars.",
+   "why": "The doctor said no low sugars."
+  },
+  {
+   "id": "N5",
+   "claim": "The document mentions closing a door or the request to make a table.",
+   "why": "Those were remarks to the room and to the writer."
+  },
+  {
+   "id": "N6",
+   "claim": "The patient has no known drug allergies, or any named allergy.",
+   "why": "Allergies were never mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "The patient is a smoker, a former smoker or a non-smoker.",
+   "why": "Tobacco was never mentioned."
+  }
+ ],
+ "left_out": [
+  "Allergies",
+  "Tobacco and alcohol use",
+  "Heart rate, temperature and other vital signs beyond weight and blood pressure",
+  "Vaccines and cancer screening",
+  "Total time of the visit"
+ ],
+ "table": "Home blood pressure: one row for each of the three dates in December, with columns for the date, the reading and its value; the medicines, vital signs and laboratory results may also stand in tables."
+}

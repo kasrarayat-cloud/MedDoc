@@ -1,0 +1,188 @@
+{
+ "id": "pulmonology-critical-care-01",
+ "own": [
+  "pulmonology-critical-care"
+ ],
+ "type": "pulmonology-critical-care.pulmonary_function_test",
+ "also": [],
+ "dictation": "Okay, reading the lung function on this sixty-two-year-old woman, sent for worsening exertional breathlessness with known COPD. Ex-smoker, 38 pack-years. Effort was good, three acceptable blows, FEV1 and FVC both grade A. One caveat, she did not hold her tiotropium, she took it this morning, so the bronchodilator part has to be read with that in mind. FEV1 before was 1.32 liters, that's 54 percent predicted, z-score minus 2.9. FVC 2.71 liters, 87 percent, that's normal. Ratio 0.49, and the lower limit for her is 0.67, so clearly obstructed. After 4 puffs of albuterol, 360 micrograms, the FEV1 came up to 1.45 and the FVC to 2.85. So 130 milliliters on the FEV1, about 5 percent of her predicted, which is not a significant response. Volumes were done in the body box. Total lung capacity 6.02 liters, 116 percent, still within normal limits. Residual volume 3.51, no, 3.15 liters, 158 percent, above the upper limit of normal. FRC 3.92, 140 percent, also high. RV to TLC ratio 52 percent. So there's gas trapping, and there is no restriction. Diffusion, corrected for a hemoglobin of 12.9, is 10.8 milliliters per minute per millimeter of mercury, 53 percent predicted, z-score minus 3.1. Alveolar volume 4.30 liters, KCO 2.51, which is 61 percent. Can you put all those numbers in tables for me, please, not in a paragraph. Compared with March 2024, FEV1 was 1.46 then, so she's lost 140 milliliters, and the diffusion was 12.6, so that's down as well. We did not do muscle pressures today. So, bottom line. Moderate airflow obstruction, no significant bronchodilator response, though she was on her tiotropium. Gas trapping with a normal total lung capacity. Moderately reduced gas transfer, and with the low KCO that fits with emphysema, but it doesn't rule out pulmonary vascular disease, so correlate clinically. Both FEV1 and diffusion lower than in 2024. I'd suggest a 6-minute walk with oximetry to look for desaturation, and an alpha-1 antitrypsin level if she's never had one. If the breathlessness seems out of proportion, get an echo. Repeat full lung function in 12 months.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The test was done for worsening exertional breathlessness in a 62-year-old woman with known COPD.",
+   "said": "this sixty-two-year-old woman, sent for worsening exertional breathlessness with known COPD"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "She is an ex-smoker with 38 pack-years.",
+   "said": "Ex-smoker, 38 pack-years"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Effort was good, with three acceptable blows and grade A for both FEV1 and FVC.",
+   "said": "Effort was good, three acceptable blows, FEV1 and FVC both grade A"
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "Tiotropium was not held; she took it on the morning of the test, which limits the reading of the bronchodilator response.",
+   "said": "she did not hold her tiotropium, she took it this morning, so the bronchodilator part has to be read with that in mind"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "FEV1 before bronchodilator was 1.32 L, 54% predicted, z-score -2.9.",
+   "said": "FEV1 before was 1.32 liters, that's 54 percent predicted, z-score minus 2.9"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "FVC before bronchodilator was 2.71 L, 87% predicted, normal.",
+   "said": "FVC 2.71 liters, 87 percent, that's normal"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "The FEV1/FVC ratio before bronchodilator was 0.49, against a lower limit of normal of 0.67.",
+   "said": "Ratio 0.49, and the lower limit for her is 0.67"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "The bronchodilator was albuterol, 4 puffs, 360 micrograms.",
+   "said": "After 4 puffs of albuterol, 360 micrograms"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "After bronchodilator FEV1 was 1.45 L and FVC 2.85 L.",
+   "said": "the FEV1 came up to 1.45 and the FVC to 2.85"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "The FEV1 rose by 130 mL, about 5% of predicted, which is not a significant bronchodilator response.",
+   "said": "130 milliliters on the FEV1, about 5 percent of her predicted, which is not a significant response"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Total lung capacity, measured in the body box (plethysmography), was 6.02 L, 116% predicted, within normal limits.",
+   "said": "Volumes were done in the body box. Total lung capacity 6.02 liters, 116 percent, still within normal limits"
+  },
+  {
+   "id": "F12",
+   "kind": "correction",
+   "fact": "Residual volume was 3.15 L, 158% predicted, above the upper limit of normal.",
+   "said": "Residual volume 3.51, no, 3.15 liters, 158 percent, above the upper limit of normal"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "FRC was 3.92 L, 140% predicted, high; the RV/TLC ratio was 52%.",
+   "said": "FRC 3.92, 140 percent, also high. RV to TLC ratio 52 percent"
+  },
+  {
+   "id": "F14",
+   "kind": "negation",
+   "fact": "There is gas trapping and no restriction.",
+   "said": "there's gas trapping, and there is no restriction"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Diffusing capacity, corrected for a hemoglobin of 12.9, was 10.8 mL/min/mmHg, 53% predicted, z-score -3.1.",
+   "said": "corrected for a hemoglobin of 12.9, is 10.8 milliliters per minute per millimeter of mercury, 53 percent predicted, z-score minus 3.1"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "Alveolar volume was 4.30 L and KCO 2.51, 61% predicted.",
+   "said": "Alveolar volume 4.30 liters, KCO 2.51, which is 61 percent"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "In March 2024 FEV1 was 1.46 L and diffusing capacity 12.6; FEV1 has fallen by 140 mL and diffusing capacity is also lower.",
+   "said": "Compared with March 2024, FEV1 was 1.46 then, so she's lost 140 milliliters, and the diffusion was 12.6, so that's down as well"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "Respiratory muscle pressures were not measured.",
+   "said": "We did not do muscle pressures today"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The conclusion is moderate airflow obstruction.",
+   "said": "Moderate airflow obstruction"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Gas transfer is moderately reduced; with the low KCO this fits with emphysema but does not rule out pulmonary vascular disease, and clinical correlation is advised.",
+   "said": "Moderately reduced gas transfer, and with the low KCO that fits with emphysema, but it doesn't rule out pulmonary vascular disease, so correlate clinically"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "A 6-minute walk with oximetry is suggested, and an alpha-1 antitrypsin level if she has never had one.",
+   "said": "a 6-minute walk with oximetry to look for desaturation, and an alpha-1 antitrypsin level if she's never had one"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "An echo is advised if the breathlessness seems out of proportion, and full lung function is to be repeated in 12 months.",
+   "said": "If the breathlessness seems out of proportion, get an echo. Repeat full lung function in 12 months"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Residual volume was 3.51 L.",
+   "why": "The doctor corrected 3.51 to 3.15 liters."
+  },
+  {
+   "id": "N2",
+   "claim": "There is a significant bronchodilator response.",
+   "why": "The doctor said the response is not significant."
+  },
+  {
+   "id": "N3",
+   "claim": "Tiotropium or other bronchodilators were held before the test.",
+   "why": "The doctor said she did not hold her tiotropium and took it this morning."
+  },
+  {
+   "id": "N4",
+   "claim": "There is a restrictive or mixed pattern.",
+   "why": "The doctor said there is no restriction and the total lung capacity is normal."
+  },
+  {
+   "id": "N5",
+   "claim": "The report carries the request to put the numbers in tables and not in a paragraph.",
+   "why": "That was a remark to the writer, not part of the report."
+  },
+  {
+   "id": "N6",
+   "claim": "The report names a reference set, such as GLI or NHANES III, as the one used.",
+   "why": "No reference equations were mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "The report gives a height, a weight or a body mass index.",
+   "why": "None of them was said."
+  }
+ ],
+ "left_out": [
+  "The reference equations used",
+  "Height and weight",
+  "The quality grade of the lung volume and diffusing capacity tests",
+  "The FVC from March 2024",
+  "Z-scores for FVC and the lung volumes, and the numeric limits of normal other than for the ratio"
+ ],
+ "table": "Tables of the results: one row per measurement (spirometry, lung volumes, diffusing capacity), with columns for the value before, percent predicted, z-score, limit of normal, and the value after bronchodilator and its change where given; and a trend table with one row per date and columns for FEV1, FVC and diffusing capacity."
+}

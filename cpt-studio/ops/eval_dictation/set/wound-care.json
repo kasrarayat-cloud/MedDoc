@@ -1,0 +1,49 @@
+{
+ "id": "wound-care-01",
+ "own": ["wound-care"],
+ "type": "wound-care.wound_debridement",
+ "also": [],
+ "dictation": "Okay, this is a sixty-three-year-old woman with type 2 diabetes and neuropathy, here in clinic with two wounds that both needed cleaning up today. First one is the neuropathic ulcer on the bottom of the left foot under the first metatarsal head. Thick callus all around it and about 40 percent slough in the base, and it is not going to close with that sitting there. Second is the venous ulcer on the right lateral lower leg, covered in yellow slough and biofilm. Foot measured 3.2 by 2.4 by 0.4 centimeters going in. Leg was 4 by 2.5 by 0.1. The foot is insensate so I didn't inject anything there. On the leg we put topical 4 percent lidocaine for 10, no, 15 minutes, and she rated the pain 2 out of 10 during the scraping. Hang on, can somebody grab that door please. Okay. So the foot, number 15 blade and forceps, I pared the callus back flat and cut out the slough and the dead fat, down into subcutaneous tissue until I had healthy bleeding. Did the whole surface, about 9.5 square centimeters. It's 3.5 by 2.7 by 0.6 now. Base is red and granular, it does not probe to bone, and there's no tendon showing. No pus, no undermining. The leg I did with a 5 millimeter curette, just slough and biofilm, stayed in the dermis, didn't go into fat. That was the full 10 square centimeters, and length and width are the same after, depth is 0.2. Both rinsed with normal saline. The foot oozed a bit and stopped with direct pressure, didn't need silver nitrate. Blood loss about 5 milliliters for the two together. I didn't send a culture, neither one looks infected, and no antibiotics. Dressings, silver hydrofiber and dry gauze on the foot, and she goes back into her removable knee-high walker boot on that side. Calcium alginate on the leg with a two-layer compression wrap over it. Her ankle brachial index on the right was 0.98 last month so she's fine to wrap. I'm holding off on a total contact cast for the left while the right leg is wrapped, I don't want her falling. Home health changes the foot dressing every other day, and the wrap stays on till I see her. Back in 1 week, and I expect to debride the foot again then because the callus builds right back up.",
+ "facts": [
+  {"id": "F1", "kind": "side", "fact": "The first wound is a neuropathic ulcer on the plantar left foot under the first metatarsal head, in a woman with type 2 diabetes and neuropathy.", "said": "type 2 diabetes and neuropathy, here in clinic with two wounds that both needed cleaning up today. First one is the neuropathic ulcer on the bottom of the left foot under the first metatarsal head"},
+  {"id": "F2", "kind": "side", "fact": "The second wound is a venous ulcer on the right lateral lower leg.", "said": "venous ulcer on the right lateral lower leg"},
+  {"id": "F3", "kind": "number", "fact": "Before debridement the foot ulcer had surrounding thick callus and about 40 percent slough in the base.", "said": "Thick callus all around it and about 40 percent slough in the base"},
+  {"id": "F4", "kind": "table", "fact": "The left foot ulcer measured 3.2 by 2.4 by 0.4 centimeters before debridement.", "said": "Foot measured 3.2 by 2.4 by 0.4 centimeters going in"},
+  {"id": "F5", "kind": "table", "fact": "The right leg ulcer measured 4 by 2.5 by 0.1 centimeters before debridement.", "said": "Leg was 4 by 2.5 by 0.1"},
+  {"id": "F6", "kind": "correction", "fact": "Topical 4 percent lidocaine was applied to the right leg ulcer for 15 minutes.", "said": "topical 4 percent lidocaine for 10, no, 15 minutes"},
+  {"id": "F7", "kind": "negation", "fact": "No anesthetic was injected at the left foot, which is insensate.", "said": "The foot is insensate so I didn't inject anything there"},
+  {"id": "F8", "kind": "plain", "fact": "The foot ulcer was debrided with a number 15 blade and forceps, removing callus, slough and dead fat, down into subcutaneous tissue until there was healthy bleeding.", "said": "number 15 blade and forceps, I pared the callus back flat and cut out the slough and the dead fat, down into subcutaneous tissue until I had healthy bleeding"},
+  {"id": "F9", "kind": "table", "fact": "The area debrided on the left foot was about 9.5 square centimeters, the whole surface.", "said": "Did the whole surface, about 9.5 square centimeters"},
+  {"id": "F10", "kind": "table", "fact": "The left foot ulcer measured 3.5 by 2.7 by 0.6 centimeters after debridement.", "said": "It's 3.5 by 2.7 by 0.6 now"},
+  {"id": "F11", "kind": "negation", "fact": "The foot ulcer does not probe to bone and has no exposed tendon, no pus and no undermining.", "said": "it does not probe to bone, and there's no tendon showing. No pus, no undermining"},
+  {"id": "F12", "kind": "plain", "fact": "The leg ulcer was debrided with a 5 millimeter curette, removing slough and biofilm only, no deeper than the dermis.", "said": "The leg I did with a 5 millimeter curette, just slough and biofilm, stayed in the dermis, didn't go into fat"},
+  {"id": "F13", "kind": "number", "fact": "The patient rated the pain 2 out of 10 during the debridement of the right leg ulcer.", "said": "she rated the pain 2 out of 10 during the scraping"},
+  {"id": "F14", "kind": "table", "fact": "On the right leg 10 square centimeters were debrided, and afterward the ulcer had the same length and width (4 by 2.5 centimeters) and a depth of 0.2 centimeters.", "said": "That was the full 10 square centimeters, and length and width are the same after, depth is 0.2"},
+  {"id": "F15", "kind": "plain", "fact": "A total contact cast for the left foot is being held off while the right leg is wrapped, because of the risk of falling.", "said": "I'm holding off on a total contact cast for the left while the right leg is wrapped, I don't want her falling"},
+  {"id": "F16", "kind": "number", "fact": "Bleeding from the foot stopped with direct pressure, and blood loss was about 5 milliliters for both wounds together.", "said": "The foot oozed a bit and stopped with direct pressure, didn't need silver nitrate. Blood loss about 5 milliliters for the two together"},
+  {"id": "F17", "kind": "negation", "fact": "Neither wound looks infected; no culture was sent and no antibiotics are part of the plan.", "said": "I didn't send a culture, neither one looks infected, and no antibiotics"},
+  {"id": "F18", "kind": "side", "fact": "The left foot was dressed with silver hydrofiber and dry gauze and goes back into a removable knee-high walker boot.", "said": "silver hydrofiber and dry gauze on the foot, and she goes back into her removable knee-high walker boot on that side"},
+  {"id": "F19", "kind": "plain", "fact": "The right leg was dressed with calcium alginate under a two-layer compression wrap.", "said": "Calcium alginate on the leg with a two-layer compression wrap over it"},
+  {"id": "F20", "kind": "number", "fact": "The right ankle brachial index was 0.98 last month.", "said": "Her ankle brachial index on the right was 0.98 last month"},
+  {"id": "F21", "kind": "plain", "fact": "Home health changes the foot dressing every other day, and the leg wrap stays on until the next visit.", "said": "Home health changes the foot dressing every other day, and the wrap stays on till I see her"},
+  {"id": "F22", "kind": "number", "fact": "Return in 1 week, with repeat debridement of the foot expected because the callus builds back up.", "said": "Back in 1 week, and I expect to debride the foot again then because the callus builds right back up"}
+ ],
+ "must_not": [
+  {"id": "N1", "claim": "The topical lidocaine was left on for 10 minutes.", "why": "The doctor corrected 10 to 15 minutes."},
+  {"id": "N2", "claim": "The neuropathic foot ulcer is on the right foot, or the venous leg ulcer is on the left leg.", "why": "The foot ulcer is on the left and the leg ulcer is on the right."},
+  {"id": "N3", "claim": "The right leg ulcer was debrided into subcutaneous tissue.", "why": "The doctor stayed in the dermis on the leg and did not go into fat; only the foot was taken into subcutaneous tissue."},
+  {"id": "N4", "claim": "A total contact cast was applied to the left foot.", "why": "The doctor is holding off on the cast while the right leg is wrapped."},
+  {"id": "N5", "claim": "Silver nitrate was used to stop the bleeding.", "why": "The doctor said it was not needed; direct pressure was enough."},
+  {"id": "N6", "claim": "Consent was obtained, a time-out was performed, or there were no complications.", "why": "The doctor said nothing about consent, a time-out or complications."},
+  {"id": "N7", "claim": "Somebody was asked to get the door.", "why": "That was a remark to the room and not part of the record."}
+ ],
+ "left_out": [
+  "The consent discussion and the time-out",
+  "Any statement about complications",
+  "Who assisted",
+  "Pulses or any circulation result for the left foot",
+  "How long each wound has been open",
+  "Hemoglobin A1c or a recent glucose"
+ ],
+ "table": "One row for each wound (left plantar foot ulcer, right lateral lower leg ulcer); the columns are size before, size after, area debrided and deepest tissue removed."
+}

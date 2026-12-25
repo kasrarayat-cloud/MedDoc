@@ -1,0 +1,187 @@
+{
+ "id": "addiction-medicine-01",
+ "own": [
+  "addiction-medicine"
+ ],
+ "type": "addiction-medicine.buprenorphine_start",
+ "also": [],
+ "dictation": "This is a 36-year-old man here this morning to get started on buprenorphine. Severe opioid use disorder. He's been smoking fentanyl, about 1 gram a day for the last 2 years. He injected in the past, nothing by needle in over a year. Last use was 1 p.m. yesterday, so about 20 hours before his first dose. No methadone. He picked buprenorphine because he can't get to a methadone clinic every day. No alcohol, no benzodiazepines. Urine this morning was positive for fentanyl, negative for methadone and benzodiazepines. Before we gave anything he was yawning, sweaty, gooseflesh on both arms, pupils about 6 millimeters, restless but wide awake, not sedated. Blood pressure 142 over 88, pulse 104. Old track marks on the left forearm, no abscess. We did a standard start here in the office with the buprenorphine-naloxone film under the tongue. At 9:20 his COWS was 12, sorry, 14, and he got 4 milligrams. At 10:20 he was down to 11, still achy, sweating less, and we gave another 4. At 11:30 the COWS was 6, he said he felt almost normal, and he got a third 4 milligrams. Last check at 12:30, COWS of 3, comfortable, alert, no dose then. So 12 milligrams total in the office. At no point did he get worse after a dose, no precipitated withdrawal. Put those times and scores in a table for me. For home, he has the 8-2 films. Tonight he can take half a film, 4 milligrams, if the cravings or withdrawal come back, and that's a max of 16 for today. Starting tomorrow, Wednesday, it's 2 films, 16 milligrams, once every morning. I prescribed 7 films, which gets him through Friday morning. For comfort, clonidine 0.1 milligrams by mouth every 6 hours as needed for sweats and restlessness, skip it if he's lightheaded. Ondansetron 4 milligrams every 8 hours as needed for nausea. He went home with a naloxone nasal spray, 4 milligrams, two-pack, and his girlfriend was shown how to use it. Films stay in a lock box, there's a toddler at home. I told him let the film dissolve completely, don't swallow it, nothing to eat or drink until it's gone, and stay away from alcohol and sedatives. Our nurse will call him tomorrow afternoon, and I see him back Friday at 10 a.m. He calls us sooner if he's vomiting and can't keep up with the doses, or if he uses again. Girlfriend calls 911 if he's hard to wake up or breathing slowly.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The diagnosis is severe opioid use disorder.",
+   "said": "Severe opioid use disorder."
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Before the start he smoked about 1 gram of fentanyl a day for the last 2 years.",
+   "said": "smoking fentanyl, about 1 gram a day for the last 2 years"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "Last opioid use was at 1 p.m. the day before, about 20 hours before the first dose.",
+   "said": "Last use was 1 p.m. yesterday, so about 20 hours before his first dose"
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "He has not been using methadone, alcohol or benzodiazepines.",
+   "said": "No methadone. He picked buprenorphine because he can't get to a methadone clinic every day. No alcohol, no benzodiazepines."
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "The urine test was positive for fentanyl and negative for methadone and benzodiazepines.",
+   "said": "Urine this morning was positive for fentanyl, negative for methadone and benzodiazepines"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "Before the first dose blood pressure was 142/88 and pulse 104.",
+   "said": "Blood pressure 142 over 88, pulse 104"
+  },
+  {
+   "id": "F7",
+   "kind": "side",
+   "fact": "There are old track marks on the left forearm, without abscess.",
+   "said": "Old track marks on the left forearm, no abscess"
+  },
+  {
+   "id": "F8",
+   "kind": "plain",
+   "fact": "It was a standard start in the office with sublingual buprenorphine-naloxone film.",
+   "said": "We did a standard start here in the office with the buprenorphine-naloxone film under the tongue"
+  },
+  {
+   "id": "F9",
+   "kind": "correction",
+   "fact": "At 9:20, before the first dose, the COWS score was 14, and the first 4 mg was given.",
+   "said": "At 9:20 his COWS was 12, sorry, 14, and he got 4 milligrams"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "At 10:20 the COWS score was 11 and a second 4 mg was given.",
+   "said": "At 10:20 he was down to 11, still achy, sweating less, and we gave another 4"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "At 11:30 the COWS score was 6 and a third 4 mg was given.",
+   "said": "At 11:30 the COWS was 6, he said he felt almost normal, and he got a third 4 milligrams"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "At 12:30 the COWS score was 3 and no dose was given.",
+   "said": "Last check at 12:30, COWS of 3, comfortable, alert, no dose then"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "The total dose given in the office was 12 mg.",
+   "said": "12 milligrams total in the office"
+  },
+  {
+   "id": "F14",
+   "kind": "negation",
+   "fact": "There was no precipitated withdrawal.",
+   "said": "At no point did he get worse after a dose, no precipitated withdrawal"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Tonight he may take half an 8-2 film, 4 mg, if cravings or withdrawal return, to a maximum of 16 mg today.",
+   "said": "Tonight he can take half a film, 4 milligrams, if the cravings or withdrawal come back, and that's a max of 16 for today"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "From tomorrow, Wednesday, he takes 2 films, 16 mg, once every morning.",
+   "said": "Starting tomorrow, Wednesday, it's 2 films, 16 milligrams, once every morning"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "7 films were prescribed, to last through Friday morning.",
+   "said": "I prescribed 7 films, which gets him through Friday morning"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Clonidine 0.1 mg by mouth every 6 hours as needed for sweats and restlessness, skipped if lightheaded.",
+   "said": "clonidine 0.1 milligrams by mouth every 6 hours as needed for sweats and restlessness, skip it if he's lightheaded"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Ondansetron 4 mg every 8 hours as needed for nausea.",
+   "said": "Ondansetron 4 milligrams every 8 hours as needed for nausea"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "He went home with a two-pack of 4 mg naloxone nasal spray and his girlfriend was shown how to use it.",
+   "said": "He went home with a naloxone nasal spray, 4 milligrams, two-pack, and his girlfriend was shown how to use it"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "The films are to be kept in a lock box because there is a toddler at home.",
+   "said": "Films stay in a lock box, there's a toddler at home"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "The nurse calls tomorrow afternoon and he is seen again Friday at 10 a.m.",
+   "said": "Our nurse will call him tomorrow afternoon, and I see him back Friday at 10 a.m."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The COWS score before the first dose was 12.",
+   "why": "The doctor corrected 12 to 14."
+  },
+  {
+   "id": "N2",
+   "claim": "The track marks are on the right forearm.",
+   "why": "The doctor said the left forearm."
+  },
+  {
+   "id": "N3",
+   "claim": "Precipitated withdrawal occurred after a dose.",
+   "why": "The doctor said he never got worse after a dose and had no precipitated withdrawal."
+  },
+  {
+   "id": "N4",
+   "claim": "The document holds the request to put the times and scores in a table.",
+   "why": "That was a remark to the writer."
+  },
+  {
+   "id": "N5",
+   "claim": "The state prescription monitoring record was checked.",
+   "why": "The doctor did not mention any such check."
+  },
+  {
+   "id": "N6",
+   "claim": "Risks, benefits and alternatives were discussed and the patient gave consent.",
+   "why": "The doctor did not mention a consent discussion."
+  },
+  {
+   "id": "N7",
+   "claim": "Fentanyl test strips or syringe services were given or discussed.",
+   "why": "The only harm reduction measures dictated are naloxone and the lock box."
+  }
+ ],
+ "left_out": [
+  "Whether the state prescription monitoring record was checked",
+  "The consent discussion: risks, benefits and alternatives",
+  "Hepatitis, HIV or liver test results",
+  "Test strips, syringe services and vaccines"
+ ],
+ "table": "One row for each check at 9:20, 10:20, 11:30 and 12:30; the columns are time, COWS score, dose given, route and response."
+}

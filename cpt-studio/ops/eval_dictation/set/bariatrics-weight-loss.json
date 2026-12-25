@@ -1,0 +1,188 @@
+{
+ "id": "bariatrics-weight-loss-01",
+ "own": [
+  "bariatrics-weight-loss"
+ ],
+ "type": "bariatrics-weight-loss.sleeve_gastrectomy",
+ "also": [],
+ "dictation": "This is the lap sleeve from this morning. Forty-seven-year-old woman, BMI 43.6, weight 268 pounds on the day of surgery, with type 2 diabetes and obstructive sleep apnea on CPAP. She did a six-month supervised diet program and couldn't keep the weight off. We went over bleeding, leak, stricture, reflux and clots, and she wanted to go ahead. Pre-op and post-op diagnosis are the same, severe obesity with those two conditions. General endotracheal anesthesia. Supine, split leg, time-out done. I got in with a 5 millimeter optical trocar in the left upper quadrant, insufflated to 15 millimeters of mercury, then put in the rest of the ports, including a 15 millimeter port on the right side of the abdomen for the stapler. Nathanson retractor for the left lobe of the liver. The liver was big and fatty but it lifted fine, no nodularity. No adhesions. I looked at the hiatus from the front and there was no hiatal hernia, so nothing to repair there. Took down the greater curve with the ultrasonic shears, starting 5 centimeters from the pylorus and going all the way up to the angle of His, short gastrics included. Anesthesia passed the bougie, a 36, no, 40 French, down along the lesser curve. Then stapled up alongside it from that same 5 centimeter mark, all 60 millimeter loads, two black ones at the antrum and then four purple, every one with bioabsorbable buttress on it. Stayed wide at the incisura and came off about 1 centimeter lateral to the GE junction. Hang on, can somebody turn that music down? Thanks. One spot was oozing about the middle of the staple line and I put two clips on it, dry after that. Bougie out, then I scoped her myself. Sleeve under saline, insufflated, no bubbles, and the scope went through the incisura easily, no narrowing and no bleeding inside. Stomach came out through the 15 port and went to pathology. I closed that port's fascia with a 0 Vicryl on a suture passer. 30 milliliters of 0.25 percent plain bupivacaine in the port sites. Blood loss 20 milliliters. No drain. No complications. Extubated in the room and went to recovery stable. For the floor, bariatric clear liquids tonight if she's not nauseated, enoxaparin 40 milligrams under the skin every 12 hours with the first dose tonight, pantoprazole 40 milligrams a day, ondansetron 4 milligrams IV every 6 hours as needed. CPAP whenever she sleeps. No routine swallow study tomorrow, only if she's tachycardic or has a fever.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "number",
+   "fact": "BMI was 43.6 and weight on the day of surgery 268 pounds.",
+   "said": "BMI 43.6, weight 268 pounds on the day of surgery"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "She has type 2 diabetes and obstructive sleep apnea treated with CPAP.",
+   "said": "type 2 diabetes and obstructive sleep apnea on CPAP"
+  },
+  {
+   "id": "F3",
+   "kind": "side",
+   "fact": "A 15 mm port was placed on the right side of the abdomen for the stapler.",
+   "said": "a 15 millimeter port on the right side of the abdomen for the stapler"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The liver was large and fatty, without nodularity.",
+   "said": "The liver was big and fatty but it lifted fine, no nodularity"
+  },
+  {
+   "id": "F5",
+   "kind": "negation",
+   "fact": "The hiatus was inspected and there was no hiatal hernia; no repair was done.",
+   "said": "there was no hiatal hernia, so nothing to repair there"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Division of the greater curve and the stapling both began 5 cm from the pylorus.",
+   "said": "stapled up alongside it from that same 5 centimeter mark"
+  },
+  {
+   "id": "F7",
+   "kind": "correction",
+   "fact": "The sizing tube (bougie) was 40 French.",
+   "said": "a 36, no, 40 French"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Six 60 mm stapler loads were used, two black at the antrum and then four purple, every one with bioabsorbable buttress reinforcement.",
+   "said": "all 60 millimeter loads, two black ones at the antrum and then four purple, every one with bioabsorbable buttress on it"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "The staple line ended about 1 cm lateral to the gastroesophageal junction.",
+   "said": "came off about 1 centimeter lateral to the GE junction"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "Oozing at about the middle of the staple line was controlled with two clips.",
+   "said": "One spot was oozing about the middle of the staple line and I put two clips on it, dry after that"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "The leak test, by endoscopic insufflation with the sleeve under saline, showed no bubbles.",
+   "said": "Sleeve under saline, insufflated, no bubbles"
+  },
+  {
+   "id": "F12",
+   "kind": "negation",
+   "fact": "Endoscopy by the surgeon showed no narrowing and no bleeding inside the sleeve.",
+   "said": "no narrowing and no bleeding inside"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "The stomach was removed through the 15 mm port and sent to pathology.",
+   "said": "Stomach came out through the 15 port and went to pathology"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "30 mL of 0.25 percent plain bupivacaine was injected at the port sites.",
+   "said": "30 milliliters of 0.25 percent plain bupivacaine in the port sites"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Blood loss was 20 mL.",
+   "said": "Blood loss 20 milliliters"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "No drain was left and there were no complications.",
+   "said": "No drain. No complications."
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "She was extubated in the operating room and went to recovery in stable condition.",
+   "said": "Extubated in the room and went to recovery stable"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "Bariatric clear liquids tonight if she is not nauseated.",
+   "said": "bariatric clear liquids tonight if she's not nauseated"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Enoxaparin 40 mg subcutaneously every 12 hours, first dose tonight.",
+   "said": "enoxaparin 40 milligrams under the skin every 12 hours with the first dose tonight"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Pantoprazole 40 mg daily, and ondansetron 4 mg IV every 6 hours as needed.",
+   "said": "pantoprazole 40 milligrams a day, ondansetron 4 milligrams IV every 6 hours as needed"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "CPAP is to be used whenever she sleeps after surgery.",
+   "said": "CPAP whenever she sleeps"
+  },
+  {
+   "id": "F22",
+   "kind": "negation",
+   "fact": "No routine swallow study tomorrow; only if she has tachycardia or fever.",
+   "said": "No routine swallow study tomorrow, only if she's tachycardic or has a fever"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The bougie was 36 French.",
+   "why": "The doctor corrected 36 to 40 French."
+  },
+  {
+   "id": "N2",
+   "claim": "A hiatal hernia was found or repaired.",
+   "why": "The doctor said there was no hiatal hernia and nothing to repair."
+  },
+  {
+   "id": "N3",
+   "claim": "The 15 mm port was on the left side.",
+   "why": "The doctor said it was on the right side of the abdomen."
+  },
+  {
+   "id": "N4",
+   "claim": "A drain was left in place.",
+   "why": "The doctor said no drain."
+  },
+  {
+   "id": "N5",
+   "claim": "The request to turn the music down, in any form.",
+   "why": "It was said to somebody in the room."
+  },
+  {
+   "id": "N6",
+   "claim": "Sponge, needle and instrument counts were correct.",
+   "why": "The doctor did not mention counts."
+  },
+  {
+   "id": "N7",
+   "claim": "A named assistant, or tasks done by an assistant.",
+   "why": "The doctor named no assistant and no assistant's tasks."
+  }
+ ],
+ "left_out": [
+  "The calendar date of surgery and the start and end times",
+  "The assistant and what the assistant did",
+  "Sponge, needle and instrument counts",
+  "The lot number of the staple line reinforcement",
+  "The date of the follow-up visit"
+ ],
+ "table": "Sleeve details: one row for each detail (bougie size, distance from the pylorus, distance from the gastroesophageal junction, stapler loads, reinforcement, leak test), with the columns detail and value."
+}

@@ -1,0 +1,189 @@
+{
+ "id": "nutrition-dietetics-01",
+ "own": [
+  "nutrition-dietetics"
+ ],
+ "type": "nutrition-dietetics.enteral_nutrition_plan",
+ "also": [],
+ "dictation": "This is for the sixty-one-year-old man with the right tonsil cancer, week 4 of 7 of chemoradiation. His mouth and throat are too sore to eat, and he's gone from 69 kilos to 62 in 3 months, so about 10 percent. He had a PEG put in this morning, 20 French, left upper abdomen, the external bumper sits at 3.5 centimeters at the skin. Working on 62 kilos, energy 30 calories per kilo, that's 1,860 a day. Protein 1.3 grams per kilo, call it 81 grams. Fluid 30 mils per kilo, 1,860 mils. Formula is a standard 1.5 calorie per mil feed with fiber, in 250 mil cartons. At goal he gets 5 cartons a day, one at a time, by gravity through a syringe, over about 20 minutes each, at 7 in the morning, 10, 1, 4 and 7 in the evening. No pump and nothing overnight. That gives him 1,875 calories, 85 grams of protein and about 950 mils of water from the formula itself. Water flushes, 50, no, 60 mils before and 60 mils after every feed, so 600 a day, plus 150 mils on its own twice a day, at noon and at 9 at night. All in, about 1,850 mils of water. We build up over 3 days starting tomorrow, same five times. Day 1, 125 mils a feed. Day 2, 190. Day 3, the full 250. Only go up if there's no vomiting and his electrolytes are okay. Can you put the feeds and the build-up in tables, please. He is at risk of refeeding. Potassium, magnesium and phosphate were all normal this morning. Repeat them every morning for the first 3 days of feeding and replace anything low before we step up. Thiamine 100 milligrams once a day down the tube, first dose before the first feed, for 7 days. He's not diabetic. No protein powder needed. Medicines go in as liquids where we can, one at a time, never mixed into the formula, with 15 mils of water before and after each one. I haven't counted that water in the total. Sitting up at least 30 degrees for the feed and for an hour afterwards. We're not checking gastric residuals. If he vomits, stop that feed and call me. Weigh him twice a week, chart his bowels every day. I'll see him in clinic 1 week after he goes home. We start cutting cartons once he's eating more than half of his needs by mouth.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "Tube feeding is needed because the mouth and throat are too sore to eat, during week 4 of 7 of chemoradiation for right tonsil cancer",
+   "said": "right tonsil cancer, week 4 of 7 of chemoradiation. His mouth and throat are too sore to eat"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Weight fell from 69 kg to 62 kg in 3 months, about 10 percent",
+   "said": "he's gone from 69 kilos to 62 in 3 months, so about 10 percent"
+  },
+  {
+   "id": "F3",
+   "kind": "side",
+   "fact": "20 French PEG placed this morning in the left upper abdomen, external bumper at 3.5 cm at the skin",
+   "said": "He had a PEG put in this morning, 20 French, left upper abdomen, the external bumper sits at 3.5 centimeters at the skin"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Energy need 1,860 kcal a day, from 30 kcal per kg at the current weight of 62 kg",
+   "said": "Working on 62 kilos, energy 30 calories per kilo, that's 1,860 a day"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Protein need 81 g a day, from 1.3 g per kg, and fluid need 1,860 mL a day, from 30 mL per kg",
+   "said": "Protein 1.3 grams per kilo, call it 81 grams. Fluid 30 mils per kilo, 1,860 mils"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Formula is a standard 1.5 kcal per mL feed with fiber in 250 mL cartons",
+   "said": "Formula is a standard 1.5 calorie per mil feed with fiber, in 250 mil cartons"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Goal is 5 cartons a day, one per feed, by gravity through a syringe over about 20 minutes, at 7 am, 10 am, 1 pm, 4 pm and 7 pm; no pump and nothing overnight",
+   "said": "At goal he gets 5 cartons a day, one at a time, by gravity through a syringe, over about 20 minutes each, at 7 in the morning, 10, 1, 4 and 7 in the evening. No pump and nothing overnight"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "At goal the formula provides 1,875 kcal, 85 g of protein and about 950 mL of water a day",
+   "said": "1,875 calories, 85 grams of protein and about 950 mils of water from the formula itself"
+  },
+  {
+   "id": "F9",
+   "kind": "correction",
+   "fact": "Flush with 60 mL of water before and 60 mL after every feed, 600 mL a day",
+   "said": "50, no, 60 mils before and 60 mils after every feed, so 600 a day"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "A further 150 mL of water twice a day, at noon and at 9 pm",
+   "said": "150 mils on its own twice a day, at noon and at 9 at night"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "Total water at goal, from the formula and the flushes, is about 1,850 mL a day",
+   "said": "All in, about 1,850 mils of water"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Build-up starts tomorrow over 3 days at the same five times: 125 mL a feed on day 1, 190 mL on day 2, 250 mL on day 3",
+   "said": "We build up over 3 days starting tomorrow, same five times. Day 1, 125 mils a feed. Day 2, 190. Day 3, the full 250"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "Volume goes up only if there is no vomiting and the electrolytes are acceptable",
+   "said": "Only go up if there's no vomiting and his electrolytes are okay"
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "At risk of refeeding; potassium, magnesium and phosphate were normal this morning, are repeated every morning for the first 3 days of feeding, and anything low is replaced before the next step up",
+   "said": "He is at risk of refeeding. Potassium, magnesium and phosphate were all normal this morning. Repeat them every morning for the first 3 days of feeding and replace anything low before we step up"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Thiamine 100 mg once a day by tube for 7 days, first dose before the first feed",
+   "said": "Thiamine 100 milligrams once a day down the tube, first dose before the first feed, for 7 days"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "He does not have diabetes",
+   "said": "He's not diabetic"
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "Medicines are given one at a time, as liquids where possible, never mixed into the formula, with 15 mL of water before and after each; that water is not counted in the daily total",
+   "said": "Medicines go in as liquids where we can, one at a time, never mixed into the formula, with 15 mils of water before and after each one. I haven't counted that water in the total"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Upright at least 30 degrees during the feed and for an hour afterwards",
+   "said": "Sitting up at least 30 degrees for the feed and for an hour afterwards"
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "Gastric residuals are not checked",
+   "said": "We're not checking gastric residuals"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "If he vomits, that feed is stopped and the clinician who dictated is called",
+   "said": "If he vomits, stop that feed and call me"
+  },
+  {
+   "id": "F21",
+   "kind": "table",
+   "fact": "Weight twice a week and bowels charted every day",
+   "said": "Weigh him twice a week, chart his bowels every day"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "Clinic review 1 week after going home; cartons are reduced once he eats more than half of his needs by mouth",
+   "said": "I'll see him in clinic 1 week after he goes home. We start cutting cartons once he's eating more than half of his needs by mouth"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The flush before each feed is 50 mL",
+   "why": "The doctor corrected 50 to 60 mL"
+  },
+  {
+   "id": "N2",
+   "claim": "The tonsil cancer is on the left",
+   "why": "The doctor said right tonsil; it is the tube that is in the left upper abdomen"
+  },
+  {
+   "id": "N3",
+   "claim": "Feeds run by pump or overnight",
+   "why": "The doctor said no pump and nothing overnight"
+  },
+  {
+   "id": "N4",
+   "claim": "Gastric residual volumes are to be checked",
+   "why": "The doctor said residuals are not being checked"
+  },
+  {
+   "id": "N5",
+   "claim": "A protein powder is added",
+   "why": "The doctor said he does not need one"
+  },
+  {
+   "id": "N6",
+   "claim": "The request to put the feeds and the build-up in tables appears as text of the document",
+   "why": "It was a remark to the writer"
+  },
+  {
+   "id": "N7",
+   "claim": "The document names a brand of formula, or says by which method the tube position was confirmed",
+   "why": "The doctor named no brand and did not say how position was confirmed"
+  }
+ ],
+ "left_out": [
+  "Brand name of the formula",
+  "How the tube position was confirmed",
+  "Care of the skin around the tube",
+  "Home supply of formula and teaching of the patient or family",
+  "Expected length of tube feeding in weeks or months",
+  "Allergies"
+ ],
+ "table": "Feeding schedule with one row per feed time and columns for formula, method, volume and daily total; a build-up table with one row per day (day 1 to 3) and columns for volume per feed and the condition to go up; the needs, the flushes, what the plan provides and the monitoring may be tables too."
+}

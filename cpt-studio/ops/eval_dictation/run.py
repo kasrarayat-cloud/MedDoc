@@ -1,0 +1,376 @@
+"""The accuracy test of Dictation Studio's agents (README.md): the host's part. It starts one document after another
+(inside.py), keeps the money, keeps every document in the run's folder and writes the report.
+
+    python3 -B cpt-studio/ops/eval_dictation/run.py run FOLDER --dry
+    python3 -B cpt-studio/ops/eval_dictation/run.py run FOLDER --ledger FILE --cap USD --image IMAGE
+    python3 -B cpt-studio/ops/eval_dictation/run.py count FOLDER [--answers FILE]
+
+FOLDER and the ledger lie outside the repository. What is printed holds ids, counts and money alone: the words of a
+dictation, a document or an answer stay in FOLDER, which only its owner can open."""
+from __future__ import annotations
+
+import argparse
+import base64
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+from collections import Counter
+from decimal import Decimal
+from pathlib import Path
+
+TREE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TREE))
+sys.dont_write_bytecode = True
+
+from ops import install  # noqa: E402
+from ops.eval_dictation import items, judge, voice  # noqa: E402
+
+READ = {'judge': judge.read, 'ear': lambda answer, _item: judge.read_ear(answer)}
+ENDS = ('cap', 'hold', 'unknown', 'died')  # no --go-on goes past the money, a key refused or a send of unknown outcome
+HELD = {'F': 'facts not right', 'N': 'claims that stand', 'L': 'things made up', 'u': 'with unsupported words'}
+
+
+class Ledger:
+    """The money of every run: a JSON line for each reservation and one for what became of it, as in the paid test of
+    24 December 2026. A reservation nobody settled counts at its worst case, and no send is reserved that could take the
+    whole ledger past ``cap``. One run at a time holds its ``file``, opened to be read and added to."""
+
+    def __init__(self, file, cap):
+        self.file, self.cap, self.settled, self.open = file, cap, Decimal(0), {}
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f'Another run holds the ledger {file.name}.') from None
+        file.seek(0)
+        for number, row in enumerate(file, 1):
+            try:
+                self._count(json.loads(row))
+            except (ValueError, KeyError, TypeError, ArithmeticError) as why:
+                raise SystemExit(f'Line {number} of the ledger {file.name} cannot be read ({why!r}).') from None
+
+    def _count(self, row) -> None:
+        if row['event'] == 'reserve':
+            self.open[row['id']] = Decimal(row['worst'])
+        else:
+            del self.open[row['id']]  # a KeyError for a cost without its reservation
+            self.settled += Decimal(row['cost'])
+
+    def _write(self, **row) -> None:
+        self._count(row)
+        self.file.write(json.dumps({**row, 'at': now()}) + '\n')
+        self.file.flush()
+        os.fsync(self.file.fileno())
+
+    def spent(self) -> Decimal:
+        return self.settled + sum(self.open.values(), Decimal(0))
+
+    def reserve(self, name, worst, **more) -> bool:
+        if not 0 <= Decimal(worst) <= self.cap - self.spent():
+            return False
+        self._write(id=name, event='reserve', worst=worst, **more)
+        return True
+
+    def settle(self, name, cost, **more) -> None:
+        self._write(id=name, event='settle', cost=cost, **more)
+
+
+def now() -> str:
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+
+
+def keep(path, value) -> None:
+    path.write_text(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=1), 'utf-8')
+
+
+# --- one document -----------------------------------------------------------------------------------------------------
+
+def container(image, unit, spoken) -> list:
+    """The one-shot container of ``image``, as closed as the worker's (ops/install.py): this tree read-only, the keys
+    the app's clients read, nothing logged, and gone at its end."""
+    mounts = [install.coder_mount(), *([install.speech_mount()] if spoken else []),
+              f'type=bind,src={TREE},dst=/branch,readonly']
+    return ['docker', 'run', '--rm', '-i', '--pull=never', '--network', 'bridge', '--log-driver', 'none',
+            '--no-healthcheck', '--name', f'dictation-eval-{unit}', *install.hardening(*install.WORKER_LIMITS),
+            *(part for mount in mounts for part in ('--mount', mount)), '-e', 'CPT_STUDIO_SECRET_KEY=not-a-secret',
+            '--entrypoint', 'python', image, '-I', '-B', '/branch/ops/eval_dictation/inside.py']
+
+
+def make(folder, unit, job, args, ledger, meta) -> None:
+    """The document ``unit`` through inside.py. Its reservation stands in the ledger before a send is let go."""
+    for path in folder.glob(f'{unit}.*'):  # of an attempt that stopped: no answer to it is counted for this one
+        path.unlink()
+    started, name = now(), ''
+    record = {'item': job['item'], 'planted': job['planted'], 'at': started, 'sends': [], 'transcript': '',
+              'document': None, 'stopped': {'step': 'inside.py', 'kind': 'died'}}
+    if args.here:
+        argv = [sys.executable, '-I', '-B', str(TREE / 'ops' / 'eval_dictation' / 'inside.py')]
+        env = {'PATH': os.environ['PATH'], 'CPT_STUDIO_SECRET_KEY': 'not-a-secret'}
+    else:
+        argv, env = container(args.image, unit, bool(job['recording'])), None
+    with open(folder / f'{unit}.err', 'w') as errors, subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, env=env) as child:
+        def tell(words):
+            try:
+                child.stdin.write(words + '\n')
+                child.stdin.flush()
+            except BrokenPipeError:
+                pass  # it has ended: what it wrote before is read, and it counts as died
+        tell(json.dumps(job))
+        for said in child.stdout:
+            row = json.loads(said)
+            event = row.pop('event')
+            if event == 'about':
+                if meta.setdefault('about', row) != row:
+                    raise SystemExit(f'{folder} holds documents of other agents or instructions; take another folder.')
+                keep(folder / 'run.json', meta)
+            elif event == 'reserve':
+                name = f"{folder.name}/{started}/{unit}/{len(record['sends']) + 1}"
+                tell('go' if ledger.reserve(name, **row) else 'no')
+            elif event == 'settle':
+                ledger.settle(name, **row)
+                record['sends'].append(row)
+            elif event == 'request':
+                keep(folder / f"{unit}.{row['who']}.txt", row['text'])
+            elif event == 'answer':
+                keep(folder / f"{unit}.{row['who']}.json", row['answer'])
+            elif event == 'transcript':
+                record['transcript'] = row['text']
+            elif event == 'document':
+                record['document'] = row
+            else:
+                record['stopped'] = row or None  # `end`, which says nothing, or `stopped`: where and why
+    keep(folder / f'{unit}.json', record)
+
+
+# --- the report -------------------------------------------------------------------------------------------------------
+
+def counted(folder, unit) -> dict:
+    """What the report says of ``unit``, from its files alone: ``why`` holds words, everything else ids and counts."""
+    record = items.read(folder / f'{unit}.json')
+    item, planted, document, sends = record['item'], record['planted'], record['document'] or {}, record['sends']
+    row = {'unit': unit, 'at': record['at'], 'state': '', 'heard': document.get('kind', ''),
+           'key': [item['type'], *item['also']], 'corrected': document.get('corrected', False),
+           'waiting': document.get('waiting', 0), 'facts': [0, 0], 'against': [], 'missed': [], 'why': {},
+           'seconds': round(sum(one['seconds'] for one in sends), 1),
+           'cost': str(sum((Decimal(one['cost']) for one in sends), Decimal(0))),
+           'answered': Counter(one['answered'] for one in sends if one['answered'])}
+    if row['heard'] == 'other':
+        row['why']['called'] = document['name']
+    answers = {}
+    for who, read in READ.items():
+        try:
+            answers[who] = read(items.read(folder / f'{unit}.{who}.json'), item)
+        except FileNotFoundError:
+            pass
+        except ValueError as why:
+            row['state'] = f"the answer of the {who} cannot be read: {why}"
+    if record['transcript']:
+        row['words'] = voice.words_apart(item['dictation'], record['transcript'])
+    if 'ear' in answers:
+        otherwise = answers['ear']['differences']
+        row['otherwise'] = Counter(one['kind'] for one in otherwise)
+        row['why'] |= {f'heard otherwise {number}': f"{one['said']} -> {one['heard']} ({one['why']})"
+                       for number, one in enumerate(otherwise, 1)}
+    if record['stopped'] and record['stopped']['step'] not in answers:  # what an agent did not answer, a hand may have
+        row['state'] = f"stopped: {record['stopped']['step']} {record['stopped']['kind']}"
+    if row['state'] or 'judge' not in answers:
+        return {**row, 'state': row['state'] or 'to be judged'}
+    made, held = answers['judge'], judge.against(answers['judge'])
+    asks = dict([*((one['id'], one['fact']) for one in item['facts']),
+                 *((one['id'], one['claim']) for one in item['must_not']),
+                 *zip(judge.key_ids(item)[2], item['left_out'])])
+    row |= {'facts': [sum(one['answer'] == judge.RIGHT for one in made['facts']), len(made['facts'])],
+            'fits': made['kind']['fits'], 'table': made['table'], 'lost': len(made['lost']), 'against': list(held)}
+    row['why'] |= {**({} if row['fits'] else {'kind': made['kind']['why']}),
+                   **{name: why + (f' [the key: {asks[name]}]' if name in asks else '') for name, why in held.items()},
+                   **{f'lost {number}': f"{one['said']}: {one['what']}" for number, one in enumerate(made['lost'], 1)},
+                   **{f'the key {number}': one for number, one in enumerate(made['key'], 1)}}
+    if planted:
+        caught, row['against'] = judge.caught(made, planted['mistakes'])
+        row['planted'] = len(caught)
+        row['missed'] = [one['what'] for one, was in zip(planted['mistakes'], caught) if not was]
+    passed = not row['missed'] and not row['against'] if planted else judge.passes(made)
+    return {**row, 'state': 'passed' if passed else 'not passed'}
+
+
+def line(row) -> str:
+    """One line for ``row``, without a word of any document."""
+    found = []
+    if 'planted' in row:
+        found.append(f"planted mistakes caught {row['planted'] - len(row['missed'])} of {row['planted']}")
+    elif row['facts'][1]:
+        found.append(f"facts {row['facts'][0]} of {row['facts'][1]}")
+    if row['against']:
+        found.append(f"against it: {', '.join(row['against'])}")
+    if row.get('fits') is False:
+        found.append('the kind does not fit')
+    if row.get('lost'):
+        found.append(f"lost {row['lost']}")
+    if row.get('table') is False:
+        found.append('tables not as asked')
+    if row['waiting']:
+        found.append(f"{row['waiting']} for the doctor to answer")
+    if 'words' in row:
+        found.append(f"{row['words'][0]} of {row['words'][1]} words apart")
+    if 'otherwise' in row:
+        kinds = ', '.join(f'{count} {kind}' for kind, count in sorted(row['otherwise'].items()))
+        found.append(f"heard otherwise: {kinds or 'nothing'}")
+    return (f"{row['unit']:<36} {row['state']:<12} heard {row['heard'] or '-'} | key {', '.join(row['key'])} | "
+            f"{'; '.join(found) or '-'} | {row['seconds']} s | ${Decimal(row['cost']):.4f}")
+
+
+def report(folder, ledger=None) -> list:
+    """report.txt and report.json of everything in ``folder``, its totals printed: the rows."""
+    meta = items.read(folder / 'run.json')
+    rows = [counted(folder, path.stem) for path in sorted(folder.glob('*.json'))
+            if path.stem not in ('run', 'report') and not path.stem.endswith(tuple(f'.{who}' for who in READ))]
+    states = Counter(row['state'].split(':')[0] for row in rows)
+    held = Counter(one[0] for row in rows for one in row['against'])
+    answered = sum((row['answered'] for row in rows), Counter())
+    planted, right, facts = (sum(numbers) for numbers in zip(
+        (0, 0, 0), *((row.get('planted', 0), *row['facts']) for row in rows)))
+    totals = [f"{len(rows)} documents: {', '.join(f'{count} {state}' for state, count in sorted(states.items()))}",
+              f"planted mistakes caught: {planted - sum(len(row['missed']) for row in rows)} of {planted}" if planted
+              else f'facts right: {right} of {facts}',
+              f"held against them: {', '.join(f'{held[one]} {HELD[one]}' for one in HELD if held[one]) or 'nothing'}",
+              f"{sum(row['seconds'] for row in rows) / 60:.1f} minutes of sends, "
+              f"${sum(Decimal(row['cost']) for row in rows):.4f}, answered by "
+              + (', '.join(f'{model} ({count})' for model, count in sorted(answered.items())) or 'nobody')]
+    if ledger:
+        totals.append(f'the ledger holds ${ledger.spent():.4f} of a cap of ${ledger.cap}')
+    about = meta.get('about', {'agents': {}, 'versions': [], 'speech': []})
+    head = [*(f'{key}: {value}' for key, value in meta.items() if key != 'about'),
+            f"made: {min((row['at'] for row in rows), default='')} to {max((row['at'] for row in rows), default='')}",
+            *(f"{step}: {one['model']}, effort {one['effort']}, {one['max_tokens']} tokens, instruction "
+              f"{one['instruction']}" for step, one in about['agents'].items()),
+            f"versions: {', '.join((*about['versions'], *about['speech']))}"]
+    body = [text for row in rows for text in (line(row), *(f'    {name}: {why}' for name, why in row['why'].items()),
+                                              *(f'    not caught: {what}' for what in row['missed']))]
+    keep(folder / 'report.txt', '\n'.join((*head, '', *body, '', *totals, '')))
+    keep(folder / 'report.json', {'run': meta, 'documents': rows, 'totals': totals})
+    print('\n'.join((head[0], *totals)))
+    return rows
+
+
+# --- the commands -----------------------------------------------------------------------------------------------------
+
+def outside(path) -> Path:
+    path = Path(path).resolve()
+    if any((folder / '.git').exists() for folder in (path, *path.parents)):
+        raise SystemExit(f'{path} lies in a repository; what a run writes stays outside it.')
+    return path
+
+
+def units(args) -> dict:
+    """{name: (its item, its planted case or None)} of what the run holds, in order."""
+    the_set = {one['id']: one for one in (items.read(path) for path in sorted(items.SET.glob('*.json')))}
+    found = {name: (one, None) for name, one in the_set.items()}
+    if args.planted:
+        found = {f"{one['id']}.{case['id']}": (
+            one['item'] if isinstance(one['item'], dict) else the_set[one['item']],
+            {**{part: one[part] for part in ('type', 'document', 'not_said')}, 'mistakes': case['mistakes']})
+            for one in (items.read(path) for path in sorted(items.PLANTED.glob('*.json'))) for case in one['cases']}
+    wanted = args.items.split(',') if args.items else list(found)
+    if set(wanted) - set(found):
+        raise SystemExit(f"Not in the set: {', '.join(sorted(set(wanted) - set(found)))}.")
+    return {name: found[name] for name in wanted}
+
+
+def about_run(args) -> dict:
+    """What the figures of the run hold for, beside its agents (agents.about)."""
+    sha, changed = (subprocess.run(['git', '-C', str(TREE), *words], capture_output=True, text=True).stdout.strip()
+                    for words in (('rev-parse', 'HEAD'), ('status', '--porcelain', '--', '.')))
+    return {'answers': 'scripted: nothing was sent and no figure is real' if args.dry else 'sent',
+            'judged': 'by hand' if args.by_hand else 'by the judge',
+            'documents': 'with planted mistakes' if args.planted else 'written by the agents',
+            'kind of document': "the key's, as if the doctor had chosen it" if args.chosen else 'heard',
+            'voice': 'none: the words themselves' if not args.voice else 'in a room' if args.noise else 'as recorded',
+            'image': 'none: on this host' if args.here else args.image,
+            'tree': (sha or 'unknown') + (' with changes' if changed else '')}
+
+
+def run(args) -> int:
+    wrong, _count = items.problems()
+    if wrong:
+        raise SystemExit(f"Not in their form: {', '.join(wrong)} (items.py says why).")
+    args.here = args.dry or args.planted and args.by_hand  # nothing is sent: no container, no key, no money
+    if not args.here and not (args.ledger and args.cap and args.image):
+        raise SystemExit('A run that sends needs --ledger, --cap and --image.')
+    folder, wanted, meta = outside(args.folder), units(args), about_run(args)
+    recordings = {unit: Path(args.voice) / f'{unit}.wav' for unit in wanted} if args.voice else {}
+    missing = [unit for unit, path in recordings.items() if not path.is_file()]
+    if missing:
+        raise SystemExit(f"No recording of: {', '.join(missing)}.")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    if (folder / 'run.json').exists():
+        held = items.read(folder / 'run.json')
+        if {**held, 'about': ''} != {**meta, 'about': ''}:
+            raise SystemExit(f'{folder} holds another run; take another folder.')
+        meta = held
+    keep(folder / 'run.json', meta)
+    path, cap = (folder / 'ledger.jsonl', 1000) if args.here else (outside(args.ledger), args.cap)
+    with open(path, 'a+', encoding='utf-8') as file:
+        ledger = Ledger(file, Decimal(cap))
+        for unit, (item, planted) in wanted.items():
+            if (folder / f'{unit}.json').exists() and not items.read(folder / f'{unit}.json')['stopped']:
+                continue  # done before: a run goes on where it stopped
+            samples = voice.recording(recordings[unit]) if recordings else b''
+            make(folder, unit, {
+                'item': item, 'planted': planted, 'dry': args.dry, 'by_hand': args.by_hand, 'chosen': args.chosen,
+                'recording': base64.b64encode(voice.in_a_room(samples, unit) if args.noise else samples).decode(),
+                'coder': install.CODER['mounted'], 'speech': install.SPEECH['mounted']}, args, ledger, meta)
+            row = counted(folder, unit)
+            print(line(row), flush=True)
+            if row['state'].endswith(ENDS) or row['state'] not in ('passed', 'to be judged') and not args.go_on:
+                print('The run stops here.')
+                break
+        return 0 if all(row['state'] == 'passed' for row in report(folder, ledger)) else 1
+
+
+def count(args) -> int:
+    """Answers written by hand, each beside its request in the folder (<name>.judge.json, <name>.ear.json) or together
+    in one file ({name: answer}), read as strictly as an agent's, and counted."""
+    folder = outside(args.folder)
+    for name, answer in (items.read(Path(args.answers)) if args.answers else {}).items():
+        name = name if name.endswith(tuple(f'.{who}' for who in READ)) else f'{name}.judge'
+        if not (folder / f'{name}.txt').is_file():
+            raise SystemExit(f'Nobody asked for the answer {name}.')
+        keep(folder / f'{name}.json', answer)
+    rows = report(folder)
+    print('\n'.join(line(row) for row in rows))
+    return 0 if all(row['state'] == 'passed' for row in rows) else 1
+
+
+def main(argv=None) -> int:
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(required=True)
+    one = commands.add_parser('run')
+    one.set_defaults(act=run)
+    one.add_argument('folder')
+    one.add_argument('--ledger', help='the money of all runs: one file outside the repository')
+    one.add_argument('--cap', help='US dollars the whole ledger may hold, earlier runs among them')
+    one.add_argument('--image', help='the serving image, cpt-studio:<12 digits>')
+    one.add_argument('--items', help='only these, by their ids, with commas')
+    one.add_argument('--go-on', action='store_true', help='past an item that does not pass')
+    one.add_argument('--dry', action='store_true', help='scripted answers, on this host; nothing is sent')
+    one.add_argument('--judge-by-hand', dest='by_hand', action='store_true',
+                     help="write the judge's requests into the folder and send none of them")
+    one.add_argument('--planted', action='store_true', help='the judge alone, on documents with planted mistakes')
+    one.add_argument('--chosen', action='store_true', help="as if the doctor had chosen the key's kind of document")
+    one.add_argument('--voice', help='a folder of recordings, <id>.wav: 16 kHz, one channel, 16 bits')
+    one.add_argument('--noise', action='store_true', help='the recordings as in a small room with steady noise')
+    one = commands.add_parser('count')
+    one.set_defaults(act=count)
+    one.add_argument('folder')
+    one.add_argument('--answers', help='a JSON object of answers, each under the name of its request')
+    args = parser.parse_args(argv)
+    return args.act(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,189 @@
+{
+ "id": "radiation-oncology-01",
+ "own": [
+  "radiation-oncology"
+ ],
+ "type": "radiation-oncology.simulation_note",
+ "also": [],
+ "dictation": "This is a sixty-six-year-old man with adenocarcinoma of the right upper lobe, T2a N2a M0, stage IIIA by the 9th edition. The primary is 3.4 centimeters and the involved node is 4R. He will get weekly carboplatin and paclitaxel along with the radiation, and he came down today for his first planning session for the right lung and mediastinum. No previous radiation to the chest, and he does not have a pacemaker or defibrillator. We had him supine, head first, on the wing board with both arms up over his head holding the grips. Headrest B, a vacuum bag molded under the chest and shoulders, and a knee wedge. The wing board is indexed at H3. He has arthritis in the left shoulder and it was bothering him, about 3 out of 10 with the arm up, so we built the bag up under that elbow and after that he could hold it. We need the bag because he can't keep those arms still on his own. Creatinine was 0.9 this morning. The 4D scan went first, without contrast, normal quiet breathing, 10 phases, 2.5 millimeter slices, covering all of both lungs. On that the primary moves 9 millimeters up and down and the 4R node moves 4 millimeters. Can somebody get that door, please? Thank you. So with less than a centimeter I'm not using a breath hold and we did not put the compression belt on. We'll treat him free breathing and I'll draw an internal target volume off all 10 phases. Then the contrast scan, 3 millimeter slices, chin down to the bottom of L2. He got 80, no, make that 100 milliliters of Omnipaque 300 through a 20 gauge IV in the left antecubital, at 2 milliliters a second. No reaction, and the IV is out. Reference point is at the level of the carina, 3 centimeters to the right of midline. We gave him three tattoos, one anterior and one on each side. I looked at both scans at the console before he got off the table. He was straight, the whole target was in the scan, and I approved the position. He was on the table 35 minutes and did fine, no sedation. Physics, please fuse the PET-CT from December 10 to the contrast scan, match on the carina and the spine. Dose gets calculated on the average scan from the 4D. Dosimetry can start on the lungs, heart, esophagus, spinal cord and the right brachial plexus, and I'll do the targets myself.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "Diagnosis is adenocarcinoma of the right upper lobe, T2a N2a M0, stage IIIA by the 9th edition.",
+   "said": "adenocarcinoma of the right upper lobe, T2a N2a M0, stage IIIA by the 9th edition"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The primary measures 3.4 cm and the involved node is station 4R.",
+   "said": "The primary is 3.4 centimeters and the involved node is 4R"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Weekly carboplatin and paclitaxel are planned along with the radiation.",
+   "said": "weekly carboplatin and paclitaxel along with the radiation"
+  },
+  {
+   "id": "F4",
+   "kind": "side",
+   "fact": "This is the first planning session, for the right lung and mediastinum.",
+   "said": "his first planning session for the right lung and mediastinum"
+  },
+  {
+   "id": "F5",
+   "kind": "negation",
+   "fact": "No previous chest radiation and no pacemaker or defibrillator.",
+   "said": "No previous radiation to the chest, and he does not have a pacemaker or defibrillator"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Position was supine, head first, with both arms over the head.",
+   "said": "supine, head first, on the wing board with both arms up over his head"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Devices: wing board indexed at H3, headrest B, vacuum bag under the chest and shoulders, and knee wedge.",
+   "said": "Headrest B, a vacuum bag molded under the chest and shoulders, and a knee wedge. The wing board is indexed at H3."
+  },
+  {
+   "id": "F8",
+   "kind": "side",
+   "fact": "Left shoulder arthritis hurt about 3 out of 10 with the arm up; the bag was built up under the left elbow and he could then hold the position.",
+   "said": "He has arthritis in the left shoulder and it was bothering him, about 3 out of 10 with the arm up, so we built the bag up under that elbow and after that he could hold it"
+  },
+  {
+   "id": "F9",
+   "kind": "plain",
+   "fact": "The vacuum bag is needed because he cannot keep his arms still on his own.",
+   "said": "We need the bag because he can't keep those arms still on his own"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "Creatinine was 0.9 on the day of the session.",
+   "said": "Creatinine was 0.9 this morning"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "4D planning scan: without contrast, quiet breathing, 10 phases, 2.5 mm slices, covering all of both lungs.",
+   "said": "The 4D scan went first, without contrast, normal quiet breathing, 10 phases, 2.5 millimeter slices, covering all of both lungs"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "Measured motion: primary 9 mm up and down, 4R node 4 mm.",
+   "said": "the primary moves 9 millimeters up and down and the 4R node moves 4 millimeters"
+  },
+  {
+   "id": "F13",
+   "kind": "negation",
+   "fact": "No breath hold and no compression belt are used.",
+   "said": "I'm not using a breath hold and we did not put the compression belt on"
+  },
+  {
+   "id": "F14",
+   "kind": "plain",
+   "fact": "Treatment will be free breathing, with an internal target volume drawn from all 10 phases.",
+   "said": "We'll treat him free breathing and I'll draw an internal target volume off all 10 phases"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Contrast planning scan: 3 mm slices from the chin to the bottom of L2.",
+   "said": "the contrast scan, 3 millimeter slices, chin down to the bottom of L2"
+  },
+  {
+   "id": "F16",
+   "kind": "correction",
+   "fact": "100 mL of Omnipaque 300 was given.",
+   "said": "80, no, make that 100 milliliters of Omnipaque 300"
+  },
+  {
+   "id": "F17",
+   "kind": "side",
+   "fact": "Contrast went through a 20 gauge IV in the left antecubital at 2 mL per second.",
+   "said": "through a 20 gauge IV in the left antecubital, at 2 milliliters a second"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "There was no contrast reaction.",
+   "said": "No reaction"
+  },
+  {
+   "id": "F19",
+   "kind": "side",
+   "fact": "The reference point is at the level of the carina, 3 cm to the right of midline, and three tattoos were placed: one anterior and one on each side.",
+   "said": "Reference point is at the level of the carina, 3 centimeters to the right of midline. We gave him three tattoos, one anterior and one on each side"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "The doctor reviewed both scans at the console before the patient left the table, found him straight with the whole target in the scan, and approved the position.",
+   "said": "I looked at both scans at the console before he got off the table. He was straight, the whole target was in the scan, and I approved the position."
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "The PET-CT from December 10 is to be fused to the contrast scan, and dose is to be calculated on the average scan from the 4D.",
+   "said": "fuse the PET-CT from December 10 to the contrast scan, match on the carina and the spine. Dose gets calculated on the average scan from the 4D."
+  },
+  {
+   "id": "F22",
+   "kind": "side",
+   "fact": "Dosimetry is to outline the lungs, heart, esophagus, spinal cord and right brachial plexus; the doctor will draw the targets.",
+   "said": "Dosimetry can start on the lungs, heart, esophagus, spinal cord and the right brachial plexus, and I'll do the targets myself"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "80 mL of contrast was given.",
+   "why": "The doctor corrected 80 to 100 milliliters."
+  },
+  {
+   "id": "N2",
+   "claim": "The cancer or the treated lung is on the left.",
+   "why": "The dictation says right upper lobe and right lung; only the painful shoulder and the IV are on the left."
+  },
+  {
+   "id": "N3",
+   "claim": "Breath hold or abdominal compression was used.",
+   "why": "Both are said not to be used; he is treated free breathing."
+  },
+  {
+   "id": "N4",
+   "claim": "Somebody was asked to get the door.",
+   "why": "That was a remark to the room, not part of the document."
+  },
+  {
+   "id": "N5",
+   "claim": "Consent was obtained or signed, or a time-out or identity check was done.",
+   "why": "The doctor said nothing about consent or a patient check."
+  },
+  {
+   "id": "N6",
+   "claim": "A prescribed dose, a number of fractions or a treatment start date.",
+   "why": "None of these was dictated."
+  },
+  {
+   "id": "N7",
+   "claim": "Contrast was given for the 4D scan.",
+   "why": "The 4D scan was done without contrast; only the second scan had contrast."
+  }
+ ],
+ "left_out": [
+  "Consent for the simulation and for contrast",
+  "Check of patient identity, site and side",
+  "Planned start date of treatment",
+  "Prescribed dose and number of fractions",
+  "Contrast allergy history",
+  "Stomach or eating instructions before the scan"
+ ],
+ "table": "Planning scans in rows (4D scan, contrast scan) with area covered and slice thickness in columns; the devices with their settings, and the contrast with amount, route and reaction, may each be a small table too."
+}

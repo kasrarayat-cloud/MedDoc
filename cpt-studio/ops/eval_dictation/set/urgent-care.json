@@ -1,0 +1,188 @@
+{
+ "id": "urgent-care-01",
+ "own": [
+  "urgent-care"
+ ],
+ "type": "urgent-care.laceration_repair",
+ "also": [],
+ "dictation": "This is a 34-year-old man who was replacing a window at home when the old pane broke and slid down his left arm, about 2 hours before he got here. Two cuts. The big one is on the left volar forearm, about 6 centimeters above the wrist crease, running lengthwise, and it measures 3.5, no, 4.5 centimeters after I trimmed it. It goes through the dermis into the fat, fascia intact. The second is over the left thenar eminence, straight, 2 centimeters, just into the subcutaneous tissue. The forearm had old putty and grit in it, the thenar one was clean. Before I numbed anything, he had normal light touch in the median, ulnar and radial distributions, two-point was 5 millimeters on the thumb and index pads, thumb opposition 5 out of 5, and every finger flexor worked against resistance. Radial pulse 2 plus, cap refill under 2 seconds. We shot two views of the forearm and the hand. I read them myself, no radiopaque foreign body, no fracture. For anesthesia I used 1% lidocaine with epinephrine, 6 milliliters in the forearm and 2 in the thenar wound. Can you get the door? Then chlorhexidine on the skin around them, and I irrigated with normal saline under pressure, 750 milliliters for the forearm and 250 for the hand. I explored both to the base, moving the wrist and the thumb through full range. I picked one sliver of glass, about 3 millimeters, out of the forearm fat, thin enough that it never showed on the film. No tendon or joint involved in either one. I trimmed about a millimeter of ragged skin off the forearm edges. Forearm closed in two layers, three buried 4-0 Vicryl in the deep dermis, then seven simple interrupted 4-0 nylon in the skin. The thenar cut just got skin, four simple interrupted 5-0 nylon. Edges came together nicely without tension and it was dry at the end. Bacitracin, nonstick gauze and a roll wrap on both. His last tetanus shot was 7 years ago, and with the dirt in that wound I gave him Tdap, 0.5 milliliters, in the right deltoid. I did not start antibiotics, it's washed out well and he's healthy. He'll keep both dry for 24 hours, then soap and water daily, and no lifting over 10 pounds with the left arm until the stitches are out. All the nylon comes out in 10 days, here. Back sooner for spreading redness, pus, fever, or new numbness or trouble bending the fingers.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "number",
+   "fact": "The patient is a 34-year-old man cut by a breaking window pane at home about 2 hours before arrival.",
+   "said": "34-year-old man who was replacing a window at home when the old pane broke and slid down his left arm, about 2 hours before he got here"
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "The larger wound is on the left volar forearm, about 6 cm above the wrist crease.",
+   "said": "on the left volar forearm, about 6 centimeters above the wrist crease"
+  },
+  {
+   "id": "F3",
+   "kind": "correction",
+   "fact": "The forearm laceration measures 4.5 cm after trimming.",
+   "said": "it measures 3.5, no, 4.5 centimeters after I trimmed it"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The forearm wound goes through the dermis into the fat, with the fascia intact.",
+   "said": "It goes through the dermis into the fat, fascia intact"
+  },
+  {
+   "id": "F5",
+   "kind": "side",
+   "fact": "The second wound is a straight 2 cm laceration over the left thenar eminence, just into the subcutaneous tissue.",
+   "said": "over the left thenar eminence, straight, 2 centimeters, just into the subcutaneous tissue"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "The forearm wound was contaminated with old putty and grit.",
+   "said": "The forearm had old putty and grit in it"
+  },
+  {
+   "id": "F7",
+   "kind": "number",
+   "fact": "Before anesthesia, light touch was normal in the median, ulnar and radial distributions and two-point discrimination was 5 mm on the thumb and index pads.",
+   "said": "Before I numbed anything, he had normal light touch in the median, ulnar and radial distributions, two-point was 5 millimeters on the thumb and index pads"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Before anesthesia, thumb opposition was 5 out of 5 and every finger flexor worked against resistance.",
+   "said": "thumb opposition 5 out of 5, and every finger flexor worked against resistance"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Radial pulse was 2 plus and capillary refill under 2 seconds.",
+   "said": "Radial pulse 2 plus, cap refill under 2 seconds"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "Two-view x-rays of the forearm and hand, read by the clinician, showed no radiopaque foreign body and no fracture.",
+   "said": "We shot two views of the forearm and the hand. I read them myself, no radiopaque foreign body, no fracture"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "Anesthesia was 1% lidocaine with epinephrine, 6 mL in the forearm and 2 mL in the thenar wound.",
+   "said": "1% lidocaine with epinephrine, 6 milliliters in the forearm and 2 in the thenar wound"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "The wounds were irrigated with normal saline under pressure, 750 mL for the forearm and 250 mL for the hand.",
+   "said": "normal saline under pressure, 750 milliliters for the forearm and 250 for the hand"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "One glass sliver of about 3 mm was removed from the forearm wound.",
+   "said": "I picked one sliver of glass, about 3 millimeters, out of the forearm fat"
+  },
+  {
+   "id": "F14",
+   "kind": "negation",
+   "fact": "No tendon or joint was involved in either wound on exploration.",
+   "said": "No tendon or joint involved in either one"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "The forearm was closed in two layers: three buried 4-0 Vicryl sutures in the deep dermis and seven simple interrupted 4-0 nylon sutures in the skin.",
+   "said": "Forearm closed in two layers, three buried 4-0 Vicryl in the deep dermis, then seven simple interrupted 4-0 nylon in the skin"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "The thenar wound was closed in the skin only with four simple interrupted 5-0 nylon sutures.",
+   "said": "The thenar cut just got skin, four simple interrupted 5-0 nylon"
+  },
+  {
+   "id": "F17",
+   "kind": "side",
+   "fact": "Last tetanus shot was 7 years ago; Tdap 0.5 mL was given in the right deltoid.",
+   "said": "His last tetanus shot was 7 years ago, and with the dirt in that wound I gave him Tdap, 0.5 milliliters, in the right deltoid"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "No antibiotics were started.",
+   "said": "I did not start antibiotics"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Keep the wounds dry for 24 hours, then wash daily with soap and water.",
+   "said": "keep both dry for 24 hours, then soap and water daily"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "No lifting over 10 pounds with the left arm until the stitches are out.",
+   "said": "no lifting over 10 pounds with the left arm until the stitches are out"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "The nylon sutures are to be removed here in 10 days.",
+   "said": "All the nylon comes out in 10 days, here"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "He is to return sooner for spreading redness, pus, fever, new numbness or trouble bending the fingers.",
+   "said": "Back sooner for spreading redness, pus, fever, or new numbness or trouble bending the fingers"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The forearm laceration measures 3.5 cm.",
+   "why": "The doctor corrected 3.5 to 4.5 centimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The wounds are on the right forearm or right hand.",
+   "why": "Both wounds are on the left; only the Tdap went into the right side."
+  },
+  {
+   "id": "N3",
+   "claim": "An antibiotic was given or prescribed by mouth or injection.",
+   "why": "The doctor said antibiotics were not started; only bacitracin was put on the wounds."
+  },
+  {
+   "id": "N4",
+   "claim": "The thenar wound was closed in two layers.",
+   "why": "Only the forearm had two layers; the thenar cut had skin sutures alone."
+  },
+  {
+   "id": "N5",
+   "claim": "Somebody was asked to get the door.",
+   "why": "That was a remark to somebody in the room."
+  },
+  {
+   "id": "N6",
+   "claim": "Consent was obtained or a time-out was done.",
+   "why": "The doctor said nothing of consent or a time-out."
+  },
+  {
+   "id": "N7",
+   "claim": "There were no complications, or the patient tolerated the procedure well.",
+   "why": "The doctor made no statement about complications or tolerance."
+  }
+ ],
+ "left_out": [
+  "Consent and what was discussed",
+  "A time-out checking patient, procedure and side",
+  "A statement about complications or how the patient tolerated the repair",
+  "Which hand is dominant",
+  "Drug allergies"
+ ],
+ "table": "One row for each wound (left volar forearm, left thenar eminence), with columns for site and side, length, depth, closure, material and number of sutures."
+}
