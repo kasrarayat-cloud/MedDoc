@@ -1,4 +1,4 @@
-"""The Dictation Studio page, GET /dictation/ (lane P; BUILD-PLAN 2.2; SPEC 3.2, DS-28; revision 5's V1-D-3, V1-D-16).
+"""The Dictation Studio page, GET /dictation/ (lane P; BUILD-PLAN 2.2; SPEC 3.2, DS-28; revision 5's V1-D-3; ruling DA-20).
 
 Reached only through lane A's dictation/urls.py, wrapped by dictation.access.dictation_view (the gate, outermost): any
 request that is not a signed-in doctor for whom dictation.access.on_for holds gets exactly an unknown URL's answer before

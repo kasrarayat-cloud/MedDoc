@@ -1,6 +1,6 @@
 'use strict';
 /*
- * An addendum to a signed document in Chromium, from the document's page to both documents' links and the coded
+ * An addendum to a signed document in a browser, from the document's page to both documents' links and the coded
  * document's page in CPT Studio (tests/test_dictation_addendum_browser.py starts the server and reads what is printed).
  * The way in, its input and what it prints are dictation_walk_browser.cjs's.
  */
@@ -98,7 +98,7 @@ browse(async tab => {
   await both('practice');
   await tab.click('.signed-row a:has-text("Adds to")');
   await tab.waitForSelector('#addendaNotice');
-  step('coded', { at: new URL(tab.url()).hash, coded, says: await tab.innerText('#addendaNotice'),
+  step('coded', { at: new URL(tab.url()).hash, coded, says: (await tab.innerText('#addendaNotice')).trim(),
     leads: await tab.$$eval('#addendaNotice a', all => all.map(link => link.getAttribute('href'))) });
   await both('coded');
   step('opened', await taken(() => tab.click('#addendaNotice a')));

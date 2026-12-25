@@ -47,9 +47,12 @@ NAMED_TESTS = (
     'PG2-1: a hidden tab\'s pause that cannot send says so on its screen; a piece refused while paused is said and never '
     'armed over',
     'PG2-2: Finish never names a dictation address without its id; a start failing inside its post-roll is sent again',
+    'Finish waits for a piece on its way; one refused is said, and the same press finishes nothing without it',
+    'a piece refused once its screen was left is said on the screen the doctor is on, and once',
+    'a recorder that a refused Discard let go counts nothing of what is stored, however late it ends',
     # the session's timer, and the box it opens over the page
     "the page timer speaks the doctors' protocol on its channel",
-    'a released button sends no activity ping, and a held one at most one a minute',
+    'a held take sends at most one activity ping a minute; one that is over sends none, though the key is held on',
     'the idle warning closes an open Sign or Discard box as it opens and says so, so no click acts through it, however it '
     'closes',
     'while the warning is open a scroll keeps no session open: the page makes one itself; every other input does',

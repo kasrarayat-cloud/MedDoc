@@ -77,13 +77,14 @@ fieldset.typed legend{font-weight:600;padding:0 6px}
 .check{display:flex;gap:10px;align-items:flex-start;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
 .check input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--accent)}
 .signer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
-.dictate-line,.browser-line,.press-line{margin:6px 0}
-.browser-line{color:var(--muted);font-size:.875rem}
+.dictate-line,.press-line{margin:6px 0}
 
 .talk-row{display:flex;align-items:center;gap:16px;margin:18px 0 6px}
-.talk{font:inherit;font-size:1.1rem;font-weight:700;padding:22px 34px;border-radius:999px;border:2px solid var(--accent);background:var(--soft);color:var(--accent);cursor:pointer;user-select:none;touch-action:none}
+.talk{font:inherit;font-size:1.1rem;font-weight:700;padding:22px 34px;border-radius:999px;border:2px solid var(--accent);background:var(--soft);color:var(--accent);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
 .talk[aria-pressed="true"]{background:var(--bad-ink);border-color:var(--bad-ink);color:var(--paper)}
 .talk:disabled{opacity:.45;cursor:not-allowed}
+/* a phone or a tablet: no Space bar to hold, and no box small enough for an iPhone to zoom into */
+@media (pointer:coarse){.keys{display:none}input[type="text"],input[type="password"],input[type="date"],select,textarea{font-size:16px}}
 .clock{font-variant-numeric:tabular-nums;color:var(--muted)}
 .cues:not(:empty){margin:12px 0;padding:4px 16px;border-radius:10px;background:var(--soft)}
 .cues p{margin:8px 0}

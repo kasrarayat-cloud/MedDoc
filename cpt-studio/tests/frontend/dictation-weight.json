@@ -1,28 +1,28 @@
 {
-  "about": "The size gates of Dictation's static files: each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (what collectstatic serves; tests/test_dictation_assets.py) and node's gzip at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate moves only in the open, with this record and a reason. Measured on 2026-12-24 because the page now sets up a doctor's passkey and asks for it at every signature, and since the last measure says when a practice's records are held and why a change came back: dictation.js and dictation.css are larger by those screens and words. dictation-worklet.js is unchanged. signed.js, the script of the practice's page of signed documents, was measured on 2026-12-25, when it was made.",
+  "about": "The size gates of Dictation's static files: each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (what collectstatic serves; tests/test_dictation_assets.py) and node's gzip at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate moves only in the open, with this record and a reason. dictation.js and dictation-worklet.js were measured on 2026-12-25 because the page now records in any current browser, on a phone too: it opens the button with the first sound, notices a microphone that is taken away, gives nothing or is not given, says so in a place of its own, and goes on after what is stored. dictation.css was measured on 2026-12-24, when the page began to set up a doctor's passkey, and signed.js, the script of the practice's page of signed documents, on 2026-12-25, when it was made.",
   "files": {
     "dictation.js": {
       "measured": {
-        "raw": 204988,
-        "whitenoise_gzip": 60663,
-        "node_gzip9": 60815
+        "raw": 230410,
+        "whitenoise_gzip": 68531,
+        "node_gzip9": 68699
       },
       "gate": {
-        "raw": 225487,
-        "whitenoise_gzip": 66730,
-        "node_gzip9": 66897
+        "raw": 253451,
+        "whitenoise_gzip": 75385,
+        "node_gzip9": 75569
       }
     },
     "dictation-worklet.js": {
       "measured": {
-        "raw": 13670,
-        "whitenoise_gzip": 4249,
-        "node_gzip9": 4242
+        "raw": 14081,
+        "whitenoise_gzip": 4385,
+        "node_gzip9": 4389
       },
       "gate": {
-        "raw": 15037,
-        "whitenoise_gzip": 4674,
-        "node_gzip9": 4667
+        "raw": 15490,
+        "whitenoise_gzip": 4824,
+        "node_gzip9": 4828
       }
     },
     "dictation.css": {

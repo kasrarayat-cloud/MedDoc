@@ -1186,12 +1186,26 @@ back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch
 practice's wait for a person's date, and the person's batches going; the documents list's status filter takes
 `needs_date` (Need your date) and `left_out` (Left out).
 
-### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-19, D1304)
+### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-20, D1304)
 
 A doctor holds a button and speaks; the speech service writes the words; the doctor confirms them; agents write the note;
 the doctor reviews, corrects and signs it; the signed text is coded as if it had been pasted (`dictation/handoff.py`).
 Synthetic patients only, until `dictation/owed.py` is empty.
 
+- *The recording* (`static/dictation/dictation.js`'s `Recorder`, `dictation-worklet.js`; ruling DA-20): held to talk,
+  by a mouse, a finger or the Space bar, in any current browser. The audio thread keeps what was said while the button
+  was down and a moment around it, at 16 kHz from whatever rate the microphone gives, and the page sends it in pieces
+  as it goes. The button opens with the first sound, not with the microphone alone, which may give none, or zeros, for a
+  second: what is said before it is in no take. The take lasts until the last finger on the button lets go. A microphone
+  that goes meanwhile (unplugged, muted, taken by a call), or another window in front of the page, ends the take where it
+  was: what was said is kept, the page says so and asks for the microphone again. One that gives no sound in ten seconds,
+  or zeros or nothing for three while the button is held, is said to be silent, and nothing at the end of such a take is
+  called kept. All that is said of the microphone stands in a box of its own (`sayMic`), beside whatever else the page
+  says. A recorder that stopped is never started over: the next goes on after what is stored, by this page's own count or
+  the server's where that has more (`storedNow`), also after a Discard the server refused, and a recording with no
+  microphone can still be finished. Finish waits for a piece on its way and does not go on without one that was refused;
+  a piece refused after its screen was left is said on the screen the doctor is on by then. The sound of a recording
+  played back is made in the press that asks for it, for Safari starts none later.
 - *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against the confirmed words, FIX what
   the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
