@@ -4862,6 +4862,7 @@ async function openReview(line, action) {
   $('#reviewNote').value = '';
   $('#reviewNotice').textContent = 'A review decision records a judgement; it is not billing advice.';
   $('#saveReviewLabel').textContent = copy.button;
+  setBusy($('#saveReview'), false);  // another line's act may be on its way
   $('#saveReview').disabled = action === 'approve';
   hideError('reviewError');
   openDialog('reviewDialog');
@@ -4911,7 +4912,9 @@ function submitReview(event) {
     showError('reviewError', 'Confirm the statement above to approve this code.');
     return undefined;
   }
-  return guarded('review', async () => {
+  // two lines can be decided at once: an answer touches the dialog only while it is still its own
+  const own = () => state.review === review && $('#reviewDialog').open;
+  return guarded(`review:${review.encounter}:${review.line}`, async () => {
     const button = $('#saveReview');
     setBusy(button, true);
     hideError('reviewError');
@@ -4919,17 +4922,16 @@ function submitReview(event) {
     const body = decisionBody(review, review.action, approve ? said : '', $('#reviewNote').value);
     try {
       await postDecision(review.encounter, body);
-      closeDialog('reviewDialog');
+      if (own()) closeDialog('reviewDialog');
       await afterChange(approve ? `Approval recorded for ${review.code}.` : `Rejection recorded for ${review.code}.`, review);
     } catch (error) {
       if (changedUnderPage(error)) {
-        closeDialog('reviewDialog');
+        if (own()) closeDialog('reviewDialog');
         await afterConflict();
-      } else {
-        showError('reviewError', error.message);
-      }
+      } else if (own()) showError('reviewError', error.message);
+      else toast(error.message);
     } finally {
-      setBusy(button, approve && !$('#reviewAckBox').checked);
+      if (own()) setBusy(button, approve && !$('#reviewAckBox').checked);
     }
   });
 }

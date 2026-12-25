@@ -383,9 +383,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose
   decision has no id offers no Undo. What a dialog's act names - the document, the round, the line, its code - is fixed
-  when the dialog opens, and leaving the document closes it. When the server answers 409 (the coding review or the
-  decision changed), the dialog closes, the page says nothing was recorded and reads the document again - nothing is
-  sent twice. A download refused the same way (409 with no blockers) closes the export dialog and reads the document
+  when the dialog opens, and leaving the document closes it. Two lines can be decided at once: an answer closes, frees
+  and writes into the dialog only while it is still its own, and a refusal whose dialog is gone is said by the toast.
+  When the server answers 409 (the coding review or the decision changed), the dialog closes, the page says nothing was
+  recorded and reads the document again - nothing is sent twice. A download refused the same way (409 with no blockers)
+  closes the export dialog and reads the document
   again; a refusal with blockers stays in the dialog. The export dialog opened again while that read runs says "This
   coding review has changed. The page is loading the latest; the downloads are offered again once it has." and offers
   nothing; once the read has ended it is drawn as opened on the read the page then has, so its download names the latest

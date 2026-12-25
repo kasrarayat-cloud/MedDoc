@@ -3308,6 +3308,70 @@ test('the review dialog keeps the round, line and code it opened on while the pa
   });
 });
 
+test('two lines can be decided at once: an answer closes, frees and writes into its own dialog alone, and a read still out stops no press', async () => {
+  const session = fixture('session.json');
+  const doc = fixture('encounter-ready.json');
+  const address = `/api/encounters/${doc.id}`;
+  const decision = (status, body) => ({ match: (method, url) => method === 'POST' && url === `${address}/decisions`, status, body });
+  const read = body => ({ match: (method, url) => method === 'GET' && url === address, status: 200, body });
+  const late = body => {
+    let give;
+    return [new Promise(resolve => { give = resolve; }), () => give(body)];
+  };
+  const onPage = (answers, fn) => withPage({ answers }, async ({ calls, element }) => {
+    Object.assign(app.state, { session, doc, route: { name: 'doc', id: doc.id }, routeSerial: 14, docKey: '', viewerKey: app.viewerKey(doc) });
+    const dialog = () => [element('#reviewDialog').open, element('#reviewCode').textContent, element('#saveReview').disabled,
+      'aria-busy' in element('#saveReview').attributes, element('#reviewError').hidden];
+    // the dialog as it opens, and the act on its way
+    const approve = async line => {
+      await app.handleDecision('approve', line, fakeElement());
+      const opened = dialog(), sent = posted(calls).length;
+      element('#reviewAckBox').checked = true;
+      const act = app.submitReview({ preventDefault() {} });
+      await settle(() => posted(calls).length > sent);
+      return [opened, act];
+    };
+    await fn({ calls, element, dialog, approve });
+  });
+  for (const [status, said] of [[201, 'Approval recorded for 43239.'], [409, app.CHANGED_TEXT], [500, 'The decision was not saved.']]) {
+    const [first, answerFirst] = late({ error: said });
+    const [second, answerSecond] = late({});
+    await onPage([decision(status, first), decision(201, second), read(doc), read(doc)], async ({ element, dialog, approve }) => {
+      const [, one] = await approve('L1');
+      element('#reviewDialog').close();  // Cancel, or Escape
+      const [opened, two] = await approve('L2');
+      assert.deepEqual(opened, [true, '45385', true, false, true], `${status}: the button waits for the statement, and for nothing else`);
+      answerFirst();
+      await one;
+      assert.deepEqual(dialog(), [true, '45385', true, true, true], `${status}: the other line's dialog, its act still on its way`);
+      assert.equal(element('#toast').textContent, said);
+      answerSecond();
+      await two;
+      assert.deepEqual([dialog()[0], element('#toast').textContent], [false, 'Approval recorded for 45385.']);
+    });
+  }
+  // no dialog is open to hold the refusal of an act whose own was closed
+  const [refusal, refuse] = late({ error: 'The decision was not saved.' });
+  await onPage([decision(500, refusal)], async ({ element, approve }) => {
+    const [, act] = await approve('L1');
+    element('#reviewDialog').close();
+    refuse();
+    await act;
+    assert.equal(element('#toast').textContent, 'The decision was not saved.');
+  });
+  // the read after an approval does not answer: the next line's is sent all the same, and the same line's of another document
+  const next = { ...clone(doc), id: UUID };
+  await onPage([decision(201, {}), read(late(doc)[0]), decision(201, {})], async ({ calls, element, approve }) => {
+    await approve('L1');
+    await settle(() => !element('#reviewDialog').open);
+    await approve('L2');
+    app.state.doc = next;
+    await approve('L1');
+    assert.deepEqual(posted(calls).map(call => [call.url, call.body.line]),
+      [[doc.id, 'L1'], [doc.id, 'L2'], [next.id, 'L1']].map(([id, line]) => [`/api/encounters/${id}/decisions`, line]));
+  });
+});
+
 test('a decision posts to the document its dialog opened on, and leaving that document closes the dialog', async () => {
   const session = fixture('session.json');
   const first = fixture('encounter-ready.json');
