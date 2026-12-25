@@ -71,8 +71,10 @@ const LAUNCH = {
 };
 
 // The other engines take no file for a microphone: there the page is given one that hums, at the device's own rate, as a
-// stream like any microphone's (on the prototype: WebKit may drop what was set on the object itself).
+// stream like any microphone's (on the prototype: WebKit may drop what was set on the object itself). A blank page between
+// two of a run has none to give.
 function hummingMicrophone() {
+  if (!window.isSecureContext) return;
   MediaDevices.prototype.getUserMedia = async () => {
     const context = new AudioContext();
     const [voice, hum] = [context.createOscillator(), context.createMediaStreamDestination()];
