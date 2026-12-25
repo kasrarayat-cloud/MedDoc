@@ -457,6 +457,28 @@ class LeftAloneTests(StoredCase, TestCase):
         self.act('--write')
         self.assertSealed(made, reads)
 
+    def test_a_practice_without_a_key_keeps_its_plain_files_when_another_key_comes_into_its_place_meanwhile(self):
+        """The site's key is asked for when a run begins. Under one that stands there later no practice is made a key: its
+        plain files would be gone, and in their place sealed ones that the right key does not open."""
+        first, made = self.practice(), self.practice()
+        reads, plain = self.reads(made), self.stored(made)
+        self.turn('on')
+        self.act('--write', '--workspace-id', str(first.ws.pk))
+        right, unopened_keys = os.environ[file_crypto.KEK_NAME], sealing.unopened_keys
+
+        def asked():
+            unopened = unopened_keys()
+            self.kek(kek_text())
+            return unopened
+        with mock.patch.object(sealing, 'unopened_keys', asked):
+            out, refusal = self.refused('--write', '--workspace-id', str(made.ws.pk))
+        self.assertIn('Sealed now: 0 (', out)
+        self.assertEqual(refusal.count('cannot be read or sealed now'), len(KINDS))
+        self.assertEqual((self.stored(made), models.FileKey.objects.count()), (plain, 1))
+        self.kek(right)
+        self.act('--write', '--workspace-id', str(made.ws.pk))
+        self.assertSealed(made, reads)
+
     def test_a_copy_that_does_not_read_back_never_takes_the_files_place(self):
         for module, spared in ((storage, KINDS[2:]), (audio_store, KINDS[:3])):
             with self.subTest(module.__name__):
