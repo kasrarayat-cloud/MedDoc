@@ -251,9 +251,10 @@ NOTE_MODES = ('disabled', 'live')  # --note-mode: never replay on an install
 # The key of the stored files (F1; studio/file_crypto.py): every practice's own file key is sealed with it. Made once, by
 # --phase files-key (H_FILES_KEY), as the one line FILES_KEY['name']=<32 random bytes, base64> of a file beside the other
 # protected ones: 10150:10150 0400, as a credentials copy, in ETC_DIR, which root alone enters. The WEB and the WORKER
-# each bind it read-only - both open stored files - and so does a one-shot that opens them; the converter never does,
-# and on a host without it every container starts exactly as before (files_key_installed). A receipt names the key by
-# its fingerprint alone: the first 16 hex digits of sha256(``prefix`` + the 32 bytes).
+# each bind it read-only - both open stored files - and so does a one-shot that opens them; the converter never does.
+# On a host without it no pair of a release that seals is started (sealing_refusal), and one of an earlier release
+# starts as it always did (files_key_installed). A receipt names the key by its fingerprint alone: the first 16 hex
+# digits of sha256(``prefix`` + the 32 bytes).
 FILES_KEY = {'target': f'{ETC_DIR}/files-kek.env', 'mounted': '/run/cpt-studio/files-kek.env',
              'file_env': 'CPT_STUDIO_FILES_KEK_FILE', 'name': 'CPT_STUDIO_FILES_KEK', 'prefix': 'cpt-studio-files-kek:'}
 # Once files are sealed (seals_files), what a one-shot that opens none is told in place of the key: the settings then

@@ -106,7 +106,7 @@ class SwitchedOffTests(ReportCase):
 
     def setUp(self):
         super().setUp()
-        self.kek(None)  # as every install is today: no key anywhere
+        self.kek(None)  # as every install was: no key anywhere
 
     def test_every_report_is_stored_as_it_was_made_and_served_as_stored(self):
         with mock.patch.object(file_crypto, '_data_key') as key:

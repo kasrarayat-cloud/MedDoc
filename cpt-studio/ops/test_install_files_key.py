@@ -828,8 +828,9 @@ class SwitchTests(TemporaryDirectoryTest):
                     self.assertIsNone(error, error and str(error))
                     self.assertEqual({role: KEY_BIND in binds(argv) for role, argv in runs.items()},
                                      {'web': True, 'worker': True})
-                    _, error, runs = self.started(self.switched_in(), install.phase_switch_back,
-                                                  bluegreen.switch_back_args(self.tmp), sealed={**ONE_KEY, 'originals': True})
+                    _, error, runs = self.started(
+                        self.switched_in(), install.phase_switch_back, bluegreen.switch_back_args(self.tmp),
+                        sealed={**ONE_KEY, 'originals': True})
                     self.assertIsNone(error, error and str(error))
                     self.assertEqual({role: KEY_BIND in binds(argv) for role, argv in runs.items()},
                                      {'web': True, 'worker': True})

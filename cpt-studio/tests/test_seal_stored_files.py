@@ -459,8 +459,8 @@ class LeftAloneTests(StoredCase, TestCase):
         self.assertSealed(made, reads)
 
     def test_a_key_that_changes_in_the_middle_of_a_run_replaces_no_file_of_a_practice_that_has_none(self):
-        """The site's key is asked for when a run begins. Under one that stands there later no practice is made a key: its
-        plain files would be gone, and in their place sealed ones that the right key does not open."""
+        """The site's key is asked for when a run begins. Under one that stands there later no practice is made a key:
+        its plain files would be gone, and in their place sealed ones that the right key does not open."""
         first, second = self.practice(), self.practice()
         reads, plain = [self.reads(made) for made in (first, second)], self.stored(second)
         self.turn('on')
