@@ -190,7 +190,9 @@ const posted = calls => calls.filter(call => call.method === 'POST').map(call =>
 
 // A click the page's own handler receives (onClick): the target's closest(selector) is an element with `dataset`.
 function click(selector, dataset) {
-  app.onClick({ target: { closest: wanted => (wanted === selector ? fakeElement({ dataset }) : null) } });
+  const pressed = fakeElement({ dataset });
+  app.onClick({ target: { closest: wanted => (wanted === selector ? pressed : null) } });
+  return pressed;
 }
 
 // Lets the page's own asynchronous work run until `done()` holds (at most 50 turns of the event loop).
@@ -1105,7 +1107,8 @@ test('the notice offers to code the note again with every addendum, where the se
     assert.equal(button(doc), null, String(other));
   }
   assert.equal(dom(app.reviewHeading(dictatedDoc([first], []))).one('[data-action="code-addenda"]'), null, 'none is left to be read');
-  assert.match(fs.readFileSync(STYLES, 'utf8'), /#addendaNotice\{flex-wrap:wrap\}/, 'on a phone the button stands below the words');
+  assert.match(fs.readFileSync(STYLES, 'utf8'), /#addendaNotice\{flex-wrap:wrap\}\n#addendaNotice span\{flex:1 1 min\(100% - 28px,380px\)\}/,
+    'where the words would be squeezed beside it, on a phone above all, the button stands below them');
 });
 
 test('beside a question the note\'s own doctor reads that an answer can go into the record too, with the way to an addendum', () => {
@@ -1157,6 +1160,8 @@ test('Code again asks first, naming what becomes of the codes and of an approval
   const started = dictatedDoc([first, second], [], { number: 5, trigger: 'retry' });
   await asked(doc, [{ match: (method, url) => method === 'POST' && url === `${address}/addenda`, status: 201, body: { round: 5 } },
     { match: (method, url) => method === 'GET' && url === address, status: 200, body: started }], async ({ calls, element }) => {
+    // one more was signed, and the page read it behind the box: what is sent is what the box spoke of
+    app.state.doc = dictatedDoc([first], LATER.slice(1), { number: 4 });
     app.confirmChosen();
     await settle(() => app.state.doc.round.number === 5);
     assert.deepEqual(posted(calls), [{ url: `${address}/addenda`, body: { round: 4, addenda: [second.id] } }], 'those its codes were made without, once');
@@ -1172,10 +1177,12 @@ test('a refused Code again says why in the server\'s words, and reads the docume
     let page;
     await withPage({ answers: [{ match: method => method === 'POST', status, body: { error } }, { match: (method, url) => method === 'GET' && url === address, status: 200, body: read }] }, async ({ calls, element }) => {
       Object.assign(app.state, { session: fixture('session.json'), doc: clone(doc), route: { name: 'doc', id: doc.id }, routeSerial: 42, docKey: '', viewerKey: app.viewerKey(doc) });
-      click('[data-action]', { action: 'code-addenda' });
+      const button = click('[data-action]', { action: 'code-addenda' });
       await settle(() => element('#confirmDialog').open);
       app.confirmChosen();
+      assert.equal(button.disabled, true, 'while it is sent');
       await settle(() => element('#toast').textContent && !app.state.pending.size);
+      assert.equal(button.disabled, false, 'it can be pressed again');
       page = [element('#toast').textContent, calls.filter(call => call.url === address).length, app.state.doc.document.addenda.length];
     });
     return page;
