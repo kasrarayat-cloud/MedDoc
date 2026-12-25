@@ -70,8 +70,8 @@ adds whether the round was coded with ICD-10-CM on (icd10) and whether a send th
 it (date_correction, derived from the rounds' own contexts: started_by_date_correction).
 
 An addendum signed to a dictated note (ruling DA-18) changes no code, so it is said wherever the note's document is met:
-on its page (addenda), on its row in every list (list_rows_of), in the list of the documents added to since the member's
-previous sign-in (list=addenda), and in the reports made from then on (studio.exports).
+on its page (addenda), on its row in every list (list_rows_of), in the list of the documents added to of late
+(list=addenda), and in the reports made from then on (studio.exports) - with one time, Dictation's own (signed_stamp).
 """
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ import json
 import re
 import unicodedata
 import uuid
-from datetime import date as dt_date, timezone as dt_timezone
+from datetime import date as dt_date, timedelta, timezone as dt_timezone
 from types import SimpleNamespace
 from typing import NamedTuple, Optional
 
@@ -489,9 +489,12 @@ def document_kind(encounter, has_file=None) -> str:
 #   Processing or Could not finish. With no previous sign-in to read (a first sign-in, or a session whose own sign-in
 #   row names no reference) the list is empty: it claims nothing. The documents list's shape, order and cursor, 50 rows a
 #   page, its total on a first page.
-# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed after the
-#   member's previous sign-in, whatever their coding rounds did since, for no round reads an addendum. Bounded, shaped,
-#   ordered, paged and counted as list=finished is, and empty when that is.
+# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed in the last
+#   ADDENDA_DAYS days, or since the member's previous sign-in where that is longer ago (addenda_since): an approved
+#   document waits in no list, and an idle session soon ends, so since the sign-in alone it would be told of once.
+#   Whatever their coding rounds did since, for no round reads an addendum. The one with the newest addendum first,
+#   however old the document; one page as recent is, of at most 50 rows, with its total and since_days, how many days
+#   it looks back: null for since the previous sign-in.
 # - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
 #   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
 #   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
@@ -515,7 +518,9 @@ LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT = 'documents', 'queue', 'recent'
 LIST_FINISHED = 'finished'  # release 4 (lane SV; CONTRACT J7)
 LIST_ADDENDA = 'addenda'  # ruling DA-18
 LIST_NAMES = (LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT, LIST_FINISHED, LIST_ADDENDA)
-LISTS_SINCE = (LIST_FINISHED, LIST_ADDENDA)  # bounded by the member's previous sign-in
+LISTS_SINCE = (LIST_FINISHED, LIST_ADDENDA)  # their bound is read from the member's previous sign-in
+LISTS_OF_ONE_PAGE = (LIST_RECENT, LIST_ADDENDA)  # no cursor is written for one or read
+ADDENDA_DAYS = 7  # list=addenda tells of a signed addendum at least this long
 LIST_PAGE_ROWS, LIST_RECENT_ROWS = 50, 5
 DEFAULT_SORT = '-uploaded'
 LIST_SORTS = (DEFAULT_SORT, 'uploaded', 'title', '-title', 'state', '-state', 'service_date', '-service_date')
@@ -536,7 +541,7 @@ def list_rows_of(found) -> list:
     by release 1's rules, with opens_pdf. The rounds' read also tells which documents a signed dictation made: the
     hand-over writes the document, its round and its link in one transaction, so such a document is never without one.
     For those alone one read more finds the signed addenda (ruling DA-18): a document with any carries
-    ``addendum_signed``, the day the newest was signed (signed_day), and every other row is without the key. The page
+    ``addendum_signed``, when the newest was signed (signed_stamp), and every other row is without the key. The page
     draws it outside the row's text, which stays the one the search rebuilds (search_row_text_sql)."""
     ids = [row['pk'] for row in found]
     from_dictation = Exists(dictation_models.DictationLink.objects.filter(revision=OuterRef('revision')))
@@ -566,7 +571,7 @@ def list_rows_of(found) -> list:
                     'opens_pdf': (first is not None and first['media_type'] == PDF
                                   and first['size'] <= OPENS_PDF_MAX_BYTES)})
         if row['pk'] in added:
-            out[-1]['addendum_signed'] = signed_day(added[row['pk']])
+            out[-1]['addendum_signed'] = signed_stamp(added[row['pk']])
     return out
 
 
@@ -612,15 +617,22 @@ def finished_since(queryset, since):
     return queryset.alias(finished_since=Subquery(latest, output_field=BooleanField())).filter(finished_since=True)
 
 
+def addenda_since(previous, now) -> tuple:
+    """(what list=addenda looks back to, how many days that is): ADDENDA_DAYS before ``now``, or ``previous``, the member's
+    previous sign-in, and None where that is the earlier of the two."""
+    days = now - timedelta(days=ADDENDA_DAYS)
+    return (previous, None) if previous is not None and previous < days else (days, ADDENDA_DAYS)
+
+
 def added_to_since(queryset, workspace_id, since):
     """``queryset`` of the encounters of the practice ``workspace_id`` limited to those to whose dictated note an addendum
-    was signed after ``since``, or to none when ``since`` is None (list=addenda). The practice's few addenda are read
+    was signed after ``since`` (list=addenda), with ``added_at``, when the newest was. The practice's few addenda are read
     first and each one's document found from it: an addendum to a letter, which became no document, finds none."""
-    if since is None:
-        return queryset.none()
     found = signed_addenda(workspace_id=workspace_id, signed_at__gt=since, adds_to__isnull=False,
                            **{f'{ADDED_TO}__isnull': False})
-    return queryset.filter(pk__in=found.order_by().values(ADDED_TO))
+    newest = signed_addenda(**{ADDED_TO: OuterRef('pk')}).order_by().values(ADDED_TO).annotate(newest=Max('signed_at'))
+    return (queryset.filter(pk__in=found.order_by().values(ADDED_TO))
+            .alias(added_at=Subquery(newest.values('newest'))))
 
 
 def with_state(queryset, name):
@@ -746,35 +758,39 @@ def sorted_cursor_of(sort, row) -> str:
     return f'{sort}~{position}'
 
 
-def list_page(membership, which, before=None, *, since=None, state=None, sort=DEFAULT_SORT, position=None) -> dict:
+def list_page(membership, which, before=None, *, since=None, now=None, state=None, sort=DEFAULT_SORT,
+              position=None) -> dict:
     """One page of GET /api/encounters (see above) of ``membership``'s practice: ``which`` one of LIST_NAMES, ``before``
-    the cursor the page starts after (None: the first page; never for recent) - both read by the API before this, which
-    refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or None}.
-    Release 4 (lane SV): ``since``, the member's previous sign-in, bounds LISTS_SINCE (None: an empty list); for the
-    documents list, ``state`` (None, or one of FILTER_STATES) filters it and ``sort`` (one of LIST_SORTS) orders it; a
-    later sorted page starts after ``position``, sorted_position's reading of ``before`` (read here when not given).
-    With neither, a page is read exactly as release 3 reads it."""
+    the cursor the page starts after (None: the first page; never for LISTS_OF_ONE_PAGE) - both read by the API before
+    this, which refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or
+    None}, and for list=addenda 'since_days' (addenda_since).
+    Release 4 (lane SV): ``since``, the member's previous sign-in, bounds LISTS_SINCE (None: an empty list=finished, and
+    list=addenda's days alone, which end ``now``); for the documents list, ``state`` (None, or one of FILTER_STATES)
+    filters it and ``sort`` (one of LIST_SORTS) orders it; a later sorted page starts after ``position``,
+    sorted_position's reading of ``before`` (read here when not given). With neither, a page is read exactly as release
+    3 reads it."""
     sort = sort or DEFAULT_SORT
     if (which not in LIST_NAMES or sort not in LIST_SORTS or (state is not None and state not in FILTER_STATES)
             or ((state is not None or sort != DEFAULT_SORT) and which != LIST_DOCUMENTS)):
         raise ValueError('list_page is given a list, a filter and a sort the API has read.')
-    if before is not None and (which == LIST_RECENT or (paging.parse(before) is None if sort == DEFAULT_SORT
-                                                         else read_sorted_cursor(sort, before) is None)):
+    if before is not None and (which in LISTS_OF_ONE_PAGE or (paging.parse(before) is None if sort == DEFAULT_SORT
+                                                              else read_sorted_cursor(sort, before) is None)):
         raise ValueError('list_page is given a cursor the API has read.')
     listed = live(models.Encounter.objects.filter(workspace_id=membership.workspace_id))
     if which == LIST_QUEUE:
         listed = in_queue(listed)
     if which == LIST_FINISHED:
         listed = finished_since(listed, since)
+    answer, order = {}, ('-created_at', '-pk')
     if which == LIST_ADDENDA:
-        listed = added_to_since(listed, membership.workspace_id, since)
+        since, answer['since_days'] = addenda_since(since, now or timezone.now())
+        listed, order = added_to_since(listed, membership.workspace_id, since), ('-added_at', *order)
     if state is not None:
         listed = with_state(listed, state)
     size = LIST_RECENT_ROWS if which == LIST_RECENT else LIST_PAGE_ROWS
     if sort == DEFAULT_SORT:
         page, _cursor = paging.older_than(listed, before)
-        found = list(page.order_by('-created_at', '-pk').values(*LIST_FIELDS)[:size if which == LIST_RECENT
-                                                                               else size + 1])
+        found = list(page.order_by(*order).values(*LIST_FIELDS)[:size if which == LIST_RECENT else size + 1])
     else:
         page, order = with_sort_key(listed, sort, selected=sort.lstrip('-') == 'state')
         if before is not None:
@@ -789,13 +805,13 @@ def list_page(membership, which, before=None, *, since=None, state=None, sort=DE
     total = None
     if which != LIST_RECENT and before is None:
         total = listed.count() if more else len(shown)
-    if not more:
+    if not more or which in LISTS_OF_ONE_PAGE:
         following = None
     elif sort == DEFAULT_SORT:
         following = paging.cursor_of(shown[-1]['created_at'], shown[-1]['pk'])
     else:
         following = sorted_cursor_of(sort, shown[-1])
-    return {'encounters': list_rows_of(shown), 'next': following, 'total': total}
+    return {'encounters': list_rows_of(shown), 'next': following, 'total': total, **answer}
 
 
 # --- the search (release 2, R2-20) -------------------------------------------------------------------------------------
@@ -978,18 +994,19 @@ def signed_addenda(**to):
     return dictation_models.Dictation.objects.filter(signed_at__isnull=False, **to).order_by('signed_at')
 
 
-def signed_day(moment):
-    """The day of ``moment`` as Dictation prints it, or None while no day can be told."""
+def signed_stamp(moment):
+    """When an addendum was signed, wherever it is said: ``moment``'s day, time and zone as Dictation prints them, so that
+    beside a time of another zone it reads as earlier or later as it was; None while no time can be told."""
     try:
-        return printzone.day(moment)
+        return printzone.stamp(moment)
     except printzone.ZoneUnavailable:
         return None
 
 
 def addenda(encounter) -> list:
     """The signed addenda to the dictated note this document was made from, oldest first, which its codes were made
-    without: each one's id (/signed/<id>/pdf) and the day it was signed (signed_day)."""
-    return [{'id': str(one.pk), 'signed': signed_day(one.signed_at)}
+    without: each one's id (/signed/<id>/pdf) and when it was signed (signed_stamp)."""
+    return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at)}
             for one in signed_addenda(**{ADDED_TO: encounter.pk})]
 
 

@@ -302,8 +302,8 @@ def session(request):
 # when unknown, empty, given twice or given with another list; recorded as the fixed words they are (filters.state,
 # filters.sort), and only when asked, so a page asked as release 3 asks it is recorded as release 3 records it. A later
 # page by title or date reads its cursor's row first (customer.sorted_position), before the member's limit is counted.
-# Ruling DA-18: list=addenda (documents added to since the member's previous sign-in) is asked, bounded and recorded as
-# list=finished is.
+# Ruling DA-18: list=addenda (documents added to of late: customer.addenda_since) is asked and recorded as list=finished
+# is, and has no later page, as the recent five have none.
 
 LIST_UNKNOWN = 'That list is not available.'
 LIST_CURSOR_UNREADABLE = 'That part of the list could not be read. Open the list again.'
@@ -318,10 +318,10 @@ def _cursor_read(raw):
 def _list_asked(request):
     """(the list a GET /api/encounters asks for, its cursor or None, its state filter or None, its sort or None);
     ApiError 400 for anything else - a list not served, a parameter given twice, a cursor that is no cursor of this
-    API, or a cursor on the recent five. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.FILTER_STATES) and
-    ``sort`` (one of customer.LIST_SORTS) are the documents list's alone - an unknown or empty one, or either on another
-    list, answers LIST_UNKNOWN - and a sorted list's cursor is one its sort writes (customer.read_sorted_cursor's form:
-    the row it names is read by the view, sorted_position)."""
+    API, or a cursor on a list of one page. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.FILTER_STATES)
+    and ``sort`` (one of customer.LIST_SORTS) are the documents list's alone - an unknown or empty one, or either on
+    another list, answers LIST_UNKNOWN - and a sorted list's cursor is one its sort writes
+    (customer.read_sorted_cursor's form: the row it names is read by the view, sorted_position)."""
     names, cursors = request.GET.getlist('list'), request.GET.getlist('before')
     states, sorts = request.GET.getlist('state'), request.GET.getlist('sort')
     if len(names) > 1 or (names and names[0] not in customer.LIST_NAMES):
@@ -333,7 +333,7 @@ def _list_asked(request):
     state, sort = (states[0] if states else None), (sorts[0] if sorts else None)
     if not cursors:
         return which, None, state, sort
-    if len(cursors) > 1 or which == customer.LIST_RECENT:
+    if len(cursors) > 1 or which in customer.LISTS_OF_ONE_PAGE:
         raise ApiError(400, LIST_CURSOR_UNREADABLE)
     if (sort or customer.DEFAULT_SORT) == customer.DEFAULT_SORT:
         readable = _cursor_read(cursors[0]) is not None
@@ -388,11 +388,11 @@ def encounters(request):
                 raise ApiError(400, LIST_CURSOR_UNREADABLE)
         if before is not None:
             _later_page_counted(request, membership)
-        # release 4 (lane SV; CONTRACT J7): the finished list - and the addenda's - is bounded by the previous sign-in
+        # release 4 (lane SV; CONTRACT J7): the finished list's bound - and the addenda's, where it is the earlier one
         since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request))
                  if which in customer.LISTS_SINCE else None)
         as_of = timezone.now()
-        page = customer.list_page(membership, which, before, since=since, state=state,
+        page = customer.list_page(membership, which, before, since=since, now=as_of, state=state,
                                   sort=sort or customer.DEFAULT_SORT, position=position)
         shown = [row['id'] for row in page['encounters']]
         filters = {'list': which, 'before': before}

@@ -80,11 +80,12 @@ it is now, and the stored copy stays listed, earlier, and is served exactly as s
 release 3 left it.
 
 An addendum signed to the dictated note a document was made of (ruling DA-18). No coding review reads one, so a report
-made once one is signed says it, with the day, and that its codes were made without it (physician_report's sentence, the
-PDF's and the Excel file's), whenever they were approved: the snapshot carries the signed addenda under 'addenda' and
-the state names their ids (customer.MADE_FROM), both from one reading and both only when there are any - a report of any
-other document, its state and the statements that make it are as before. An addendum signed later makes a stored report
-earlier (customer.changed_since) and the next request makes it again, with the sentence.
+made once one is signed says it, with when, and that its codes, or the coding review that found none, were made without
+it (physician_report's words, the PDF's and the Excel file's), whenever they were approved: the snapshot carries the
+signed addenda under 'addenda' and the state names their ids (customer.MADE_FROM), both from one reading, made under the
+document's lock, and both only when there are any: any other report and its state are as before, and of a document no
+dictation made the statements too. An addendum signed later makes a stored report earlier (customer.changed_since) and
+the next request makes it again, with the sentence.
 """
 from __future__ import annotations
 
@@ -96,6 +97,8 @@ from datetime import timezone as dt_timezone
 from django.db import models as db_models, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
+
+from dictation import models as dictation_models
 
 from . import audit, bulk, customer, decisions, jobs, models, physician_report, physician_xlsx, state
 from . import file_crypto
@@ -610,10 +613,12 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         charge()
     with transaction.atomic():
         # the document's row alone: never its practice's, so a report being made blocks no other work there (UP-4); the
-        # workspace's category comes with it, which the reports' answer step reads (release_3_snapshot), and whether its
-        # note has a signed addendum (ruling DA-18), so a document without one takes no statement more
+        # workspace's category comes with it, which the reports' answer step reads (release_3_snapshot), and whether a
+        # signed dictation made it, which never changes. Its addenda are read once the lock is held (ruling DA-18): this
+        # statement tells what stood before it waited, not what was signed meanwhile
         locked = models.Encounter.objects.select_for_update(of=('self',)).select_related('workspace__category').annotate(
-            added_to=Exists(customer.signed_addenda(**{customer.ADDED_TO: OuterRef('pk')}))).get(pk=encounter.pk)
+            dictated=Exists(dictation_models.DictationLink.objects.filter(revision__encounter_id=OuterRef('pk')))).get(
+                pk=encounter.pk)
         round_, current = _checked(locked, kind, round_number)
         stored = current_export(locked, round_, kind, fmt)
         if stored is not None:
@@ -622,7 +627,7 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         # older than what it records, and anything committed later - a withdrawal or an install in flight now - makes
         # the next request make it again (customer.changed_since)
         made_from = customer.report_state(locked.pk, round_, fmt)  # release 4.5: a PDF's names its page check
-        added = customer.addenda(locked) if locked.added_to else []
+        added = customer.addenda(locked) if locked.dictated else []
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
         made_from['offers'] = snap['release_3']['offers']

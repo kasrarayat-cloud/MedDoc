@@ -30,9 +30,10 @@ sc = load('cpt_contract_v2_scan', OPS / 'scan_customer.py')
 CONTRACT = json.loads((HERE / 'customer-contract.json').read_text(encoding='utf-8'))
 ENCOUNTER = CONTRACT['encounter']['keys']
 PLACES = {'places': {'items': {'items': 'integer', 'nullable': True}}}  # release 5.1's: a page note's optional key
-# ruling DA-18's: the document block's optional key, and a list row's
+# ruling DA-18's: the document block's optional key, a list row's
 ADDENDA = {'addenda': {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}}
 ADDENDUM_SIGNED = {'addendum_signed': 'string?'}
+SINCE_DAYS = {'since_days': 'integer?'}  # and the answer's of ?list=addenda
 
 
 def literal(path, name):
@@ -124,8 +125,8 @@ class ContractTests(unittest.TestCase):
     def test_release_two_pages_the_list_and_says_which_rows_open_a_pdf(self):
         # RELEASE-2-SPEC R2-19, R2-16 and R2-24: a list answer is one page - its rows, the next page's cursor and, on a
         # first page, the list's total, each nullable - and each row says whether its first stored file is a small PDF
-        self.assertEqual(CONTRACT['list'], {'keys': {'encounters': {'items': {'ref': 'list_row'}}, 'next': 'string?',
-                                                     'total': 'integer?', 'workspace': 'string'}})
+        self.assertEqual(CONTRACT['list']['keys'], {'encounters': {'items': {'ref': 'list_row'}}, 'next': 'string?',
+                                                    'total': 'integer?', 'workspace': 'string'})
         row = CONTRACT['types']['list_row']['keys']
         self.assertEqual(sorted(row), sorted(['id', 'title', 'state', 'state_label', 'service_date', 'insurance',
                                               'created_at', 'kind', 'opens_pdf']))
@@ -248,12 +249,12 @@ class ContractTests(unittest.TestCase):
         self.assertFalse({'page_check', 'page_note', 'warnings', 'kinds', 'pages'} & set(denylist['forbidden_keys']))
         self.assertIn('document.page_check', CONTRACT['about'])
 
-    def test_an_addendum_adds_its_address_and_its_day_to_the_document_it_adds_to(self):
+    def test_an_addendum_adds_its_address_and_its_time_to_the_document_it_adds_to(self):
         # ruling DA-18: served on a dictated note with signed addenda, and on no other document
         self.assertEqual(ENCOUNTER['document']['optional'], ADDENDA)
         self.assertNotIn('addenda', ENCOUNTER['document']['keys'])
         addenda = ADDENDA['addenda']
-        one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'signed': '15 Jan 2027'}
+        one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'signed': '14 Jan 2027, 11:00 PM PST'}
         for given in ([], [one], [one, {**one, 'signed': None}]):
             self.assertEqual(sc.shape_problems(given, addenda), [])
         self.assertTrue(sc.shape_problems([{**one, 'title': 'Addendum'}], addenda))
@@ -262,7 +263,7 @@ class ContractTests(unittest.TestCase):
         self.assertFalse({'addenda', 'signed'} & set(denylist['forbidden_keys']))
         self.assertIn('document.addenda', CONTRACT['about'])
 
-    def test_an_addendum_adds_its_day_to_the_row_of_the_document_it_adds_to(self):
+    def test_an_addendum_adds_its_time_to_the_row_of_the_document_it_adds_to(self):
         # ruling DA-18: served on the row of a dictated note with signed addenda, and on no other row
         row = CONTRACT['types']['list_row']
         self.assertEqual(row['optional'], ADDENDUM_SIGNED)
@@ -270,7 +271,7 @@ class ContractTests(unittest.TestCase):
         one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'title': 'Synthetic note', 'state': 'ready',
                'state_label': 'Ready for approval', 'service_date': None, 'insurance': 'unknown',
                'created_at': '2027-01-14T18:00:00+00:00', 'kind': 'dictated', 'opens_pdf': False}
-        for more in ({}, {'addendum_signed': '15 Jan 2027'}, {'addendum_signed': None}):
+        for more in ({}, {'addendum_signed': '14 Jan 2027, 11:00 PM PST'}, {'addendum_signed': None}):
             self.assertEqual(sc.shape_problems({**one, **more}, {'ref': 'list_row'}), [], more)
         self.assertEqual(sc.shape_problems({**one, 'addendum_signed': 1}, {'ref': 'list_row'}),
                          ['$.addendum_signed: number where the contract has string?'])
@@ -279,7 +280,19 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(sc.shape_problems({**one, 'kind': 'text'}, {'ref': 'list_row'}))
         self.assertTrue(sc.shape_problems('dictated', {'ref': 'kind'}))  # its own page's block keeps paste
         self.assertIn('adds addendum_signed', CONTRACT['about'])
-        self.assertIn('?list=addenda', CONTRACT['about'])
+
+    def test_the_list_of_the_addenda_says_how_far_it_looks_back(self):
+        # ruling DA-18: its days, or null for since the previous sign-in; no other list is served the key
+        page = {'encounters': [], 'next': None, 'total': 0, 'workspace': 'fa000000-0000-4000-8000-000000000002'}
+        self.assertEqual(CONTRACT['list']['optional'], SINCE_DAYS)
+        self.assertNotIn('since_days', CONTRACT['list']['keys'])
+        for more in ({}, {'since_days': 7}, {'since_days': None}):
+            self.assertEqual(sc.shape_problems({**page, **more}, CONTRACT['list']), [], more)
+        self.assertTrue(sc.shape_problems({**page, 'since_days': '7'}, CONTRACT['list']))
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        self.assertNotIn('since_days', denylist['forbidden_keys'])
+        for named in ('?list=addenda', 'since_days'):
+            self.assertIn(named, CONTRACT['about'])
 
     def test_release_four_seven_adds_each_quotes_second_reading_to_the_page_note(self):
         # release 4.7 (the quote check): page_note.reads - null, or one of five words per quote, on every note that is
@@ -327,7 +340,8 @@ class ContractTests(unittest.TestCase):
                 for value in node:
                     yield from optional(value)
         self.assertEqual(list(optional({key: value for key, value in CONTRACT.items() if key != 'about'})),
-                         [{'decidable': 'boolean'}, PLACES, ADDENDUM_SIGNED, ADDENDA])  # each later one its own test
+                         [{'decidable': 'boolean'}, PLACES, ADDENDUM_SIGNED, SINCE_DAYS, ADDENDA])  # each later one its
+        # own test
         item = {'line': 'D1', 'letter': 'A', 'code': 'The system', 'title': None, 'status': 'ready',
                 'status_label': 'Ready for approval', 'reason': 'Stated.',
                 'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None, 'quotes': [],

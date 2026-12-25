@@ -775,7 +775,7 @@ class EndsTests(XlsxCase):
 
 def added_to(snap, round_=None):
     """``snap`` as exports.create writes it once an addendum was signed to the document's dictated note."""
-    snap['addenda'] = [{'id': 'synthetic', 'signed': '14 Jan 2027'}]
+    snap['addenda'] = [{'id': 'synthetic', 'signed': '14 Jan 2027, 11:00 PM PST'}]
 
 
 class AddendumTests(XlsxCase):
@@ -785,7 +785,8 @@ class AddendumTests(XlsxCase):
 
     def test_the_sentence_stands_in_the_rows_that_stay_in_sight_and_on_about(self):
         self.standard()
-        said = 'An addendum to this note was signed on 14 Jan 2027. The codes in this report were made without it.'
+        said = ('An addendum to this note was signed on 14 Jan 2027, 11:00 PM PST. The codes in this report were made '
+                'without it.')
         plain, _, _ = self.made()
         content, report, items = self.made(change=added_to)
         self.assertEqual(report.addenda_note, said)

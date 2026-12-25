@@ -60,6 +60,6 @@ class AddendumBrowserTests(walk.SpokenDictation):
         self.assertEqual(shown['practice'], [[f'Adds to Colonoscopy Report, signed {when}', f'/{coded}']])
         self.assertEqual(shown['coded'], {
             'at': coded, 'coded': f'/{coded}', 'leads': [f'/signed/{added.pk}/pdf', f'/signed/{added.pk}/docx'],
-            'says': f'An addendum to this document was signed on {printzone.day(own.signed_at)} (PDF, Word). The codes '
-                    'on this page are made without it.'})
+            'says': f'An addendum to this document was signed on {printzone.stamp(own.signed_at)} (PDF, Word). The '
+                    'codes on this page are made without it.'})
         self.assertIn(shown['opened'][1], self.files_of(added).values())

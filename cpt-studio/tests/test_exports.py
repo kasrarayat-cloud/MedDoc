@@ -926,21 +926,27 @@ class AmaLineStateTests(ExportCase):
 
 class AddendumTests(ExportCase):
     """Ruling DA-18: a document made of a dictated note to which an addendum was signed. No coding review reads one, so a
-    report made from then on says it, and that its codes were made without it, whenever they were approved; and one
-    stored before it is earlier and is made again (customer.MADE_FROM's 'addenda'). A document without a signed addendum
-    has the report it had, by the statements it took."""
+    report made from then on says it, with when, and that its codes were made without it, whenever they were approved;
+    and one stored before it is earlier and is made again (customer.MADE_FROM's 'addenda'). A document without a signed
+    addendum has the report it had, and one no dictation made by the statements it took."""
     PAIRS = (('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx'))
     SIGNED = tuple(datetime(2027, 1, day, 7, 0, tzinfo=dt_timezone.utc) for day in (15, 17))  # the evening before, there
-    SAID = ('An addendum to this note was signed on 14 Jan 2027. The codes in this report were made without it.',
-            'Addenda to this note were signed on 14 Jan 2027 and 16 Jan 2027. The codes in this report were made without '
-            'them.')
+    SAID = ('An addendum to this note was signed on 14 Jan 2027, 11:00 PM PST. The codes in this report were made without '
+            'it.',
+            'Addenda to this note were signed on 14 Jan 2027, 11:00 PM PST and on 16 Jan 2027, 11:00 PM PST. The codes in '
+            'this report were made without them.')
 
     def setUp(self):
         super().setUp()
         self.enc, self.round = self.document(pdf=False)
-        self.note = dictation_support.dictation(models.Membership.objects.get(user=self.reviewer),
-                                                state=dictation_models.Dictation.SIGNED)
-        dictation_support.handed_over(self.note, self.enc.current_revision)
+        self.note = self.dictated(self.enc)
+
+    def dictated(self, enc):
+        """The signed dictation ``enc`` is made of from now on."""
+        note = dictation_support.dictation(models.Membership.objects.get(user=self.reviewer),
+                                           state=dictation_models.Dictation.SIGNED)
+        dictation_support.handed_over(note, enc.current_revision)
+        return note
 
     def document(self, **kwargs):
         """A document coded in one round, one of its lines approved before any addendum is signed: (it, the round)."""
@@ -998,8 +1004,8 @@ class AddendumTests(ExportCase):
 
     def test_without_a_signed_addendum_a_report_is_what_it_was_by_the_same_statements(self):
         """An uploaded document's is held to main 78d6f6b0's own modules, both at one moment. A dictated one's, which takes
-        one statement more to say that it was dictated (physician_report), is the same once its doctor has begun an
-        addendum. The control: once it is signed the report differs, and takes one statement more."""
+        one statement more to say that it was dictated (physician_report) and one to read its addenda, is the same once
+        its doctor has begun one. The control: once it is signed the report differs."""
         from tests.support import main_78d6f6b0 as main
         now = timezone.now()
 
@@ -1015,32 +1021,63 @@ class AddendumTests(ExportCase):
                 held = made(main.module('exports'), uploaded, pair)
                 self.assertEqual(made(exports, uploaded, pair), held)
                 dictated[pair] = made(exports, self.enc, pair)
-                self.assertEqual(dictated[pair][1], held[1] + 1)
+                self.assertEqual(dictated[pair][1], held[1] + 2)
         dictation_support.addendum_to(self.note)
         self.assertEqual({pair: made(exports, self.enc, pair) for pair in self.PAIRS}, dictated)
         dictation_support.addendum_to(self.note, self.SIGNED[0])
         for pair, (sha_before, asked_before) in dictated.items():
             sha, asked = made(exports, self.enc, pair)
             self.assertNotEqual(sha, sha_before)
-            self.assertEqual(asked, asked_before + 1)
+            self.assertEqual(asked, asked_before)
 
-    def test_the_sentence_names_each_day_once_and_none_while_no_day_can_be_told(self):
-        for days, said in (
-                (['14 Jan 2027'], self.SAID[0]),
-                (['14 Jan 2027'] * 2, 'Addenda to this note were signed on 14 Jan 2027. The codes in this report were made '
-                                      'without them.'),
-                (['14 Jan 2027', '16 Jan 2027'], self.SAID[1]),
-                (['14 Jan 2027', '15 Jan 2027', '15 Jan 2027', '16 Jan 2027'],
-                 'Addenda to this note were signed on 14 Jan 2027, 15 Jan 2027 and 16 Jan 2027. The codes in this report '
-                 'were made without them.'),
+    def test_an_addendum_signed_while_a_report_waited_for_its_document_is_said(self):
+        """A report waits for the document's row while another is made of it, and the statement that then takes the row
+        tells what stood before the wait: here the signature comes right after that statement was answered."""
+        for pair in self.PAIRS:
+            signed = []
+
+            def meanwhile(execute, sql, params, many, context):
+                answer = execute(sql, params, many, context)
+                if 'FOR UPDATE' in sql and 'FROM "studio_encounter"' in sql and not signed:
+                    signed.append(None)  # once: its own statements come by here too
+                    signed[0] = str(dictation_support.addendum_to(self.note, self.SIGNED[0]).pk)
+                return answer
+            with self.subTest(report=pair):
+                with connection.execute_wrapper(meanwhile):
+                    row = self.made(pair, 201)
+                self.assertIn(self.SAID[0], self.words(row))
+                self.assertEqual(self.state_of(row)['addenda'], signed)
+                self.assertEqual(self.current(), [row['id']])
+                dictation_models.Dictation.objects.filter(pk=signed[0]).update(adds_to=None)  # none again, for the next
+
+    def test_a_report_that_lists_no_code_says_that_the_coding_review_was_made_without_it(self):
+        self.enc = self.encounter(pdf=False)
+        self.round = r.write_round(self.enc, codes=[])
+        dictation_support.addendum_to(self.dictated(self.enc), self.SIGNED[0])
+        words = self.words(self.made(('draft', 'pdf'), 201))
+        self.assertIn('An addendum to this note was signed on 14 Jan 2027, 11:00 PM PST. The coding review was made '
+                      'without it.', words)
+        self.assertNotIn('codes in this report', words)
+
+    def test_the_sentence_names_each_time_once_and_none_while_one_cannot_be_told(self):
+        first, second, third = (f'{day} Jan 2027, 11:00 PM PST' for day in (14, 15, 16))
+        for stamps, said in (
+                ([first], self.SAID[0]),
+                ([first] * 2, f'Addenda to this note were signed on {first}. The codes in this report were made without '
+                              'them.'),
+                ([first, third], self.SAID[1]),
+                ([first, second, second, third], f'Addenda to this note were signed on {first} and on {second} and on '
+                                                 f'{third}. The codes in this report were made without them.'),
                 ([None], 'An addendum to this note was signed. The codes in this report were made without it.'),
                 ([None] * 2, 'Addenda to this note were signed. The codes in this report were made without them.'),
-                (['14 Jan 2027', None],
-                 'Addenda to this note were signed. The codes in this report were made without them.')):
-            with self.subTest(days=days):
-                self.assertEqual(physician_report._addenda_fields([{'id': 'x', 'signed': day} for day in days]),
-                                 {'addenda_note': said})
-        self.assertEqual((physician_report._addenda_fields([]), physician_report._addenda_fields(None)), ({}, {}))
+                ([first, None], 'Addenda to this note were signed. The codes in this report were made without them.')):
+            with self.subTest(stamps=stamps):
+                added = [{'id': 'x', 'signed': stamp} for stamp in stamps]
+                self.assertEqual(physician_report._addenda_fields(added, codes=True), {'addenda_note': said})
+                self.assertEqual(physician_report._addenda_fields(added, codes=False),
+                                 {'addenda_note': said.replace('codes in this report were', 'coding review was')})
+        for none in ([], None):
+            self.assertEqual(physician_report._addenda_fields(none, codes=True), {})
 
 
 class LimitTests(ExportCase):

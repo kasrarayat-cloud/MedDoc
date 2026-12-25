@@ -430,7 +430,7 @@ class WhereTheyNameEachOtherTests(AddendumCase):
                     'fields': [{key: field[key] for key in ('name', 'label', 'value', 'shown')}
                                for field in self.review(dictation)['fields']], 'addenda': []}
         self.assertEqual({field['name']: field['value'] for field in document['fields']}, ds.TYPED)
-        begun = [{'id': str(dictation.pk), 'begun': printzone.day(dictation.created_at)}]
+        begun = [{'id': str(dictation.pk), 'begun': printzone.stamp(dictation.created_at)}]
         self.assertEqual((self.detail(first)['document'], self.detail(dictation)['document']),
                          ({**document, 'begun': begun}, document))
         self.assertIsNone(self.detail(self.in_review())['document'], 'nothing is added to one that is not signed')
@@ -461,12 +461,11 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         nothing, asked = begun(first)
         self.assertEqual((nothing, 'begun' in self.detail(first)['document']), ([], False))
         reviewed, recording = self.addendum(first), self.started(first)
-        days = {reviewed: datetime(2027, 1, 15, 7, 0, tzinfo=timezone.utc),
-                recording: datetime(2027, 1, 16, 7, 0, tzinfo=timezone.utc)}  # the evening before, in the practice
-        for one, moment in days.items():
-            Dictation.objects.filter(pk=one.pk).update(created_at=moment)
+        for one, minute in ((reviewed, 0), (recording, 30)):  # one evening's in the practice, told apart by their times
+            Dictation.objects.filter(pk=one.pk).update(created_at=datetime(2027, 1, 15, 7, minute, tzinfo=timezone.utc))
         self.assertEqual(self.detail(first)['document']['begun'], [
-            {'id': str(reviewed.pk), 'begun': '14 Jan 2027'}, {'id': str(recording.pk), 'begun': '15 Jan 2027'}])
+            {'id': str(reviewed.pk), 'begun': '14 Jan 2027, 11:00 PM PST'},
+            {'id': str(recording.pk), 'begun': '14 Jan 2027, 11:30 PM PST'}])
         self.assertEqual(begun(first), ([str(reviewed.pk), str(recording.pk)], asked))
         self.assertNotIn('begun', self.detail(reviewed)['document'], 'its own page offers no other')
         self.assertEqual((self.detail(first)['document']['addenda'], begun(other)[0]), ([], []))
@@ -548,7 +547,7 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         self.assertEqual(addenda(), [None, None], 'not signed: nobody else is told of it')
         self.assertEqual(self.colleague.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
         self.signed(dictation)
-        named = [{'id': str(dictation.pk), 'signed': printzone.day(dictation.signed_at)}]
+        named = [{'id': str(dictation.pk), 'signed': printzone.stamp(dictation.signed_at)}]
         self.assertEqual(addenda(), [named, None])
         rows = self.colleague.get('/api/encounters').json()['encounters']  # and their rows in the lists say the same
         self.assertEqual({row['id']: row.get('addendum_signed') for row in rows}, {

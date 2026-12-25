@@ -474,7 +474,7 @@ def _document(dictation):
         return None
     signature = first.signature
     added = list(Dictation.objects.filter(adds_to=first).order_by('signed_at', 'created_at'))
-    begun = [{'id': str(made.pk), 'begun': printzone.day(made.created_at)} for made in added
+    begun = [{'id': str(made.pk), 'begun': printzone.stamp(made.created_at)} for made in added
              if made.state != Dictation.SIGNED and made.author_id == dictation.author_id]
     return {'id': str(first.pk), 'title': compose.signed_title(signature),
             'reference': note_document.reference(signature.pk), 'signed': printzone.stamp(signature.signed_at),

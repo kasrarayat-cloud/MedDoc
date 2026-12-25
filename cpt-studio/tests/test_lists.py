@@ -1694,12 +1694,12 @@ def bulk_notes(encounters, by, signed_at, *, every):
 
 
 class AddendumRowTests(ListCase):
-    """The row of a document made of a dictated note to which an addendum was signed carries the day of the newest one
-    (addendum_signed), in every list and in the search, by one read for the page's dictated documents. No other row
+    """The row of a document made of a dictated note to which an addendum was signed carries when the newest one was
+    signed (addendum_signed), in every list and in the search, by one read for the page's dictated documents. No other row
     carries the key, and a page with no dictated document asks what it asked."""
     FIRST, LATER = (datetime(2027, 1, day, 7, 0, tzinfo=dt_timezone.utc) for day in (15, 17))  # the evening before, there
 
-    def test_a_row_says_the_day_the_newest_addendum_to_its_note_was_signed(self):
+    def test_a_row_says_when_the_newest_addendum_to_its_note_was_signed(self):
         once, first = dictated_note(self.ws, self.reviewer, 'Synthetic note added to once')
         addendum_to(first, self.FIRST)
         twice, second = dictated_note(self.ws, self.reviewer, 'Synthetic note added to twice')
@@ -1709,7 +1709,7 @@ class AddendumRowTests(ListCase):
         addendum_to(third)  # not signed: nobody but its doctor is told of it
         dictated_note(self.ws, self.reviewer)
         revision(f.encounter(self.ws, self.reviewer, title='Synthetic pasted note'), self.reviewer, 'paste')
-        said = {str(once.pk): '14 Jan 2027', str(twice.pk): '16 Jan 2027'}
+        said = {str(once.pk): '14 Jan 2027, 11:00 PM PST', str(twice.pk): '16 Jan 2027, 11:00 PM PST'}
         customers = rounds.scan_customer()
 
         def marked(page):
@@ -1722,7 +1722,7 @@ class AddendumRowTests(ListCase):
                 self.assertEqual(len(page['encounters']), 4 if name == 'queue' else 5)
                 self.assertEqual(marked(page), said)
                 self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
-        with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):  # no day can be told
+        with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):  # no time can be told
             self.assertEqual(marked(self.page()), dict.fromkeys(said))
             self.assertEqual(customers.shape_problems(self.page(), customers.CONTRACT['list']), [])
 
@@ -1741,14 +1741,15 @@ class AddendumRowTests(ListCase):
 
 
 class AddendaListTests(ListCase):
-    """GET /api/encounters?list=addenda - the practice's live documents to whose dictated note an addendum was signed
-    after the member's previous sign-in (customer.previous_sign_in) - in the list's shape, order and cursor, its total
-    on a first page, recorded as member.list with filters.list 'addenda': as list=finished is (FinishedListTests)."""
+    """GET /api/encounters?list=addenda - the practice's live documents to whose dictated note an addendum was signed in
+    the last seven days, or since the member's previous sign-in where that is longer ago (customer.addenda_since) - in the
+    list's shape, the one with the newest addendum first, on one page of at most 50 with its total and how far it looks
+    back (since_days), recorded as member.list with filters.list 'addenda' as list=finished is (FinishedListTests)."""
 
     def setUp(self):
         super().setUp()
         self.now = timezone.now()
-        self.before_visit = self.now - timedelta(days=2)  # the previous sign-in
+        self.before_visit = self.now - timedelta(days=10)  # the previous sign-in, longer ago than the seven days
         signed_in(self.reviewer, self.before_visit - timedelta(days=5))  # an older one
         signed_in(self.reviewer, self.before_visit)
         signed_in(self.reviewer, self.now - timedelta(hours=1), ref=session_ref(self.member))  # this session's own
@@ -1763,10 +1764,10 @@ class AddendaListTests(ListCase):
     def test_the_list_is_the_documents_whose_note_was_added_to_since_the_previous_sign_in(self):
         since, day = self.before_visit, timedelta(days=1)
         made = iter(self.now - timedelta(minutes=minutes) for minutes in range(100, 0, -5))
-        listed = [self.document('Synthetic note added to since', since + day, made=next(made)),
-                  self.document('Synthetic note added to again since', since - day, since + day, since + 2 * day / 3,
-                                made=next(made)),  # once, however many
-                  self.document('Synthetic note added to just since', since + timedelta(seconds=1), made=next(made))]
+        listed = [self.document('Synthetic note added to just since', since + timedelta(seconds=1), made=next(made)),
+                  self.document('Synthetic note added to again since', since - day, since + 3 * day, since + 2 * day,
+                                made=next(made)),  # once, however many, and by its newest
+                  self.document('Synthetic note added to since', since + day, made=next(made))]
         for signed in ((since - day,),  # added to before the previous sign-in
                        (since,),  # at it, not after it
                        (None,),  # begun and not signed: its doctor's alone
@@ -1779,9 +1780,12 @@ class AddendaListTests(ListCase):
         self.document('Synthetic note of another practice', since + day, ws=self.other_ws, by=self.outsider)
         before = Record.objects.count()
         page = self.page('addenda')
-        expected = [str(enc.pk) for enc in reversed(listed)]
+        expected = [str(listed[place].pk) for place in (1, 2, 0)]  # the newest addendum first, not the newest document
         self.assertEqual([row['id'] for row in page['encounters']], expected)
-        self.assertEqual((page['next'], page['total'], page['workspace']), (None, 3, str(self.ws.pk)))
+        self.assertEqual((page['next'], page['total'], page['workspace'], page['since_days']),
+                         (None, 3, str(self.ws.pk), None))
+        customers = rounds.scan_customer()
+        self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
         record = Record.objects.filter(filters__list='addenda').get()
         self.assertEqual(Record.objects.count(), before + 1)
         self.assertEqual((record.view, record.filters, record.encounter_ids, record.count),
@@ -1789,27 +1793,44 @@ class AddendaListTests(ListCase):
         documents = {row['id']: row for row in self.walk()[0]}
         self.assertEqual(page['encounters'], [documents[pk] for pk in expected])  # the documents list's rows
         self.assertTrue(all('addendum_signed' in row for row in page['encounters']))
-        self.assertEqual(self.page('finished')['encounters'], [])  # and no list but its own names them for it
+        finished = self.page('finished')  # and no list but its own names them for it, or says how far it looks back
+        self.assertEqual((finished['encounters'], 'since_days' in finished), ([], False))
 
-    def test_with_no_previous_sign_in_the_list_is_empty_and_claims_nothing(self):
-        self.document('Synthetic note added to', self.now - timedelta(minutes=5))
-        self.assertEqual(self.page('addenda')['total'], 1)
+    def test_it_tells_of_seven_days_or_of_all_since_the_previous_sign_in_where_that_is_longer_ago(self):
+        """A session ends after minutes without use, so the sign-in before this one may be of the same morning."""
+        week, customers = timedelta(days=7), rounds.scan_customer()
+        recent, older = (self.document(f'Synthetic note added to {days} days ago', self.now - timedelta(days=days))
+                         for days in (6, 8))
+
+        def told(client=None):
+            page = self.page('addenda', client=client)
+            self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
+            return [row['id'] for row in page['encounters']], page['total'], page['since_days']
+        self.assertEqual(told(), ([str(recent.pk), str(older.pk)], 2, None))
+        signed_in(self.reviewer, self.now - timedelta(hours=2))  # the sign-in before this one: this morning's
+        self.assertEqual(told(), ([str(recent.pk)], 1, 7))
         models.LoginAttempt.objects.exclude(sign_in_ref=session_ref(self.member)).delete()  # a first sign-in
-        self.assertEqual(self.page('addenda'), {'encounters': [], 'next': None, 'total': 0,
-                                                'workspace': str(self.ws.pk)})
+        self.assertEqual(told(), ([str(recent.pk)], 1, 7))
         bare = Client(HTTP_HOST='testserver')  # signed in with no sign-in reference: no sign-in row names it
         bare.force_login(self.reviewer)
-        self.assertEqual(self.page('addenda', client=bare)['encounters'], [])
-        self.assertEqual(Record.objects.filter(filters__list='addenda').count(), 3)  # each page still recorded
+        self.assertEqual(told(bare), ([str(recent.pk)], 1, 7))
+        for previous in (None, self.now - timedelta(hours=1), self.now - week):
+            self.assertEqual(customer.addenda_since(previous, self.now), (self.now - week, 7), previous)
+        longer_ago = self.now - week - timedelta(seconds=1)
+        self.assertEqual(customer.addenda_since(longer_ago, self.now), (longer_ago, None))
 
-    def test_the_list_pages_by_fifty_with_its_cursor_each_document_once(self):
-        moment = self.before_visit + timedelta(hours=1)
-        made = [self.document(f'Synthetic note added to {n:03d}', moment, made=self.now - timedelta(seconds=n))
-                for n in range(60)]
-        joined, pages = self.walk('addenda')
-        self.assertEqual([row['id'] for row in joined], [str(enc.pk) for enc in made])
-        self.assertEqual([len(page['encounters']) for page in pages], [50, 10])
-        self.assertEqual((pages[0]['total'], pages[1]['total']), (60, None))
+    def test_the_list_is_one_page_of_fifty_the_newest_addendum_first_with_its_total(self):
+        made = [self.document(f'Synthetic note added to {n:03d}', self.now - timedelta(hours=n + 1),
+                              made=self.now - timedelta(days=60 - n)) for n in range(60)]  # the oldest document first
+        page = self.page('addenda')
+        self.assertEqual([row['id'] for row in page['encounters']], [str(enc.pk) for enc in made[:50]])
+        self.assertEqual((page['next'], page['total']), (None, 60))
+        before, cursor = Record.objects.count(), self.page('documents')['next']
+        self.assertEqual(self.page('addenda', before=cursor, status=400), {
+            'error': 'That part of the list could not be read. Open the list again.', 'details': {}})
+        self.assertEqual(Record.objects.count(), before + 1)  # the documents page's own: nothing was read for the other
+        with self.assertRaises(ValueError):
+            customer.list_page(membership_of(self.reviewer), 'addenda', cursor)
 
     def test_the_list_takes_no_state_and_no_sort(self):
         before = Record.objects.count()
@@ -2197,7 +2218,7 @@ class NewListStatementTests(TestCase):
 class DictatedListStatementTests(TestCase):
     """A practice whose every document was dictated, each note with a signed addendum: every list page is the same number
     of statements at 51 documents as at 5,000, and one more than an undictated page's - the read of the page's addenda;
-    the addenda list's request one more again, for the previous sign-in."""
+    the addenda list's request, of its one page, one more again, for the previous sign-in."""
 
     @classmethod
     def setUpTestData(cls):
@@ -2214,9 +2235,9 @@ class DictatedListStatementTests(TestCase):
         for name, user in self.users.items():
             client, membership, seen = member_client(user), membership_of(user), {}
             signed_in(user, timezone.now() - timedelta(minutes=5), ref=session_ref(client))
-            for which in ('documents', 'queue', 'addenda'):
+            for which, pages in (('documents', ('first', 'later')), ('queue', ('first', 'later')), ('addenda', ('first',))):
                 since, before = self.signed - timedelta(days=1), None
-                for page in ('first', 'later'):
+                for page in pages:
                     address = f'{LIST}?list={which}' + (f'&before={before}' if before else '')
                     asked, answer = sql_of(lambda: client.get(address))
                     built, made = sql_of(lambda: customer.list_page(membership, which, before, since=since))
@@ -2278,8 +2299,9 @@ class NewListPlanTests(TestCase):
                              ('documents', {'sort': 'title'}), ('documents', {'sort': '-state'}),
                              ('documents', {'sort': 'service_date'})):
             first, _ = self.plans(which, **asked)
-            self.assertIsNotNone(first['next'], (which, asked))
-            for before in (None, first['next']):
+            self.assertEqual(first['next'] is None, which == 'addenda', (which, asked))
+            self.assertEqual(len(first['encounters']), 50)
+            for before in (None, first['next']) if first['next'] else (None,):  # list=addenda is one page
                 with self.subTest(list=which, asked=asked, later=before is not None):
                     _page, found = self.plans(which, before, **asked)
                     self.assertEqual(any('MAX("dictation_dictation"."signed_at")' in sql for sql, _plan in found),
@@ -2295,6 +2317,8 @@ class NewListPlanTests(TestCase):
                     self.assertIn('LIMIT 51', rows_sql)
                     if which == 'addenda':  # found among the practice's own addenda, never among everybody's
                         self.assertRegex(rows_sql, r'FROM "dictation_dictation" (U\d+) .*\b\1\."workspace_id" = ')
+                        (counted,) = [sql for sql, _plan in found if 'COUNT(' in sql]
+                        self.assertNotIn('MAX(', counted)  # the total puts nothing in order
                     # the practice's rows by an index of studio_encounter - for today's order or its reverse, along
                     # studio_enc_ws_time; a filter or a key the planner may read by the practice's own index and sort
                     self.assertRegex(rows_plan, r'(?:Index|Index Only|Bitmap Index) Scan(?: Backward)? (?:using|on) '
