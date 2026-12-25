@@ -1,4 +1,4 @@
-"""The PDF of a signed note, note-pdf@4.
+"""The PDF of a signed note, note-pdf@5.
 
 render(document) gives the PDF's bytes, drawn from the note document alone (note_document.verified first: with the print
 zone unavailable no bytes are returned). ReportLab, pinned (requirements.txt), on the physician PDF's own fonts and
@@ -7,9 +7,9 @@ what the body font lacks in the fallback font), and the font names. Every printe
 note_document, so markup's filters change nothing in it and the PDF prints exactly the signed words.
 
 - US Letter, 0.75-inch margins, one column, no fills, no image, black text (a note is filed and faxed).
-- Page 1: the letterhead (Workspace.name), the title, the identity lines (patient, date of birth), the header lines, then
-  the body: each section's heading in capitals, its table, its paragraphs (their numbers drawn as text); the signature
-  line last.
+- Page 1: the letterhead (Workspace.name; under it, smaller, the practice's address, phone and fax), the title, the
+  identity lines (patient, date of birth), the header lines, then the body: each section's heading in capitals, its
+  table, its paragraphs (their numbers drawn as text); the signature line last.
 - A table is one ReportLab Table (_table): its heading, drawn as every heading is, across the table's first row; the
   column titles as its header row in the semibold face, drawn again at the top of each later page the table runs on (the
   heading is not); each row's cells in column order, each exactly the cell's words as one wrapped paragraph of the body's
@@ -51,7 +51,7 @@ from studio import physician_pdf as house
 from .. import printzone
 from . import note_document
 
-VERSION = 'note-pdf@4'
+VERSION = 'note-pdf@5'
 MAX_PAGES = 30
 PAGE_WIDTH, PAGE_HEIGHT = letter  # 612 x 792 points
 MARGIN = 54  # 0.75 inch
@@ -111,6 +111,7 @@ def _style(name, font, size, leading, **kw) -> ParagraphStyle:
 def _styles() -> dict:
     return {
         'letterhead': _style('letterhead', house.BODY_SEMI, 15, 19, spaceAfter=4),
+        'details': _style('details', house.BODY, 9, 12),
         'title': _style('title', house.BODY_SEMI, 12.5, 16, spaceBefore=8, spaceAfter=4),
         'line': _style('line', house.BODY, 10, 13.5),
         'heading': _style('heading', house.BODY_SEMI, 10, 13, spaceBefore=HEADING_BEFORE, spaceAfter=HEADING_AFTER,
@@ -315,7 +316,8 @@ def _table(section, styles) -> Table:
 def _story(document, styles) -> list:
     story = [NextPageTemplate('later'),
              _p(document.letterhead, styles['letterhead']),
-             _Rule(space_before=2, space_after=2),
+             *(_p(line, styles['details']) for line in document.details),
+             _Rule(space_before=6 if document.details else 2, space_after=2),
              _p(document.title, styles['title'])]
     story += [_p(line.printed, styles['line']) for line in document.identity]
     story += [_p(line.printed, styles['line']) for line in document.header]

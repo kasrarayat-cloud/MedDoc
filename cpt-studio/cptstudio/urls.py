@@ -53,6 +53,7 @@ urlpatterns = [
     path('signed/', dictation_practice.index),
     path('signed/<uuid:dictation_id>/pdf', dictation_practice.signed_file, {'fmt': 'pdf'}),
     path('signed/<uuid:dictation_id>/docx', dictation_practice.signed_file, {'fmt': 'docx'}),
+    path('signed/<uuid:dictation_id>/text', dictation_practice.signed_file, {'fmt': 'text'}),
     # The platform-operator console (BUILD-SPEC 9; studio.operator): every URL answers Django's 404 to anyone without an
     # operator grant.
     path('ops/', operator.index),

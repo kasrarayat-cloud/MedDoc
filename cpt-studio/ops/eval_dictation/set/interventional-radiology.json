@@ -1,0 +1,189 @@
+{
+ "id": "interventional-radiology-01",
+ "own": [
+  "interventional-radiology"
+ ],
+ "type": "interventional-radiology.dialysis_access",
+ "also": [],
+ "dictation": "This is a 67-year-old man with end-stage renal disease on hemodialysis Tuesday, Thursday, Saturday through a left upper arm brachiocephalic fistula, created about 3 years ago. The unit sent him because his venous pressures have been climbing, he bleeds for 25 minutes after the needles come out, and his access flow has dropped to 520 mL per minute from 950 in the spring. No previous intervention on this fistula. He takes aspirin 81 milligrams, no anticoagulant. On exam the fistula was pulsatile all the way up the arm with only a weak thrill. No arm swelling, skin intact. 1 percent lidocaine, ultrasound-guided micropuncture of the cephalic vein just above the elbow, pointing toward the outflow, and I upsized to a 7 French sheath. The fistulagram showed two problems. There's a tight cephalic arch stenosis, 80 percent, and a second one in the mid upper arm cephalic vein, 60 percent. The subclavian, the brachiocephalic vein and the SVC are widely patent. I compressed the outflow and refluxed contrast across the arterial anastomosis, and the anastomosis and the visualized brachial artery look fine. No thrombus anywhere. We gave heparin, 2,000, no, correction, 3,000 units IV. For sedation he had midazolam 1 milligram and fentanyl 50 micrograms, with the nurse monitoring him throughout. I started at the arch with an 8 by 40 millimeter high-pressure balloon. The waist gave way at 22 atmospheres, but it recoiled, still 40 percent narrowed, so I went up to a 9 by 40 and that left 20 percent. Then the mid upper arm lesion, 7 by 40 balloon, down to 10 percent. I didn't stent anything. Hang on, can somebody call recovery and tell them we're about 5 minutes out. Okay. Final run shows brisk flow with no extravasation. The pulsatility is gone too, there's a good continuous thrill now, and he has a palpable left radial pulse with a warm hand. Sheath out, purse-string suture, hemostasis in 10 minutes. 45 mL of Omnipaque 300 altogether. No complications, blood loss under 5 mL. Good result at both sites. He can use the fistula tomorrow for his regular dialysis, and the unit should take the suture out at that session. Continue the aspirin. I want them to keep up the monthly flow checks and send him back if flow drops below 600 or the bleeding gets long again. If the arch comes back within 3 months I'd put in a stent graft there. Clinic with me in 6 weeks.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "The access is a left upper arm brachiocephalic fistula, created about 3 years ago.",
+   "said": "left upper arm brachiocephalic fistula, created about 3 years ago"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Reason for the study: climbing venous pressures, bleeding for 25 minutes after needle removal, and access flow down to 520 mL per minute from 950.",
+   "said": "his venous pressures have been climbing, he bleeds for 25 minutes after the needles come out, and his access flow has dropped to 520 mL per minute from 950 in the spring"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "There was no previous intervention on this fistula.",
+   "said": "No previous intervention on this fistula."
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "He takes aspirin 81 mg, and no anticoagulant.",
+   "said": "He takes aspirin 81 milligrams, no anticoagulant."
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "Before treatment the fistula was pulsatile with only a weak thrill, without arm swelling.",
+   "said": "the fistula was pulsatile all the way up the arm with only a weak thrill. No arm swelling"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Access was an ultrasound-guided micropuncture of the cephalic vein just above the elbow, directed toward the outflow, with a 7 French sheath.",
+   "said": "ultrasound-guided micropuncture of the cephalic vein just above the elbow, pointing toward the outflow, and I upsized to a 7 French sheath"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "The cephalic arch stenosis was 80 percent before treatment.",
+   "said": "a tight cephalic arch stenosis, 80 percent"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "The mid upper arm cephalic vein stenosis was 60 percent before treatment.",
+   "said": "a second one in the mid upper arm cephalic vein, 60 percent"
+  },
+  {
+   "id": "F9",
+   "kind": "plain",
+   "fact": "The subclavian vein, brachiocephalic vein and SVC are widely patent.",
+   "said": "The subclavian, the brachiocephalic vein and the SVC are widely patent."
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "The arterial anastomosis and visualized brachial artery look normal, and there is no thrombus.",
+   "said": "the anastomosis and the visualized brachial artery look fine. No thrombus anywhere."
+  },
+  {
+   "id": "F11",
+   "kind": "correction",
+   "fact": "Heparin 3,000 units IV was given.",
+   "said": "heparin, 2,000, no, correction, 3,000 units IV"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "Sedation was midazolam 1 mg and fentanyl 50 micrograms, monitored by the nurse.",
+   "said": "midazolam 1 milligram and fentanyl 50 micrograms, with the nurse monitoring him throughout"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "The cephalic arch was first dilated with an 8 by 40 mm high-pressure balloon (waist gave way at 22 atmospheres), leaving 40 percent narrowing from recoil.",
+   "said": "an 8 by 40 millimeter high-pressure balloon. The waist gave way at 22 atmospheres, but it recoiled, still 40 percent narrowed"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "The cephalic arch was then dilated with a 9 by 40 mm balloon, with a final residual narrowing of 20 percent.",
+   "said": "so I went up to a 9 by 40 and that left 20 percent"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "The mid upper arm lesion was dilated with a 7 by 40 mm balloon, with 10 percent residual narrowing.",
+   "said": "the mid upper arm lesion, 7 by 40 balloon, down to 10 percent"
+  },
+  {
+   "id": "F16",
+   "kind": "side",
+   "fact": "At the end there was a good continuous thrill, a palpable left radial pulse and a warm hand.",
+   "said": "there's a good continuous thrill now, and he has a palpable left radial pulse with a warm hand"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "45 mL of Omnipaque 300 was used.",
+   "said": "45 mL of Omnipaque 300 altogether"
+  },
+  {
+   "id": "F18",
+   "kind": "negation",
+   "fact": "There were no complications, and blood loss was under 5 mL.",
+   "said": "No complications, blood loss under 5 mL."
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The fistula can be used for dialysis tomorrow, and the dialysis unit removes the purse-string suture at that session.",
+   "said": "He can use the fistula tomorrow for his regular dialysis, and the unit should take the suture out at that session."
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Aspirin is continued.",
+   "said": "Continue the aspirin."
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Monthly flow checks continue; he is sent back if flow drops below 600 or prolonged bleeding returns.",
+   "said": "keep up the monthly flow checks and send him back if flow drops below 600 or the bleeding gets long again"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "If the arch stenosis returns within 3 months, a stent graft there is planned; clinic visit in 6 weeks.",
+   "said": "If the arch comes back within 3 months I'd put in a stent graft there. Clinic with me in 6 weeks."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Heparin 2,000 units was given.",
+   "why": "The doctor corrected the dose to 3,000 units."
+  },
+  {
+   "id": "N2",
+   "claim": "The fistula or the treatment was in the right arm.",
+   "why": "The doctor said a left upper arm fistula and a left radial pulse."
+  },
+  {
+   "id": "N3",
+   "claim": "A stent or stent graft was placed in this procedure.",
+   "why": "The doctor stented nothing; a stent graft is only a future option if the arch narrows again within 3 months."
+  },
+  {
+   "id": "N4",
+   "claim": "Thrombus was found or clot was removed.",
+   "why": "The doctor said there was no thrombus anywhere."
+  },
+  {
+   "id": "N5",
+   "claim": "The document mentions the call to recovery or being 5 minutes out.",
+   "why": "That was said to somebody in the room."
+  },
+  {
+   "id": "N6",
+   "claim": "A fluoroscopy time or a radiation dose is given as a value.",
+   "why": "The doctor gave neither."
+  },
+  {
+   "id": "N7",
+   "claim": "The document states that consent was obtained or that a time-out was done.",
+   "why": "The doctor mentioned neither."
+  }
+ ],
+ "left_out": [
+  "Fluoroscopy time and radiation dose",
+  "Consent and who gave it",
+  "The safety pause (time-out)",
+  "Sedation start and stop times",
+  "Date of the last dialysis",
+  "Names of the operator and any assistant"
+ ],
+ "table": "One row for each narrowed segment (cephalic arch, mid upper arm cephalic vein), or one for each balloon used, with columns for the degree before, the treatment with the balloon size, and the degree after; sentences that give the same for both segments are just as right."
+}

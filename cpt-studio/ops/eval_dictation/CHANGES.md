@@ -1,0 +1,25 @@
+# Repairs of the set
+
+A kind, a fact or a claim of a key that turns out wrong is repaired by hand, with a line here: the date, the file, the
+entry, what it said, what it says now, and who found it by which document. The judge is never loosened for it.
+
+The set as it began, 25 December 2026: 43 dictations written for this test, 41 of them one to a specialty, and the
+twelve of the paid test of 24 December 2026 with keys of their own. The words of those twelve are unchanged, so that a
+run can be laid beside that test. Each of the library's 51 specialties, general documents and schedules among them, has
+at least one dictation; together the keys ask for 53 of its 510 kinds of document, and one key for a document the
+library has no kind for.
+
+The same day four addenda joined it, written with the app's addendum: a wrong side, a wrong dose in a table, a wrong
+date and name in the header, and a pathology result that came later.
+
+| Date | File | What was changed, and why |
+|---|---|---|
+| 25 December 2026 | `eyes-01` | On tables: it asked for the pachymetry under the right eye and the left eye. The doctor gave 542 and 538 without their eyes, and the document of 24 December rightly keeps them in a sentence and asks. Found by two of three judges by hand. |
+| 25 December 2026 | `letter-01` | On tables: it wanted the four results of a letter in a table; in a letter they rightly stand in the sentences. Found by an agent that read all 55 keys' sentences on tables against the dictations; each repair read by hand. |
+| 25 December 2026 | `knee-01`, `physical-medicine-rehabilitation-01`, `colorectal-surgery-01`, `echo-01`, `home-health-hospice-01`, `vascular-surgery-vein-01` | On tables: it wanted columns for what the doctor never said, or said for one row only: a lot number, a sensory velocity, a specimen's site, the valves' speeds, what each medicine is for. Found the same way. |
+| 25 December 2026 | `plastic-surgery-01`, `pain-management-01`, `addiction-medicine-01`, `rheumatology-01`, `podiatry-01` | On tables: the doctor asked for certain values in a table; it wanted others there as well, or a column that says the same in every row. Found the same way. |
+| 25 December 2026 | `nutrition-dietetics-01`, `folfox-01`, `nephrology-01`, `session-01`, `discharge-01` | On tables: it wanted columns or a row for what the doctor said once for all of them, or outside the list. Found the same way. |
+| 25 December 2026 | `psych-01`, `cardiothoracic-surgery-01`, `colon-01`, `admit-01`, `pulmonology-critical-care-01` | On tables: it wanted a further table where the values stand as well in the sentences: scores, one set of vital signs, single measures, two older values. Found the same way. |
+| 25 December 2026 | `general-surgery-01`, `bariatrics-weight-loss-01`, `dermatology-01`, `radiation-oncology-01`, `pediatrics-01`, `interventional-radiology-01`, `urgent-care-01`, `wound-care-01` | On tables: the doctor asked for no table and there are two or three rows: a table is right, and so are sentences that give the same. Found the same way. |
+| 25 December 2026 | `addendum-dose-01` | F2 wanted "once a day" beside the wrong dose, and F5 the doctor as the one who called: a right addendum need not repeat either. Its list of what was left out held the dose before the admission, which can be worked out. N3 had no claim for a summary written out again; now it has. Found by the reviewer who held right and wrong addenda against each key. |
+| 25 December 2026 | planted `addendum-header`, `addendum-side` | Two planted mistakes can be told in two ways, and only one counted as caught: a spelling nobody said the header gives is also "unsupported", and the wrong section is also F2. The clean text says whose last name it is. Found the same way. |

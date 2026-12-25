@@ -1,8 +1,8 @@
 """Dictation Studio's static files (DS-29, DS-30; the build plan's D-DB-13; revision 5's V1-D-3, V1-D-4).
 
-- dictation.js, dictation-worklet.js and dictation.css are self-contained: no address, no @import, no url(), and the two
-  scripts build no code from a string and write no markup but through escaped text (the page rules of
-  CORE-UX-DESIGN.md, as tests/test_frontend.py holds app.js to them);
+- dictation.js, dictation-worklet.js, dictation.css and signed.js (the script of the practice's signed documents) are
+  self-contained: no address, no @import, no url(), and the scripts build no code from a string and write no markup
+  but through escaped text (the page rules of CORE-UX-DESIGN.md, as tests/test_frontend.py holds app.js to them);
 - each has its own size gate, recorded in tests/frontend/dictation-weight.json at its measured size plus 10%: WhiteNoise's
   own gzip (what collectstatic serves) here, node's gzip at level 9 in tests/frontend/dictation.test.cjs, both read from
   the one record so they cannot drift; a gate moves only in the open, with the record;
@@ -27,8 +27,8 @@ from studio import client_contract
 
 ROOT = Path(settings.BASE_DIR)
 STATIC = ROOT / 'dictation' / 'static' / 'dictation'
-FILES = ('dictation.js', 'dictation-worklet.js', 'dictation.css')
-SCRIPTS = ('dictation.js', 'dictation-worklet.js')
+FILES = ('dictation.js', 'dictation-worklet.js', 'dictation.css', 'signed.js')
+SCRIPTS = ('dictation.js', 'dictation-worklet.js', 'signed.js')
 NODE_FILE = ROOT / 'tests' / 'frontend' / 'dictation.test.cjs'
 RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # the tests the node file declared when the page began to draw the document its agents write (2026-12-24): an emptied or
@@ -47,9 +47,15 @@ NAMED_TESTS = (
     'PG2-1: a hidden tab\'s pause that cannot send says so on its screen; a piece refused while paused is said and never '
     'armed over',
     'PG2-2: Finish never names a dictation address without its id; a start failing inside its post-roll is sent again',
+    'Finish waits for a piece on its way; one refused is said, and the same press finishes nothing without it',
+    'a piece refused once its screen was left is said on the screen the doctor is on, and once',
+    'a piece refused in the midst of a take is said, its microphone let go, and Finish then finishes what is stored',
+    'Finish pressed while a piece is on its way is sent wherever the doctor is by then, never once that piece was let go',
+    'a recorder that a refused Discard let go counts nothing of what is stored, however late it ends',
+    'a Discard carried out ends its dictation on a screen opened of it meanwhile, its microphone and its take too',
     # the session's timer, and the box it opens over the page
     "the page timer speaks the doctors' protocol on its channel",
-    'a released button sends no activity ping, and a held one at most one a minute',
+    'a held take sends at most one activity ping a minute; one that is over sends none, though the key is held on',
     'the idle warning closes an open Sign or Discard box as it opens and says so, so no click acts through it, however it '
     'closes',
     'while the warning is open a scroll keeps no session open: the page makes one itself; every other input does',
@@ -75,6 +81,7 @@ NAMED_TESTS = (
     'Sign names the signer, the document and where it goes, and sends the value the server gave with the drawing; it is off '
     'while something is open',
     'the Sign box signs the drawing it was opened on or nothing: not one drawn behind it, nor one of another dictation',
+    'the letterhead stands over the document as it prints; one that changed is read before a signature',
     'one request about a document at a time: Sign waits for an act and an act for the Sign, each saying why',
     'an answer that comes after the doctor went elsewhere draws nothing there; the same document opened again is held until '
     'it is answered',
@@ -89,7 +96,7 @@ def source(name: str) -> str:
 
 
 class SelfContainedTests(SimpleTestCase):
-    def test_the_three_files_load_nothing_from_elsewhere(self):
+    def test_the_files_load_nothing_from_elsewhere(self):
         for name in FILES:
             with self.subTest(file=name):
                 self.assertIsNone(re.search(r'https?://|@import|url\(', source(name)), name)
@@ -148,7 +155,7 @@ class PageMemoryScanTests(SimpleTestCase):
 
 
 class SizeGateTests(SimpleTestCase):
-    def test_the_record_lists_the_three_files_with_gates_ten_percent_over_their_measured_size(self):
+    def test_the_record_lists_every_file_with_gates_ten_percent_over_its_measured_size(self):
         record = json.loads(RECORD.read_text(encoding='utf-8'))
         self.assertEqual(set(record['files']), set(FILES))
         for name, item in record['files'].items():

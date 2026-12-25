@@ -262,6 +262,7 @@ EVENT_LABELS = {
     'dictation.audio_deleted': 'Dictation recording deleted after its window',
     'dictation.vendor_copy_deleted': "Transcription service's copy deleted",
     'dictation.print_name_set': 'Name to print set (Dictation Studio)',
+    'dictation.practice_details_set': 'Letterhead details set (Dictation Studio)',
     # the bulk upload (studio.bulk; REFUTE-14's R14-MERGE-1: shown by their raw names). Kept on this page, which shows
     # every audit event: a file of a batch sent is the record the hold's release reads (bulk.sending), each written as
     # the file arrives, before it is read - stored or refused alike, so its words say both

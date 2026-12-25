@@ -144,6 +144,11 @@ def print_name(membership, name):
     return dm.PrintName.objects.create(membership=membership, name=name)
 
 
+def practice_details(membership, address='', phone='', fax=''):
+    """What prints under the practice's name from now on, set by ``membership``."""
+    return dm.PracticeDetails.objects.create(membership=membership, address=address, phone=phone, fax=fax)
+
+
 def dictation(membership, *, state=dm.Dictation.RECORDING, template_id=TEMPLATE_ID, template_version=TEMPLATE_VERSION,
               typed=None, now=None, signed_at=None):
     """A dictation of ``membership``'s doctor in its practice, in ``state``; its times at ``now``. A dictation in state
@@ -200,9 +205,10 @@ def signed_chain(dictation_row, membership, *, now):
     name = dm.PrintName.objects.filter(membership=membership).order_by('-id').first() or print_name(
         membership, 'Dr Signer Synthetic')
     signed = 'SYNTHETIC SIGNED NOTE\nElectronically signed by Dr Signer Synthetic.'
+    under_it = dm.PracticeDetails.objects.filter(membership__workspace=membership.workspace).order_by('-id').first()
     signature = dm.NoteSignature.objects.create(dictation=dictation_row, draft=draft, print_name=name, text=signed,
                                                 text_sha256=sha(signed), shown_sha256=sha('shown'), signed_by=author,
-                                                signed_at=now)
+                                                signed_at=now, practice_details=under_it)
     dictation_row.state, dictation_row.signed_at, dictation_row.last_change_at = dm.Dictation.SIGNED, now, now
     dictation_row.save(update_fields=['state', 'signed_at', 'last_change_at'])
     return signature

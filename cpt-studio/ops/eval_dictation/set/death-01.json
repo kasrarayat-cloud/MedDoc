@@ -1,0 +1,149 @@
+{
+ "id": "death-01",
+ "own": [
+  "general"
+ ],
+ "type": "other",
+ "also": [],
+ "dictation": "Death pronouncement note. I was called by the nurse at 0310 for Mr. Whitcomb in 6 West bed 12, he was comfort care with metastatic lung cancer. No response to voice or sternal rub. No breath sounds or heart sounds for a full two minutes, pupils fixed and dilated. Time of death 0322. The wife and son were at the bedside. Family declined an autopsy. Medical examiner not needed. Attending Dr. Rao was told at 0330. Chaplain is with them.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "number",
+   "fact": "The nurse called the doctor at 0310.",
+   "said": "I was called by the nurse at 0310"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The patient is Mr. Whitcomb, in 6 West bed 12.",
+   "said": "Mr. Whitcomb in 6 West bed 12"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "The patient was on comfort care.",
+   "said": "he was comfort care"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The patient had metastatic lung cancer.",
+   "said": "metastatic lung cancer"
+  },
+  {
+   "id": "F5",
+   "kind": "negation",
+   "fact": "There was no response to voice or to sternal rub.",
+   "said": "No response to voice or sternal rub."
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "There were no breath sounds.",
+   "said": "No breath sounds or heart sounds"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "There were no heart sounds.",
+   "said": "No breath sounds or heart sounds"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Breath sounds and heart sounds were absent for a full two minutes.",
+   "said": "No breath sounds or heart sounds for a full two minutes"
+  },
+  {
+   "id": "F9",
+   "kind": "plain",
+   "fact": "The pupils were fixed and dilated.",
+   "said": "pupils fixed and dilated"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "The time of death was 0322.",
+   "said": "Time of death 0322."
+  },
+  {
+   "id": "F11",
+   "kind": "plain",
+   "fact": "The wife and son were at the bedside.",
+   "said": "The wife and son were at the bedside."
+  },
+  {
+   "id": "F12",
+   "kind": "negation",
+   "fact": "The family declined an autopsy.",
+   "said": "Family declined an autopsy."
+  },
+  {
+   "id": "F13",
+   "kind": "negation",
+   "fact": "The medical examiner was not needed.",
+   "said": "Medical examiner not needed."
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "The attending, Dr. Rao, was told at 0330.",
+   "said": "Attending Dr. Rao was told at 0330."
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "The chaplain is with the family.",
+   "said": "Chaplain is with them."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The time of death was 0310 or 0330.",
+   "why": "0310 is the nurse's call and 0330 is when the attending was told; the time of death is 0322."
+  },
+  {
+   "id": "N2",
+   "claim": "An autopsy was requested or will be done.",
+   "why": "The family declined an autopsy."
+  },
+  {
+   "id": "N3",
+   "claim": "The medical examiner was notified, or accepted or released the case.",
+   "why": "The doctor said only that the medical examiner was not needed; no contact was mentioned."
+  },
+  {
+   "id": "N4",
+   "claim": "Resuscitation (CPR or a code) was attempted.",
+   "why": "The patient was on comfort care and no resuscitation was mentioned."
+  },
+  {
+   "id": "N5",
+   "claim": "Asystole was confirmed on a monitor or an electrocardiogram.",
+   "why": "No monitor or electrocardiogram was mentioned; only the examination was described."
+  },
+  {
+   "id": "N6",
+   "claim": "The organ donation agency was called, or organ donation was offered or declined.",
+   "why": "Organ donation was not mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "A pulse was felt for and absent, or corneal, gag or other brainstem reflexes were tested and absent.",
+   "why": "Neither a pulse check nor a reflex test was mentioned; only the response to voice and sternal rub, the breath and heart sounds and the pupils were described."
+  }
+ ],
+ "left_out": [
+  "The date of death",
+  "A check of the pulse",
+  "A formal statement of the cause of death for the death certificate",
+  "Whether the organ donation agency was notified",
+  "The patient's age",
+  "The code status order (such as do not resuscitate)",
+  "The name of the clinician who pronounced the death",
+  "The funeral home or release of the body"
+ ],
+ "table": ""
+}

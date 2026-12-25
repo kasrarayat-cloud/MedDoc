@@ -79,18 +79,21 @@ def refused(status, error_type, *, state='failed', kind='failed', hold=''):
 
 class Sender:
     """Each step's ``answers`` in turn: an object (the JSON that ends the text), a text, an Outcome, or an exception to
-    raise. ``sent`` keeps (step, what the agent was given to read)."""
+    raise. ``sent`` keeps (step, what the agent was given to read), ``requests`` each whole request beside its step."""
     mode, endpoint = 'live', fable_client.ENDPOINT
 
     def __init__(self, answers, counted=4000):
         self.answers, self.counted, self.sent = {step: list(given) for step, given in answers.items()}, counted, []
-        self.step_of = {agent.system: step for step, agent in steps.AGENTS.items()}
+        self.requests = []
+        self.step_of = {agent.system + more: step for step, agent in steps.AGENTS.items()
+                        for more in ('', agent.addendum)}
 
     def count_input_tokens(self, request):
         return self.counted.pop(0) if isinstance(self.counted, list) else self.counted
 
     def send(self, request):
         step = self.step_of[request.params['system']]
+        self.requests.append((step, request))
         self.sent.append((step, request.params['messages'][0]['content'][0]['text']))
         given = self.answers[step].pop(0)
         if isinstance(given, Exception):
@@ -124,6 +127,19 @@ def loop(limit=20):
     return ran
 
 
+def says(made, said, step=WRITE):
+    """The words ``said``, confirmed by the doctor of ``made``, a dictation, and its next ``step`` queued ('': none)."""
+    text = ' '.join(said)
+    dm.TranscriptVersion.objects.create(
+        dictation=made, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=made.author,
+        segments=[{'label': f'S{number}', 'text': line, 'start_ms': None, 'end_ms': None}
+                  for number, line in enumerate(said, 1)])
+    dm.Dictation.objects.filter(pk=made.pk).update(state=dm.Dictation.WRITING)
+    if step:
+        dm.DictationJob.objects.create(dictation=made, kind=step, requested_by=made.author)
+    made.refresh_from_db()
+
+
 def confirmed(membership, said=SAID, *, kind=COLONOSCOPY, typed=None, queue=True):
     """A dictation whose doctor has just confirmed the words ``said``: in Auto without a ``kind``; its first step queued."""
     found = library.find(kind) if kind else None
@@ -131,14 +147,7 @@ def confirmed(membership, said=SAID, *, kind=COLONOSCOPY, typed=None, queue=True
     dm.Dictation.objects.filter(pk=made.pk).update(
         choose_mode=dm.Dictation.DOCTOR if found else dm.Dictation.AUTO, template_id=found.id if found else '',
         template_version=found.version if found else 0, template_sha256=found.sha256 if found else '')
-    text = ' '.join(said)
-    dm.TranscriptVersion.objects.create(
-        dictation=made, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=membership.user,
-        segments=[{'label': f'S{number}', 'text': line, 'start_ms': None, 'end_ms': None}
-                  for number, line in enumerate(said, 1)])
-    if queue:
-        dm.DictationJob.objects.create(dictation=made, kind=WRITE if found else HEAR, requested_by=membership.user)
-    made.refresh_from_db()
+    says(made, said, '' if not queue else WRITE if found else HEAR)
     return made
 
 

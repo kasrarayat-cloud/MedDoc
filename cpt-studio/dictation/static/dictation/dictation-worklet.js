@@ -1,10 +1,10 @@
 'use strict';
 // QuillMD Dictation Studio: the recorder on the audio thread (SPEC 3.2 "Capture"; revision 5's V1-D-24).
 //
-// The microphone's samples arrive at the device's own rate (44.1 or 48 kHz). Resampler turns them into one continuous
-// stream of 16 kHz mono signed 16-bit samples: a windowed-sinc low-pass at 0.9 of the output's Nyquist, evaluated at each
-// output sample's exact position, its taps normalised so silence stays silence. TakeRecorder then keeps only what push to
-// talk keeps:
+// The microphone's samples arrive at the device's own rate (44.1 or 48 kHz; 16 or 24 from many a Bluetooth headset).
+// Resampler turns them into one continuous stream of 16 kHz mono signed 16-bit samples: a windowed-sinc low-pass at 0.9 of
+// the output's Nyquist, evaluated at each output sample's exact position, its taps normalised so silence stays silence.
+// TakeRecorder then keeps only what push to talk keeps:
 // - while the button is up, the last DICTATION_PREROLL_MS of audio in a memory ring, and nothing else;
 // - a press starts a take with that ring as its pre-roll; a release ends the take DICTATION_POSTROLL_MS later; a press
 //   inside that post-roll continues the same take and sends nothing;
@@ -23,6 +23,7 @@
   const HALF_WIDTH = 16;  // taps on each side of an output sample, in input samples
   const FULL_SCALE = 32767;
   const BATCH_SAMPLES = 320;  // 20 ms of output sent to the page at once while nothing else happens
+  const START_ZEROS = 2 * OUTPUT_RATE;  // two seconds: longer zeros are what the microphone gives
 
   function toSample(value) {
     const scaled = Math.round(value * FULL_SCALE);
@@ -132,6 +133,7 @@
       this.ringFill = 0;
       this.ringSince = 'arm';  // what the ring has held audio since: 'arm' (the microphone armed) or 'take' (a take ended)
       this.ringFull = false;
+      this.zeros = 0;  // zeros before the first sound
       this.state = this.offset >= this.cap ? 'stopped' : 'idle';  // 'idle' | 'pressed' | 'postroll' | 'stopped'
       this.take = null;
       this.finishing = false;
@@ -150,13 +152,18 @@
       for (let i = 0; i < samples.length; i++) {
         const sample = samples[i];
         if (this.state === 'idle') {
+          // a device that starts late may give zeros first: up to START_ZEROS of them are no sound yet
+          if (sample === 0 && !this.ringFull && !this.ringFill && this.zeros < START_ZEROS) {
+            this.zeros += 1;
+            continue;
+          }
           if (this.ring.length) {
             this.ring[this.ringAt] = sample;
             this.ringAt = (this.ringAt + 1) % this.ring.length;
             if (this.ringFill < this.ring.length) this.ringFill += 1;
           }
-          // the first time the ring holds a whole pre-roll after arming: a dictation that already holds audio waits for
-          // this before its first press, so its shortened pre-rolls are always seams
+          // the first time the ring holds a whole pre-roll after arming: the page opens its button with it, so a
+          // shortened pre-roll is always a seam
           if (!this.ringFull && this.ringFill >= this.ring.length) {
             this.ringFull = true;
             this.events.push({ type: 'ring-full' });

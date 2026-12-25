@@ -131,6 +131,38 @@ class LiveDictation(LiveServerTestCase):
         return {**shown, 'requests': seen['requests']}
 
 
+class SpokenDictation(LiveDictation):
+    """What a browser script asks of the server besides (`ASK`): what the speech service answers for what was recorded
+    (``HEARD``), and the dictation loop's jobs, one at a time."""
+    HEARD = ''
+
+    def answer(self, question):
+        if question['ask'] == 'transcribe':
+            self.record_the_speech_answer(question['id'])
+        job = worker.claim_next()
+        worker.run_job(job)
+        job.refresh_from_db()
+        self.assertEqual(job.state, dm.DictationJob.SUCCEEDED, job.kind)
+        house_jobs.beat(name=worker.LOOP_BEAT)  # the page reads from it that the service is working
+        return {'kind': job.kind}
+
+    def record_the_speech_answer(self, dictation_id):
+        """What the speech service answers for the recording as the server holds it."""
+        dictation = dm.Dictation.objects.get(pk=dictation_id)
+        pieces = dm.AudioSegment.objects.filter(dictation=dictation).order_by('index')
+        self.pieces = len(pieces)
+        recording = elevenlabs.audio_of(audio.build_wav([
+            (piece.index, bytes(audio_store.read_segment(dictation, piece.stored_name, piece.sha256)))
+            for piece in pieces]))
+        words = self.HEARD.split(' ')
+        each = (recording.duration_ms - 600) // len(words)
+        body = fake.vendor_body(
+            fake.Script(name='walk', text=self.HEARD, words=tuple(
+                (word, 300 + at * each, 300 + at * each + each * 4 // 5, -0.05) for at, word in enumerate(words))),
+            duration_ms=recording.duration_ms, transcription_id='synthWALK00000000001')
+        replay.record(self.root / 'speech', elevenlabs.build(recording).sha256, 200, json.dumps(body).encode('utf-8'))
+
+
 SAID = ' '.join(agents.SAID)
 MISHEARD = SAID.replace('sessile polyp', 'sessle polyp', 1)
 LINE = 'Average risk screening, no symptoms.'
@@ -150,37 +182,12 @@ def moved_plan():
     return {**made, 'sections': [plan, indication, polyps]}
 
 
-class DictationWalkTests(LiveDictation):
+class DictationWalkTests(SpokenDictation):
+    HEARD = MISHEARD  # the words, one misheard
     ANSWERS = {agents.HEAR: [agents.heard()], agents.WRITE: [agents.wrong_note()],
                agents.CHECK: [{'findings': [agents.WRONG_SIZE]}, {'findings': [agents.WRONG_SIZE, agents.DOUBT]},
                               agents.NOTHING_WRONG],
                agents.FIX: [agents.wrong_note(), moved_plan()]}
-
-    def answer(self, question):
-        if question['ask'] == 'transcribe':
-            self.record_the_speech_answer(question['id'])
-        job = worker.claim_next()
-        worker.run_job(job)
-        job.refresh_from_db()
-        self.assertEqual(job.state, dm.DictationJob.SUCCEEDED, job.kind)
-        house_jobs.beat(name=worker.LOOP_BEAT)  # the page reads from it that the service is working
-        return {'kind': job.kind}
-
-    def record_the_speech_answer(self, dictation_id):
-        """What the speech service answers for the recording as the server holds it: the words, one misheard."""
-        dictation = dm.Dictation.objects.get(pk=dictation_id)
-        pieces = dm.AudioSegment.objects.filter(dictation=dictation).order_by('index')
-        self.pieces = len(pieces)
-        recording = elevenlabs.audio_of(audio.build_wav([
-            (piece.index, bytes(audio_store.read_segment(dictation, piece.stored_name, piece.sha256)))
-            for piece in pieces]))
-        words = MISHEARD.split(' ')
-        each = (recording.duration_ms - 600) // len(words)
-        body = fake.vendor_body(
-            fake.Script(name='walk', text=MISHEARD, words=tuple(
-                (word, 300 + at * each, 300 + at * each + each * 4 // 5, -0.05) for at, word in enumerate(words))),
-            duration_ms=recording.duration_ms, transcription_id='synthWALK00000000001')
-        replay.record(self.root / 'speech', elevenlabs.build(recording).sha256, 200, json.dumps(body).encode('utf-8'))
 
     def test_a_doctor_dictates_reads_the_document_corrects_it_asks_for_a_change_signs_and_takes_both_files(self):
         practice = ds.practice()

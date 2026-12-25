@@ -1,0 +1,189 @@
+{
+ "id": "physical-occupational-therapy-01",
+ "own": [
+  "physical-occupational-therapy"
+ ],
+ "type": "physical-occupational-therapy.pt_evaluation",
+ "also": [],
+ "dictation": "New patient for the shoulder, sent over by her orthopedist. Fifty-six-year-old right-handed woman, frozen shoulder on the left. Started about 5 months ago with no injury, just an ache that turned into stiffness. She had one steroid injection into the joint 3 weeks ago and says the night pain is a lot better since. X-rays were normal by her report, no MRI was done. She has type 2 diabetes, takes metformin 1000 milligrams twice a day, last A1c 7.4 percent. No thyroid disease and no previous surgery on either shoulder. Before this she did everything for herself and swam twice a week. She works at a desk. Now she can't hook her bra behind her back, can't reach the second shelf in the kitchen, and she has stopped swimming. Pain is 2 out of 10 at rest, 6 out of 10 when she reaches to end range. Hang on, let me find my sheet. Left shoulder, active flexion 100, passive 110. Abduction active 70, passive 80. External rotation at the side, active 15, passive 25, no, sorry, passive is 20. All of them stop with a firm capsular end feel. Right side active is 165 flexion, 165 abduction, 70 external rotation. Hand behind the back she gets to the left buttock, on the right she gets to T8. Strength within the range she has, left external rotation 4 out of 5, left internal rotation 5 out of 5, abduction 4 out of 5, and the right is 5 out of 5 for all three. Belly press is negative. Neck movements don't reproduce her pain, and there's no numbness or tingling. QuickDASH is 52.3 out of 100. So this is adhesive capsulitis, she's coming out of the painful phase and stiffness is now the main problem, and I think her potential is good, though the diabetes may slow her down. Today I did grade 3 inferior and posterior glides on the left. I taught her pendulums, table slides for flexion, and external rotation with a stick, hold 30 seconds, 3 repetitions, twice a day for the stick stretch. No strengthening yet. Goals, by 6 weeks passive external rotation on the left up to 40 degrees, and by 12 weeks active flexion to 150, hooking her bra behind her back by herself, and QuickDASH down to 20 or less. I'll see her twice a week for 6 weeks, then once a week for another 6, and I'll remeasure everything at 6 weeks. Put the range of motion in a table.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "The diagnosis is adhesive capsulitis (frozen shoulder) of the left shoulder, which began about 5 months ago without injury.",
+   "said": "frozen shoulder on the left. Started about 5 months ago with no injury"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "Before this she did everything for herself and swam twice a week.",
+   "said": "Before this she did everything for herself and swam twice a week"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "She had one steroid injection into the joint 3 weeks ago, and night pain is much better since.",
+   "said": "She had one steroid injection into the joint 3 weeks ago and says the night pain is a lot better since"
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "No MRI was done; X-rays were normal by the patient's report.",
+   "said": "X-rays were normal by her report, no MRI was done"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "She has type 2 diabetes and takes metformin 1000 mg twice a day; last A1c was 7.4 percent.",
+   "said": "She has type 2 diabetes, takes metformin 1000 milligrams twice a day, last A1c 7.4 percent"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "She has no thyroid disease and no previous surgery on either shoulder.",
+   "said": "No thyroid disease and no previous surgery on either shoulder"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "She cannot hook her bra behind her back, cannot reach the second kitchen shelf, and has stopped swimming.",
+   "said": "can't hook her bra behind her back, can't reach the second shelf in the kitchen, and she has stopped swimming"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Pain is 2 out of 10 at rest and 6 out of 10 when reaching to end range.",
+   "said": "Pain is 2 out of 10 at rest, 6 out of 10 when she reaches to end range"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Left shoulder flexion is 100 degrees active and 110 degrees passive, and left abduction is 70 degrees active and 80 degrees passive.",
+   "said": "Left shoulder, active flexion 100, passive 110. Abduction active 70, passive 80"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "Rehabilitation potential is good, though the diabetes may slow her progress.",
+   "said": "I think her potential is good, though the diabetes may slow her down"
+  },
+  {
+   "id": "F11",
+   "kind": "correction",
+   "fact": "Left shoulder passive external rotation is 20 degrees.",
+   "said": "passive 25, no, sorry, passive is 20"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Left shoulder active external rotation at the side is 15 degrees.",
+   "said": "External rotation at the side, active 15"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Right shoulder active motion is 165 degrees flexion, 165 degrees abduction and 70 degrees external rotation.",
+   "said": "Right side active is 165 flexion, 165 abduction, 70 external rotation"
+  },
+  {
+   "id": "F14",
+   "kind": "side",
+   "fact": "Hand behind the back reaches the left buttock with the left arm and T8 with the right.",
+   "said": "Hand behind the back she gets to the left buttock, on the right she gets to T8"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Left shoulder strength is 4 out of 5 in external rotation, 5 out of 5 in internal rotation and 4 out of 5 in abduction; the right is 5 out of 5 for all three.",
+   "said": "left external rotation 4 out of 5, left internal rotation 5 out of 5, abduction 4 out of 5, and the right is 5 out of 5 for all three"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "The belly press test is negative, neck movements do not reproduce the pain, and there is no numbness or tingling.",
+   "said": "Belly press is negative. Neck movements don't reproduce her pain, and there's no numbness or tingling"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "QuickDASH is 52.3 out of 100.",
+   "said": "QuickDASH is 52.3 out of 100"
+  },
+  {
+   "id": "F18",
+   "kind": "side",
+   "fact": "Grade 3 inferior and posterior glides were done on the left shoulder today.",
+   "said": "Today I did grade 3 inferior and posterior glides on the left"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "Home exercises taught are pendulums, table slides for flexion, and external rotation with a stick; the stick stretch is held 30 seconds, 3 repetitions, twice a day.",
+   "said": "I taught her pendulums, table slides for flexion, and external rotation with a stick, hold 30 seconds, 3 repetitions, twice a day for the stick stretch"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "The 6-week goal is left passive external rotation of 40 degrees.",
+   "said": "by 6 weeks passive external rotation on the left up to 40 degrees"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "The 12-week goals are active flexion of 150 degrees, hooking her bra behind her back by herself, and QuickDASH of 20 or less.",
+   "said": "by 12 weeks active flexion to 150, hooking her bra behind her back by herself, and QuickDASH down to 20 or less"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "The plan is twice a week for 6 weeks, then once a week for another 6 weeks, with remeasurement at 6 weeks.",
+   "said": "I'll see her twice a week for 6 weeks, then once a week for another 6, and I'll remeasure everything at 6 weeks"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Left passive external rotation is 25 degrees.",
+   "why": "The doctor corrected 25 to 20."
+  },
+  {
+   "id": "N2",
+   "claim": "The frozen shoulder is on the right.",
+   "why": "The affected side is the left; the right is the comparison side."
+  },
+  {
+   "id": "N3",
+   "claim": "Strengthening exercises were started or taught today.",
+   "why": "The doctor said no strengthening yet."
+  },
+  {
+   "id": "N4",
+   "claim": "The evaluation is of low, moderate or high complexity.",
+   "why": "No complexity level was said."
+  },
+  {
+   "id": "N5",
+   "claim": "A stated number of minutes of manual therapy or exercise was given today.",
+   "why": "Treatment was described without any minutes."
+  },
+  {
+   "id": "N6",
+   "claim": "A passive range of motion value in degrees is given for the right shoulder.",
+   "why": "Only active motion was given for the right side."
+  },
+  {
+   "id": "N7",
+   "claim": "The document carries the remark about finding the sheet or the request to put the motion in a table.",
+   "why": "Those words were for the room and the writer, not for the record."
+  }
+ ],
+ "left_out": [
+  "Evaluation complexity",
+  "Minutes of the treatment given today",
+  "Passive range of motion of the right shoulder",
+  "Palpation and posture findings",
+  "Who lives with her or helps at home",
+  "Dose of the pendulums and of the table slides"
+ ],
+ "table": "Shoulder range of motion in degrees: one row for each motion (flexion, abduction, external rotation), columns for right active, left active and left passive."
+}

@@ -82,6 +82,12 @@ def ordered(own) -> list:
     return [(slug, *held[slug]) for slug in (*first, *rest)]
 
 
+# an addendum to a signed document (Dictation.adds_to): what it adds to makes it one, so no list offers it and `find`
+# knows none; it is never coded itself
+ADDENDUM = NoteType(id='addendum', name='Addendum', kind='report', coded=False, when='', sections=(), ask=(),
+                    specialty='', sha256=_sha256({'id': 'addendum', 'name': 'Addendum', 'kind': 'report'}))
+
+
 def other(name, kind) -> NoteType:
     """A document no type fits, under the hearing agent's ``name`` and ``kind``: no outline, nothing to ask."""
     name = name if isinstance(name, str) and name.strip() else OTHER_NAME

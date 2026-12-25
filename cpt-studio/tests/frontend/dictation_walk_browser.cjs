@@ -1,6 +1,6 @@
 'use strict';
 /*
- * One doctor's whole way through Dictation in Chromium, against the real server (tests/test_dictation_walk.py starts both):
+ * One doctor's whole way through Dictation in a browser, against the real server (tests/test_dictation_walk.py starts both):
  * sign in, dictate with Automatic, check the words, watch the document being written, answer what the check found, change a
  * line and a table cell, ask for a change, sign, take both files. Every screen is measured again at a phone's width.
  *
@@ -8,7 +8,8 @@
  *
  * Its input is JSON in DICTATION_WALK_INPUT, the synthetic password is in DICTATION_WALK_PASSWORD and never printed. It
  * prints 'STEP <name> <json>' for what a screen showed, 'ASK <json>' for what only the test can do (answered by one JSON
- * line on stdin), and 'DONE' or 'ERROR <text>'. dictation_page_browser.cjs uses the helpers exported below.
+ * line on stdin), and 'DONE' or 'ERROR <text>'. The page's other browser scripts use the helpers exported below.
+ * DICTATION_WALK_ENGINE names another of Playwright's browsers than Chromium: firefox or webkit (Safari's engine).
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -19,6 +20,7 @@ const { PLAYWRIGHT } = require('../../ops/walk.cjs');
 const base = process.argv[2];
 const INPUT = JSON.parse(process.env.DICTATION_WALK_INPUT || '{}');
 const WAIT_MS = 45000;
+const ENGINE = process.env.DICTATION_WALK_ENGINE || 'chromium';
 const DESK = { width: 1280, height: 1000 };
 const PHONE = { width: 360, height: 740 };
 
@@ -34,11 +36,14 @@ function ask(question) {
 }
 
 // --- the browser ------------------------------------------------------------------------------------------------------------
-// What the page asked of Dictation's routes, each with its answer's status, and every error the page raised.
+// What the page asked of Dictation's routes, each with its answer's status, and every error the page raised: not what the
+// browser says of an address that failed, nor what Playwright's own part of Firefox ("juggler") writes there.
 function watch(tab, seen) {
   tab.on('pageerror', error => seen.errors.push(String(error)));
   tab.on('console', message => {
-    if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) seen.errors.push(message.text());
+    if (message.type() === 'error' && !/Failed to load resource|chrome:\/\/juggler/.test(message.text())) {
+      seen.errors.push(message.text());
+    }
   });
   tab.on('request', request => {
     const { pathname } = new URL(request.url());
@@ -57,24 +62,50 @@ async function signIn(tab) {
   await Promise.all([tab.waitForNavigation(), tab.click('form.login-form button[type="submit"]')]);
 }
 
+// How each engine is started so that nothing asks a person: Chromium's microphone is the test's synthetic recording.
+const LAUNCH = {
+  chromium: () => ({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+    `--use-file-for-fake-audio-capture=${INPUT.wav}%noloop`, '--autoplay-policy=no-user-gesture-required'] }),
+  firefox: () => ({ firefoxUserPrefs: { 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0 } }),
+  webkit: () => ({}),
+};
+
+// The other engines take no file for a microphone: there the page is given one that hums, at the device's own rate, as a
+// stream like any microphone's (on the prototype: WebKit may drop what was set on the object itself). A blank page between
+// two of a run has none to give.
+function hummingMicrophone() {
+  if (!window.isSecureContext) return;
+  MediaDevices.prototype.getUserMedia = async () => {
+    const context = new AudioContext();
+    const [voice, hum] = [context.createOscillator(), context.createMediaStreamDestination()];
+    voice.frequency.value = 140;
+    voice.connect(hum);
+    voice.start();
+    return hum.stream;
+  };
+}
+
+// What every window of a run needs: what the page plays, read where the browser is asked to play it, and a microphone.
+async function prepared(context) {
+  await context.addInitScript(() => {
+    window.played = [];
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function played(when, offset, duration) {
+      window.played.push([offset ?? 0, duration ?? null]);
+      return start.call(this, when, offset, duration);
+    };
+  });
+  if (ENGINE !== 'chromium') await context.addInitScript(hummingMicrophone);
+  return context;
+}
+
 // Runs `run` on a signed-in tab whose microphone plays the test's synthetic recording.
 async function browse(run) {
-  const { chromium } = require(PLAYWRIGHT);
-  const browser = await chromium.launch({ headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
-    `--use-file-for-fake-audio-capture=${INPUT.wav}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await require(PLAYWRIGHT)[ENGINE].launch({ headless: true, ...LAUNCH[ENGINE]() });
   const seen = { requests: [], errors: [] };
   let tab = null;
   try {
-    const context = await browser.newContext({ acceptDownloads: true, viewport: DESK });
-    await context.addInitScript(() => {  // what the page plays, read where the browser is asked to play it
-      window.played = [];
-      const { start } = AudioBufferSourceNode.prototype;
-      AudioBufferSourceNode.prototype.start = function played(when, offset, duration) {
-        window.played.push([offset ?? 0, duration ?? null]);
-        return start.call(this, when, offset, duration);
-      };
-    });
-    tab = await context.newPage();
+    tab = await (await prepared(await browser.newContext({ acceptDownloads: true, viewport: DESK }))).newPage();
     tab.setDefaultTimeout(WAIT_MS);
     watch(tab, seen);
     await signIn(tab);
@@ -130,7 +161,8 @@ async function fillForm(tab) {
   await tab.waitForSelector('#talk:not([disabled])');
 }
 
-module.exports = { base, INPUT, WAIT_MS, DESK, PHONE, step, browse, textsOf, saidIn, tooWide, hold, fillForm };
+module.exports = { base, INPUT, WAIT_MS, ENGINE, DESK, PHONE, step, ask, watch, prepared, browse, textsOf, saidIn, tooWide, hold, fillForm,
+  posted, written };
 
 // --- the walk ---------------------------------------------------------------------------------------------------------------
 // A press and what the server answered it; a refusal ends the walk, in the server's own words.

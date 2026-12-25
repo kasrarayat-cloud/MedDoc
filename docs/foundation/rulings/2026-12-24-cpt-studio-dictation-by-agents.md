@@ -95,3 +95,38 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   stand side by side and both read. What is stored already is sealed by a recorded act, one file at a time, the old file kept until the
   sealed one was read back and found the same. A practice's disposal destroys its key last. No way leads back to a release that cannot read
   what is sealed, and no pair starts without the key that opens it.
+
+**Added 2026-12-25, with the pull request that lets a doctor add to a document they signed and prints a practice's letterhead.**
+
+- *DA-18. A signed document is corrected by an addendum, never by changing it.* A doctor who finds a mistake in a document they signed, or
+  has something to add, dictates an addendum on that document's page: a document of its own, dated and signed on the day it is made, that
+  stands beside the first. The first one's files stay byte for byte. The addendum's header is that document's as it was signed, its title is
+  "Addendum: " and that document's title, and a line under the header names the document, its reference and when it was signed; neither the
+  doctor nor an agent changes any of these. The agents read the signed document, without its header, and the addenda to it that are signed
+  already. They are told to say, for a correction, where it stands, what stands there and what is right, to repeat nothing else, and to put
+  to the doctor what contradicts the signed document without being called a correction. No code reads any of it. Only the doctor who signed a
+  document adds to it; it can have several addenda, and an addendum has none of its own. Wherever the document is shown or listed as signed
+  it says when an addendum was signed and leads to it, and the addendum leads back. An addendum is never sent to coding: the page of the
+  coded document says that its codes are made without it, and coding a document again together with its addenda is not built. Who destroys
+  the document destroys its addenda with it, a legal hold keeps all of it, and a leaving practice's export holds each addendum in its
+  document's folder.
+- *DA-19. A signed document carries its practice's letterhead, and an owner of the account sets it.* Under the practice's name, on page 1 of
+  the PDF and the Word file, stand its address (at most three lines), its phone and its fax, each only where one is given; a logo is not
+  built. Every change is kept as a new entry: the latest is in force, each signature names the entry it printed, and a document already signed
+  keeps what it printed. The doctor sees the letterhead above the document they sign, and one that changed since is shown again before
+  anything is signed. The signed text, which is the text that is coded, holds none of it. "Copy text" puts a signed document's text on the
+  clipboard exactly as it was signed; it is asked for at the press and recorded as a read, like the document's files.
+
+**Added 2026-12-25, with the pull request that opens Dictation to phones and to every current browser.**
+
+- *DA-20. A doctor dictates in any current browser, on a phone or a tablet too.* It replaces the design's V1-D-16, desktop Chrome and Edge
+  alone, which the page said and nothing held anyone to. The whole way, from the first press to the signed file, is walked in Chromium, in
+  Firefox and in WebKit, the engine of Safari, and the recording with a finger on a phone's screen. What no trial on this server shows is
+  said where it is announced: a real phone's call or lock in mid-sentence, and an iPhone's own microphone and passkey sheet. A microphone
+  that goes while the doctor speaks ends the take where it was. What was said is kept and sent, the page says it at once and asks for the
+  microphone again; one that is gone again within seconds, or that the browser does not give, waits for the doctor's press. A press on a
+  muted microphone records nothing and says why. The button opens only once the first sound has come: until then a microphone that starts
+  slowly would lose what is said into it. One that gives no sound is said to be silent. Nobody dictates into nothing. Another window in
+  front of the page ends the take in the same way, and is said. What is said of the microphone has a place of its own: it covers no other
+  message, and nothing is called kept that was not. A second finger on the screen ends no take. What the server has of a recording is what
+  the next take goes on after, whatever ended the last.

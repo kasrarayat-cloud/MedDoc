@@ -19,7 +19,7 @@
 // drawn; nothing builds code from a string.
 
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-26';
+const CLIENT_VERSION = 'customer-2026-12-27';
 const POLL_HEADER = 'X-CPT-Poll';
 const ACTIVITY_URL = '/session/activity';
 const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute
@@ -33,6 +33,8 @@ const API = '/api/dictations';
 const PRINT_NAME_URL = '/api/dictation-print-name';
 const PASSKEYS_URL = '/api/dictation-passkeys';
 const PASSKEYS_PATH = '#passkeys';
+const PRACTICE_URL = '/api/dictation-practice-details';
+const PRACTICE_PATH = '#practice';
 
 const OUTPUT_RATE = 16000;
 const SAMPLES_PER_MS = OUTPUT_RATE / 1000;
@@ -58,7 +60,6 @@ const INSURANCE_CHOICES = [['medicare', 'Medicare'], ['medicaid', 'Medicaid'], [
 const TYPED_CHARS = 200;
 
 const PRESS_TEXT = 'Press, then speak; let go after your last word. It also records a moment before you press and after you let go.';
-const BROWSER_TEXT = 'Dictation Studio works in desktop Chrome and Edge only.';
 const SYNTHETIC_TEXT = 'This dictation is synthetic. It contains no real patient information.';
 // the type picker's first choice on the Dictate screen; never a type's id (each of those holds a dot)
 const AUTO = 'auto';
@@ -72,6 +73,9 @@ const UNSENT_TEXT = 'The recording is not reaching the server. Recording stopped
 const SENT_AGAIN_TEXT = 'The recording reached the server. You can go on.';
 // FAIL2-R2-1, PG2-5: a start the server refused for good (never a passing failure, which is sent again) keeps nothing
 const NOT_KEPT_TEXT = 'What you recorded was not kept.';
+const ADDENDUM_LINE = 'Say what is added or corrected. For a correction, say which part of the document it is in, '
+  + 'what stands there and what is right.';
+const FIRST_GONE_TEXT = 'The signed document is no longer in CPT Studio, so nothing can be added to it.';
 const LEFT_NOT_KEPT_TEXT = 'What you recorded for the dictation you left was not kept.';  // DR2AP-3: said elsewhere
 // R3PG-1: a Discard the server refused, after what was recorded and not yet stored had been let go with it
 const DISCARD_LOST_TEXT = 'What you recorded since it last reached the server was not kept.';
@@ -84,8 +88,20 @@ const DISCARD_COVERED_TEXT = 'The sign-out warning cancelled your Discard, so no
 // a click this soon after the warning closed - a double click's second press, or one aimed at the warning as it closed by
 // itself - acts on nothing it now lands on (onClick)
 const CLICK_THROUGH_MS = 700;
-const CANNOT_RECORD_TEXT = 'This browser cannot record here. Use desktop Chrome or Edge.';
+// a microphone lost this soon after it was given is not asked for again by itself: the doctor presses for it
+const MIC_BRIEF_MS = 3000;
+const SOUND_WAIT_MS = 10000;  // a microphone given that gives no sound: said after this long
+const SILENT_MS = 3000;  // zeros alone, or nothing at all, for this long in a held take: a room is never that quiet
+const CANNOT_RECORD_TEXT = 'This browser cannot record here. Use a current Chrome, Edge, Firefox or Safari.';
 const MIC_REFUSED_TEXT = 'The microphone could not be used. Allow it for this site in the browser, then try again.';
+const MIC_LOST_TEXT = 'The microphone stopped: unplugged, muted or taken by a call.';
+const AWAY_TEXT = 'The recording stopped when something else came in front of this page.';
+// behind either, of a take it ended in mid-sentence
+const CUT_TEXT = 'What you said before that is kept. Say your last sentence again when the button is on.';
+// in place of both, of a take that ended while nothing was heard: a headset's silence, or a microphone that failed
+const UNHEARD_TEXT = 'No sound came from your microphone at the end of that recording. If you were speaking then, check it and say that part again.';
+const MIC_MUTED_TEXT = 'Your microphone is muted. Turn it on, then press again.';
+const MIC_SILENT_TEXT = 'No sound comes from your microphone. Check it and the sound settings, then try again.';
 const OFFLINE_TEXT = 'The server could not be reached. Check the connection and try again.';
 const OUTDATED_TEXT = 'Dictation Studio was updated. Reload this page to continue.';
 const SIGNED_OUT_TEXT = 'Your session has ended. Sign in again.';
@@ -169,6 +185,7 @@ const env = {
   setHash: value => { globalThis.location.hash = value; },
   document: () => (typeof document === 'undefined' ? null : document),
   credentials: () => (globalThis.PublicKeyCredential ? globalThis.navigator?.credentials : undefined),
+  clipboard: () => globalThis.navigator?.clipboard,
   listen: (type, handler) => globalThis.addEventListener?.(type, handler),
 };
 
@@ -352,9 +369,10 @@ function checkSession() {
 }
 
 // While the warning is open a scroll is no input of the doctor's: the browser makes one by itself to keep the reading
-// place when the warning closes a box and says so above it, and it would keep the session of an empty chair open.
+// place when the warning closes a box and says so above it, and it would keep the session of an empty chair open. So would
+// a key that repeats itself, as a Space still held down after its take ended.
 function noteInput(event) {
-  if (idle.gone || idle.pinging || (idle.warned && event?.type === 'scroll')) return;
+  if (idle.gone || idle.pinging || event?.repeat || (idle.warned && event?.type === 'scroll')) return;
   if (env.wall() - idle.lastPing >= ACTIVITY_EVERY_MS) sendActivity();
 }
 
@@ -366,6 +384,7 @@ function holdPings(held) {
   if (!held || idle.gone) return;
   noteInput();
   const tick = () => {
+    if (!heldTakes().length) return;  // it ended under the hand, at 15:00 or refused: the doctor may be gone
     noteInput();
     idle.held = env.setTimeout(tick, ACTIVITY_EVERY_MS);
   };
@@ -901,11 +920,19 @@ class Recorder {
     this.capture = { drift: 0, clipped: 0 };
     this.queue = [];
     this.uploading = null;
+    this.sending = null;  // the request under way, never the wait before the next try
     this.retries = 0;
     this.failed = null;
     this.wiped = false;
     this.ended = false;
     this.behind = false;  // FAIL-2: a segment could not be sent, or a second one was sealed before the first was stored
+    this.lost = '';  // why the microphone is gone, as the doctor is told: the device took it back, or it gave no sound
+    this.brief = false;  // ... as soon as it was given (MIC_BRIEF_MS), or before its first sound
+    this.cut = false;  // ... while the button was held
+    this.heardAt = 0;  // when the held take last had a sound in it
+    this.silent = false;  // ... longer ago than SILENT_MS
+    this.hushed = false;  // ... and the doctor told so
+    this.listening = 0;
   }
 
   get offset() {
@@ -961,13 +988,48 @@ class Recorder {
     this.node = node;
     this.source = source;
     this.sink = sink;
-    if (context.state === 'suspended' && typeof context.resume === 'function') await context.resume();
+    // not waited for: a browser with nothing to play sound on never answers it
+    if (context.state === 'suspended' && typeof context.resume === 'function') Promise.resolve(context.resume()).catch(() => {});
+    // the button opens with the first whole ring of sound (`ready`), never with the microphone alone: a device may take
+    // a second to give any, and what is said before it is in no take. So a shorter pre-roll is always a seam
+    // (storedTakes)
     this.armed = true;
-    // a dictation that already holds audio waits for a full ring before its first press, so a short pre-roll there is
-    // always a seam (storedTakes)
-    this.ready = this.segmenter.offset === 0;
+    this.watch(context);
     this.onChange();
     return true;
+  }
+
+  // The microphone gone while this recorder listens is noticed at once, and one that gives no sound soon: nobody
+  // dictates into nothing.
+  watch(context) {
+    const since = env.now();
+    const lost = words => {
+      if (this.context !== context || this.lost || this.stopped) return;  // its own end is no loss
+      this.lost = words;
+      this.brief = !this.ready || env.now() - since < MIC_BRIEF_MS;
+      this.cut = this.held;
+      this.onChange();
+    };
+    const gone = () => lost(MIC_LOST_TEXT);
+    for (const track of this.tracks) for (const type of ['ended', 'mute']) track.addEventListener?.(type, gone);
+    context.addEventListener?.('statechange', () => { if (context.state !== 'running') gone(); });
+    if (this.tracks.some(track => track.readyState === 'ended')) gone();
+    env.setTimeout(() => { if (!this.ready) lost(MIC_SILENT_TEXT); }, SOUND_WAIT_MS);
+  }
+
+  // While the button is held: a microphone that gives zeros alone, or nothing at all, is noticed.
+  listen() {
+    env.clearTimeout(this.listening);
+    if (!this.held) return;
+    if (!this.silent && env.now() - this.heardAt >= SILENT_MS) {
+      this.silent = true;
+      this.onChange();
+    }
+    this.listening = env.setTimeout(() => this.listen(), 500);
+  }
+
+  get muted() {
+    return this.tracks.some(track => track.muted === true);
   }
 
   receive(message) {
@@ -977,6 +1039,7 @@ class Recorder {
       return;
     }
     if (audio && audio.length) {
+      if (audio.some(sample => sample !== 0)) Object.assign(this, { heardAt: env.now(), silent: false });
       this.segmenter.append(audio);
       audio.fill(0);
     }
@@ -1038,7 +1101,7 @@ class Recorder {
         const segment = this.queue[0];
         if (!segment.key) segment.key = env.uuid();
         try {
-          await this.send(this.dictationId, segment, this.startKey);
+          await (this.sending = this.send(this.dictationId, segment, this.startKey));
           this.stored.segments = segment.index;
           this.stored.bytes += segment.samples * 2;
           segment.bytes.fill(0);
@@ -1051,7 +1114,9 @@ class Recorder {
         } catch (error) {
           if (this.wiped) break;
           if (!retryable(error) && error.message !== UNREADABLE_TEXT) {  // R3AP-6: an unreadable 2xx is sent again
-            this.failed = error;
+            // lost, and said so wherever it is said: the page may have promised to keep it (UNSENT_TEXT)
+            this.failed = new ApiError(`${error.message} ${DISCARD_LOST_TEXT}`, error.status, error.data);
+            this.failed.why = error.message;
             this.cutNow('refused');
             break;
           }
@@ -1078,7 +1143,8 @@ class Recorder {
 
   press() {
     if (!this.node || !this.ready || this.stopped || this.held) return false;
-    this.held = true;
+    Object.assign(this, { held: true, heardAt: env.now(), silent: false, hushed: false });
+    this.listen();
     this.node.port.postMessage({ type: 'press', t: env.now() });
     return true;
   }
@@ -1207,10 +1273,15 @@ class Player {
     this.wiped = false;
   }
 
+  // The sound is made and started in the press itself: Safari starts none later. A load that failed is tried again at the next.
   load() {
+    const Context = env.AudioContext();
+    if (!this.context && !this.wiped && this.parts && typeof Context === 'function') this.context = new Context();
+    if (this.context && !['running', 'closed'].includes(this.context.state)) this.context.resume?.()?.catch?.(() => {});
     if (this.loading) return this.loading;
     this.loading = (async () => {
       if (!this.parts) throw new ApiError('The recording cannot be played.');
+      if (!this.context) throw new ApiError(CANNOT_RECORD_TEXT);
       const pieces = [];
       try {
         for (let part = 0; part < this.parts; part++) pieces.push(await apiBytes(`${API}/${this.dictationId}/audio?part=${part}`));
@@ -1222,9 +1293,6 @@ class Player {
           joined.set(piece, at);
           at += piece.length;
         }
-        const Context = env.AudioContext();
-        if (typeof Context !== 'function') throw new ApiError(CANNOT_RECORD_TEXT);
-        this.context = new Context();
         const copy = joined.buffer.slice(0);
         joined.fill(0);
         this.buffer = await this.context.decodeAudioData(copy);
@@ -1234,6 +1302,7 @@ class Player {
         for (const piece of pieces) piece.fill(0);
       }
     })();
+    this.loading.catch(() => { this.loading = null; });
     return this.loading;
   }
 
@@ -1396,19 +1465,38 @@ function dictationTitle(row) {
   return text(row?.template?.name) || 'Dictation';
 }
 
+// The header's fields as every screen draws them.
+const NOT_GIVEN = '<span class="empty">Not given</span>';
+const labelOf = ({ name, label }) => text(label) + (name === 'insurance' ? ' (not printed)' : '');
+const shownOf = ({ name, value, shown }) =>
+  text(name === 'insurance' ? INSURANCE_CHOICES.find(([key]) => key === value)?.[1] : shown);
+const fieldRow = (label, body) => `<div><dt>${escapeHtml(label)}</dt><dd>${body}</dd></div>`;
+
+// An addendum's page shows the signed document it adds to (types.document; null on any other's); each leads to the other.
+const firstOf = detail => (detail?.document && detail.document.id !== detail.id ? detail.document : null);
+const firstWords = ({ title, reference, signed }) => `This is an addendum to ${text(title)} (${text(reference)}), `
+  + `signed ${text(signed)}. That document itself does not change.`;
+const leadTo = (id, words, row = '') => button('open', words, { look: 'link', data: { id, row } });  // `row`: the one it stands in
+
 // The doctor's own list as lane A sends it (types.list_row): each row's title, `times.started` and `times.deletion`.
 function listView(data) {
   const rows = items(data?.dictations).filter(row => typeof row.id === 'string' && UUID.test(row.id));
   const open = rows.filter(row => row.state !== 'signed');
   const signed = rows.filter(row => row.state === 'signed');
-  const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}">`
+  const links = ({ id, adds_to: first, addenda }) =>
+    (first ? leadTo(first.id, `Adds to ${text(first.name)}, signed ${text(first.signed)}`, id) : '')
+    + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`, id)).join('');
+  const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}" data-row="">`
     + `<span class="row-title">${escapeHtml(dictationTitle(item))}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}</span>`
     + `<span class="row-state">${escapeHtml(STATE_LABELS[item.state] || 'Open')}</span>`
-    + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '') + '</button></li>';
+    + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '')
+    + `</button>${links(item)}</li>`;
   const group = (title, entries, empty) => `<h2>${title}</h2>`
     + (entries.length ? `<ul class="rows">${entries.map(row).join('')}</ul>` : `<p class="empty">${empty}</p>`);
   return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle" tabindex="-1">Your dictations</h1>'
-    + `<div>${button('passkeys', 'Your passkeys', { look: 'link' })} ${button('new', 'New dictation', { look: 'button primary' })}</div></div>`
+    + `<div>${button('passkeys', 'Your passkeys', { look: 'link' })} `
+    + `${button('practice', 'Practice details', { look: 'link' })} `
+    + `${button('new', 'New dictation', { look: 'button primary' })}</div></div>`
     + '<p class="form-error" id="listError" role="alert" hidden></p>'
     + group('To finish', open, 'Nothing to finish.') + group('Signed', signed, 'No signed documents yet.') + '</section>';
 }
@@ -1434,12 +1522,17 @@ function cuesView(type) {
   return cue('Such a document usually holds:', strings(type?.sections)) + cue('Often forgotten:', strings(type?.ask));
 }
 
-function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO } = {}) {
+// `first`: the signed document an addendum adds to, whose header it has and whose kind it does not need.
+function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO,
+  first = firstOf(resume) } = {}) {
   const head = resume
     ? `<h1 id="dictateTitle" tabindex="-1">${escapeHtml(dictationTitle(resume))}</h1><p class="note">The recording continues where it stopped.</p>`
-    : '<h1 id="dictateTitle" tabindex="-1">New dictation</h1>';
-  const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>`
-    + '<fieldset class="typed"><legend>Typed, never spoken</legend>'
+    : `<h1 id="dictateTitle" tabindex="-1">${first ? 'New addendum' : 'New dictation'}</h1>`;
+  const signed = !first ? '' : `<p>${escapeHtml(firstWords(first))}</p><dl class="note-fields">`
+    + items(first.fields).map(field => fieldRow(labelOf(field), escapeHtml(shownOf(field)) || NOT_GIVEN)).join('')
+    + '</dl>';
+  const lines = first ? [ADDENDUM_LINE] : strings(shell?.lines);
+  const typed = first ? '' : '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
       if (kind === 'select') {
         return `<div class="field"><label for="typed-${key}">${label}</label><select id="typed-${key}" data-typed="${key}">`
@@ -1451,16 +1544,18 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
         + `type="${kind}"${kind === 'text' ? ` maxlength="${TYPED_CHARS}"` : ''} ${inputAttrs()}></div>`;
     }).join('')
     + '</fieldset>'
-    + typeSelect(shell, 'template', { chosen, auto: true })
-    + strings(shell?.lines).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
+    + typeSelect(shell, 'template', { chosen, auto: true });
+  const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>${typed}`
+    + lines.map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
     + `<label class="check"><input type="checkbox" id="attest"> ${escapeHtml(SYNTHETIC_TEXT)}</label>`;
-  return `<section class="screen dictate" aria-labelledby="dictateTitle">${head}${form}`
+  return `<section class="screen dictate" aria-labelledby="dictateTitle">${head}${signed}${form}`
     + `<div id="cues" class="cues">${cuesView(typeOf(shell, resume ? text(resume.template?.id) : chosen))}</div>`
-    + '<div class="talk-row"><button type="button" id="talk" class="talk" aria-pressed="false" disabled>Hold to talk, or hold Space</button>'
+    + '<div class="talk-row"><button type="button" id="talk" class="talk" aria-pressed="false" disabled>Hold to talk<span class="keys">, or hold Space</span></button>'
     + '<span id="clock" class="clock" aria-live="off">0:00 of 15:00</span></div>'
     + `<p class="press-line">${escapeHtml(PRESS_TEXT)}</p>`
-    + `<p class="browser-line">${escapeHtml(BROWSER_TEXT)}</p>`
     + '<p class="form-error" id="dictateError" role="alert" hidden></p>'
+    + '<p class="form-error" id="micError" role="alert" hidden></p>'
+    + '<button type="button" class="button" data-action="mic" id="micButton" hidden>Try the microphone again</button>'
     + `<div class="actions">${discardOrBack(resume || shell)}`
     + '<button type="button" class="button primary" data-action="finish" id="finishButton" disabled>Finish</button></div></section>';
 }
@@ -1537,6 +1632,32 @@ function passkeysView(answer, { done = false, name = 'This computer' } = {}) {
     + (mine.length ? `<p class="note">${PASSKEY_LOST_TEXT}</p>` : '') + '</section>';
 }
 
+// What prints at the top of a signed document: the practice's name and, under it, what an owner of its account set.
+const letterheadView = letterhead => `<p class="letterhead"><strong>${escapeHtml(text(letterhead?.practice))}</strong>`
+  + `${strings(letterhead?.lines).map(line => `<br>${escapeHtml(line)}`).join('')}</p>`;
+
+// The practice's details, for whoever dictates there: what prints now, and an owner's boxes to change it, each holding
+// what they `typed` in it and have not saved.
+function practiceView(answer, typed = {}) {
+  const field = ([name, label]) => {
+    const attrs = `id="${name}" aria-describedby="${name}Error" ${inputAttrs()}`;
+    const now = escapeHtml(typed[name] ?? text(answer[name]));
+    return `<div class="field"><label for="${name}">${label}</label>`
+      + (name === 'address' ? `<textarea rows="3" ${attrs}>${now}</textarea>`
+        : `<input type="text" ${attrs} value="${now}">`)
+      + `<p class="form-error" id="${name}Error" role="alert" hidden></p></div>`;
+  };
+  return '<section class="screen" aria-labelledby="practiceTitle"><div class="screen-head">'
+    + '<h1 id="practiceTitle" tabindex="-1">Practice details</h1>'
+    + `${button('list', 'Your dictations', { look: 'link' })}</div>`
+    + '<p class="form-error" id="practiceError" role="alert" hidden></p>'
+    + `<p>${PRACTICE_TEXT}</p><div class="paper" id="prints">${letterheadView(answer.letterhead)}</div>`
+    + (answer.may_change ? PRACTICE_BOXES.map(field).join('') + '<div class="actions">'
+      + `${button('save-practice', 'Save', { look: 'button primary' })}<span id="done" role="status">`
+      + `${Object.keys(typed).length ? UNSAVED_TEXT : ''}</span></div>`
+      : `<p>${PRACTICE_OWNER_TEXT}</p>`) + '</section>';
+}
+
 function messageView(title, words) {
   return `<section class="screen" aria-labelledby="messageTitle"><h1 id="messageTitle" tabindex="-1">${escapeHtml(title)}</h1>`
     + `<p>${escapeHtml(words)}</p><p class="form-error" id="messageError" role="alert" hidden></p>`
@@ -1571,8 +1692,19 @@ const NOT_SET_UP_TEXT = 'Your browser did not finish, so no passkey was set up. 
 const UNANSWERED_TEXT = 'The server did not answer. If your new passkey is in the list, it is set up. If not, set it up again.';
 const NOT_USED_TEXT = 'Your passkey was not used, so nothing was signed. Press Sign to try again. If this computer has none of your passkeys, open “Your passkeys” below.';
 const HAS_ONE_TEXT = 'This device already holds a passkey of yours.';
-const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in desktop Chrome or Edge.';
+const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in a current Chrome, Edge, Firefox or Safari.';
 const DEVICE_CHARS = 60;
+const PRACTICE_BOXES = [['address', 'Address (at most three lines)'], ['phone', 'Phone'], ['fax', 'Fax']];
+const PRACTICE_TEXT = 'The address, the phone and the fax print under your practice\'s name on every document signed '
+  + 'from now on. What is empty prints nothing. A document that is already signed stays as it is.';
+const PRACTICE_OWNER_TEXT = 'Only an owner of your practice\'s account can change this.';
+const NOT_SAVED_TEXT = 'Your changes to Practice details may not be saved. Open it to check.';
+const UNSAVED_TEXT = 'Not saved yet.';
+const SAVED_TEXT = 'Saved.';
+const COPIED_TEXT = 'Copied.';
+const NOT_COPIED_TEXT = 'Your browser did not allow the copy. Open the PDF or the Word file and copy the text from '
+  + 'there.';
+const NOT_READ_TEXT = 'The text could not be opened, so nothing was copied. Reload the page and try again.';
 const REDRAWN_TEXT = 'The document changed while the Sign box was open, so nothing was signed. Read it again, then press Sign.';
 const READY_TEXT = 'The document is ready. Read it, then sign.';
 const CODING_WAITS_TEXT = 'Your practice\'s uploads are paused. Coding starts when uploads start again.';
@@ -1622,7 +1754,7 @@ const partOf = (what, id = '') => ({ what, id, to: what === 'title' ? 'docTitle'
 // of the line it would go after, or its section's.
 function placeOf(review, finding) {
   const { line: id } = finding;
-  if (id === 'title') return partOf('title');
+  if (id === 'title') return review.adds_to ? { to: 'docTitle' } : partOf('title');
   if (lineOf(review, id)) return partOf('line', id);
   if (lineOf(review, finding.after)) return { to: partOf('line', finding.after).to };
   const section = sectionOf(review, id) || sectionOf(review, finding.section);
@@ -1733,17 +1865,21 @@ function checkView(detail) {
       : review.check?.compared ? '<p class="quiet" id="checkDone" tabindex="-1">You compared it with your words yourself.</p>' : '');
 }
 
-// The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`).
-function rewriteView(shell, type, stop) {
-  return '<div class="panel">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>` + typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type })
+// The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`), which
+// an addendum stays.
+function rewriteView(shell, { type, adds_to: addendum }, stop) {
+  return '<div class="panel" id="rewritePanel" tabindex="-1">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>`
+    + (addendum ? '' : typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type }))
     + (page.rewriting === 'again' ? `<p>${escapeHtml(stop || BY_HAND_TEXT)}</p>` : '')
     + '<div class="actions">' + (stop ? '' : button('write-as', 'Write it', { look: page.editing ? 'button' : 'button primary' }))
     + (page.rewriting === 'again' ? button('by-hand', 'Write it yourself') : '')
     + button('rewrite', 'Keep this one', { data: { as: '' } }) + '</div></div>';
 }
 
-function typeView(shell, type, stop) {
-  const other = stop ? '' : page.rewriting === 'other' ? rewriteView(shell, type)
+function typeView(shell, review, stop) {
+  const type = review.type || {};
+  if (review.adds_to) return '';
+  const other = stop ? '' : page.rewriting === 'other' ? rewriteView(shell, review)
     : button('rewrite', 'Write it as another kind', { look: 'link', data: { as: 'other' }, id: 'rewrite-other' });
   if (type.auto && type.sure === false) {
     return `<div class="notice"><p>We were not sure what kind of document this is. It was written as: <strong>${escapeHtml(text(type.name))}</strong>.</p>${other}</div>`;
@@ -1774,22 +1910,25 @@ function changeView(detail) {
 }
 
 // The header as it prints, each value changed in its place; a value heard in the dictation is offered, never filled in.
+// An addendum's is the signed document's, which nothing changes, and names that document last.
 function fieldsView(detail) {
   const review = detail.review;
-  const row = (label, body) => `<div><dt>${escapeHtml(label)}</dt><dd>${body}</dd></div>`;
-  const empty = '<span class="empty">Not given</span>';
-  const signer = row(text(review.clinician), escapeHtml(text(review.print_name)) || empty);
+  const first = review.adds_to;
+  const signer = fieldRow(text(review.clinician), escapeHtml(text(review.print_name)) || NOT_GIVEN);
+  const named = !first ? '' : fieldRow(text(first.label), `<span>${escapeHtml(text(first.text))}</span> `
+    + leadTo(firstOf(detail)?.id, 'Open it'));
   return `<dl class="note-fields">${items(review.fields).map(field => {
     const { name, value } = field;
-    const label = text(field.label) + (name === 'insurance' ? ' (not printed)' : '');
-    const shown = name === 'insurance' ? INSURANCE_CHOICES.find(([key]) => key === value)?.[1] : field.shown;
     const problem = field.problem && (value ? FIELD_PROBLEMS[field.problem] || NEEDED_TEXT : NEEDED_TEXT);
     const heard = field.heard && (text(field.heard_shown) || field.heard);
-    return (name === 'referring_clinician' ? signer : '') + row(label, isOpen('field', name) ? editorView(detail)
-      : `<span>${escapeHtml(text(shown)) || empty}</span>${problem ? tag(problem, 'warn') : ''}`
-        + (heard ? ` <span class="heard">Heard: ${escapeHtml(heard)} ${button('use-heard', 'Use it', { data: { field: name }, label: `Use it: ${heard}` })}</span>` : '')
-        + ` ${button('edit', 'Edit', { look: 'link', data: { what: 'field', id: name }, id: `field-${name}`, label: `Edit ${text(field.label)}` })}`);
-  }).join('')}</dl>`;
+    const use = first ? '' : button('use-heard', 'Use it', { data: { field: name }, label: `Use it: ${heard}` });
+    const edit = first ? '' : button('edit', 'Edit', { look: 'link', data: { what: 'field', id: name },
+      id: `field-${name}`, label: `Edit ${text(field.label)}` });
+    return (name === 'referring_clinician' ? signer : '')
+      + fieldRow(labelOf(field), isOpen('field', name) ? editorView(detail)
+        : `<span>${escapeHtml(shownOf(field)) || NOT_GIVEN}</span>${problem ? tag(problem, 'warn') : ''}`
+          + (heard ? ` <span class="heard">Heard: ${escapeHtml(heard)} ${use}</span>` : '') + ` ${edit}`);
+  }).join('')}${named}</dl>`;
 }
 
 // What the files cannot print of the part of the document that stands at `to`.
@@ -1861,7 +2000,9 @@ function noteBody(detail) {
   const review = detail.review;
   const heading = (level, { what, id, to }, words, changed) => (isOpen(what, id) ? editorView(detail)
     : `<${level}>${button('edit', words, { look: 'heading', data: { what, id }, id: to })}${marks(review, to, changed)}${problemTags(review, to)}</${level}>`);
-  return heading('h2', partOf('title'), text(review.note?.title), review.changed?.title)
+  const title = text(review.note?.title);
+  return (review.adds_to ? `<h2 id="docTitle" tabindex="-1">${escapeHtml(title)}${marks(review, 'docTitle')}</h2>`
+    : heading('h2', partOf('title'), title, review.changed?.title))
     + (sectionsOf(review).map(section => `<section id="section-${escapeHtml(section.id)}" tabindex="-1"${section.heading ? '' : ` aria-label="${escapeHtml(nameOf(review, section))}"`}>`
       + (section.heading ? heading('h3', partOf('heading', section.id), section.heading) : marks(review, `section-${section.id}`))
       + (section.as === 'table' ? tableView(detail, section) : '') + linesView(detail, section) + '</section>').join('')
@@ -1931,7 +2072,7 @@ function barView(shell, detail) {
   const review = detail.review;
   const open = openItems(review);
   const calm = !page.editing && !page.rewriting;  // one primary button in view: an open editor's or panel's own comes first
-  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review.type, notAgain(detail)) : '')
+  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review, notAgain(detail)) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
     + '<div class="actions">' + (detail.audio ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
@@ -1964,12 +2105,13 @@ function reviewView(detail, shell = page.shell) {
   const stopped = sendWaits(detail) ? WAITS_TEXT : atLimit(detail, 'fix_note') && !text(review.asked) ? LIMIT_REACHED.fix_note : '';
   return '<section class="screen document" aria-labelledby="noteTitle"><p class="form-error" id="noteError" role="alert" hidden></p>'
     + `<div class="screen-head"><h1 id="noteTitle" tabindex="-1">${escapeHtml(text(review.type?.name))}</h1>${button('list', 'Your dictations', { look: 'link' })}</div>`
-    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}, notAgain(detail))
+    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review, notAgain(detail))
     + (review.by_hand ? '<div class="notice info"><p>You are writing this document yourself. It starts as the words you confirmed. Change any line, or add a heading above it.</p></div>' : '')
     + changeView(detail)
     + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typedName ?? page.printName, true)}</div></div>` : '')
     + checkView(detail)
-    + `<p class="note">Choose any line below to change it.</p><div class="paper">${fieldsView(detail)}${noteBody(detail)}</div>`
+    + '<p class="note">Choose any line below to change it.</p><div class="paper">'
+    + `${letterheadView(review.letterhead)}${fieldsView(detail)}${noteBody(detail)}</div>`
     + (not.length ? `<section class="not-said" aria-labelledby="notSaidTitle"><h2 id="notSaidTitle">You did not say</h2><ul>${not.map(words => `<li>${escapeHtml(words)}</li>`).join('')}</ul></section>` : '')
     + '<section class="ask" aria-labelledby="askTitle"><h2 id="askTitle">Ask for a change</h2><div class="field">'
     + '<label for="askText">Say what should change, for example “Move the plan to the top” or “Make the medicines a table”.</label>'
@@ -2012,25 +2154,34 @@ function codingWords(type) {
 function signText(review) {
   const shown = name => text(items(review.fields).find(field => field.name === name)?.shown);
   return `You sign as ${text(review.print_name)}. The document: ${text(review.type?.name)}, for ${shown('patient')}, born ${shown('date_of_birth')}. `
+    + (review.adds_to ? `It adds to ${text(review.adds_to.text)}. ` : '')
     + `It is printed as PDF and Word. ${codingWords(review.type)}${review.passkey === 'use' ? ' Your browser asks for your passkey when you press Sign.' : ''}`;
 }
 
-// The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`).
+// The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`). It
+// and each of its addenda lead to the other, and on either one more is begun.
 function signedView(detail) {
+  const first = firstOf(detail);
+  const beside = first ? `<p>${escapeHtml(firstWords(first))} ${leadTo(first.id, 'Open that document')}</p>`
+    : items(detail.document?.addenda).map(({ id, signed }) =>
+      `<p>An addendum was signed on ${escapeHtml(text(signed))}. ${leadTo(id, 'Open the addendum')}</p>`).join('');
   const type = detail.review?.type;
   const times = timesOf(detail);
   const files = `${API}/${escapeHtml(detail.id)}/files`;
   const wasCoded = UUID.test(text(detail.coded_document));
   const coded = wasCoded ? `/#doc/${detail.coded_document}` : '/#documents';
+  const more = detail.document ? button('add', 'Add an addendum', { data: { id: detail.document.id } }) : '';
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle" tabindex="-1">${escapeHtml(text(type?.name) || dictationTitle(detail))}</h1>`
-    + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>`
-    + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> <a class="button" href="${files}/docx">Download Word</a></p>`
+    + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>${beside}`
+    + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> `
+    + `<a class="button" href="${files}/docx">Download Word</a> ${button('copy-text', 'Copy text')} `
+    + '<span id="done" role="status"></span></p>'
     + (!type?.coded && !wasCoded ? `<p>${escapeHtml(codingWords(type))}</p>`
       : detail.coding_waits ? `<p id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
       : `<p><a class="link" href="${escapeHtml(coded)}">Sent to CPT coding: open it in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
     + '<p class="form-error" id="signedError" role="alert" hidden></p>'
-    + `<div class="actions">${button('list', 'Your dictations')}</div></section>`;
+    + `<div class="actions">${button('list', 'Your dictations')}${more}</div></section>`;
 }
 
 // R3AP-5: whether a Finish of the dictation ``form`` records for is out, on any screen of it (by start key or id)
@@ -2040,8 +2191,9 @@ function finishingOf(form) {
 }
 
 // --- the page ---------------------------------------------------------------------------------------------------------
-// `form` is the Dictate screen's one dictation (PAGE-1): {key (its start's client_key), dictationId, starting (the start
-// in flight), startBody, discarded, recorders}; a recorder is made for one form and never records for another. `nav`
+// `form` is the Dictate screen's one dictation (PAGE-1): {key (its start's client_key), dictationId, first (the signed
+// document an addendum adds to), starting (the start in flight), startBody, discarded, recorders}; a recorder is made
+// for one form and never records for another. `nav`
 // counts the screens drawn by a navigation: an act's answer that arrives after the doctor went elsewhere draws nothing
 // (PAGE-3). `pauses` holds the recorders whose pause is still sending (PAGE-4: no second recorder for that dictation
 // until it ends). `drawnNav` is the navigation the screen in #main was drawn for, and a screen being left takes no act
@@ -2049,6 +2201,7 @@ function finishingOf(form) {
 // its Sign signs that or nothing; `discarding` the same for the Discard box; `resume` holds each paused dictation's stored
 // counts under its own id (PA-3).
 const page = {
+  fingers: new Set(),  // what holds the button down, a finger or the mouse: the take ends when the last one lets go
   shell: null, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
   leaving: false, outdated: false, poll: 0, startKey: '', starting: null,
   printName: '', typedName: undefined,  // the doctor's name, and what is typed for it and not saved, on whatever screen
@@ -2064,11 +2217,28 @@ const page = {
   asking: null,  // the browser's question about a passkey while it is open, so that whatever ends its screen ends it too
   passkeys: '',  // the passkeys on the screen, as the server answered them
   toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
+  // the practice's details as last read, null where a lost answer left it open; what is typed over them and not saved, by box
+  practice: {}, details: {},
+  copies: 0,  // the presses of Copy text: the last one alone reaches the clipboard
 };
 
-function newForm(detail = null) {
-  return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', starting: null,
-    startBody: null, discarded: false, recorders: new Set() };
+function newForm(detail = null, first = null) {
+  return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', first,
+    starting: null, startBody: null, discarded: false, recorders: new Set(),
+    // what is wrong with the microphone now; what ended a take in mid-sentence; whether it is asked for only by the button
+    mic: { words: '', cut: '', again: false } };
+}
+
+// What is said of the microphone stands in a box of its own: it takes no other sentence's place, and none takes its.
+function sayMic(form, changes) {
+  if (!form) return;
+  const { words, cut, again } = Object.assign(form.mic, changes);
+  const said = [...new Set([cut, cut && cut !== UNHEARD_TEXT && CUT_TEXT, words])].filter(Boolean).join(' ');
+  const [box, button] = [$('#micError'), $('#micButton')];
+  if (button) button.hidden = !again;
+  if (!box || (box.textContent || '') === said) return;
+  Object.assign(box, { textContent: said, hidden: !said });
+  if (said) announce(said);
 }
 
 function readShell(dataset) {
@@ -2178,7 +2348,7 @@ function endAll(reason, { pauses = true } = {}) {
     for (const recorder of page.pauses) recorder.end(reason);
     page.pauses.clear();
     page.aside.clear();
-    page.typedName = undefined;
+    Object.assign(page, { typedName: undefined, practice: {}, details: {} });
   }
   page.form = null;
   closeActs();
@@ -2208,17 +2378,14 @@ function pauseRecording(reason) {
   // page.pauses, where every release, end and Finish still reaches it
   page.pauses.add(recorder);
   if (page.recorder === recorder) page.recorder = null;
-  let wipedBefore = false;
   recorder.pausing = (async () => {
     await null;  // recorder.pausing is set before any of the pause runs (a worklet's answer may call back at once)
     await recorder.pause(reason);
-    if (!recorder.dictationId && form?.starting && !recorder.wiped) {
-      await form.starting.catch(() => {});
-      if (recorder.dictationId) await recorder.sent().catch(() => {});
-    }
+    if (!recorder.dictationId && !recorder.wiped) await form?.starting?.catch(() => {});
+    await recorder.sent().catch(() => {});  // its id may have come at any point of this
   })().then(() => {
-    wipedBefore = recorder.wiped;
-    if (recorder.dictationId) {
+    const over = recorder.wiped;  // let go by a Discard, a refused start or microphone: nothing of it counts, nor is said
+    if (recorder.dictationId && !over) {
       // what is stored, and the capture counts of every take so far (V1-D-24: Finish sends them all, not the last arm's),
       // under its own dictation: another dictation's pause ending later never overwrites it (PA-3)
       if (!(page.resume instanceof Map)) page.resume = new Map();
@@ -2227,15 +2394,17 @@ function pauseRecording(reason) {
         capture: { ...recorder.capture } });
     }
     // everything it recorded stored: the doctor told it was not reaching the server (FAIL-2) is told it did
-    // R3PG-1: a take a Discard let go (wiped) was not kept, whatever its emptied queue reads
-    const kept = Boolean(recorder.dictationId) && !wipedBefore && !recorder.queue.length && !recorder.failed;
+    const kept = Boolean(recorder.dictationId) && !recorder.queue.length && !recorder.failed;
     const told = recorder.told || (unsent && kept);
     recorder.wipe();  // a segment the server refused is lost, and said; nothing is kept in memory
     page.pauses.delete(recorder);
     form?.recorders.delete(recorder);
+    const here = page.screen === 'dictate' && (page.form === form || (page.form && samePause(page.form, recorder)));
+    if (recorder.failed && !over && !here) tellLoss(`${recorder.failed.why} ${LEFT_LOST_TEXT}`);  // wherever they are now
     if (page.screen !== 'dictate') return;
-    if (page.form === form || (page.form && samePause(page.form, recorder))) {
-      drawClock(recorder);
+    if (!over && here) {
+      if (recorder.failed) drawStored();  // what is stored, without the piece that was lost
+      else drawClock(recorder);
       if (recorder.failed) {
         // PG2-1: a piece refused while paused is said on its screen, and no recorder is armed over it
         showError('dictateError', recorder.failed.message);
@@ -2305,7 +2474,8 @@ function studioGone() {
 }
 
 function leaveScreen() {
-  page.notice = '';  // a loss said on the list is said until the doctor leaves it (DR2AP-3)
+  // a loss said on the list is said until the doctor leaves it (DR2AP-3); a screen never drawn has said nothing
+  if (page.drawnNav === page.nav) page.notice = '';
   if (page.dictationId && unsent(page)) page.aside.set(page.dictationId, { editing: page.editing, typed: page.typed });
   page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3), and the screen takes no act (PA-1)
   stopPolling();
@@ -2329,15 +2499,16 @@ function go(hash) {
 async function route() {
   leaveScreen();
   const hash = env.hash();
-  const match = /^#d\/([0-9a-f-]{36})$/.exec(hash);
+  const match = /^#(d|add)\/([0-9a-f-]{36})$/.exec(hash);  // a dictation, or an addendum to that signed one
   if (hash === '#new') return showDictate(null);
+  if (hash === PRACTICE_PATH) return showPractice();
   if (hash === PASSKEYS_PATH) return showPasskeys();
-  if (match && UUID.test(match[1])) {
+  if (match && UUID.test(match[2])) {
     const nav = page.nav;
-    const id = match[1];
+    const id = match[2];
     Object.assign(page, page.aside.get(id));  // what the doctor had typed here and not sent is in its boxes again
     page.aside.delete(id);
-    await openDictation(id);
+    await openDictation(id, { adding: match[1] === 'add' });
     // opened again while a request about it is out: said, and drawn again when it is answered (send, discardDictation)
     if (page.nav === nav && STAYS_DRAWN.has(page.screen)) waits(id);
     return undefined;
@@ -2392,7 +2563,8 @@ const STAYS_DRAWN = new Set(['note', 'words', 'choose', 'failed']);
 // How a dictation stands, as one text: another one once it is in another state or its document is another drawing.
 const standing = detail => [detail?.state, detail?.review?.draft, detail?.review?.revision].join(' ');
 
-async function openDictation(id, { poll = false } = {}) {
+// `adding`: the Dictate screen is drawn for an addendum to it, once it is signed.
+async function openDictation(id, { poll = false, adding = false } = {}) {
   const nav = page.nav;
   page.dictationId = id;
   const read = page.reads = (page.reads || 0) + 1;  // R3AP-2: a later read of the page's makes this one draw nothing
@@ -2417,6 +2589,7 @@ async function openDictation(id, { poll = false } = {}) {
     return;
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
+  if (adding && detail.document) return showDictate(null, heldNow(detail).document);
   const state = detail.state;
   // a read nobody asked for never redraws a box being typed in: the words', or an open editor's whose Save was not sent
   if (poll && (page.screen === 'words' ? state === 'transcribed' : state === 'review' && page.screen === 'note' && page.editing && !page.editing.sent)) return;
@@ -2472,6 +2645,19 @@ function resumeOf(id) {
   return id && page.resume instanceof Map ? page.resume.get(id) || null : null;
 }
 
+// What is stored of a dictation: this page's own count of it, or the server's where that has more, as another device went
+// on with it; how the takes were captured is known here alone.
+function storedNow(id, detail) {
+  const [mine, its] = [resumeOf(id), detail ? storedOf(detail) : null];
+  return mine && its?.next > mine.next ? { ...its, capture: mine.capture } : mine || its;
+}
+
+// The clock and Finish of what is stored, with no microphone too.
+function drawStored() {
+  const stored = storedNow(page.form.dictationId, page.dictation);
+  if (stored) drawClock({ offset: stored.offset, stored, form: page.form });
+}
+
 // A pause of the same start (its key) whose answer has not come - or was lost - learns its dictation from a reopened
 // screen of it, and sends (PA-2): the dictation the server answers a repeat of that start with is this one.
 function adoptPaused(form) {
@@ -2482,16 +2668,19 @@ function adoptPaused(form) {
   }
 }
 
-function showDictate(detail) {
-  if (page.recorder && page.recorder.form !== page.form) quietRecorder('left-screen');
+function showDictate(detail, first = firstOf(detail)) {
+  quietRecorder('left-screen');  // no recorder outlives its form
   page.screen = 'dictate';
   page.dictation = detail;
   page.dictationId = detail ? detail.id : '';
-  page.form = newForm(detail);  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
+  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
+  page.form = newForm(detail, first);
   if (detail) adoptPaused(page.form);
   page.chosen = detail ? text(detail.template?.id) : AUTO;
-  draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName, editingName: page.typedName !== undefined, chosen: page.chosen }));
+  draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName,
+    editingName: page.typedName !== undefined, chosen: page.chosen, first }));
   lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
+  drawStored();
   sayPauses(page.form);
   maybeArm();
 }
@@ -2522,10 +2711,10 @@ function drawClock(recorder) {
   const clock = $('#clock');
   if (clock && recorder) clock.textContent = `${durationText(recorder.offset)} of 15:00`;
   const finish = $('#finishButton');
-  // R3AP-7: drawn off while a Finish of its dictation is out, wherever it was pressed
+  // R3AP-7: drawn off while a Finish of its dictation is out, wherever it was pressed, or its Discard
   if (finish && recorder) {
-    finish.disabled = !(recorder.offset > 0 || recorder.stored.bytes > 0) || Boolean(recorder.form?.finishing)
-      || finishingOf(recorder.form);
+    finish.disabled = !(recorder.offset > 0 || recorder.stored.bytes > 0)
+      || Boolean(recorder.form?.finishing || recorder.form?.discarded) || finishingOf(recorder.form);
   }
 }
 
@@ -2544,16 +2733,27 @@ function recorderChanged(recorder) {
     }
     return;
   }
-  setTalk(recorder.armed && recorder.ready && !recorder.stopped && !recorder.behind);
+  const out = Boolean(recorder.form?.finishing);  // a Finish ends the take itself: a microphone that goes meanwhile is no loss
+  setTalk(recorder.armed && recorder.ready && !recorder.stopped && !recorder.behind && !out);
   drawClock(recorder);
-  if (recorder.failed) showError('dictateError', recorder.failed.message);
-  else if (recorder.behind) {
+  if (recorder.failed) {
+    showError('dictateError', recorder.failed.message);
+    if (!recorder.pausing && !recorder.ended) pauseRecording('refused');  // the next Finish counts what is stored
+  } else if (recorder.lost && !out) {
+    // what was said before is kept and sent; the pause's end asks for the microphone again
+    const cut = recorder.silent ? UNHEARD_TEXT : recorder.lost;
+    sayMic(recorder.form, { words: recorder.lost, again: recorder.brief, ...(recorder.cut ? { cut } : {}) });
+    if (!recorder.pausing && !recorder.ended) pauseRecording('lost');
+  } else if (recorder.behind) {
     // a segment could not be sent (or the connection cannot keep up): the recording stops now and what was recorded
     // is sent when the connection is back; the doctor is told, and the page asks before it is left (FAIL-2)
     recorder.told = true;
     showError('dictateError', UNSENT_TEXT);
     announce(UNSENT_TEXT);
     if (!recorder.pausing && !recorder.ended) pauseRecording('unsent');
+  } else if (recorder.silent !== recorder.hushed) {
+    recorder.hushed = recorder.silent;
+    sayMic(recorder.form, { words: recorder.silent ? MIC_SILENT_TEXT : '' });
   }
 }
 
@@ -2563,6 +2763,8 @@ function refusedPiece(recorder) {
   if (!(page.refused instanceof Map)) page.refused = new Map();
   if (recorder.form) recorder.form.refused = true;
   for (const key of [recorder.startKey, recorder.dictationId]) if (key) page.refused.set(key, recorder.failed.message);
+  const form = page.form;  // nothing more is said of its microphone, nor that what was said is kept
+  if (form && (form === recorder.form || samePause(form, recorder))) sayMic(form, { words: '', cut: '', again: false });
 }
 
 function refusalOf(form) {
@@ -2575,13 +2777,13 @@ function refusalOf(form) {
 function sayPauses(form) {
   if (!form || page.screen !== 'dictate') return;
   const refused = refusalOf(form);
-  if (refused) showError('dictateError', refused);
+  if (refused) addError('dictateError', refused);  // behind a loss kept for this screen, or a refused Discard
   for (const recorder of page.pauses) {
     if (!(recorder.form === form || samePause(form, recorder))) continue;
-    if (recorder.failed) showError('dictateError', recorder.failed.message);
+    if (recorder.failed) addError('dictateError', recorder.failed.message);
     else if (recorder.behind) {
       recorder.told = true;
-      showError('dictateError', UNSENT_TEXT);
+      addError('dictateError', UNSENT_TEXT);
     }
   }
 }
@@ -2605,29 +2807,40 @@ async function maybeArm() {
   // a Finish in flight arms nothing either (DR2AP-1: a take recorded then was refused as the dictation finished)
   if (!form || form.discarded || form.refused || form.finishing || finishingOf(form) || refusalOf(form)) return;
   if (page.recorder && (page.recorder.armed || page.recorder.arming)) return;
-  if (pauseInFlight(form)) return;  // its pause arms the next one when it has sent
-  const detail = page.dictation;
-  const resumed = resumeOf(form.dictationId);
-  const stored = resumed || (detail ? storedOf(detail) : null);
-  let recorder = page.recorder && !page.recorder.stopped && page.recorder.form === form ? page.recorder : null;
-  if (!recorder) {
-    // bound to this screen's dictation only (form.dictationId, '' until its own start answers), never to an id the
-    // page last held for another screen (PAGE-1)
-    recorder = new Recorder({
-      dictationId: form.dictationId, startOffset: stored ? stored.offset : 0, nextIndex: stored ? stored.next : 1,
-      prerollMs: page.shell.prerollMs, postrollMs: page.shell.postrollMs, workletUrl: page.shell.workletUrl,
-      onChange: () => recorderChanged(recorder), startKey: form.key, form,
-    });
-    if (resumed) recorder.capture = { ...resumed.capture };
-    form.recorders.add(recorder);
+  if (page.recorder) {  // at 15:00, or a Finish that failed: what it stored is counted before another goes on after it
+    pauseRecording('stopped');
+    return;
   }
+  if (form.mic.again || pauseInFlight(form)) return;  // the doctor's press asks for it, or its pause when it has sent
+  const stored = storedNow(form.dictationId, page.dictation);
+  const full = !stored ? '' : stored.offset >= CAP_SAMPLES ? CAP_TEXT : stored.next > MAX_SEGMENTS ? FULL_TEXT : '';
+  if (full) {  // it holds no more: no microphone, no sentence to say again, and Finish is what is left
+    sayMic(form, { cut: '' });
+    const goOn = $('#dictateError')?.textContent === SENT_AGAIN_TEXT;  // not true of it: said in its place
+    return (goOn ? showError : addError)('dictateError', full);
+  }
+  // bound to this screen's dictation only (form.dictationId, '' until its own start answers), never to an id the
+  // page last held for another screen (PAGE-1)
+  const recorder = new Recorder({
+    dictationId: form.dictationId, startOffset: stored ? stored.offset : 0, nextIndex: stored ? stored.next : 1,
+    prerollMs: page.shell.prerollMs, postrollMs: page.shell.postrollMs, workletUrl: page.shell.workletUrl,
+    onChange: () => recorderChanged(recorder), startKey: form.key, form,
+  });
+  if (stored) recorder.capture = { ...stored.capture };
+  form.recorders.add(recorder);
   page.recorder = recorder;
   recorder.arming = true;
   try {
-    await recorder.arm();
+    if (await recorder.arm() && !recorder.lost) sayMic(form, { words: '', again: false });
   } catch (error) {
-    if (page.recorder === recorder) page.recorder = null;
-    if (page.form === form) showError('dictateError', error.message);
+    recorder.end('refused');  // whatever of it was given is let go
+    form.recorders.delete(recorder);
+    if (page.recorder === recorder) {  // or another was given in its place
+      page.recorder = null;
+      // right after a loss that sentence says why; else the reason, never the browser's own words
+      const why = error instanceof ApiError ? error.message : MIC_REFUSED_TEXT;
+      sayMic(form, { words: form.mic.words === MIC_LOST_TEXT ? MIC_LOST_TEXT : why, again: true });
+    }
   } finally {
     recorder.arming = false;
   }
@@ -2640,6 +2853,12 @@ async function maybeArm() {
     if (page.recorder === recorder) quietRecorder('left-screen');
     else if (!recorder.pausing) recorder.end('left-screen');
   }
+}
+
+function micAgain() {
+  if (!canArm()) return;  // near the session's end none is given: the button stays
+  sayMic(page.form, { words: '', again: false });
+  maybeArm();
 }
 
 function typedValues() {
@@ -2670,8 +2889,10 @@ function ensureStarted(recorder) {
   const type = chosenType();
   // nothing chosen starts nothing (never a mode he did not choose); an automatic start names no type (lane A's request_auto)
   if (!type && page.chosen !== AUTO) return Promise.reject(new ApiError(NOT_KEPT_TEXT));
-  form.startBody = type ? { client_key: form.key, template_id: type.id, template_version: type.version,
-    typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings }
+  form.startBody = form.first ? { client_key: form.key, adds_to: form.first.id, synthetic_attestation: true,
+    mic_settings: recorder.settings }
+    : type ? { client_key: form.key, template_id: type.id, template_version: type.version,
+      typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings }
     : { client_key: form.key, auto: true, typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings };
   form.refusal = null;
   lockForm(form, true);  // PG2-7: what the start names is locked once it is sent, never only when it answers
@@ -2693,7 +2914,9 @@ function ensureStarted(recorder) {
           if (page.form === form) page.dictationId = id;
           adoptId(form, id);
           return id;
-        } catch (error) {
+        } catch (refusal) {
+          // the start names no dictation of its own, so this 404 is of the signed document an addendum adds to
+          const error = refusal.status === 404 && refusal.data ? new ApiError(FIRST_GONE_TEXT, 409) : refusal;
           if (form.discarded && form.discardPending) await form.discardPending;  // D619 (4): that Discard's answer first
           if (form.discarded) {
             if (!form.dictationId) discardLate(form, '');  // the answer was lost: the start is asked again for its id
@@ -2758,19 +2981,28 @@ function startRefused(form, error) {
     return;
   }
   setTalk(false);
+  sayMic(form, { cut: '' });
   showError('dictateError', form.refusal.message);
   announce(form.refusal.message);
   maybeArm();
 }
 
+// Said behind what is said already, once.
+const behind = (words, message) => (words.includes(message) ? words : `${words} ${message}`.trim());
+
+function addError(id, message) {
+  const box = $(`#${id}`);
+  if (box) showError(id, behind(box.hidden ? '' : text(box.textContent), message));
+}
+
 // A loss of a screen the doctor left (DR2AP-3): said in the box of the screen drawn now, and announced, never dropped.
 // The list draws itself again every few seconds while a dictation transcribes, and a screen not yet drawn has no box:
-// there it is kept as the notice the list says at each drawing, until the doctor leaves it.
+// there it is kept as the notice the list says at each drawing, until the doctor leaves it. It is said behind what the box
+// says by then, never in its place: another loss, or that the recording is not reaching the server.
 function tellLoss(message) {
   announce(message);
-  page.notice = message;  // R3PG-3: kept for every screen, which says it again at each drawing
-  const box = ERROR_BOXES[page.screen];
-  if (box) showError(box, message);
+  page.notice = behind(page.notice, message);  // R3PG-3: kept for every screen, which says it again at each drawing
+  addError(ERROR_BOXES[page.screen], message);
 }
 
 // The started dictation's id given to every live recorder of its form, whose waiting segments then go.
@@ -2816,6 +3048,7 @@ async function discardLate(form, known) {
       if (!form.discarded) return;
       try {
         await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
+        dictationGone(id);  // opened from the list meanwhile
         return;
       } catch (error) {
         if (retryable(error)) continue;
@@ -2834,7 +3067,7 @@ function startable() {
 
 function talkDown() {
   const recorder = page.recorder;
-  if (!recorder || page.screen !== 'dictate' || !page.form || recorder.form !== page.form || recorder.behind) return;
+  if (!recorder || page.screen !== 'dictate' || !page.form || recorder.form !== page.form || recorder.behind || page.form.finishing) return;
   if (dialogOpen()) return;  // PG2-4: never a take behind the Discard (or any) dialog
   if (justClosed()) {
     // BOX5R-1: no take a press aimed at the closing idle warning would start (A5-1); MERGE-LENS-3: a press still held
@@ -2845,24 +3078,32 @@ function talkDown() {
     return;
   }
   if (!recorder.dictationId && !page.form.dictationId && !page.dictation && !startable()) return;
+  if (recorder.muted) return sayMic(page.form, { words: MIC_MUTED_TEXT });
   if (!recorder.press()) return;
+  sayMic(page.form, { words: '', cut: '' });  // it records: what was said of the microphone is over
   $('#talk')?.setAttribute('aria-pressed', 'true');
   announce('Recording');
   holdPings(true);
   ensureStarted(recorder).catch(() => {});
 }
 
+const heldTakes = () => [page.recorder, ...page.pauses].filter(recorder => recorder?.held);
+
 // A release always counts, whatever screen is drawn now: a take never goes on after the doctor let go (PAGE-3).
 function talkUp() {
+  page.fingers.clear();
   env.clearTimeout(page.heldPress);  // MERGE-LENS-3: released inside the window, it starts nothing
   page.heldPress = 0;
   holdPings(false);
-  const held = [page.recorder, ...page.pauses].filter(recorder => recorder && recorder.held);
+  const held = heldTakes();
   if (!held.length) {
     $('#talk')?.setAttribute('aria-pressed', 'false');  // PG2-5: a take ended under the hand is not drawn as held
     return;
   }
-  for (const recorder of held) recorder.release();
+  for (const recorder of held) {
+    recorder.release();
+    if (recorder.silent) sayMic(recorder.form, { words: '', cut: UNHEARD_TEXT });  // until the next take, whatever microphone comes
+  }
   $('#talk')?.setAttribute('aria-pressed', 'false');
   if (page.screen === 'dictate') announce('Not recording');
 }
@@ -2893,10 +3134,17 @@ async function finishDictation() {
   // a Finish that did not finish, its takes ended under it (a start refused for good: PG2-5) or nothing to send: the
   // microphone is armed again as it would have been, now that Finish is no longer out - on its screen, or on a screen of
   // the same dictation opened meanwhile (R3AP-5)
-  if (!finished && ((page.nav === nav && page.form === form) || same) && !page.recorder) maybeArm();
+  if (finished || !((page.nav === nav && page.form === form) || same)) return;
+  if (page.recorder) {
+    if (page.recorder.armed) recorderChanged(page.recorder);  // given while Finish was out: its button opens
+    return;
+  }
+  drawStored();  // its Finish can be pressed again, with no microphone too
+  maybeArm();
 }
 
 async function finishing(recorder, form, nav) {
+  const detail = page.dictation;  // this screen's: the doctor may be at another by the time it is counted
   if (!recorder) {
     // a pause of this dictation still sending: Finish waits for it, then counts what it stored
     const pausing = [...page.pauses].find(other => other.form === form || samePause(form, other));
@@ -2906,10 +3154,12 @@ async function finishing(recorder, form, nav) {
       setTalk(false);
       announce(SENDING_TEXT);
       await pausing.pausing;
-      if (page.nav !== nav) return;
+      // a piece of it refused, and said: not finished without it by the same press; nor once it was let go (`ended`:
+      // a Discard on any screen, a sign-out), its last words with it
+      if (pausing.failed || pausing.ended) return;
     }
     // nothing armed now: Finish sends what is stored, as this page paused it or as lane A's detail lists it
-    const stored = resumeOf(form.dictationId) || (page.dictation ? storedOf(page.dictation) : null);
+    const stored = storedNow(form.dictationId, detail);
     if (!stored || !form.dictationId) {
       if (finish && page.nav === nav) finish.disabled = false;
       return;
@@ -2932,7 +3182,8 @@ async function finishing(recorder, form, nav) {
   try {
     await recorder.finish();
     if (!recorder.dictationId) await ensureStarted(recorder);
-    if (recorder.ended || recorder.wiped || !UUID.test(recorder.dictationId)) throw form.refusal || new ApiError(NOT_KEPT_TEXT);
+    // (a page hidden meanwhile, as by a call, has let it go once all of it was stored: that loses nothing)
+    if (recorder.ended || !UUID.test(recorder.dictationId)) throw form.refusal || new ApiError(NOT_KEPT_TEXT);
     await recorder.sent();
     await sendFinish(recorder.dictationId, recorder.stored, recorder.capture, recorder.startKey);
     if (page.recorder === recorder) page.recorder = null;
@@ -2958,6 +3209,7 @@ function sendFinish(id, stored, capture, startKey = '') {
 
 // Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
 const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError', passkeys: 'passkeysError',
+  practice: 'practiceError',
   signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError', choose: 'chooseError' };
 
 // Whether a Discard here would delete anything: any screen of a dictation, or a Dictate screen whose dictation was
@@ -2974,7 +3226,7 @@ function somethingToDiscard() {
 // dialog's own Discard sends it. With nothing to delete it goes back to the list at once.
 function askDiscard() {
   talkUp();  // DR2AP-8: a take held on Space (a foot switch) ends before the dialog opens, never recording behind it
-  if (page.out.has(page.dictationId) && waits(page.dictationId)) return undefined;  // its Sign or another act is out
+  if (waits(page.dictationId)) return undefined;  // its Sign, another act or its Discard is out
   const dialog = $('#discardDialog');
   if (!somethingToDiscard()) return discardDictation();
   const words = $('#discardText');
@@ -3003,18 +3255,24 @@ async function discardDictation() {
   const id = page.screen === 'dictate' ? (form?.dictationId || '') : page.dictationId;
   // R3PG-1: what this Discard lets go before the server answers - audio recorded and not yet stored - is said if the
   // server then refuses it (the dictation stays, without that audio)
-  const unsent = recorder => !recorder.wiped && (recorder.queue.length > 0 || recorder.offset * 2 > recorder.stored.bytes);
-  const letGo = [page.recorder, ...(form ? form.recorders : []), ...page.pauses].filter(Boolean);
   const key0 = form?.key || text(page.dictation?.client_key);
-  const lost = letGo.some(recorder => (recorder.form === form || (key0 && recorder.startKey === key0) || (id && recorder.dictationId === id))
-    && unsent(recorder));
+  const letGo = [page.recorder, ...(form ? form.recorders : []), ...page.pauses].filter(recorder => recorder
+    && (recorder.form === form || (key0 && recorder.startKey === key0) || (id && recorder.dictationId === id)));
+  const lost = letGo.some(recorder => !recorder.wiped
+    && (recorder.queue.length > 0 || recorder.offset * 2 > recorder.stored.bytes));
   if (page.recorder && (!form || page.recorder.form === form)) {
     page.recorder.end('discard');
     page.recorder = null;
   }
   if (form) {
-    for (const recorder of form.recorders) recorder.end('discard');
+    for (const recorder of form.recorders) {
+      recorder.end('discard');
+      page.pauses.delete(recorder);
+    }
     form.discarded = true;
+    sayMic(form, { words: '', cut: '', again: false });
+    setTalk(false);
+    if ($('#finishButton')) $('#finishButton').disabled = true;
   }
   // DR2AP-2: a first screen of the same dictation, still sending its start for a pause, ends with it - else its start,
   // sent again after the server deleted the dictation, would make it anew. D619 (4), the lead's decision after round 4
@@ -3094,7 +3352,7 @@ async function discardDictation() {
     if (!refusal && page.nav === nav) {
       Object.assign(page, { editing: null, typed: {} });  // what was typed for it went with it
       go('');
-    }
+    } else if (!refusal) dictationGone(id);  // opened again meanwhile
     return undefined;
   }
   const said = lost ? `${refusal.message} ${DISCARD_LOST_TEXT}` : refusal.message;
@@ -3134,7 +3392,6 @@ async function discardDictation() {
     if (page.givenBack instanceof Set) page.givenBack.add(other);
   }
   settled(false);
-  if (form && page.nav === nav && refusal.status !== 401) form.discarded = false;
   // P5-PG-5 of round 5: refused, what he had typed on this screen goes back into its boxes - into the box drawn now when
   // a redraw replaced the one emptied (BOX5R-5), and only into a box still as this Discard left it: never over what he
   // typed since, nor over what an earlier Discard gave back meanwhile (BOX5R-3, BOX5R-4)
@@ -3146,6 +3403,14 @@ async function discardDictation() {
     }
   }
   if (!unknown) sayIt();
+  if (form && refusal.status !== 401) {
+    // its microphone went with that Discard, and its form records no more: opened anew once no piece is on its way, the
+    // recording goes on after what the server has
+    await Promise.allSettled(letGo.map(recorder => recorder.sending));
+    if (page.form !== form) return undefined;  // left, or opened anew by another Discard's answer
+    page.notice = behind(page.notice, said);  // said again by the drawing
+    openDictation(id);
+  }
   return undefined;
 }
 
@@ -3293,6 +3558,7 @@ function unsent({ editing, typed }) {
 }
 
 const nameUnsaved = () => Boolean(text(page.typedName).trim()) && page.typedName !== page.printName;
+const detailsUnsaved = () => Object.keys(page.details).length > 0;
 
 // What the document now holds where an editor stands, one text for each box; null once that place is gone.
 function wordsAt(review, { what, id, section, cells }) {
@@ -3395,7 +3661,7 @@ function sayBox() {
 // control is switched off, for that would lose the doctor's focus.
 function hold() {
   const left = page.drawnNav !== page.nav;
-  const out = !left && Boolean(outOf(page.dictationId));
+  const out = !left && Boolean(outOf(page.screen === 'practice' ? PRACTICE_PATH : page.dictationId));
   $('#main')?.classList?.toggle('waiting', out);
   for (const box of $$('#main input, #main textarea')) box.readOnly = left || out || Boolean(page.editing?.saved);
 }
@@ -3571,7 +3837,7 @@ function rewrite(as) {
   page.rewriting = as;
   page.typed.newType = as === 'again' ? page.dictation.review.type.id : '';
   showReview(page.dictation);
-  focusFirst([as ? 'newType' : `rewrite-${from}`]);
+  focusFirst(as ? ['newType', 'rewritePanel'] : [`rewrite-${from}`]);
 }
 
 function playSaid(label) {
@@ -3666,19 +3932,113 @@ function drawPasskeys(mine, options) {
   draw(passkeysView(mine, options));
 }
 
-async function showPasskeys() {
+// A screen of settings: what the server holds now, drawn, or why it could not be read.
+async function showSettings(screen, title, url, drawn) {
   const { nav } = page;
-  page.screen = 'passkeys';
+  page.screen = screen;
   page.dictationId = '';
   try {
-    const mine = await api(PASSKEYS_URL);
-    if (page.nav === nav) drawPasskeys(mine);
+    const now = await api(url);
+    if (page.nav === nav) drawn(now);
   } catch (error) {
     if (page.nav === nav && error.status !== 401 && error.status !== 404) {
       page.screen = 'message';
-      draw(messageView('Your passkeys', error.message));
+      draw(messageView(title, error.message));
     }
   }
+}
+const showPasskeys = () => showSettings('passkeys', 'Your passkeys', PASSKEYS_URL, mine => drawPasskeys(mine));
+function showPractice() {
+  const { practice } = page;
+  return showSettings('practice', 'Practice details', PRACTICE_URL, now => {
+    readPractice(page.practice === practice ? now : page.practice);  // a Save answered meanwhile is the later word
+    draw(practiceView(page.practice, page.details));
+    waits(PRACTICE_PATH);  // opened again while a Save is out: said, and no box takes typing until it is answered (hold)
+  });
+}
+
+// The practice's details as the server holds them (`now`). What is typed and no different from them is typed no more, nor
+// is what this account may no longer change: no box shows it.
+function readPractice(now) {
+  page.practice = now;
+  for (const [name, words] of Object.entries(page.details)) {
+    if (!now.may_change || words === now[name]) delete page.details[name];
+  }
+}
+
+// What an act on this screen did, in words beside its button: nothing on a screen being left, which may have a button too.
+function done(words) {
+  const at = $('#done');
+  if (at && page.drawnNav === page.nav) at.textContent = words;
+}
+
+// What was typed here alone is sent: null for a box that holds what was last read, which stays as it is in force by now,
+// whatever another window set since. One Save at a time, and no box takes typing while it is out (hold). What came of it is
+// said where the doctor is by then: on this screen, opened again or not, over what is in force; elsewhere only that it
+// failed.
+async function savePractice() {
+  if (waits(PRACTICE_PATH)) return;
+  let refused = null;
+  say('');
+  done('');
+  page.out.set(PRACTICE_PATH, SAVING_TEXT);
+  hold();
+  try {
+    const typed = Object.fromEntries(PRACTICE_BOXES.map(([name]) => [name, page.details[name] ?? null]));
+    const now = await api(PRACTICE_URL, { method: 'POST', json: typed, answer: true });
+    page.details = {};
+    readPractice(now);
+  } catch (error) {
+    if (error.status === 401 || error.status === 404) return;
+    refused = error;
+    const details = error.data?.details;
+    if (details?.refusal === 'owners_only') page.details = {};  // nothing typed here can be saved any more
+    // its answer was lost, so what is in force by now is not known: whatever the box holds next counts as typed, whatever
+    // a read says that was asked for before (showPractice)
+    if (!(error.status >= 400 && error.status < 500)) {
+      page.practice = { ...page.practice, ...Object.fromEntries(Object.keys(page.details).map(name => [name, null])) };
+    }
+  } finally {
+    page.out.delete(PRACTICE_PATH);
+    hold();
+  }
+  if (page.screen !== 'practice') {
+    if (refused) tellLoss(NOT_SAVED_TEXT);
+    return;
+  }
+  const prints = $('#prints');
+  const problems = refused?.data?.details?.fields || {};
+  if (prints) prints.innerHTML = letterheadView(page.practice.letterhead);
+  for (const [name] of PRACTICE_BOXES) {
+    const [box, why] = [$(`#${name}`), $(`#${name}Error`)];
+    if (box) box.value = page.details[name] ?? text(page.practice[name]);
+    if (why) Object.assign(why, { textContent: text(problems[name]), hidden: !problems[name] });
+  }
+  say(refused ? refused.message : '');
+  done(refused ? '' : SAVED_TEXT);
+}
+
+// The signed text to the clipboard, exactly as it was signed. No page holds it: it is asked for now, where the practice
+// opens what its doctors signed, and recorded as read. Any other answer (a page to sign in on, say) is never copied.
+// The clipboard is asked at the press itself, with the text still to come: Safari lets a page write at no later moment. A
+// text that comes after a later press is not written: it would take the place of the one the doctor asked for last.
+async function copyText() {
+  const { nav } = page;
+  const press = page.copies += 1;
+  const signed = call(`/signed/${page.dictationId}/text`).then(async ({ response }) => {
+    if (!response.ok || !response.headers.get('Content-Type').startsWith('text/plain')) throw new Error(NOT_READ_TEXT);
+    const words = await response.text();
+    if (press !== page.copies) throw new Error(NOT_READ_TEXT);
+    return new Blob([words], { type: 'text/plain' });
+  });
+  let words = COPIED_TEXT;
+  done('');
+  try {
+    await env.clipboard().write([new ClipboardItem({ 'text/plain': signed })]);
+  } catch {
+    words = await signed.then(() => NOT_COPIED_TEXT, () => NOT_READ_TEXT);
+  }
+  if (page.nav === nav && press === page.copies) done(words);
 }
 
 // Sets one up: the server is shown that it is the doctor, by the password or by a passkey they have, and only then says
@@ -3836,8 +4196,9 @@ function closeActs() {
 
 // The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
 // and the boxes and notices outside #main, which check their own screen. Every other act is the drawn screen's (PA-1).
-const ANY_TIME_ACTS = new Set(['new', 'list', 'passkeys', 'open', 'discard-go', 'discard-cancel', 'sign-go', 'sign-cancel',
-  'stay-signed-in', 'idle-close', 'reload']);
+const ANY_TIME_ACTS = new Set(['new', 'add', 'list', 'passkeys', 'practice', 'open', 'discard-go', 'discard-cancel',
+  'sign-go',
+  'sign-cancel', 'stay-signed-in', 'idle-close', 'reload']);
 
 function onClick(event) {
   const button = event.target?.closest?.('[data-action]');
@@ -3857,6 +4218,7 @@ function onClick(event) {
     return;
   }
   if (action === 'new') go('#new');
+  else if (action === 'add' && UUID.test(data.id || '')) go(`#add/${data.id}`);
   else if (action === 'list') {
     if (!editorHolds()) go('');
   }
@@ -3865,13 +4227,19 @@ function onClick(event) {
     page.toSign = page.screen === 'note' ? page.dictationId : '';
     go(PASSKEYS_PATH);
   } else if (action === 'add-passkey') addPasskey();
-  else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
+  else if (action === 'open' && UUID.test(data.id || '')) {
+    if (!editorHolds()) go(`#d/${data.id}`);
+  }
   else if (action === 'change-name') {
     page.typedName = page.printName;
     const holder = $('#signerHolder');
     if (holder) holder.innerHTML = signerView(page.printName, true);
   } else if (action === 'save-name') saveName();
+  else if (action === 'practice') go(PRACTICE_PATH);
+  else if (action === 'save-practice') savePractice();
+  else if (action === 'copy-text' && (event.detail || 0) < 2) copyText();  // a double click is one read, recorded once
   else if (action === 'finish') finishDictation();
+  else if (action === 'mic') micAgain();
   else if (action === 'discard') askDiscard();
   else if (action === 'discard-go') {
     if ((event.detail || 0) < 2) discardGo();  // the second click of a double click on Discard may land on this one
@@ -3922,6 +4290,11 @@ function onInput(event) {
   if (page.drawnNav !== page.nav) return;  // a screen being left takes no typing (hold)
   if (dataset?.edit !== undefined && page.editing) page.editing.value[Number(dataset.edit)] = value;
   else if (id === 'printName') page.typedName = value;
+  else if (PRACTICE_BOXES.some(([name]) => name === id)) {
+    page.details[id] = value;
+    readPractice(page.practice);  // typed back to what is in force: nothing is typed
+    done('');  // what was saved is no longer what the boxes hold
+  }
   else if (KEPT_BOXES.has(id)) page.typed[id] = value;
   else if (id === 'fixText') {
     page.typed.fixText = value === heardText(page.dictation) ? undefined : value;
@@ -3947,8 +4320,9 @@ function documentKey(event) {
 // but a text box, and never as a click on another button (Finish, Discard).
 function onKeyDown(event) {
   if (documentKey(event)) return;
-  if (event.key === 'Enter' && !event.isComposing && !event.repeat && ['passkeyPassword', 'passkeyName'].includes(event.target?.id)
-    && page.drawnNav === page.nav) addPasskey();
+  const enters = event.key === 'Enter' && !event.isComposing && !event.repeat && page.drawnNav === page.nav && event.target?.id;
+  if (['passkeyPassword', 'passkeyName'].includes(enters)) addPasskey();
+  if (['phone', 'fax'].includes(enters)) savePractice();
   if (!isSpace(event) || page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target)) return;
   event.preventDefault?.();
   if (!event.repeat) talkDown();
@@ -3960,9 +4334,8 @@ function onKeyUp(event) {
   // D640R-2 (D644): a Space released anywhere - a box included - ends a press A5-1's window deferred (MERGE-LENS-3)
   env.clearTimeout(page.heldPress);
   page.heldPress = 0;
-  const held = [page.recorder, ...page.pauses].some(recorder => recorder && recorder.held);
   // nothing held: Space is the talk key's only where its press was (an armed microphone, not a box's or dialog's own)
-  if (!held && (page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target))) return;
+  if (!heldTakes().length && (page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target))) return;
   event.preventDefault?.();
   talkUp();
 }
@@ -3970,16 +4343,24 @@ function onKeyUp(event) {
 // FAIL-2: leaving the page while it still holds audio the server has not stored, or something typed and not sent, asks
 // first (the browser's own dialog).
 function onBeforeUnload(event) {
-  if (!unsentAudio() && !nameUnsaved() && ![page, ...page.aside.values()].some(unsent)) return undefined;
+  if (!unsentAudio() && !nameUnsaved() && !detailsUnsaved() && ![page, ...page.aside.values()].some(unsent)) return undefined;
   event.preventDefault?.();
   if (event) event.returnValue = true;  // Chrome and Edge before 119 ask only for a truthy returnValue
   return '';
 }
 
+// Another window, a call or a phone's lock in front of the page ends a take, and the doctor may go on speaking: it is said.
+function putAway() {
+  const recorder = page.recorder;
+  const cut = recorder?.held && !recorder.silent;
+  talkUp();
+  if (cut) sayMic(recorder.form, { cut: AWAY_TEXT });
+}
+
 function onVisibility() {
   const doc = env.document();
   if (doc?.hidden) {
-    talkUp();
+    putAway();
     pauseRecording('hidden');
     page.player?.stop();
   } else {
@@ -4000,10 +4381,22 @@ function wire(doc) {
   doc.addEventListener('keydown', onKeyDown);
   doc.addEventListener('keyup', onKeyUp);
   doc.addEventListener('visibilitychange', onVisibility);
-  doc.addEventListener('pointerdown', event => { if (event.target?.id === 'talk') { event.target.setPointerCapture?.(event.pointerId); talkDown(); } });
-  // a release anywhere ends a held take: the talk button may have been redrawn away under the pointer (PAGE-3)
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) doc.addEventListener(type, () => talkUp());
-  env.listen('blur', talkUp);
+  doc.addEventListener('pointerdown', event => {
+    const talk = event.target?.closest?.('#talk');  // its words are pressed as it is
+    if (!talk) return;
+    talk.setPointerCapture?.(event.pointerId);
+    if (event.isPrimary !== false) page.fingers.clear();
+    page.fingers.add(event.pointerId);
+    talkDown();
+  });
+  // a finger held on it marks no text and opens no menu
+  doc.addEventListener('touchstart', event => { if (event.target?.closest?.('#talk')) event.preventDefault(); }, { passive: false });
+  // a release anywhere ends a held take: the talk button may have been redrawn away under the pointer (PAGE-3). Another
+  // finger on the screen is not the one that holds it
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    doc.addEventListener(type, event => { if (page.fingers.delete(event.pointerId) && !page.fingers.size) talkUp(); });
+  }
+  env.listen('blur', putAway);
   env.listen('resize', markWide);
   env.listen('beforeunload', onBeforeUnload);
   env.listen('pagehide', () => endAll('pagehide'));
@@ -4026,7 +4419,8 @@ function boot() {
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     CLIENT_HEADER, CLIENT_VERSION, POLL_HEADER, ACTIVITY_URL, ACTIVITY_EVERY_MS, ACTIVITY_INPUTS, SESSION_CHANNEL,
-    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, BROWSER_TEXT,
+    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, MIC_LOST_TEXT, MIC_MUTED_TEXT, MIC_SILENT_TEXT, UNHEARD_TEXT,
+    AWAY_TEXT, CUT_TEXT, MIC_REFUSED_TEXT,
     SYNTHETIC_TEXT, CAP_TEXT, env, idle, page, escapeHtml, pageSession, armFromPage, shareSession,
     receiveSession, openSessionChannel, adoptDeadline, applySessionAnswer, sendActivity, checkSession, noteInput, holdPings,
     scheduleIdle, showIdleWarning, hideIdleWarning, leaveSignedOut, sessionEnded, signOutIdle, goToLogin, goToAccount,
@@ -4040,13 +4434,16 @@ if (typeof module === 'object' && module.exports) {
     WAITS_TEXT, ASK_WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
     newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo, somethingToDiscard, discardLate, adoptId,
     transcribeAgain, pauseInFlight, NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn,
-    LEFT_NOT_KEPT_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT, finishingOf, openBox, closeActs,
+    LEFT_NOT_KEPT_TEXT, FIRST_GONE_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT,
+    finishingOf, openBox, closeActs,
     SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, STATE_LABELS, PAUSED_TEXT,
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,
     passkeysView, addPasskey, forBrowser, forServer, PASSKEY_DONE_TEXT, SETTING_UP_TEXT, NOT_SET_UP_TEXT, NOT_USED_TEXT,
     HAS_ONE_TEXT, NO_PASSKEYS_TEXT, UNANSWERED_TEXT,
+    practiceView, savePractice, copyText, PRACTICE_TEXT, PRACTICE_OWNER_TEXT, SAVED_TEXT, NOT_SAVED_TEXT, COPIED_TEXT, NOT_COPIED_TEXT,
+    NOT_READ_TEXT,
     CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, CORRECT_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
   };
 }

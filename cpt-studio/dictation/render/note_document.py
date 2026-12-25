@@ -1,4 +1,4 @@
-"""The note document, note-document@4: the one document the three renderings draw from.
+"""The note document, note-document@5: the one document the three renderings draw from.
 
 build(composition, signature) makes it: note_pdf, note_docx and note_text read a NoteDocument and nothing else. It
 refuses, making nothing, when a line it would print cannot be printed exactly as signed (NotPrintable) or the print zone
@@ -12,7 +12,7 @@ doctor's applied. It holds:
                 page 1 and in every running header of the PDF and the Word file, and never in the coding text;
     'header'    the lines under the title, each {'key', 'label', 'text'}, its key one of HEADER_KEYS, each at most once,
                 the date of service and the clinician required; the clinician's text is the name to print and nothing
-                else;
+                else; 'addendum_to', an addendum's alone, names the signed document it adds to;
     'sections'  the body in order, each {'title', 'numbered', 'columns', 'rows', 'items'}: 'columns' its table's column
                 titles and 'rows' that table's rows, each a list of one text per column, '' an empty cell (both empty
                 where it holds no table); then 'items', the paragraphs printed after the table, numbered from 1 when
@@ -20,7 +20,8 @@ doctor's applied. It holds:
 ``signature`` is the NoteSignature being signed (saved or not yet): its id (the note's reference and, in the hand-off,
 the encounter's client key), its PrintName row (the name to print: the clinician line must be it and the signature line
 is it, never the account's name), its signing time (the server's, printed in the print zone and named, "9:30 PM PST",
-never UTC) and its dictation's practice (the letterhead, Workspace.name, and whether the practice is synthetic-only).
+never UTC), the PracticeDetails row it names, or none (the lines under the practice's name: details_lines) and its
+dictation's practice (the letterhead, Workspace.name, and whether the practice is synthetic-only).
 
 What every renderer prints, and nothing more: the letterhead; the title; the identity lines (the PDF and the Word file
 only); the header lines, each "<label>: <text>" (printed_line); each section's heading in capitals, its table, its items;
@@ -51,10 +52,10 @@ from studio.fable.document import canonical_text
 
 from .. import printzone
 
-VERSION = 'note-document@4'
+VERSION = 'note-document@5'
 NOTE_VERSION = 1  # the signed note's own version: a signed note is never changed
 IDENTITY_KEYS = ('patient', 'date_of_birth')
-HEADER_KEYS = ('date_of_service', 'place_of_service', 'clinician', 'referring_clinician')
+HEADER_KEYS = ('date_of_service', 'place_of_service', 'clinician', 'referring_clinician', 'addendum_to')
 REQUIRED_HEADER_KEYS = ('date_of_service', 'clinician')
 ROW_SEPARATOR = '; '  # between a row line's cells
 NAME_TO_PRINT_MAX = 120
@@ -107,9 +108,10 @@ class NoteDocument:
     """Everything the renderings print, as text, and the signing moment the PDF is dated by."""
     version: str
     letterhead: str  # Workspace.name
+    details: tuple  # the lines under it: the practice's address, phone and fax (details_lines), or none
     title: str
     identity: tuple  # (Line patient, Line date_of_birth): page 1 and every running header; never the coding text
-    header: tuple  # Lines: date of service, place of service, clinician, referring clinician (as composed)
+    header: tuple  # Lines: date of service, place of service, clinician, referring clinician, addendum to (as composed)
     sections: tuple
     signature_line: str  # "Electronically signed by <name to print> on 14 Jan 2027 at 9:30 PM PST"
     signed_day: str  # "14 Jan 2027": the print zone's date of the signing (the footers' date)
@@ -123,6 +125,16 @@ class NoteDocument:
 def printed_line(label: str, text: str) -> str:
     """How every rendering prints a labelled line (and how the page shows it): "<label>: <text>"."""
     return f'{label}: {text}'
+
+
+def details_lines(details) -> tuple:
+    """The lines that print under the practice's name: its address, then its phone and fax on one line; nothing for what
+    is empty. ``details`` is a PracticeDetails row, or None where the practice set none."""
+    if details is None:
+        return ()
+    reach = SEPARATOR.join(printed_line(label, text)
+                           for label, text in (('Phone', details.phone), ('Fax', details.fax)) if text)
+    return tuple(line for line in (*details.address.split('\n'), reach) if line)
 
 
 def printed_row(columns, cells) -> str:
@@ -326,6 +338,8 @@ def build(composition, signature) -> NoteDocument:
     dictation = getattr(signature, 'dictation', None)
     workspace = getattr(dictation, 'workspace', None)
     letterhead = _printable(getattr(workspace, 'name', None), 'the letterhead')
+    details = tuple(_printable(line, "the letterhead's details")
+                    for line in details_lines(getattr(signature, 'practice_details', None)))
     synthetic = getattr(workspace, 'synthetic_only', None)
     if not isinstance(synthetic, bool):
         raise NotPrintable("the practice's synthetic mark is not known")
@@ -342,12 +356,13 @@ def build(composition, signature) -> NoteDocument:
     return NoteDocument(version=VERSION, letterhead=letterhead, title=title, identity=identity, header=header,
                         sections=sections, signature_line=line, signed_day=day, signed_at=signed_at,
                         reference=reference(getattr(signature, 'pk', None)), note_version=NOTE_VERSION,
-                        synthetic=synthetic, running_header=running)
+                        synthetic=synthetic, running_header=running, details=details)
 
 
 def _strings(document: NoteDocument):
     """Every string ``document`` prints but its sections' (_whole)."""
     yield document.letterhead
+    yield from document.details
     yield document.title
     for line in document.identity + document.header:
         yield line.label

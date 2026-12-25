@@ -1,4 +1,4 @@
-"""The Word file of a signed note, note-docx@4.
+"""The Word file of a signed note, note-docx@5.
 
 render(document) gives the .docx bytes, drawn from the note document alone (note_document.verified first: with the
 print zone unavailable no bytes are returned), written with the standard library only (zipfile and
@@ -8,8 +8,9 @@ xml.sax.saxutils.escape), so the image gains no dependency: python-docx stays a 
   NUMPAGES; every zip entry stored (not deflated) and dated 1980-01-01, so the bytes depend on the note alone.
 - Every text node is escaped (escape: &, < and >), and every string already passed the printable rule (note_document), so
   no character Word's XML refuses can reach a part.
-- Page 1 holds the letterhead, the title, the identity lines, the header lines, the body (each heading in capitals; a
-  numbered paragraph's number typed as text, "1." and a tab, so it survives a paste into an EMR) and the signature line.
+- Page 1 holds the letterhead (its details in a smaller style of their own, NoteDetails, written into styles.xml only
+  where there are any), the title, the identity lines, the header lines, the body (each heading in capitals; a numbered
+  paragraph's number typed as text, "1." and a tab, so it survives a paste into an EMR) and the signature line.
   The running header (pages 2 onward: Word's own first-page header is empty) holds the identity lines, then the title and
   the date of service. The footer of every page: "Copy of note DS-7Q2K9 version 1, signed 14 Jan 2027. Changes to this
   file are not part of the signed note.", the synthetic line while the practice is synthetic-only, and "QuillMD Dictation
@@ -39,7 +40,7 @@ from studio.fable import docx_package
 
 from . import note_document
 
-VERSION = 'note-docx@4'
+VERSION = 'note-docx@5'
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -99,8 +100,9 @@ def _relationships(rows) -> str:
             + '</Relationships>')
 
 
-def _styles(tables: bool = False) -> str:
-    """The style part; a file that draws a table (``tables``) also holds its two paragraph styles."""
+def _styles(tables: bool = False, details: bool = False) -> str:
+    """The style part; a file that draws a table (``tables``) also holds its two paragraph styles, one whose letterhead
+    has ``details`` their one."""
     def style(ident, name, ppr='', rpr=''):
         return (f'<w:style w:type="paragraph" w:customStyle="1" w:styleId="{ident}"><w:name w:val="{name}"/>'
                 f'<w:basedOn w:val="Normal"/><w:pPr>{ppr}</w:pPr><w:rPr>{rpr}</w:rPr></w:style>')
@@ -125,6 +127,8 @@ def _styles(tables: bool = False) -> str:
             + style('NoteSmall', 'Note small', '<w:spacing w:after="0"/>', '<w:sz w:val="16"/><w:szCs w:val="16"/>')
             + (style('NoteColumn', 'Note column title', '<w:spacing w:after="0"/>', '<w:b/><w:bCs/>')
                + style('NoteCell', 'Note cell', '<w:spacing w:after="0"/>') if tables else '')
+            + (style('NoteDetails', 'Note letterhead details', '<w:spacing w:after="0"/>',
+                     '<w:sz w:val="18"/><w:szCs w:val="18"/>') if details else '')
             + '</w:styles>')
 
 
@@ -160,7 +164,9 @@ def _table(section) -> str:
 
 
 def _document(document) -> str:
-    body = [_paragraph('NoteLetterhead', _t(document.letterhead)), _paragraph('NoteTitle', _t(document.title))]
+    body = [_paragraph('NoteLetterhead', _t(document.letterhead))]
+    body += [_paragraph('NoteDetails', _t(line)) for line in document.details]
+    body.append(_paragraph('NoteTitle', _t(document.title)))
     body += [_paragraph('NoteLine', _t(line.printed)) for line in document.identity]
     body += [_paragraph('NoteLine', _t(line.printed)) for line in document.header]
     for section in document.sections:
@@ -205,7 +211,7 @@ def _parts(document) -> dict:
         'word/_rels/document.xml.rels': _relationships([
             ('rId1', 'styles', 'styles.xml'), ('rId2', 'settings', 'settings.xml'), ('rId3', 'header', 'header1.xml'),
             ('rId4', 'header', 'header2.xml'), ('rId5', 'footer', 'footer1.xml'), ('rId6', 'footer', 'footer2.xml')]),
-        'word/styles.xml': _styles(any(section.rows for section in document.sections)),
+        'word/styles.xml': _styles(any(section.rows for section in document.sections), bool(document.details)),
         'word/settings.xml': _settings(),
         'word/header1.xml': _header([]),  # the first page's: empty (page 1 prints the identity lines in the body)
         'word/header2.xml': _header(running),

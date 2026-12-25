@@ -1,5 +1,5 @@
 """Frontend shell: templates render under the CSP, the approved stylesheet is intact, the customer page's synthetic
-fixtures carry the customer contract (client contract customer-2026-12-26, the build specification's section 6 with the
+fixtures carry the customer contract (client contract customer-2026-12-27, the build specification's section 6 with the
 fix passes' line identity, decision ids and download rounds, as ops/verification/customer-contract.json holds it), and
 the browser logic's own tests pass (node). Release 3.1 (R4-7): the footer under every view prints the AMA's line from its
 one constant (studio.ama.AMA_LINE), and the page names the CPT® code set with its mark wherever it names it. Release 4
@@ -409,9 +409,9 @@ class StaticAssetTests(SimpleTestCase):
         favicon = (STATIC / 'favicon.svg').read_text(encoding='utf-8')
         self.assertTrue(favicon.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
         self.assertNotIn('<script', favicon)
-        # Dictation Studio's three files (DS-29) under the same rules
+        # Dictation Studio's files (DS-29) under the same rules
         dictation = ROOT / 'dictation' / 'static' / 'dictation'
-        for name in ('dictation.js', 'dictation-worklet.js', 'dictation.css'):
+        for name in ('dictation.js', 'dictation-worklet.js', 'dictation.css', 'signed.js'):
             text = (dictation / name).read_text(encoding='utf-8')
             self.assertIsNone(re.search(r'https?://|@import|url\(', text), name)
             if name.endswith('.js'):
@@ -426,7 +426,7 @@ class StaticAssetTests(SimpleTestCase):
 
     def test_the_page_sends_the_client_version_of_this_contract(self):
         script = (STATIC / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-26';", script)
+        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-27';", script)
         self.assertRegex(script, r'\[CLIENT_HEADER\]: CLIENT_VERSION')
 
 

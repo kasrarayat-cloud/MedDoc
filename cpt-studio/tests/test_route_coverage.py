@@ -152,6 +152,7 @@ NO_PHI_ROUTES = {
     'dictation.views_note.sign_options': 'the challenge a signature\'s passkey answers: random bytes and the ids of the '
                                          'doctor\'s own passkeys, never the note',
     'dictation.views_note.sign': f'{ACT} (the note signed and handed to coding; ids, counts and sha256 values)',
+    'dictation.letterhead.practice_details': 'the practice\'s name, address, phone and fax as its documents print them',
     'dictation.views_passkeys.passkeys': 'the doctor\'s own passkeys - the names they gave them and when each was made '
                                          'and used - and one more kept: no document',
     'dictation.views_passkeys.options': 'the challenge of a passkey being set up: random bytes and ids',

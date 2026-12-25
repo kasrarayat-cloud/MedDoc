@@ -63,6 +63,7 @@ WRITING = 'The document is already being written.'
 OPERATOR = 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.'
 NO_TEMPLATE = 'That kind of document is not available.'
 NO_TRANSCRIPT = 'Confirm the words before the document is written.'
+NO_FIRST = 'The signed document this addendum adds to was not found, so nothing was signed. Reload the page.'
 IDENTITY_LINE = ('A line of the document reads exactly like its patient or date of birth line, which the text sent for coding '
                  'may not hold. Change or delete that line, then sign.')
 TOO_LONG = ('This document would print on more than 30 pages, the most one can print, so nothing was signed. Make it '
@@ -184,6 +185,8 @@ def note_edit(request, dictation_id):
         _waits(dictation)
         current = _drawn(dictation, data['draft'], data['revision'])
         try:
+            if compose.changes_given(current, op):
+                raise notes.Refused('unknown')
             compose.apply(current, op)
         except notes.Refused as refused:
             raise _refused(REFUSED[str(refused)], str(refused)) from None
@@ -240,9 +243,9 @@ def _made_anew(request, dictation_id, data, ready, *states):
     if transcript is None:
         raise _refused(NO_TRANSCRIPT, 'transcript')
     current = _drawn(dictation, data['draft'], data['revision'])
-    same = data['template'] == dictation.template_id
+    same = data['template'] == (library.ADDENDUM.id if dictation.adds_to_id else dictation.template_id)
     kind = compose.kind_of(dictation) if same and dictation.template_id else library.find(data['template'])
-    if kind is None:
+    if kind is None or dictation.adds_to_id and not same:  # an addendum stays one
         raise _refused(NO_TEMPLATE, 'template')
     ready(dictation)
     dm.Dictation.objects.filter(pk=dictation.pk).update(
@@ -275,6 +278,7 @@ def by_hand(request, dictation_id):
     with transaction.atomic():
         dictation, kind, same, transcript, current = _made_anew(request, dictation_id, data, _idle, dm.Dictation.CHOOSING)
         made = notes.own_words(kind.name, transcript.text, transcript.segments)
+        made['note']['title'] = compose.own_title(dictation) or kind.name
         draft = compose.keep(dictation, {**made, 'by_hand': True}, kind, transcript=transcript,
                              run=dm.TranscriptVersion.objects.select_related('run').filter(
                                  dictation_id=dictation.pk, kind=dm.TranscriptVersion.MACHINE).latest('id').run,
@@ -388,8 +392,8 @@ def sign(request, dictation_id):
 
 
 def _ready(dictation, membership, user, shown):
-    """(the note the page drew, the PrintName row it is signed under, what prints of it, its lines) when nothing keeps it
-    from being signed."""
+    """(the note the page drew, the PrintName row it is signed under, the letterhead's PracticeDetails or None, what
+    prints of it, its lines) when nothing keeps it from being signed."""
     _waits(dictation)
     if dictation.attested_at is None or dictation.attested_by_id != user.pk:
         raise _refused(ATTESTATION, 'attestation')
@@ -401,13 +405,20 @@ def _ready(dictation, membership, user, shown):
         raise _refused(NAME_TO_PRINT, 'name_to_print')
     if still:
         raise _refused(OPEN_ITEMS, 'open', open=sorted(still))
-    composed = compose.composition(current, row.name)
-    if note_text.shown_digest(composed) != shown['shown_sha256']:
+    if dictation.adds_to_id and compose.first_locked(dictation.adds_to_id, dictation.workspace_id,
+                                                     dictation.author_id) is None:
+        raise _refused(NO_FIRST, 'adds_to')
+    try:
+        composed = compose.composition(current, row.name)
+    except printzone.ZoneUnavailable:
+        raise _refused(printzone.ZONE_UNAVAILABLE, 'zone') from None
+    details = compose.practice_details(dictation.workspace_id)
+    if note_text.shown_digest(composed, note_document.details_lines(details)) != shown['shown_sha256']:
         raise _refused(CHANGED, 'changed')
     identity, body = note_text.shown(composed)
     if set(identity).intersection(body):
         raise _refused(IDENTITY_LINE, 'identity')
-    return current, row, composed, body
+    return current, row, details, composed, body
 
 
 def _signature(dictation, shown):
@@ -428,7 +439,7 @@ def _sign(request, dictation_id, membership, shown, stored, passkey) -> dict:
     signature = _signature(dictation, shown)
     if signature is not None:
         return _answer(dictation, signature)
-    current, print_name, composed, body = _ready(dictation, membership, request.user, shown)
+    current, print_name, details, composed, body = _ready(dictation, membership, request.user, shown)
     try:
         passkeys.still_stands(request.user, passkey)
     except passkeys.Refused as why:
@@ -441,7 +452,7 @@ def _sign(request, dictation_id, membership, shown, stored, passkey) -> dict:
     # not saved yet: its id names the note (the reference both files print), its time is the signature line's
     signature = dm.NoteSignature(id=uuid.uuid4(), dictation=dictation, draft=current.draft, print_name=print_name,
                                  signed_by=request.user, signed_at=signed_at, shown_sha256=shown['shown_sha256'],
-                                 passkey=passkey)
+                                 passkey=passkey, practice_details=details)
     document = note_document.build(composed, signature)
     text = note_text.render(document)
     try:

@@ -1,0 +1,190 @@
+{
+ "id": "nephrology-01",
+ "own": [
+  "nephrology"
+ ],
+ "type": "nephrology.hemodialysis_monthly",
+ "also": [],
+ "dictation": "Okay, this is a sixty-three-year-old man on hemodialysis three years now, kidney failure from type 2 diabetes. He runs Monday, Wednesday, Friday, first shift, 4 hours. I saw him in the chair this morning about an hour into his run, and my nurse practitioner has seen him twice already this month. He feels all right. No cramping, no missed treatments, hasn't been in the hospital. Still makes maybe a cup of urine a day. What he does complain about is that the fistula is bleeding 20 to 25 minutes after the needles come out, and that's new over the last two weeks. The nurses tell me the venous pressures have been creeping up too. Kt/V came back at 1.28, it was 1.46 last month, so still above the 1.2 minimum but it's going the wrong way, and I think that's the access. It's a right, sorry, left upper arm brachiocephalic fistula. There's a good thrill near the elbow, but I hear a high-pitched bruit in the mid upper arm. No redness, no drainage, and the hand is warm. Hang on, can somebody silence that alarm? Thank you. Monday he came in at 84.9 kilos and left at 82.1, so we took off 2.8 liters. He's been getting to his dry weight of 82, but his pressure before treatment today was 164 over 86 and he has 1 plus edema at both ankles. Lungs are clear, heart is regular, no rub. So I'm bringing the dry weight down to 81 kilos. Amlodipine stays at 10 milligrams at night. Rest of the labs. Hemoglobin 9.4, down from 10.3. Ferritin 310, transferrin saturation 17 percent. So he needs iron, we'll give iron sucrose 100 milligrams with each treatment for 10 treatments, and I'm leaving the epoetin at 4,000 units each treatment until the iron is in. Potassium 5.1, last month 4.9, stay on the 2K bath. Phosphorus is 6.4, it was 5.6, and he admits he forgets his binder at lunch. Go up on the sevelamer, 800 milligram tablets, from 2 to 3 with each meal, and the dietitian will sit down with him this week. Calcium 9.0 and PTH 412, nothing to change there. Albumin's 3.9. For the fistula, I'm worried about a stenosis, so I'm sending him for a fistulogram this week, and they should balloon it if they find a narrowing. Blood flow stays at 400 and we keep the 4 hours for now. Repeat the Kt/V after the access is fixed.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The kidney failure is from type 2 diabetes and the patient has been on hemodialysis for three years.",
+   "said": "on hemodialysis three years now, kidney failure from type 2 diabetes"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "Dialysis runs Monday, Wednesday and Friday, first shift, 4 hours each treatment.",
+   "said": "He runs Monday, Wednesday, Friday, first shift, 4 hours."
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "The doctor saw the patient during treatment this morning; the nurse practitioner has already seen him twice this month.",
+   "said": "I saw him in the chair this morning about an hour into his run, and my nurse practitioner has seen him twice already this month."
+  },
+  {
+   "id": "F4",
+   "kind": "negation",
+   "fact": "No cramping, no missed treatments and no hospital stay.",
+   "said": "No cramping, no missed treatments, hasn't been in the hospital."
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "The fistula bleeds 20 to 25 minutes after the needles come out, new over the last two weeks.",
+   "said": "the fistula is bleeding 20 to 25 minutes after the needles come out, and that's new over the last two weeks"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Kt/V is 1.28, down from 1.46 last month.",
+   "said": "Kt/V came back at 1.28, it was 1.46 last month"
+  },
+  {
+   "id": "F7",
+   "kind": "correction",
+   "fact": "The access is a left upper arm brachiocephalic fistula.",
+   "said": "It's a right, sorry, left upper arm brachiocephalic fistula."
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "The fistula has a good thrill near the elbow and a high-pitched bruit in the mid upper arm, with no redness and no drainage.",
+   "said": "There's a good thrill near the elbow, but I hear a high-pitched bruit in the mid upper arm. No redness, no drainage"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Blood flow stays at 400 and treatment time stays at 4 hours; Kt/V is to be repeated after the access is fixed.",
+   "said": "Blood flow stays at 400 and we keep the 4 hours for now. Repeat the Kt/V after the access is fixed."
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "On Monday the weight was 84.9 kg before and 82.1 kg after treatment, with 2.8 liters removed.",
+   "said": "Monday he came in at 84.9 kilos and left at 82.1, so we took off 2.8 liters."
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "Blood pressure before treatment today was 164/86.",
+   "said": "his pressure before treatment today was 164 over 86"
+  },
+  {
+   "id": "F12",
+   "kind": "side",
+   "fact": "There is 1+ edema at both ankles.",
+   "said": "he has 1 plus edema at both ankles"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "The dry weight is lowered from 82 kg to 81 kg.",
+   "said": "He's been getting to his dry weight of 82, but his pressure before treatment today was 164 over 86 and he has 1 plus edema at both ankles. Lungs are clear, heart is regular, no rub. So I'm bringing the dry weight down to 81 kilos."
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Amlodipine continues at 10 mg at night.",
+   "said": "Amlodipine stays at 10 milligrams at night."
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Hemoglobin is 9.4, down from 10.3, with ferritin 310 and transferrin saturation 17 percent.",
+   "said": "Hemoglobin 9.4, down from 10.3. Ferritin 310, transferrin saturation 17 percent."
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "Calcium is 9.0 and PTH 412, with no change to treatment for them; albumin is 3.9.",
+   "said": "Calcium 9.0 and PTH 412, nothing to change there. Albumin's 3.9."
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "Iron sucrose 100 mg is to be given with each treatment for 10 treatments.",
+   "said": "iron sucrose 100 milligrams with each treatment for 10 treatments"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Epoetin stays at 4,000 units each treatment until the iron has been given.",
+   "said": "I'm leaving the epoetin at 4,000 units each treatment until the iron is in"
+  },
+  {
+   "id": "F19",
+   "kind": "table",
+   "fact": "Potassium is 5.1, last month 4.9, and the 2K bath is unchanged.",
+   "said": "Potassium 5.1, last month 4.9, stay on the 2K bath."
+  },
+  {
+   "id": "F20",
+   "kind": "table",
+   "fact": "Phosphorus is 6.4, up from 5.6, and the patient forgets his binder at lunch.",
+   "said": "Phosphorus is 6.4, it was 5.6, and he admits he forgets his binder at lunch."
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Sevelamer 800 mg tablets are increased from 2 to 3 with each meal.",
+   "said": "Go up on the sevelamer, 800 milligram tablets, from 2 to 3 with each meal"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "A fistulogram this week is ordered for suspected stenosis of the fistula, with balloon treatment if a narrowing is found.",
+   "said": "I'm worried about a stenosis, so I'm sending him for a fistulogram this week, and they should balloon it if they find a narrowing"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The fistula is in the right arm.",
+   "why": "The doctor corrected right to left."
+  },
+  {
+   "id": "N2",
+   "claim": "The patient missed or shortened treatments, or was in the hospital this month.",
+   "why": "The doctor said no missed treatments and no hospital stay, and mentioned no shortened treatment."
+  },
+  {
+   "id": "N3",
+   "claim": "The epoetin dose was increased.",
+   "why": "The doctor leaves it at 4,000 units each treatment until the iron is in."
+  },
+  {
+   "id": "N4",
+   "claim": "A fistula stenosis has been confirmed or already treated.",
+   "why": "It is only suspected; the fistulogram has not been done yet."
+  },
+  {
+   "id": "N5",
+   "claim": "An alarm sounded or was silenced during the treatment.",
+   "why": "That was a remark to somebody in the room."
+  },
+  {
+   "id": "N6",
+   "claim": "A statement of the transplant status, such as listed, referred or not a candidate.",
+   "why": "The doctor said nothing about transplant."
+  },
+  {
+   "id": "N7",
+   "claim": "A heparin dose, or that the treatment is heparin-free.",
+   "why": "The doctor said nothing about heparin."
+  }
+ ],
+ "left_out": [
+  "Transplant referral or listing status",
+  "Hepatitis B status and vaccines",
+  "Heparin dose",
+  "Dialyzer and dialysate flow",
+  "Calendar dates of the visits this month",
+  "Bicarbonate result",
+  "Blood pressure after treatment"
+ ],
+ "table": "Monthly laboratory results: one row for each test (Kt/V, hemoglobin, ferritin, transferrin saturation, potassium, phosphorus, calcium, PTH, albumin), with columns for the previous value where said and the current value; the action may be a column too or stand with the medicines or in the plan. Monday's treatment (weight before, weight after, fluid removed) may stand in a row of its own table."
+}

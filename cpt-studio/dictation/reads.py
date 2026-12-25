@@ -93,6 +93,15 @@ def scoped(request, dictation_id, *, kind, route=''):
     return found
 
 
+def locked(dictation):
+    """``dictation``, as ``scoped`` read it, once more under its lock, for an act inside its transaction; Http404 where a
+    deletion took the row while the act waited for it (a disposal of a document takes the addenda to it)."""
+    found = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
+    if found is None:
+        raise Http404()
+    return found
+
+
 def waits(dictation_id) -> bool:
     """Whether a send of the dictation, its outcome not known, waits for an operator (DS-D-12): nothing more is sent."""
     return DictationRun.objects.filter(dictation_id=dictation_id, state=DictationRun.UNKNOWN,

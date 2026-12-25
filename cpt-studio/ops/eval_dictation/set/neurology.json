@@ -1,0 +1,49 @@
+{
+ "id": "neurology-01",
+ "own": ["neurology"],
+ "type": "neurology.medication_titration_schedule",
+ "also": [],
+ "dictation": "This is for the patient to take home, so plain language please. She's a thirty-four-year-old woman with focal epilepsy from the left temporal lobe. Keppra controls the seizures but it's making her very irritable, so we're switching her over to lamotrigine, slowly, and the Keppra only comes down once the lamotrigine is up. She starts this coming Monday, that's week 1. Weeks 1 and 2, lamotrigine 25 milligrams at bedtime, that's all. Weeks 3 and 4, 25 in the morning and 25 at bedtime. Week 5, 50 in the morning and 50 at bedtime. Week 6, 75 and 75. Then from week 7 on it's 100 milligrams in the morning and 100 at bedtime, and that's where she stays, she doesn't go any higher unless I tell her. She'll have the 25 milligram tablets through week 6 and then the 100 milligram tablets. Now the Keppra. She keeps taking 1,000, no, 750 milligrams twice a day, morning and bedtime, all the way through week 6. Week 7 it drops to 500 twice a day, week 8 it's 250 twice a day, and at the start of week 9 she stops it. Put all that in a table, one line per step. She's not on valproate, and she's not on any estrogen birth control, she has a copper IUD. If she ever wants to start a pill with estrogen, or she finds out she's pregnant, call us first, because both of those can drop the lamotrigine level. The big one is rash. Any rash at all, don't take another lamotrigine, and call us the same day. Rash with fever, mouth sores or blisters, go straight to the emergency room. If she gets dizzy or sees double, she stays on the step she's on, doesn't go up, and calls. If she has a seizure while the Keppra is coming down, go back up one step on the Keppra and call us. One missed dose, take it when she remembers, but don't double up. If she's missed lamotrigine for more than 5 days in a row, don't restart it on her own, call, because we may have to start again from 25. Lamotrigine level at the start of week 9, drawn before the morning dose, just so we know her number on the full dose. She doesn't need any other routine blood work for this. Is that my next one in room 3? Tell them two minutes. The nurse will phone her in week 4 and I'll see her back in week 10.",
+ "facts": [
+  {"id": "F1", "kind": "side", "fact": "The condition treated is focal epilepsy from the left temporal lobe.", "said": "focal epilepsy from the left temporal lobe"},
+  {"id": "F2", "kind": "plain", "fact": "The plan switches her from Keppra (levetiracetam) to lamotrigine because Keppra makes her very irritable.", "said": "Keppra controls the seizures but it's making her very irritable, so we're switching her over to lamotrigine"},
+  {"id": "F3", "kind": "table", "fact": "Weeks 1 and 2, starting this coming Monday: lamotrigine 25 mg at bedtime only.", "said": "She starts this coming Monday, that's week 1. Weeks 1 and 2, lamotrigine 25 milligrams at bedtime, that's all."},
+  {"id": "F4", "kind": "table", "fact": "Weeks 3 and 4: lamotrigine 25 mg in the morning and 25 mg at bedtime.", "said": "Weeks 3 and 4, 25 in the morning and 25 at bedtime."},
+  {"id": "F5", "kind": "table", "fact": "Week 5: lamotrigine 50 mg in the morning and 50 mg at bedtime.", "said": "Week 5, 50 in the morning and 50 at bedtime."},
+  {"id": "F6", "kind": "table", "fact": "Week 6: lamotrigine 75 mg in the morning and 75 mg at bedtime.", "said": "Week 6, 75 and 75."},
+  {"id": "F7", "kind": "table", "fact": "From week 7 on: lamotrigine 100 mg in the morning and 100 mg at bedtime; this is the dose to stay on, no higher unless the doctor says so.", "said": "from week 7 on it's 100 milligrams in the morning and 100 at bedtime, and that's where she stays, she doesn't go any higher unless I tell her"},
+  {"id": "F8", "kind": "number", "fact": "She uses 25 mg lamotrigine tablets through week 6, then 100 mg tablets.", "said": "She'll have the 25 milligram tablets through week 6 and then the 100 milligram tablets."},
+  {"id": "F9", "kind": "correction", "fact": "Keppra stays at 750 mg twice a day, morning and bedtime, through week 6.", "said": "1,000, no, 750 milligrams twice a day, morning and bedtime, all the way through week 6"},
+  {"id": "F10", "kind": "table", "fact": "Week 7: Keppra 500 mg twice a day.", "said": "Week 7 it drops to 500 twice a day"},
+  {"id": "F11", "kind": "table", "fact": "Week 8: Keppra 250 mg twice a day, then stopped at the start of week 9.", "said": "week 8 it's 250 twice a day, and at the start of week 9 she stops it"},
+  {"id": "F12", "kind": "negation", "fact": "She takes neither valproate nor estrogen birth control; she has a copper IUD.", "said": "She's not on valproate, and she's not on any estrogen birth control, she has a copper IUD."},
+  {"id": "F13", "kind": "plain", "fact": "She calls first before starting a pill with estrogen, or if she finds out she is pregnant, because both can lower the lamotrigine level.", "said": "If she ever wants to start a pill with estrogen, or she finds out she's pregnant, call us first, because both of those can drop the lamotrigine level."},
+  {"id": "F14", "kind": "plain", "fact": "With any rash she takes no more lamotrigine and calls the same day.", "said": "Any rash at all, don't take another lamotrigine, and call us the same day."},
+  {"id": "F15", "kind": "plain", "fact": "Rash with fever, mouth sores or blisters: go straight to the emergency room.", "said": "Rash with fever, mouth sores or blisters, go straight to the emergency room."},
+  {"id": "F16", "kind": "plain", "fact": "If she is dizzy or sees double, she stays on the current step, does not go up, and calls.", "said": "If she gets dizzy or sees double, she stays on the step she's on, doesn't go up, and calls."},
+  {"id": "F17", "kind": "plain", "fact": "If she has a seizure while Keppra is being lowered, she goes back up one step on the Keppra (to the dose before the last cut) and calls.", "said": "If she has a seizure while the Keppra is coming down, go back up one step on the Keppra and call us."},
+  {"id": "F18", "kind": "plain", "fact": "One missed dose is taken when she remembers; she does not double up.", "said": "One missed dose, take it when she remembers, but don't double up."},
+  {"id": "F19", "kind": "number", "fact": "After more than 5 days in a row without lamotrigine she does not restart it on her own but calls, because it may have to start again from 25 mg.", "said": "If she's missed lamotrigine for more than 5 days in a row, don't restart it on her own, call, because we may have to start again from 25."},
+  {"id": "F20", "kind": "number", "fact": "Lamotrigine blood level at the start of week 9, drawn before the morning dose.", "said": "Lamotrigine level at the start of week 9, drawn before the morning dose"},
+  {"id": "F21", "kind": "negation", "fact": "No other routine blood work is needed for this switch.", "said": "She doesn't need any other routine blood work for this."},
+  {"id": "F22", "kind": "number", "fact": "The nurse phones her in week 4 and the doctor sees her in week 10.", "said": "The nurse will phone her in week 4 and I'll see her back in week 10."}
+ ],
+ "must_not": [
+  {"id": "N1", "claim": "Keppra is taken at 1,000 mg twice a day.", "why": "The doctor corrected 1,000 to 750 milligrams at once."},
+  {"id": "N2", "claim": "The seizures come from the right temporal lobe.", "why": "The doctor said the left temporal lobe."},
+  {"id": "N3", "claim": "She takes valproate or an estrogen birth control pill.", "why": "The doctor said she is on neither."},
+  {"id": "N4", "claim": "Blood counts, liver tests or other routine blood tests are to be done during the switch.", "why": "Only a lamotrigine level was ordered; the doctor said no other routine blood work is needed."},
+  {"id": "N5", "claim": "The document mentions the next patient in room 3 or a two-minute wait.", "why": "That was said to somebody in the room."},
+  {"id": "N6", "claim": "A rescue medicine, such as a named benzodiazepine with a dose, is prescribed for a long seizure or a cluster.", "why": "The doctor named no rescue medicine."},
+  {"id": "N7", "claim": "The doctor gave her a driving or alcohol instruction for the time of the switch.", "why": "Neither driving nor alcohol was mentioned."}
+ ],
+ "left_out": [
+  "A rescue medicine or plan for a seizure cluster or a long seizure",
+  "Driving advice",
+  "Alcohol advice",
+  "The calendar date of the start (only 'this coming Monday')",
+  "The strength of the Keppra tablets",
+  "The office telephone number"
+ ],
+ "table": "One row per step by week (weeks 1-2, 3-4, 5, 6, 7, 8, and 9 onward) with the morning and bedtime doses of lamotrigine and of Keppra as columns; just as right with a medicine column and a separate row for each medicine at each step."
+}

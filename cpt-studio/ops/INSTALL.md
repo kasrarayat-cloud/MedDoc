@@ -1043,7 +1043,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-12-26`), which the server pins (specification 3.6), so that
+  customer-2026-12-27`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1823,6 +1823,16 @@ hold an Excel export, and accepts each such failure only when its reason reads
 same check, a failure on a document not listed, or any other failed check is a
 finding.
 
+**The practice's letterhead after a switch-back to release 6.2 or an earlier
+one** (Dictation Studio). Nothing is lost: what was signed keeps the address,
+the phone and the fax it printed. A document signed there prints the practice's
+name alone, and nobody reads or changes the details until a release that knows
+them serves again. A whole practice that the earlier release disposes of leaves
+their rows (`dictation_practicedetails`: nothing of a patient): plan and
+execute it from this revision's checkout, as the note on addenda below says.
+Planned and executed once more from here, one that is already destroyed loses
+those rows too.
+
 **The new upload formats after a switch-back to release 4.5** (release 4.6,
 R46-F; the re-attacks' R46C-SIS-2, R46C-SIS-3, R46D-SIS-1 and R46D-SIS-2, kept
 as known limits by the lead's D1099 and D1104). A document uploaded in one of
@@ -1841,6 +1851,29 @@ its own media type (R46D-SIS-2): 4.5 names only the formats it took. Nothing
 that worked before is lost (4.5 never took these formats), and the
 alternative, 4.5 refusing these files, would block their disposal
 (R46-SEC-1's HIGH).
+
+**Addenda after a switch-back to release 6.2 or an earlier one** (Dictation
+Studio; ruling DA-18). The earlier release reads the tables as they are, and
+nothing is lost. A signed addendum stays a signed document of its own there,
+under its title ("Addendum: ..."), its PDF and Word file open to every member;
+it is never coded, and the document it adds to says nothing of it. One that is
+not signed yet is an ordinary dictation there: it can be signed without the line
+that names its document, and what is written of it there, a change asked for in
+words too, is written by agents that are not shown that document and is coded
+once it is signed. Tell the practice's doctors to discard theirs (that release's
+list calls each of them "Medical note") and to dictate them again once a release
+that knows addenda serves.
+
+Dispose of a document, and replay a ledger after a restore, from this revision's
+checkout for as long as such a release serves: `--phase manage` runs the command
+in the image of its own checkout, whichever pair serves, and this one's takes
+the addenda along. The earlier release's own `dispose` of a single document that
+has an addendum ends with nothing destroyed, and its replay stops at such a
+document and does not try the later ones; it disposes of a whole practice as
+always. An addendum that was coded there has a document of its own: this
+release refuses to destroy the document it adds to and names that one, which is
+disposed of first. One that is written there and signed here is not coded here,
+but it is if that release ever serves again.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
@@ -2744,7 +2777,9 @@ release 1), run only through `--phase manage`, never over HTTP:
   stays on until the practice confirms it received its data);
 - `--dispose-step plan` (`--workspace-id`, or `--encounter-id` for one
   document, never both) `--reason-file <file> --by <person>` is a dry run
-  that records what would be destroyed;
+  that records what would be destroyed; a document that was dictated goes with
+  its dictation and every addendum to that one, signed or not, and the counts
+  and the certificate hold them all;
 - `--dispose-step execute --plan-id <id> --by <person> --approved-by <another
   person>` carries out a plan under a day old: two different named people run
   and approve it (D14), under the plan's own reason. It takes nothing else: a
@@ -2854,7 +2889,8 @@ it requires). It runs
 as the application's user with the files volume, the declaration passed as
 `--authorization-ref <declaration>@<commit>`. `--command export-workspace
 --workspace-id <id> --reason-file <file> --by <person>` writes one practice's
-documents, signed dictations and manifests into a new folder of its own: the installer makes
+documents, signed dictations (an addendum in the folder of the document it adds
+to) and manifests into a new folder of its own: the installer makes
 `/var/lib/cpt-studio-exports/<id>-<UTC>/` for the application's user, mounts it
 at `/run/cpt-export`, and the command makes `--out /run/cpt-export/<id>-<UTC>`
 inside it (Lane 4's command refuses a folder that exists; the files volume is

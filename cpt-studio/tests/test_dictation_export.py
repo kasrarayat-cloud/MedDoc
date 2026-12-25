@@ -47,7 +47,9 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         return folder, json.loads((folder / 'manifest.json').read_text(encoding='utf-8')), out.getvalue()
 
     def test_each_signed_dictation_is_there_whole_and_nothing_else_of_dictation_is(self):
-        letter, note = self.signed(kind=a.LETTER), self.signed()
+        letter = self.signed(kind=a.LETTER)
+        ds.practice_details(self.membership, address='100 Synthetic Way', phone='555 0100')
+        note = self.signed()
         self.in_review(kind=a.LETTER, said=(*a.SAID[:4], f'Say nothing yet of {UNSIGNED}.'))
         self.assertTrue(dm.TranscriptVersion.objects.filter(text__contains=UNSIGNED).exists(), 'the control')
         for dictation in (letter, note):
@@ -58,6 +60,7 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
                          [(str(letter.pk), None, NAME), (str(note.pk), str(encounter), NAME)])
         self.assertEqual(manifest['unsigned_dictations'], 1)
         self.assertEqual({path.name for path in (folder / 'dictations').iterdir()}, {str(letter.pk), str(note.pk)})
+        under_the_name = {letter: [], note: ['100 Synthetic Way', 'Phone: 555 0100']}
         for dictation, row in zip((letter, note), manifest['dictations']):
             signature, home = dm.NoteSignature.objects.get(dictation=dictation), folder / row['folder']
             files = {one.download_name: one.sha256 for one in signature.files.all()}
@@ -72,6 +75,7 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
                               record['note']['title'], record['note']['identity'][0]['text']),
                              (row['id'], row['document'], NAME, '2027-01-14', row['title'], PATIENT))
             self.assertEqual(len(record['note']['sections']), len(signature.draft.answer['note']['sections']))
+            self.assertEqual(record['practice_details'], under_the_name[dictation])
         with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:
             self.assertEqual([(row['id'], row['title'], row['document']) for row in csv.DictReader(handle)],
                              [(row['id'], row['title'], row['document'] or '') for row in manifest['dictations']])
@@ -85,6 +89,36 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         self.assertIn('2 signed dictation(s) (1 not signed, left out)', receipt)
         for name in (PATIENT, NAME, manifest['dictations'][0]['title']):
             self.assertNotIn(name, receipt)
+
+    def test_an_addendum_stands_in_the_folder_of_the_document_it_adds_to_and_names_it(self):
+        # one of them signed before its document by a clock that was set back: its folder waits for the document's
+        first, letter, note, second = (self.signed(kind=kind) for kind in (a.LETTER, a.LETTER, a.COLONOSCOPY, a.LETTER))
+        dm.Dictation.objects.filter(pk__in=(first.pk, second.pk)).update(adds_to=note)
+        folder, manifest, _ = self.export()
+        self.assertEqual([(row['id'], row['folder'], row['adds_to']) for row in manifest['dictations']], [
+            (str(letter.pk), f'dictations/{letter.pk}', None), (str(note.pk), f'dictations/{note.pk}', None),
+            (str(first.pk), f'dictations/{note.pk}/addendum-{first.pk}', str(note.pk)),
+            (str(second.pk), f'dictations/{note.pk}/addendum-{second.pk}', str(note.pk))])
+        for row in manifest['dictations']:
+            record = json.loads((folder / row['folder'] / 'record.json').read_text(encoding='utf-8'))
+            self.assertEqual((record['id'], record['adds_to']), (row['id'], row['adds_to']))
+            self.assertNotIn('addendum_to', [line['key'] for line in record['note']['header']],
+                             'it was signed before that line was printed, and the record says what was printed')
+            for item in row['files']:
+                self.assertEqual(hashlib.sha256((folder / item['path']).read_bytes()).hexdigest(), item['sha256'])
+        with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:
+            self.assertEqual([row['adds_to'] for row in csv.DictReader(handle)], ['', '', str(note.pk), str(note.pk)])
+
+    def test_the_record_of_an_addendum_keeps_the_line_that_was_printed(self):
+        first, added = self.signed(kind=a.LETTER), self.in_review(kind=a.LETTER)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.sign(added).status_code, 200)
+        folder, manifest, _ = self.export()
+        home = folder / manifest['dictations'][1]['folder']
+        header = json.loads((home / 'record.json').read_text(encoding='utf-8'))['note']['header']
+        [line] = [one['text'] for one in header if one['key'] == 'addendum_to']
+        self.assertIn(line, (home / 'signed-text.txt').read_text(encoding='utf-8'))
 
     def test_what_is_kept_of_a_discarded_one_for_a_hold_is_none_nobody_signed(self):
         dictation = self.in_review(kind=a.LETTER)

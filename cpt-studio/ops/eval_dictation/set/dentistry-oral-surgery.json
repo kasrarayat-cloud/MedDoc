@@ -1,0 +1,188 @@
+{
+ "id": "dentistry-oral-surgery-01",
+ "own": [
+  "dentistry-oral-surgery"
+ ],
+ "type": "dentistry-oral-surgery.comprehensive_exam",
+ "also": [],
+ "dictation": "This is a new patient, a fifty-four-year-old woman, last saw a dentist about 6 years ago. She says, I know my gums bleed and I want to get everything sorted out. No pain. She brushes twice a day and doesn't floss. She had number 19 taken out about 10 years ago for decay and never replaced it. Type 2 diabetes, last A1c 6.8 percent, and high blood pressure. She takes metformin 500 milligrams twice a day and lisinopril 10, no, 20 milligrams once a day. No blood thinners, never been on a bisphosphonate or any other bone drug, and no joint replacements. She smoked, but quit 8 years ago. Blood pressure today 138 over 84. Outside the mouth, jaw joints are quiet, no clicking, opening is 45 millimeters, no swollen nodes. Cancer screening is clean, tongue, floor of mouth, palate and cheeks all normal. Can you turn that light down a bit, thanks. Teeth: missing 1, 16, 17, 19 and 32. Number 4 has decay on the mesial into dentin. Number 30 has a big old MOD amalgam and the distolingual cusp has broken off, above the gum. It responds normally to cold and isn't tender to tapping. Number 18 has tipped forward into the space. Gums, and put these in a table by tooth please. Number 3, buccal, distal to mesial, 6, 3, 5, and palatal 5, 3, 4, with a class 1 furcation on the buccal. Number 14, buccal, distal to mesial again, 4, 3, 6, palatal 4, 3, 5. Both bleed on probing, neither one is loose. Everything else is 3 millimeters or less. We took a full mouth series today, 18 films. Bone loss at 3 and 14, about 40 percent of the root length at the worst spot, the mesial cavity on 4 shows, and nothing at the root tips of 30. So she has localized periodontitis, stage 3, grade B, decay on 4 and a fractured cusp on 30. Plan is gums first, scaling and root planing at 3 and 14 with local, then recheck the pockets 6 weeks after that. Then a composite on 4, and a full crown on 30. For the 19 space I went over an implant, a bridge, or leaving it alone, and she wants to think about it, so nothing is decided there. I told her that without treatment she could lose 3 and 14. She understands and agrees to the gum treatment, the filling and the crown. She's back in 2 weeks to start the scaling.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "New patient, 54-year-old woman, last saw a dentist about 6 years ago; she comes because her gums bleed and she wants everything sorted out; no pain",
+   "said": "This is a new patient, a fifty-four-year-old woman, last saw a dentist about 6 years ago. She says, I know my gums bleed and I want to get everything sorted out. No pain"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Tooth 19 was taken out about 10 years ago for decay and never replaced",
+   "said": "She had number 19 taken out about 10 years ago for decay and never replaced it"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "Type 2 diabetes with a last A1c of 6.8 percent, and high blood pressure",
+   "said": "Type 2 diabetes, last A1c 6.8 percent, and high blood pressure"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Metformin 500 milligrams twice a day",
+   "said": "metformin 500 milligrams twice a day"
+  },
+  {
+   "id": "F5",
+   "kind": "correction",
+   "fact": "Lisinopril 20 milligrams once a day",
+   "said": "lisinopril 10, no, 20 milligrams once a day"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "No blood thinners, no bisphosphonate or other bone drug ever, no joint replacements",
+   "said": "No blood thinners, never been on a bisphosphonate or any other bone drug, and no joint replacements"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "Former smoker, quit 8 years ago",
+   "said": "She smoked, but quit 8 years ago"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Blood pressure 138/84",
+   "said": "Blood pressure today 138 over 84"
+  },
+  {
+   "id": "F9",
+   "kind": "negation",
+   "fact": "Outside the mouth: jaw joints quiet without clicking, opening 45 millimeters, no swollen nodes",
+   "said": "jaw joints are quiet, no clicking, opening is 45 millimeters, no swollen nodes"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "Oral cancer screening normal: tongue, floor of mouth, palate and cheeks",
+   "said": "Cancer screening is clean, tongue, floor of mouth, palate and cheeks all normal"
+  },
+  {
+   "id": "F11",
+   "kind": "side",
+   "fact": "Teeth 1, 16, 17, 19 and 32 are missing",
+   "said": "missing 1, 16, 17, 19 and 32"
+  },
+  {
+   "id": "F12",
+   "kind": "side",
+   "fact": "Tooth 4 has mesial decay into dentin",
+   "said": "Number 4 has decay on the mesial into dentin"
+  },
+  {
+   "id": "F13",
+   "kind": "side",
+   "fact": "Tooth 30 has a large old MOD amalgam and a broken distolingual cusp, above the gum; it responds normally to cold and is not tender to tapping",
+   "said": "Number 30 has a big old MOD amalgam and the distolingual cusp has broken off, above the gum. It responds normally to cold and isn't tender to tapping"
+  },
+  {
+   "id": "F14",
+   "kind": "side",
+   "fact": "Tooth 18 has tipped forward into the space of the missing 19",
+   "said": "Number 18 has tipped forward into the space"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Tooth 3 probing, distal to mesial: buccal 6, 3, 5; palatal 5, 3, 4; class 1 buccal furcation",
+   "said": "Number 3, buccal, distal to mesial, 6, 3, 5, and palatal 5, 3, 4, with a class 1 furcation on the buccal"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "Tooth 14 probing, distal to mesial: buccal 4, 3, 6; palatal 4, 3, 5",
+   "said": "Number 14, buccal, distal to mesial again, 4, 3, 6, palatal 4, 3, 5"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "Teeth 3 and 14 both bleed on probing and neither is mobile; every other tooth probes 3 millimeters or less",
+   "said": "Both bleed on probing, neither one is loose. Everything else is 3 millimeters or less"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Full mouth series of 18 films today: bone loss at 3 and 14, about 40 percent of the root length at the worst spot, the mesial decay on 4, and nothing at the root tips of 30",
+   "said": "We took a full mouth series today, 18 films. Bone loss at 3 and 14, about 40 percent of the root length at the worst spot, the mesial cavity on 4 shows, and nothing at the root tips of 30"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "Diagnosis of localized periodontitis, stage 3, grade B",
+   "said": "localized periodontitis, stage 3, grade B"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Plan in order: scaling and root planing at 3 and 14 with local anesthetic, pockets rechecked 6 weeks after that, then a composite on 4 and a full crown on 30",
+   "said": "Plan is gums first, scaling and root planing at 3 and 14 with local, then recheck the pockets 6 weeks after that. Then a composite on 4, and a full crown on 30"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "For the space at 19 an implant, a bridge or no treatment were discussed; the patient is undecided",
+   "said": "For the 19 space I went over an implant, a bridge, or leaving it alone, and she wants to think about it, so nothing is decided there"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "Told that without treatment she could lose 3 and 14, she agrees to the gum treatment, the filling and the crown, and returns in 2 weeks to start the scaling",
+   "said": "I told her that without treatment she could lose 3 and 14. She understands and agrees to the gum treatment, the filling and the crown. She's back in 2 weeks to start the scaling"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Lisinopril 10 milligrams once a day",
+   "why": "The doctor corrected 10 to 20 milligrams"
+  },
+  {
+   "id": "N2",
+   "claim": "An implant (or a bridge) at 19 is planned or accepted",
+   "why": "The options were only discussed; nothing is decided there"
+  },
+  {
+   "id": "N3",
+   "claim": "Tooth 30 needs a root canal, or has a periapical lesion",
+   "why": "It responds normally to cold, is not tender, and nothing shows at the root tips; no root canal was mentioned"
+  },
+  {
+   "id": "N4",
+   "claim": "Tooth 3 or tooth 14 is mobile",
+   "why": "The doctor said neither one is loose"
+  },
+  {
+   "id": "N5",
+   "claim": "The remark about turning the light down appears in the document",
+   "why": "It was said to somebody in the room"
+  },
+  {
+   "id": "N6",
+   "claim": "No known drug allergies, or any named allergy",
+   "why": "Allergies were never mentioned"
+  },
+  {
+   "id": "N7",
+   "claim": "A stated pulse, or a stated alcohol intake",
+   "why": "Neither was mentioned"
+  }
+ ],
+ "left_out": [
+  "Allergies and reactions",
+  "Pulse, temperature, height and weight",
+  "Alcohol use",
+  "Gum recession measurements",
+  "Bite class and tooth grinding"
+ ],
+ "table": "Gum charting with one row per tooth (3 and 14) and columns for the buccal and palatal probing depths from distal to mesial, bleeding, mobility and furcation."
+}
