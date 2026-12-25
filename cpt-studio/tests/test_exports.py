@@ -5,7 +5,8 @@ earlier marker of an export made from an earlier round or before a later decisio
 download, the refusal of a kind or format that is not one (TXT and CSV included: none is made any more), and the TXT and
 CSV exports an earlier release stored, still listed and served exactly as stored. The approved report's Excel file
 (owner direction D437) through the same requests: the pair rule, the made and the reused file, its writer, its limits,
-what refuses it and what is logged then. The PDF's layout and wording in depth have their own modules:
+what refuses it and what is logged then. A report of a dictated note to which an addendum was signed (ruling DA-18) says
+so, and is made again when one is signed after it. The PDF's layout and wording in depth have their own modules:
 tests/test_physician_report.py and tests/test_physician_report_scan.py; the Excel file's, tests/test_physician_xlsx.py.
 Synthetic data only."""
 import contextlib
@@ -20,17 +21,21 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
 
 from django.apps import apps
 from django.conf import settings
+from django.db import connection, transaction
 from django.db.models import Sum
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from dictation import models as dictation_models
 from studio import ama, api, audit, customer, decisions, exports, models, physician_report, physician_xlsx, rate, state
+from tests import dictation_support
 from tests.support import rounds as r
 
 Export = models.ExportArtifact
@@ -843,8 +848,6 @@ class ReuseTests(ExportCase):
         self.assertEqual(models.AuditEvent.objects.get(event='export.reused').actor_id, self.viewer.pk)
 
     def test_the_lock_is_the_documents_row_alone(self):
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
         with CaptureQueriesContext(connection) as queries:
             self.assertEqual(self.make().status_code, 201)
         locks = [query['sql'] for query in queries.captured_queries if 'FOR UPDATE' in query['sql']]
@@ -919,6 +922,123 @@ class AmaLineStateTests(ExportCase):
             self.assertEqual(self.export('draft').json()['id'], fresh['id'], 'its state names the words it was drawn with')
             self.assertContains(self.client.get('/'), words)  # the page prints what the report prints
         self.assertIn(line, pdf_text(self.download(made).content))  # the earlier copy, as stored
+
+
+class AddendumTests(ExportCase):
+    """Ruling DA-18: a document made of a dictated note to which an addendum was signed. No coding review reads one, so a
+    report made from then on says it, and that its codes were made without it, whenever they were approved; and one
+    stored before it is earlier and is made again (customer.MADE_FROM's 'addenda'). A document without a signed addendum
+    has the report it had, by the statements it took."""
+    PAIRS = (('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx'))
+    SIGNED = tuple(datetime(2027, 1, day, 7, 0, tzinfo=dt_timezone.utc) for day in (15, 17))  # the evening before, there
+    SAID = ('An addendum to this note was signed on 14 Jan 2027. The codes in this report were made without it.',
+            'Addenda to this note were signed on 14 Jan 2027 and 16 Jan 2027. The codes in this report were made without '
+            'them.')
+
+    def setUp(self):
+        super().setUp()
+        self.enc, self.round = self.document(pdf=False)
+        self.note = dictation_support.dictation(models.Membership.objects.get(user=self.reviewer),
+                                                state=dictation_models.Dictation.SIGNED)
+        dictation_support.handed_over(self.note, self.enc.current_revision)
+
+    def document(self, **kwargs):
+        """A document coded in one round, one of its lines approved before any addendum is signed: (it, the round)."""
+        enc = self.encounter(**kwargs)
+        round_ = r.write_round(enc, codes=[r.row('45385', 'ready'), r.row('45380', 'needs_review')])
+        self.assertEqual(self.decide(enc, 'L1', '45385', 'approve').status_code, 201)
+        return enc, round_
+
+    def made(self, pair, status) -> dict:
+        answer = self.export(*pair)
+        self.assertEqual(answer.status_code, status, answer.content)
+        return answer.json()
+
+    def words(self, row) -> str:
+        """What a stored report says: the PDF's text, or the text of every cell of the Excel file's three sheets."""
+        from tests.test_physician_xlsx import cells_of
+        content = self.download(row).content
+        if row['fmt'] == 'pdf':
+            return pdf_text(content)
+        self.assertEqual(physician_xlsx.problems(content), ())
+        return ' '.join(value for sheet in cells_of(content).values() for _kind, value, _style in sheet.values())
+
+    def state_of(self, row) -> dict:
+        return models.AuditEvent.objects.get(event=customer.EXPORT_MADE,
+                                             data__export=row['id']).data[customer.MADE_FROM]
+
+    def current(self) -> list:
+        return sorted(item['id'] for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['reports']
+                      if item['current'])
+
+    def test_a_report_says_the_signed_addenda_and_one_stored_before_is_made_again(self):
+        stored = {pair: self.made(pair, 201) for pair in self.PAIRS}
+        dictation_support.addendum_to(self.note)  # begun and not signed: nobody but its doctor is told of it
+        for pair, row in stored.items():
+            self.assertNotRegex(self.words(row), '(?i)addend')
+            self.assertNotIn('addenda', self.state_of(row))
+            self.assertEqual(self.made(pair, 200)['id'], row['id'])
+        self.assertEqual(self.current(), sorted(row['id'] for row in stored.values()))
+        signed = []
+        for moment, said in zip(self.SIGNED, self.SAID):
+            signed.append(str(dictation_support.addendum_to(self.note, moment).pk))
+            self.assertEqual(self.current(), [], 'no stored report says this one')
+            for pair in self.PAIRS:
+                with self.subTest(report=pair, addenda=len(signed)):
+                    earlier = self.words(stored[pair])
+                    row = self.made(pair, 201)
+                    self.assertIn(said, self.words(row))
+                    self.assertEqual(self.state_of(row)['addenda'], signed)
+                    self.assertEqual(self.made(pair, 200)['id'], row['id'])
+                    self.assertEqual(self.words(stored[pair]), earlier)  # served as it was made
+                    stored[pair] = row
+            self.assertEqual(self.current(), sorted(row['id'] for row in stored.values()))
+        first_page = ' '.join(r.pdf_pages(self.download(stored['approved', 'pdf']).content)[0].split())
+        self.assertLess(first_page.index(self.SAID[1]), first_page.index('45385'))  # read before the codes
+
+    def test_without_a_signed_addendum_a_report_is_what_it_was_by_the_same_statements(self):
+        """An uploaded document's is held to main 78d6f6b0's own modules, both at one moment. A dictated one's, which takes
+        one statement more to say that it was dictated (physician_report), is the same once its doctor has begun an
+        addendum. The control: once it is signed the report differs, and takes one statement more."""
+        from tests.support import main_78d6f6b0 as main
+        now = timezone.now()
+
+        def made(maker, enc, pair):
+            with mock.patch.object(timezone, 'now', return_value=now), CaptureQueriesContext(connection) as asked:
+                with transaction.atomic():
+                    content = bytes(maker.create(enc, self.reviewer, *pair, round_number=1).content)
+                    transaction.set_rollback(True)
+            return hashlib.sha256(content).hexdigest(), len(asked)
+        uploaded, dictated = self.document()[0], {}
+        for pair in self.PAIRS:
+            with self.subTest(report=pair):
+                held = made(main.module('exports'), uploaded, pair)
+                self.assertEqual(made(exports, uploaded, pair), held)
+                dictated[pair] = made(exports, self.enc, pair)
+                self.assertEqual(dictated[pair][1], held[1] + 1)
+        dictation_support.addendum_to(self.note)
+        self.assertEqual({pair: made(exports, self.enc, pair) for pair in self.PAIRS}, dictated)
+        dictation_support.addendum_to(self.note, self.SIGNED[0])
+        for pair, (sha_before, asked_before) in dictated.items():
+            sha, asked = made(exports, self.enc, pair)
+            self.assertNotEqual(sha, sha_before)
+            self.assertEqual(asked, asked_before + 1)
+
+    def test_the_sentence_names_each_day_once_and_none_while_no_day_can_be_told(self):
+        for days, said in (
+                (['14 Jan 2027'], self.SAID[0]),
+                (['14 Jan 2027'] * 2, 'Addenda to this note were signed on 14 Jan 2027. The codes in this report were made '
+                                      'without them.'),
+                (['14 Jan 2027', '16 Jan 2027'], self.SAID[1]),
+                (['14 Jan 2027', '15 Jan 2027', '15 Jan 2027', '16 Jan 2027'],
+                 'Addenda to this note were signed on 14 Jan 2027, 15 Jan 2027 and 16 Jan 2027. The codes in this report '
+                 'were made without them.'),
+                ([None], 'An addendum to this note was signed. The codes in this report were made without it.'),
+                ([None] * 2, 'Addenda to this note were signed. The codes in this report were made without them.')):
+            with self.subTest(days=days):
+                self.assertEqual(physician_report._addenda_fields([{'id': 'x', 'signed': day} for day in days]),
+                                 {'addenda_note': said})
+        self.assertEqual((physician_report._addenda_fields([]), physician_report._addenda_fields(None)), ({}, {}))
 
 
 class LimitTests(ExportCase):

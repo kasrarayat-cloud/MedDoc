@@ -54,6 +54,9 @@ All of it is an anesthesia round's alone (the lead's D1152): no line of any othe
 base units (studio.customer.code_json) and none's reason opens with CPT Studio's (its snapshot part has no
 'studio_reasons', exports.release_3_snapshot), so a report of a live category is main 2a9ff087's byte for byte, its
 label included (tests/test_live_category_parity.py).
+
+Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, with the day, and
+that the codes were made without it (the snapshot's 'addenda'; exports.create). Any other report is as before.
 """
 from __future__ import annotations
 
@@ -489,7 +492,20 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         scope=scope, closing_title=closing_title,
         closing_text=closing_text + agent_closing,
         document_title=f'CPT Studio {"approved codes" if kind == APPROVED else "draft codes"} {ref} r{number}',
-        notes_title='Documentation notes', notes=notes, as_of=as_of, **release_3, **_page_check_fields(checked))
+        notes_title='Documentation notes', notes=notes, as_of=as_of, **release_3, **_page_check_fields(checked),
+        **_addenda_fields(snap.get('addenda')))
+
+
+def _addenda_fields(addenda) -> dict:
+    """The sentence a report says of the signed addenda to its dictated note (PhysicianReport's addenda_note; ruling
+    DA-18): the day each was signed (customer.addenda; none named while no day can be told), and that the codes were
+    made without them. {} when there is none, so the report is drawn as before."""
+    if not addenda:
+        return {}
+    days = list(dict.fromkeys(one['signed'] for one in addenda))
+    on = '' if None in days else ' on ' + ' and '.join(filter(None, (', '.join(days[:-1]), days[-1])))
+    head, them = ('An addendum to this note was', 'it') if len(addenda) == 1 else ('Addenda to this note were', 'them')
+    return {'addenda_note': f'{head} signed{on}. The codes in this report were made without {them}.'}
 
 
 def _page_check_fields(checked) -> dict:

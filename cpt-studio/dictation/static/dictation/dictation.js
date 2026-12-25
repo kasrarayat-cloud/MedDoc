@@ -2159,7 +2159,7 @@ function signText(review) {
 }
 
 // The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`). It
-// and each of its addenda lead to the other, and on either one more is begun.
+// and each of its addenda lead to the other, and on either one more is begun, under the doctor's own not signed yet.
 function signedView(detail) {
   const first = firstOf(detail);
   const beside = first ? `<p>${escapeHtml(firstWords(first))} ${leadTo(first.id, 'Open that document')}</p>`
@@ -2171,6 +2171,8 @@ function signedView(detail) {
   const wasCoded = UUID.test(text(detail.coded_document));
   const coded = wasCoded ? `/#doc/${detail.coded_document}` : '/#documents';
   const more = detail.document ? button('add', 'Add an addendum', { data: { id: detail.document.id } }) : '';
+  const begun = items(detail.document?.begun).map(({ id, begun: day }) =>
+    `<p>You began an addendum on ${escapeHtml(text(day))}. ${leadTo(id, 'Open it')}</p>`).join('');
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle" tabindex="-1">${escapeHtml(text(type?.name) || dictationTitle(detail))}</h1>`
     + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>${beside}`
     + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> `
@@ -2180,7 +2182,7 @@ function signedView(detail) {
       : detail.coding_waits ? `<p id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
       : `<p><a class="link" href="${escapeHtml(coded)}">Sent to CPT coding: open it in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
-    + '<p class="form-error" id="signedError" role="alert" hidden></p>'
+    + `<p class="form-error" id="signedError" role="alert" hidden></p>${begun}`
     + `<div class="actions">${button('list', 'Your dictations')}${more}</div></section>`;
 }
 

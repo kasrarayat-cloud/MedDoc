@@ -8,11 +8,11 @@ the member reads is one of this module's own sentences (api_view: never an excep
 record - runs, models, usage, hashes, the coding review's whole answers - is a platform operator's, under /ops/.
 
     GET  /api/session                               customer.session_json
-    GET  /api/encounters[?list=documents|queue|recent|finished][&state=<state>][&sort=<sort>][&before=<cursor>]
+    GET  /api/encounters[?list=documents|queue|recent|finished|addenda][&state=<state>][&sort=<sort>][&before=<cursor>]
                                                     customer.list_page: one page of a list (release 2, R2-19), with the
                                                     next page's cursor and, on a first page, the list's total; release
                                                     4 (lane SV, CONTRACT J7): the finished list, and the documents
-                                                    list's state filter and sort
+                                                    list's state filter and sort; ruling DA-18: the addenda list
     POST /api/encounters/search                     {text, before}: customer.search_page, one page of the practice's
                                                     documents whose row holds the words (R2-20)
     POST /api/encounters                            an upload or a paste (multipart); starts coding round 1 - or, with
@@ -302,6 +302,8 @@ def session(request):
 # when unknown, empty, given twice or given with another list; recorded as the fixed words they are (filters.state,
 # filters.sort), and only when asked, so a page asked as release 3 asks it is recorded as release 3 records it. A later
 # page by title or date reads its cursor's row first (customer.sorted_position), before the member's limit is counted.
+# Ruling DA-18: list=addenda (documents added to since the member's previous sign-in) is asked, bounded and recorded as
+# list=finished is.
 
 LIST_UNKNOWN = 'That list is not available.'
 LIST_CURSOR_UNREADABLE = 'That part of the list could not be read. Open the list again.'
@@ -386,9 +388,9 @@ def encounters(request):
                 raise ApiError(400, LIST_CURSOR_UNREADABLE)
         if before is not None:
             _later_page_counted(request, membership)
-        # release 4 (lane SV; CONTRACT J7): the finished list is bounded by the member's previous sign-in
+        # release 4 (lane SV; CONTRACT J7): the finished list - and the addenda's - is bounded by the previous sign-in
         since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request))
-                 if which == customer.LIST_FINISHED else None)
+                 if which in customer.LISTS_SINCE else None)
         as_of = timezone.now()
         page = customer.list_page(membership, which, before, since=since, state=state,
                                   sort=sort or customer.DEFAULT_SORT, position=position)

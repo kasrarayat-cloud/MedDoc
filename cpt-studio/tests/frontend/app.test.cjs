@@ -128,11 +128,11 @@ function response({ status = 200, body = {}, type = 'application/json', redirect
   };
 }
 
-// Runs fn with a page of fake elements (any #id answers one, made on first use), a recording fetch and a location that
-// records where the page sends the member. The fetch answers each call with the first of `answers` whose match accepts
-// it (an answer without one takes any call but the session read the page makes after every change), the session read
-// with the session fixture, and anything else with 201 {}. Work the page leaves running finishes before the page goes,
-// and a poll it scheduled is cancelled.
+// Runs fn with a page of fake elements (any #id but #signedNav answers one, made on first use), a recording fetch and a
+// location that records where the page sends the member. The fetch answers each call with the first of `answers` whose
+// match accepts it (an answer without one takes any call but the session read the page makes after every change), the
+// session read with the session fixture, and anything else with 201 {}. Work the page leaves running finishes before the
+// page goes, and a poll it scheduled is cancelled.
 async function withPage({ elements = {}, answers = [] } = {}, fn) {
   const saved = { document: global.document, fetch: global.fetch, location: global.location, window: global.window };
   const byId = new Map(Object.entries(elements));
@@ -140,6 +140,7 @@ async function withPage({ elements = {}, answers = [] } = {}, fn) {
   const element = selector => {
     if (!selector.startsWith('#')) return null;
     const id = selector.slice(1);
+    if (id === 'signedNav' && !byId.has(id)) return null;  // the shell has it for a practice with signed documents alone
     if (!byId.has(id)) byId.set(id, fakeElement());
     return byId.get(id);
   };
@@ -924,6 +925,81 @@ test('a dictated note says when an addendum to it was signed, that its codes lac
   assert.equal(two.all('a')[2].attr('aria-label'), 'PDF of the addendum signed');
   const odd = app.reviewHeading({ ...doc, document: { addenda: [{ id: first, signed: '<b>"day' }] } });
   assert.ok(!odd.includes('<b>'), 'the day is printed as text');
+});
+
+const ADDED = ['c9000000-0000-4000-8000-0000000000d1', 'c9000000-0000-4000-8000-0000000000d2', 'c9000000-0000-4000-8000-0000000000d3'];
+const WITHOUT_IT = 'An addendum to this document was signed on 15 Jan 2027. The codes on this page are made without it.';
+
+test('the review dialog names the signed addenda before what it says of the pages, for an approval and a rejection alike', async () => {
+  const session = fixture('session.json');
+  const doc = clone(fixture('encounter-ready.json'));
+  await withPage({}, async ({ element }) => {
+    const said = async (action, addenda) => {
+      element('#reviewDialog').open = false;
+      if (addenda) doc.document.addenda = addenda;
+      Object.assign(app.state, { session, doc, route: null });
+      await app.handleDecision(action, 'L1', fakeElement());
+      assert.equal(element('#reviewDialog').open, true, action);
+      return element('#reviewPages').hidden ? null : element('#reviewPages').textContent;
+    };
+    const pages = await said('approve');
+    assert.equal(pages, CODED_BEFORE, 'without an addendum, what it said before');
+    const one = [{ id: ADDED[0], signed: '15 Jan 2027' }];
+    assert.equal(await said('approve', one), `${WITHOUT_IT} ${pages}`);
+    assert.equal(await said('reject', one), `${WITHOUT_IT} ${pages}`);
+    // several: a day once, and none where the server could tell none
+    const many = [...one, { id: ADDED[1], signed: '16 Jan 2027' }, { id: ADDED[2], signed: '15 Jan 2027' }];
+    assert.equal(await said('approve', many), 'Addenda to this document were signed on 15 Jan 2027 and on 16 Jan 2027. '
+      + `The codes on this page are made without them. ${pages}`);
+    doc.document.page_check = { state: 'checked', pages: 1, text: null, warnings: [] };
+    assert.equal(await said('approve', [{ id: ADDED[0], signed: null }]),
+      'An addendum to this document was signed. The codes on this page are made without it.', 'alone where the pages say nothing');
+    assert.equal(await said('approve', []), null);
+  });
+});
+
+test('an approval, an Undo or an answer on a page drawn before an addendum was signed is recorded, and the page then says both', async () => {
+  const session = fixture('session.json');
+  const drawn = fixture('encounter-reviewed.json');
+  const address = `/api/encounters/${drawn.id}`;
+  const [first, second] = [{ id: ADDED[0], signed: '14 Jan 2027' }, { id: ADDED[1], signed: '15 Jan 2027' }];
+  const withAddenda = addenda => ({ ...clone(drawn), document: { ...clone(drawn.document), addenda } });
+  const waits = [];
+  const later = global.setTimeout;
+  // what the page says after an Undo, when it was drawn with `before` and the read after it is answered by `read`; `shown`
+  // is the document whose page is open by then
+  const after = async (before, read, shown = drawn.id) => {
+    let said;
+    await withPage({ answers: [
+      { match: (method, url) => method === 'POST' && url === `${address}/decisions`, status: 201, body: {} },
+      { match: (method, url) => method === 'GET' && url === `/api/encounters/${shown}`, ...read }] }, async ({ calls, element }) => {
+      Object.assign(app.state, { session, doc: before, route: { name: 'doc', id: shown }, routeSerial: 31, docKey: '', viewerKey: app.viewerKey(before) });
+      global.setTimeout = (fn, ms, ...rest) => { waits.push(ms); return later(fn, ms, ...rest); };
+      try {
+        await app.handleDecision('revoke', 'L1', fakeElement());
+      } finally {
+        global.setTimeout = later;
+      }
+      assert.equal(posted(calls).length, 1, 'recorded, once');
+      said = [element('#toast').textContent, element('#reviewHead').innerHTML];
+    });
+    return said;
+  };
+  const found = body => ({ status: 200, body });
+  const [words, head] = await after(clone(drawn), found(withAddenda([second])));
+  assert.equal(words, `Decision undone for 43239. ${WITHOUT_IT}`);
+  assert.ok(dom(head).one('#addendaNotice'), 'and the page has its notice');
+  assert.ok(waits.includes(12000), 'long enough to be read');
+  // one the page already told of is not told again; beside it a later one is, alone
+  assert.equal((await after(withAddenda([first]), found(withAddenda([first]))))[0], 'Decision undone for 43239.');
+  assert.equal((await after(withAddenda([first]), found(withAddenda([first, second]))))[0], `Decision undone for 43239. ${WITHOUT_IT}`);
+  // another document opened meanwhile: its own page says its addendum, not the word of this act
+  assert.equal((await after(clone(drawn), found({ ...withAddenda([second]), id: UUID }), UUID))[0], 'Decision undone for 43239.');
+  // none signed, and a document that could not be read again: the word it always had
+  waits.length = 0;
+  assert.equal((await after(clone(drawn), found(clone(drawn))))[0], 'Decision undone for 43239.');
+  assert.ok(waits.includes(4200) && !waits.includes(12000), 'as long as it always had');
+  assert.match((await after(clone(drawn), { status: 500, body: { error: 'Try again.' } }))[0], /^The review could not be refreshed\./);
 });
 
 test('a Word document is viewed as the PDF the coding review read, with the note saying so under the viewer', () => {
@@ -2576,6 +2652,15 @@ test('the tally and the export dialog never claim an approval the server did not
   reversed.reports.reverse();
   assert.deepEqual(dom(app.exportOptions(reversed)).all('.report-item a').map(link => link.attr('href')), reversed.reports.map(report => report.download_url));
   assert.equal(dom(app.reportItem({ filename: 'x.txt', download_url: 'javascript:alert(1)', current: true })).one('a'), null);
+});
+
+test('of a document with a signed addendum, a download from before says that an addendum may be what came after it', () => {
+  const doc = clone(fixture('encounter-reviewed.json'));
+  const words = () => dom(app.exportOptions(doc)).all('.report-item small').map(item => item.text.split(' · ').slice(3).join(' · '));
+  assert.deepEqual(words(), ['', 'Earlier: made before a later decision or coding review; it may not show the current codes']);
+  doc.document.addenda = [{ id: ADDED[0], signed: '15 Jan 2027' }];
+  assert.deepEqual(words(), ['', 'Earlier: made before a later decision, coding review or addendum; it may not show the current codes'],
+    'and nothing of the one still current');
 });
 
 test('X1-10 (page-3): readinessText is the review bar\'s line, and its comment says so; the export dialog says exportStatusText', () => {
@@ -8562,7 +8647,7 @@ function holding(answer) {
 // rows a template brings, and #searchEmpty once the page has added it; #listMore and the search box; an
 // IntersectionObserver the test drives (near(): the list's end near the window, as the browser calls back); a fetch
 // answered by `answer(method, url, body)` and recorded; Web Storage that records any use. fn gets them all.
-async function withListPage(answer, fn, { observer = true } = {}) {
+async function withListPage(answer, fn, { observer = true, elements = {} } = {}) {
   const saved = { IntersectionObserver: global.IntersectionObserver, localStorage: Object.getOwnPropertyDescriptor(global, 'localStorage'),
     sessionStorage: Object.getOwnPropertyDescriptor(global, 'sessionStorage') };
   const observers = [];
@@ -8582,7 +8667,7 @@ async function withListPage(answer, fn, { observer = true } = {}) {
   Object.defineProperty(global, 'localStorage', { value: recording('localStorage'), configurable: true, writable: true });
   Object.defineProperty(global, 'sessionStorage', { value: recording('sessionStorage'), configurable: true, writable: true });
   try {
-    await withPage({}, async page => {
+    await withPage({ elements }, async page => {
       const calls = [];
       const rowsOf = html => dom(html).all('a.document-row').map(row => ({ href: row.attr('href'), textContent: row.text, hidden: false }));
       const empty = { id: '', className: '', textContent: '', attached: false, remove() { this.attached = false; } };
@@ -8992,7 +9077,7 @@ function recordOtherRequests() {
 
 // What in drawn markup could load anything (I2-3): an element or attribute the list's own markup does not have, or an
 // address that is not a place on the page itself (a fragment).
-const LIST_MARKUP = { div: ['class'], span: ['class', 'data-uploaded', 'aria-hidden'], a: ['class', 'href'], strong: [], small: [], p: ['class', 'role'],
+const LIST_MARKUP = { div: ['class'], span: ['class', 'data-uploaded', 'data-addendum', 'aria-hidden'], a: ['class', 'href'], strong: [], small: [], p: ['class', 'role'],
   svg: ['class', 'aria-hidden'], use: ['href'], button: ['type', 'class', 'data-action', 'disabled', 'aria-busy', 'data-sort', 'aria-pressed', 'aria-label'],
   // release 4 (lane CU): the uploaded time drawn from its attribute, the sorted columns and the queue's groups
   section: ['class', 'data-group', 'aria-labelledby', 'hidden'], h2: ['id'] };
@@ -10775,6 +10860,46 @@ test('R4 (CU): the Overview draws the billing script\'s place, the finished list
   assert.match(poisoned, /&lt;img src=x onerror=alert\(1\)&gt;/);
 });
 
+test('the Overview names the documents an addendum was signed to since the previous sign-in: their number, the newest few and when', () => {
+  const view = dom(app.overviewView());
+  assert.equal(view.one('#addendaSince').attr('hidden'), '');
+  const rows = fixture('encounters.json').encounters.slice(0, 7)
+    .map((row, index) => ({ ...row, kind: 'dictated', addendum_signed: `${20 - index} Jan 2027` }));
+  assert.deepEqual(contractProblems({ encounters: rows, next: null, total: 9, workspace: UUID }, CONTRACT.list, 'addenda'), []);
+  const box = dom(app.addendaMarkup(rows, 9));
+  assert.equal(box.one('strong').text, '9 documents have addenda signed since your previous sign-in. Their codes are made without them.');
+  assert.deepEqual(box.all('li a').map(link => link.attr('href')), rows.slice(0, 5).map(row => `#doc/${row.id}`));
+  assert.deepEqual(box.all('li').map(item => item.text),
+    [...rows.slice(0, 5).map(row => `${row.title} · addendum signed ${row.addendum_signed}`), 'and 4 more']);
+  const one = dom(app.addendaMarkup([{ ...rows[0], addendum_signed: null }], 1));
+  assert.equal(one.one('strong').text, 'One document has an addendum signed since your previous sign-in. Its codes are made without it.');
+  assert.deepEqual(one.all('li').map(item => item.text), [rows[0].title], 'no day where the server could tell none');
+  for (const none of [0, null, undefined, -1, 1.5]) assert.equal(app.addendaMarkup(rows, none), '', String(none));
+  const poisoned = app.addendaMarkup([{ ...rows[0], title: '<img src=x>', addendum_signed: '<b>"day' }], 1);
+  assert.doesNotMatch(poisoned, /<img|<b>/);
+  assert.deepEqual(leaks(app.addendaMarkup(rows, 9)), []);
+});
+
+test('the Overview asks for that list where the practice has signed documents, and draws it only for its practice', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const session = fixture('session.json');
+  const answer = workspace => ({ status: 200, body: { encounters: [{ ...rows[8], addendum_signed: '15 Jan 2027' }], next: null, total: 1, workspace } });
+  const refused = { status: 400, body: { error: 'That list is not served.', details: {} } };
+  for (const [signed, served, shown] of [[true, answer(session.workspace.id), true], [true, answer('another-practice'), false],
+    [true, refused, false], [false, answer(session.workspace.id), false]]) {
+    await withListPage((method, url) => (url === app.ADDENDA_URL ? served : pagedServer(rows)(method, url)), async ({ calls, element }) => {
+      const box = element('#addendaSince');
+      Object.assign(box, { hidden: true, innerHTML: '' });
+      Object.assign(app.state, { routeSerial: 21, route: { name: 'workspace' }, session });
+      await app.showList('workspace', 21);
+      await settle(() => shown && !box.hidden);  // where nothing is to be drawn, every turn it could have been drawn in
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', '/api/session', app.FINISHED_URL, ...(signed ? [app.ADDENDA_URL] : [])]);
+      assert.equal(box.hidden, !shown, JSON.stringify(served.body).slice(0, 60));
+      assert.equal(box.innerHTML.includes('One document has an addendum signed since your previous sign-in.'), shown);
+    }, { elements: signed ? { signedNav: fakeElement() } : {} });
+  }
+});
+
 test('R4 (CU): the Overview asks for the finished list after its own page and draws it only for its practice; a server without it draws nothing', async () => {
   const rows = fixture('encounters.json').encounters;
   const session = fixture('session.json');
@@ -10886,6 +11011,21 @@ test('R4 (CU): a list row keeps release 2\'s text exactly - the text both search
   assert.equal(drawn.one('.doc-row-uploaded').text, '', 'drawn by the stylesheet (::before), outside the row\'s text');
   assert.match(fs.readFileSync(STYLES, 'utf8'), /\.doc-row-uploaded::before\{content:attr\(data-uploaded\)\}/);
   assert.equal(dom(app.documentRow({ ...row, created_at: 'not a time' })).one('.doc-row-uploaded').attr('data-uploaded'), null);
+});
+
+test('a row says that an addendum to its document was signed, from an attribute: the text both searches read stays as it was', () => {
+  const row = { ...fixture('encounters.json').encounters.find(item => item.state === 'ready'), kind: 'dictated' };
+  const said = given => dom(app.documentRow(given)).one('[data-addendum]')?.attr('data-addendum');
+  const signed = { ...row, addendum_signed: '14 Jan 2027' };
+  assert.deepEqual([said(row), said(signed), said({ ...row, addendum_signed: null })], [undefined, 'Addendum signed 14 Jan 2027', 'Addendum signed']);
+  assert.equal(dom(app.documentRow(signed)).one('a.document-row').text, dom(app.documentRow(row)).one('a.document-row').text);
+  assert.equal(app.documentRow(signed).replace(' data-addendum="Addendum signed 14 Jan 2027"', ''), app.documentRow(row), 'and nothing else moved');
+  assert.match(fs.readFileSync(STYLES, 'utf8'), /\.doc-row-main \[data-addendum\]::after\{content:attr\(data-addendum\);display:block;/);
+  for (const name of ['workspace', 'documents', 'queue']) {
+    assert.equal(dom(app.listBody(name, [signed, { ...row, id: UUID }])).all('[data-addendum]').length, 1, name);
+  }
+  assert.deepEqual(loadingMarkup(app.documentRow(signed)), []);
+  assert.doesNotMatch(app.documentRow({ ...row, addendum_signed: '"><img src=x>' }), /<img/);
 });
 
 test('R4 (CU): the theme switch writes the cookie the server reads, never Web Storage, and the page follows the device until a choice is made', async () => {
@@ -11538,7 +11678,7 @@ function bootPage(hash, readyState) {
   };
   const body = Object.assign(element('body'), { dataset: { sessionJson: JSON.stringify(fixture('session.json')), session: 's1', idleSeconds: '900', capSeconds: '43200', warningSeconds: '120' } });
   const document = { readyState, cookie: '', title: '', hidden: false, activeElement: null, documentElement: { dataset: {} }, body,
-    querySelector: selector => (/^#[\w-]+$/.test(selector) ? element(selector.slice(1)) : null), querySelectorAll: () => [],
+    querySelector: selector => (/^#(?!signedNav$)[\w-]+$/.test(selector) ? element(selector.slice(1)) : null), querySelectorAll: () => [],
     addEventListener: (type, fn, options) => listeners.push({ type, fn, options }), removeEventListener() {}, createElement: () => element(`made-${elements.size}`) };
   const location = { hash, pathname: '/', protocol: 'https:', href: `https://page.invalid/${hash}`, assign() {}, reload() {} };
   const window = { location, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {}, scrollY: 0 };

@@ -4,7 +4,7 @@
 The instrument is WhiteNoise's own compression (whitenoise.compress.Compressor.compress_gzip: gzip at level 9 with no
 name and no time, the .gz collectstatic writes beside each hashed file), release 2's section 8 instrument. Release 2's
 bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this test carries the gate for release 4:
-app.js may grow by 14,800 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000
+app.js may grow by 15,900 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000
 B moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes. On main: to 9,100 B by D572's
 specialty check, before its page changes (a measured prototype: +568 B by node's gzip-9, rounded up to 600 B), and to
 9,200 B by that check's REPAIR-1, before its two page repairs (measured: +92 B by node's gzip-9, rounded up to 100 B).
@@ -94,10 +94,16 @@ node's measure plus D782's 64 B and the rest of a round hundred. styles.css (its
 An addendum to a signed document (ruling DA-18: the document page's sentence on a dictated note's signed addenda, with
 the links to their files) moved app.js to 14,800 B in the open, with its page change: +324 B by WhiteNoise (98,578 B
 from 98,254 B) and +325 B by node's gzip-9 (98,767 B from 98,442 B, v22.22.0) over a5a5b77aa's file, which sat 1 B under
-the early gate - binding 99,043 B, early 98,843 B: node's measure plus D782's 64 B and the rest of a round hundred. The
-early warning is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record
-(tests/frontend/static-weight.json), so the two gates cannot drift apart. A baseline not yet recorded fails here and
-there: the gate is closed until release 3's own file has been measured (from its blob, never from a later tree).
+the early gate - binding 99,043 B, early 98,843 B: node's measure plus D782's 64 B and the rest of a round hundred.
+An addendum seen where the person who bills looks (ruling DA-18: the Overview's list of the documents added to since the
+previous sign-in, the mark on a document's row, the review dialog's sentence, the word after an act on a page drawn
+before one was signed, and the line of an earlier download) moved app.js to 15,900 B in the open, with its page change:
++1,035 B by WhiteNoise (99,626 B from 98,591 B) and +1,022 B by node's gzip-9 (99,804 B from 98,782 B, v22.22.0) over
+546536663's file, which sat 61 B under the early gate - binding 100,143 B, early 99,943 B: node's measure plus D782's 64
+B and the rest of a round hundred. styles.css (its one rule, +37 B) keeps its budget. The early warning is node's gzip-9
+in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the two gates cannot
+drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's own file has been
+measured (from its blob, never from a later tree).
 """
 import json
 import re
@@ -125,8 +131,9 @@ BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c7
 # the anesthesia build's S6, with its page change; and the merge of release 4.7 into the anesthesia build, measured there
 # the merge of the model-words item into the anesthesia build (release 4.8), measured there
 # release 5.1's mark of a quote on a scan, with its page change
-# an addendum's sentence on its document's page (ruling DA-18), with its page change
-BUDGETS = {'app.js': 14800, 'styles.css': 4000}
+# an addendum's sentence on its document's page (ruling DA-18), with its page change; and an addendum seen where the
+# person who bills looks, with its page change
+BUDGETS = {'app.js': 15900, 'styles.css': 4000}
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)

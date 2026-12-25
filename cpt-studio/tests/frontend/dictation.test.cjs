@@ -7791,6 +7791,30 @@ test('a signed document and its addendum lead to each other, and both begin one 
   D.endAll('test');
 });
 
+test('the page of a signed document names the addenda its doctor has begun and not signed, above the button that begins one', async () => {
+  const pageWith = (id, type, begun) => {
+    const page = signedPage(id, type, [{ id: DICTATION_ID, signed: ONE_SIGNED }]);
+    return { ...page, document: { ...page.document, ...(begun ? { begun } : {}) } };
+  };
+  const [older, newer] = [{ id: OTHER_ID, begun: '16 Jan 2027' }, { id: SECOND_ID, begun: '17 Jan 2027' }];
+  const flow = await opened(pageWith(FIRST_ID, COLONOSCOPY, [older, newer]));
+  const above = () => textsOf(flow.all('.signed>p')).slice(-2);
+  assert.deepEqual(above(), ['You began an addendum on 16 Jan 2027. Open it', 'You began an addendum on 17 Jan 2027. Open it']);
+  assert.equal(flow.one(doing('add')).text, 'Add an addendum', 'which stays');
+  press(flow, doing('open', { id: SECOND_ID }));
+  assert.equal(hash.value, `#d/${SECOND_ID}`);
+  // the page of an addendum already signed offers one more too, and says the same
+  flow.detail = pageWith(DICTATION_ID, addendum().review.type, [older]);
+  await at(`#d/${DICTATION_ID}`);
+  assert.deepEqual(above(), ['', 'You began an addendum on 16 Jan 2027. Open it'], 'under the place of an error');
+  assert.ok(flow.one(doing('add')));
+  // with none begun nothing is said
+  const [bare, none] = [undefined, []].map(begun => D.signedView(pageWith(FIRST_ID, COLONOSCOPY, begun)));
+  assert.equal(none, bare);
+  assert.doesNotMatch(bare, /You began/);
+  D.endAll('test');
+});
+
 test('an addendum is dictated under the signed header, with no kind to choose, and names its document', async () => {
   reset();
   respond = (url, init) => (init.method === 'POST' && url === '/api/dictations'
@@ -7956,7 +7980,8 @@ function everyScreen(detail, shell) {
   const { title } = review.note;
   const signed = detail.times.started;
   const addenda = [{ id: OTHER_ID, signed }];
-  const document = { id: SECOND_ID, title, reference: title, signed, fields: review.fields, addenda };
+  const begun = [{ id: OTHER_ID, begun: signed }];
+  const document = { id: SECOND_ID, title, reference: title, signed, fields: review.fields, addenda, begun };
   const added = { ...detail, document, review: { ...review, adds_to: { label: title, text: title } } };
   for (const rewriting of ['', 'again']) draw({ rewriting }, () => D.reviewView(added, shell));
   for (const id of [DICTATION_ID, SECOND_ID]) draw({}, () => D.signedView({ ...added, id, review: { type: review.type } }));

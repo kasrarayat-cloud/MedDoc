@@ -102,6 +102,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   (refutation round 2, repairs-4: spec 2.8). Release 3.1 (R4-7; its refutation, complete-0 and -1): also one drawn
   before the AMA's line, or before its words changed - every report made before release 3.1 among them, and the TXT and
   CSV records -, so the download button never hands out a report without the line; the same sentence is shown for it.
+  Ruling DA-18: also one made before an addendum was signed to the document's dictated note. A report made after it says
+  so above its codes, which were made without it.
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
   CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
   `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3`, with release 3.1's AMA line and ® marks
@@ -388,6 +390,16 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   coding review has changed. The page is loading the latest; the downloads are offered again once it has." and offers
   nothing; once the read has ended it is drawn as opened on the read the page then has, so its download names the latest
   round. The refused download's own guard is released first, so no other choice waits on that read.
+- An addendum signed to the dictated note a document was made of (ruling DA-18) is read by no coding review, so the page
+  says it wherever the document's codes are met, and refuses nothing for it. The heading's notice (`p#addendaNotice`, with
+  the addenda's files) and, first in `#reviewPages`, the review dialog: "An addendum to this document was signed on {day}.
+  The codes on this page are made without it." After an act on a page drawn before one was signed, the word that the act
+  was recorded says it too, and stands 12 s. A document's row, in every list: "Addendum signed {day}", drawn by the
+  stylesheet from `data-addendum` as the upload time is from `data-uploaded`, so no search reads it. The Overview's
+  `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the shell has `#signedNav`: how many
+  documents have an addendum signed since the member's previous sign-in, the newest five and when each was signed; nothing
+  when there is none. The line of an earlier download of such a document: "made before a later decision, coding review or
+  addendum".
 - Downloads: while the server makes the file, every option of the export dialog waits (disabled), the chosen one says
   so ("Preparing PDF…" on a PDF button, with `aria-busy`) and `#exportStatus` says the file is being prepared. Only the
   server's 201 makes the page say the file is ready ("Your PDF is ready. Downloading <filename>.") and start the

@@ -30,8 +30,9 @@ sc = load('cpt_contract_v2_scan', OPS / 'scan_customer.py')
 CONTRACT = json.loads((HERE / 'customer-contract.json').read_text(encoding='utf-8'))
 ENCOUNTER = CONTRACT['encounter']['keys']
 PLACES = {'places': {'items': {'items': 'integer', 'nullable': True}}}  # release 5.1's: a page note's optional key
-# ruling DA-18's: the document block's optional key
+# ruling DA-18's: the document block's optional key, and a list row's
 ADDENDA = {'addenda': {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}}
+ADDENDUM_SIGNED = {'addendum_signed': 'string?'}
 
 
 def literal(path, name):
@@ -261,6 +262,25 @@ class ContractTests(unittest.TestCase):
         self.assertFalse({'addenda', 'signed'} & set(denylist['forbidden_keys']))
         self.assertIn('document.addenda', CONTRACT['about'])
 
+    def test_an_addendum_adds_its_day_to_the_row_of_the_document_it_adds_to(self):
+        # ruling DA-18: served on the row of a dictated note with signed addenda, and on no other row
+        row = CONTRACT['types']['list_row']
+        self.assertEqual(row['optional'], ADDENDUM_SIGNED)
+        self.assertNotIn('addendum_signed', row['keys'])
+        one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'title': 'Synthetic note', 'state': 'ready',
+               'state_label': 'Ready for approval', 'service_date': None, 'insurance': 'unknown',
+               'created_at': '2027-01-14T18:00:00+00:00', 'kind': 'dictated', 'opens_pdf': False}
+        for more in ({}, {'addendum_signed': '15 Jan 2027'}, {'addendum_signed': None}):
+            self.assertEqual(sc.shape_problems({**one, **more}, {'ref': 'list_row'}), [], more)
+        self.assertEqual(sc.shape_problems({**one, 'addendum_signed': 1}, {'ref': 'list_row'}),
+                         ['$.addendum_signed: number where the contract has string?'])
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        self.assertNotIn('addendum_signed', denylist['forbidden_keys'])
+        self.assertTrue(sc.shape_problems({**one, 'kind': 'text'}, {'ref': 'list_row'}))
+        self.assertTrue(sc.shape_problems('dictated', {'ref': 'kind'}))  # its own page's block keeps paste
+        self.assertIn('adds addendum_signed', CONTRACT['about'])
+        self.assertIn('?list=addenda', CONTRACT['about'])
+
     def test_release_four_seven_adds_each_quotes_second_reading_to_the_page_note(self):
         # release 4.7 (the quote check): page_note.reads - null, or one of five words per quote, on every note that is
         # not null; a name the denylist does not forbid
@@ -307,7 +327,7 @@ class ContractTests(unittest.TestCase):
                 for value in node:
                     yield from optional(value)
         self.assertEqual(list(optional({key: value for key, value in CONTRACT.items() if key != 'about'})),
-                         [{'decidable': 'boolean'}, PLACES, ADDENDA])  # and two later ones, each its own test
+                         [{'decidable': 'boolean'}, PLACES, ADDENDUM_SIGNED, ADDENDA])  # each later one its own test
         item = {'line': 'D1', 'letter': 'A', 'code': 'The system', 'title': None, 'status': 'ready',
                 'status_label': 'Ready for approval', 'reason': 'Stated.',
                 'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None, 'quotes': [],

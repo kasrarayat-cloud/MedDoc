@@ -248,7 +248,8 @@ def expected_cells(report, items) -> dict:
     strip = {item.label: item.value for item in report.strip}
     scope = {label: value for label, value, _ in report.scope}
     text(codes, 'A1', report.footer_note, 1)
-    text(codes, 'A2', f'{report.title} · {report.header_suffix} · Prepared {scope["Prepared"]}')
+    noted = f'{report.addenda_note} ' if report.addenda_note else ''  # ruling DA-18
+    text(codes, 'A2', f'{noted}{report.title} · {report.header_suffix} · Prepared {scope["Prepared"]}')
     for letter, header in zip('ABCDEFGHIJKLMN', HEADERS):
         text(codes, f'{letter}4', header, 1)
     for number, (row, item) in enumerate(zip(report.rows, items), start=1):
@@ -277,7 +278,7 @@ def expected_cells(report, items) -> dict:
     text(codes, f'A{len(report.rows) + 6}', AMA)
     text(codes, f'A{len(report.rows) + 7}', report.footer_note, 1)
     text(diagnoses, 'A1', report.footer_note, 1)
-    text(diagnoses, 'A2', f'Approved diagnoses (ICD-10-CM) · {report.header_suffix} · Prepared {scope["Prepared"]}')
+    text(diagnoses, 'A2', f'{noted}Approved diagnoses (ICD-10-CM) · {report.header_suffix} · Prepared {scope["Prepared"]}')
     for letter, header in zip('ABCDEFGHIJK', DX_HEADERS):
         text(diagnoses, f'{letter}4', header, 1)
     for number, row in enumerate(report.diagnosis_rows, start=1):
@@ -297,7 +298,10 @@ def expected_cells(report, items) -> dict:
     pairs += [(report.metrics[0][1], int(report.metrics[0][0])), (report.metrics[1][1], int(report.metrics[1][0])),
               (report.metrics[2][1], report.metrics[2][0])]
     pairs += [(item.label, present(item.value)) for item in report.record]
-    pairs += [('Coding review', scope['Coding review']), ('Prepared', scope['Prepared'])]
+    pairs.append(('Coding review', scope['Coding review']))
+    if noted:
+        pairs.append(('Addendum', report.addenda_note))
+    pairs.append(('Prepared', scope['Prepared']))
     if 'Date of service' in scope:  # release 3: the review scope's corrected date
         pairs.append(('Date of service correction', scope['Date of service']))
     pairs += [('Report format', 'Excel · ' + scope['Report format'][len('PDF · '):]),
@@ -769,6 +773,36 @@ class EndsTests(XlsxCase):
         self.assertEqual(diagnoses[6], {'A': ('text', NO_DIAGNOSES, 2)})
 
 
+def added_to(snap, round_=None):
+    """``snap`` as exports.create writes it once an addendum was signed to the document's dictated note."""
+    snap['addenda'] = [{'id': 'synthetic', 'signed': '14 Jan 2027'}]
+
+
+class AddendumTests(XlsxCase):
+    """Ruling DA-18: the sentence on a signed addendum opens row 2 of both sheets that list codes, one of the four rows
+    that stay in sight however far the sheet is scrolled, and has a row of its own on About; the table, its headers and
+    their place are as in any other file."""
+
+    def test_the_sentence_stands_in_the_rows_that_stay_in_sight_and_on_about(self):
+        self.standard()
+        said = 'An addendum to this note was signed on 14 Jan 2027. The codes in this report were made without it.'
+        plain, _, _ = self.made()
+        content, report, items = self.made(change=added_to)
+        self.assertEqual(report.addenda_note, said)
+        self.assertEqual(xlsx.problems(content), ())
+        self.assert_cells(content, report, items)
+        before, now = cells_of(plain), cells_of(content)
+        for sheet in ('Approved codes', 'Approved diagnoses'):
+            with self.subTest(sheet=sheet):
+                kind, title, style = before[sheet].pop('A2')
+                self.assertEqual(now[sheet].pop('A2'), (kind, f'{said} {title}', style))
+                self.assertEqual(now[sheet], before[sheet])
+        about = rows_of(now['About this file'])
+        self.assertEqual([row['B'][1] for row in about.values() if row['A'][1] == 'Addendum'], [said])
+        self.assertEqual(len(about), len(rows_of(before['About this file'])) + 1)
+        self.assertNotIn('Addendum', [row['A'][1] for row in rows_of(before['About this file']).values()])
+
+
 class FieldAccountingTests(TestCase):
     def test_every_report_and_row_field_is_placed_checked_used_or_left_out_exactly_once(self):
         report_lists = (xlsx.REPORT_PLACED, xlsx.REPORT_CHECKED, xlsx.REPORT_USED, xlsx.REPORT_LEFT_OUT)
@@ -1178,7 +1212,8 @@ class RowNumberTests(XlsxCase):
     otherwise, with About a row count the writer never writes, or with no code row, is refused for that alone, every
     other byte of it the writer's own (packed by the writer's own _package). The second writer (release 3.1's AMA line
     above every closing marker; release 3's third sheet and About rows): the codes sheet 1, 2, 4 to R - 1, R + 1 and
-    R + 2; About 1 to R - 4 and R - 2 to R + 1, with 22 to 26 rows; the diagnoses 1, 2, 4 to R - 2 and R to R + 2."""
+    R + 2; About 1 to R - 4 and R - 2 to R + 1, with 22 to 27 rows (the 27th an Addendum row, ruling DA-18); the
+    diagnoses 1, 2, 4 to R - 2 and R to R + 2."""
     SHEET1, SHEET2, SHEET3 = SHEET_PARTS
 
     def numbers_of(self, content) -> list:
@@ -1194,6 +1229,7 @@ class RowNumberTests(XlsxCase):
                 ('one code, approved by a member', lambda enc: self.one(enc), None, 22),
                 ('one code, approved by the agent (a Review type row)', lambda enc: self.one(enc, user=self.agent), None, 23),
                 ('one code, a character XML forbids (the Characters row)', lambda enc: self.one(enc), forbidden, 23),
+                ('one code, an addendum signed (the Addendum row)', lambda enc: self.one(enc), added_to, 23),
                 ('five codes, a mixed review', lambda enc: self.standard(enc), None, 23),
                 ('five codes, a mixed review and a character XML forbids', lambda enc: self.standard(enc), forbidden, 24),
                 ('twelve codes', lambda enc: r.write_round(enc, codes=many), None, 22)):
@@ -1218,10 +1254,12 @@ class RowNumberTests(XlsxCase):
                 self.assertEqual(diagnoses, xlsx._row_numbers(xlsx.DIAGNOSES, len(diagnoses)))
                 seen.add(len(notes))
         # release 3's About rows (the corrected date, the answers), on the r3 Scenario: 24, then 26 with an agent's
-        # approval (a Review type row) and a character XML forbids (the Characters row) - every count the gate admits
-        for label, agent, forbid, about in (('the Scenario', False, False, 24), ('the Scenario, an agent and a character '
-                                                                                  'XML forbids', True, True, 26),
-                                            ('the Scenario and an agent', True, False, 25)):
+        # approval (a Review type row) and a character XML forbids (the Characters row), and 27 with a signed addendum
+        # too (the Addendum row) - every count the gate admits
+        for label, agent, forbid, added, about in (
+                ('the Scenario', False, False, False, 24), ('the Scenario and an agent', True, False, False, 25),
+                ('the Scenario, an agent and a character XML forbids', True, True, False, 26),
+                ('the Scenario, an agent, a character XML forbids and an addendum', True, True, True, 27)):
             with self.subTest(shape=label):
                 scenario = Scenario()
                 if agent:
@@ -1229,6 +1267,8 @@ class RowNumberTests(XlsxCase):
                 snap = scenario.snapshot('approved')
                 if forbid:  # planted in the snapshot's item, as the forbidden() change above plants it
                     snap['items'][0]['modifiers'] = ['x\ufffey']
+                if added:
+                    added_to(snap)
                 report = physician_report.build(snap, encounter=scenario.encounter, round_=scenario.round, all_lines=3)
                 content = xlsx.write(report, snap['items'], snap['release_3'])
                 self.assertEqual(xlsx.problems(content), ())
@@ -1272,8 +1312,8 @@ class RowNumberTests(XlsxCase):
             'About with no empty row': (notes, list(range(1, 24)), 'about'),
             'About two rows short (21, numbered as the writer would)': ([*notes[:16], *notes[18:]],
                                                                        [*range(1, 18), 19, 20, 21, 22], 'about'),
-            'About four rows over (27, numbered as the writer would)': ([*notes[:18], pair, pair, pair, pair, *notes[18:]],
-                                                                       [*range(1, 24), 25, 26, 27, 28], 'about'),
+            'About five rows over (28, numbered as the writer would)': ([*notes[:18], *[pair] * 5, *notes[18:]],
+                                                                        [*range(1, 25), 26, 27, 28, 29], 'about'),
             'the diagnoses with no empty row before the sentence': (diagnoses, [1, 2, 4, 5, 6, 7], 'diagnoses'),
             'the diagnoses with no empty row after the title': (diagnoses, [1, 2, 3, 5, 6, 7], 'diagnoses'),
             'the diagnoses closing a row further down': (diagnoses, [1, 2, 4, 6, 7, 9], 'diagnoses'),

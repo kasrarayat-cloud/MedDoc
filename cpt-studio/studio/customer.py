@@ -68,6 +68,10 @@ lists add "finished since your previous sign-in" (list=finished, read from the s
 for the documents list, a state filter and a sort with a cursor of its own (section "the paged lists"); the round block
 adds whether the round was coded with ICD-10-CM on (icd10) and whether a send that corrected the date of service started
 it (date_correction, derived from the rounds' own contexts: started_by_date_correction).
+
+An addendum signed to a dictated note (ruling DA-18) changes no code, so it is said wherever the note's document is met:
+on its page (addenda), on its row in every list (list_rows_of), in the list of the documents added to since the member's
+previous sign-in (list=addenda), and in the reports made from then on (studio.exports).
 """
 from __future__ import annotations
 
@@ -469,9 +473,10 @@ def document_kind(encounter, has_file=None) -> str:
 # exact number on a first page only: the rows' own number when the whole list is on it, else one COUNT; null for recent
 # and for a later page. A page is three statements, whatever the practice holds - its rows (one indexed read of
 # studio_enc_ws_time, or studio_enc_ws_queue for the queue), the ids among them with a coding round, and each one's first
-# stored file - plus that COUNT on a first page that has more. The flags are read apart, over the page's ids: an EXISTS
-# in the SELECT list made PostgreSQL hash every practice's rounds for a 51-row page. Each row goes through release 1's
-# own rules (stored_state, service_date, insurance, document_kind), so it is release 1's row but for opens_pdf: true when
+# stored file - plus that COUNT on a first page that has more, and one read of the signed addenda where a document of the
+# page was dictated (list_rows_of). The flags are read apart, over the page's ids: an EXISTS in the SELECT list made
+# PostgreSQL hash every practice's rounds for a 51-row page. Each row goes through release 1's own rules
+# (stored_state, service_date, insurance, document_kind), so it is release 1's row but for opens_pdf: true when
 # the first stored file (original_file's order) is a PDF of at most OPENS_PDF_MAX_BYTES, so the page may ask for its view
 # at the click (R2-16; a Word document's converted view is not hinted: release 2 stores no size for it, C6, D-R2-31).
 #
@@ -484,6 +489,9 @@ def document_kind(encounter, has_file=None) -> str:
 #   Processing or Could not finish. With no previous sign-in to read (a first sign-in, or a session whose own sign-in
 #   row names no reference) the list is empty: it claims nothing. The documents list's shape, order and cursor, 50 rows a
 #   page, its total on a first page.
+# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed after the
+#   member's previous sign-in, whatever their coding rounds did since, for no round reads an addendum. Bounded, shaped,
+#   ordered, paged and counted as list=finished is, and empty when that is.
 # - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
 #   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
 #   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
@@ -505,7 +513,9 @@ def document_kind(encounter, has_file=None) -> str:
 
 LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT = 'documents', 'queue', 'recent'
 LIST_FINISHED = 'finished'  # release 4 (lane SV; CONTRACT J7)
-LIST_NAMES = (LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT, LIST_FINISHED)
+LIST_ADDENDA = 'addenda'  # ruling DA-18
+LIST_NAMES = (LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT, LIST_FINISHED, LIST_ADDENDA)
+LISTS_SINCE = (LIST_FINISHED, LIST_ADDENDA)  # bounded by the member's previous sign-in
 LIST_PAGE_ROWS, LIST_RECENT_ROWS = 50, 5
 DEFAULT_SORT = '-uploaded'
 LIST_SORTS = (DEFAULT_SORT, 'uploaded', 'title', '-title', 'state', '-state', 'service_date', '-service_date')
@@ -524,7 +534,10 @@ def list_rows_of(found) -> list:
     """The list rows of ``found`` - step 1's values (LIST_FIELDS) of a page, in order - by R2-19's steps 2 and 3: the
     page's ids that have a coding round, then each one's first stored file (one DISTINCT ON read), each row then built
     by release 1's rules, with opens_pdf. The rounds' read also tells which documents a signed dictation made: the
-    hand-over writes the document, its round and its link in one transaction, so such a document is never without one."""
+    hand-over writes the document, its round and its link in one transaction, so such a document is never without one.
+    For those alone one read more finds the signed addenda (ruling DA-18): a document with any carries
+    ``addendum_signed``, the day the newest was signed (signed_day), and every other row is without the key. The page
+    draws it outside the row's text, which stays the one the search rebuilds (search_row_text_sql)."""
     ids = [row['pk'] for row in found]
     from_dictation = Exists(dictation_models.DictationLink.objects.filter(revision=OuterRef('revision')))
     rounds, dictated = set(), set()
@@ -536,6 +549,8 @@ def list_rows_of(found) -> list:
     files = {item['encounter_id']: item for item in models.SourceFile.objects.filter(encounter_id__in=ids)
              .order_by('encounter_id', 'uploaded_at', 'pk').distinct('encounter_id')
              .values('encounter_id', 'media_type', 'size')}
+    added = dict(signed_addenda(**{f'{ADDED_TO}__in': dictated}).order_by().values_list(ADDED_TO)
+                 .annotate(Max('signed_at'))) if dictated else {}
     out = []
     for row in found:
         kind = row['current_revision__kind']
@@ -550,6 +565,8 @@ def list_rows_of(found) -> list:
                              else document_kind(encounter, has_file=first is not None)),
                     'opens_pdf': (first is not None and first['media_type'] == PDF
                                   and first['size'] <= OPENS_PDF_MAX_BYTES)})
+        if row['pk'] in added:
+            out[-1]['addendum_signed'] = signed_day(added[row['pk']])
     return out
 
 
@@ -593,6 +610,17 @@ def finished_since(queryset, since):
                                                          output_field=BooleanField()))
               .values('finished_since')[:1])
     return queryset.alias(finished_since=Subquery(latest, output_field=BooleanField())).filter(finished_since=True)
+
+
+def added_to_since(queryset, workspace_id, since):
+    """``queryset`` of the encounters of the practice ``workspace_id`` limited to those to whose dictated note an addendum
+    was signed after ``since``, or to none when ``since`` is None (list=addenda). The practice's few addenda are read
+    first and each one's document found from it: an addendum to a letter, which became no document, finds none."""
+    if since is None:
+        return queryset.none()
+    found = signed_addenda(workspace_id=workspace_id, signed_at__gt=since, adds_to__isnull=False,
+                           **{f'{ADDED_TO}__isnull': False})
+    return queryset.filter(pk__in=found.order_by().values(ADDED_TO))
 
 
 def with_state(queryset, name):
@@ -722,7 +750,7 @@ def list_page(membership, which, before=None, *, since=None, state=None, sort=DE
     """One page of GET /api/encounters (see above) of ``membership``'s practice: ``which`` one of LIST_NAMES, ``before``
     the cursor the page starts after (None: the first page; never for recent) - both read by the API before this, which
     refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or None}.
-    Release 4 (lane SV): ``since``, the member's previous sign-in, bounds list=finished (None: an empty list); for the
+    Release 4 (lane SV): ``since``, the member's previous sign-in, bounds LISTS_SINCE (None: an empty list); for the
     documents list, ``state`` (None, or one of FILTER_STATES) filters it and ``sort`` (one of LIST_SORTS) orders it; a
     later sorted page starts after ``position``, sorted_position's reading of ``before`` (read here when not given).
     With neither, a page is read exactly as release 3 reads it."""
@@ -738,6 +766,8 @@ def list_page(membership, which, before=None, *, since=None, state=None, sort=DE
         listed = in_queue(listed)
     if which == LIST_FINISHED:
         listed = finished_since(listed, since)
+    if which == LIST_ADDENDA:
+        listed = added_to_since(listed, membership.workspace_id, since)
     if state is not None:
         listed = with_state(listed, state)
     size = LIST_RECENT_ROWS if which == LIST_RECENT else LIST_PAGE_ROWS
@@ -939,20 +969,28 @@ def signed_note(encounter):
             .filter(link__revision__encounter_id=encounter.pk).first())
 
 
+ADDED_TO = 'adds_to__link__revision__encounter_id'  # an addendum's: the document its first document's text became
+
+
+def signed_addenda(**to):
+    """The signed addenda (Dictation.adds_to), oldest first, limited by ``to``: one begun and not signed is its doctor's
+    alone, and nothing here ever tells of it."""
+    return dictation_models.Dictation.objects.filter(signed_at__isnull=False, **to).order_by('signed_at')
+
+
+def signed_day(moment):
+    """The day of ``moment`` as Dictation prints it, or None while no day can be told."""
+    try:
+        return printzone.day(moment)
+    except printzone.ZoneUnavailable:
+        return None
+
+
 def addenda(encounter) -> list:
-    """The signed addenda to the dictated note this document was made from (Dictation.adds_to), oldest first, which its
-    codes were made without: each one's id (/signed/<id>/pdf) and the day it was signed, null while no day can be
-    told."""
-    found = dictation_models.Dictation.objects.filter(
-        adds_to__link__revision__encounter_id=encounter.pk, signed_at__isnull=False).order_by('signed_at')
-    rows = []
-    for one in found:
-        try:
-            signed = printzone.day(one.signed_at)
-        except printzone.ZoneUnavailable:
-            signed = None
-        rows.append({'id': str(one.pk), 'signed': signed})
-    return rows
+    """The signed addenda to the dictated note this document was made from, oldest first, which its codes were made
+    without: each one's id (/signed/<id>/pdf) and the day it was signed (signed_day)."""
+    return [{'id': str(one.pk), 'signed': signed_day(one.signed_at)}
+            for one in signed_addenda(**{ADDED_TO: encounter.pk})]
 
 
 # why Dictation's store refuses a file that says nothing against it (dictation.audio_store.REASONS): an OSError, as for an
@@ -1880,6 +1918,8 @@ def export_current(export, latest_round_id, last_decision_at=None, step=None) ->
 # change committed between the two only makes the next request make it again.
 EXPORT_MADE = 'export.created'  # the audit row exports.create writes beside the export, in its transaction
 MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_state; a report adds 'offers')
+# Ruling DA-18: and 'addenda', only when there are any: the ids of the signed addenda to the dictated note it was made of,
+# as read when it was made - those it says its codes were made without.
 # Release 3.1 (R4-7; its refutation, complete-0 and -1): the state names the AMA's line the report was drawn with
 # (report_state's 'notice'), so a report made before the line - or before its words changed - is never answered again
 # as current: release 1's reuse rule (C5) would otherwise hand out a PDF without the line from the main download button.
@@ -1983,8 +2023,9 @@ def changed_since(export, step=None) -> bool:
     Excel file prints nothing of the check, so it is never judged by it). S8's repair of the anesthesia build (L3-A1;
     the lead's D1176): a PDF of an anesthesia round whose state names no anesthesia content, or other content, than a
     PDF prints now (report_state's 'anesthesia_content' against with_changed_after's anesthesia_now; both absent,
-    None, for every other round) - one release 4.6 or 4.7 made after a switch-back. False for an export read without
-    the marks: judged as before."""
+    None, for every other round) - one release 4.6 or 4.7 made after a switch-back. Ruling DA-18: an addendum was signed
+    since to the dictated note (the state's 'addenda' against addenda_now), so the report does not say it. False for an
+    export read without the marks: judged as before."""
     if not hasattr(export, 'made_from'):
         return False
     made = export.made_from
@@ -2003,15 +2044,18 @@ def changed_since(export, step=None) -> bool:
         return True
     if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
         return True
-    if hasattr(export, 'lists_now') and not _same_versions(made.get('lists'), export.lists_now):
+    if hasattr(export, 'lists_now') and not _same_names(made.get('lists'), export.lists_now):
+        return True
+    if hasattr(export, 'addenda_now') and not _same_names(made.get('addenda', []), map(str, export.addenda_now)):
         return True
     offers = made.get('offers')
     return offers is not None and offers is not step
 
 
-def _same_versions(stored, now) -> bool:
-    """Whether the releases a report's state names (``stored``, a list of versions) are the releases installed now."""
-    return (isinstance(stored, list) and all(isinstance(version, str) for version in stored)
+def _same_names(stored, now) -> bool:
+    """Whether what a report's state names (``stored``, a list: the releases' versions, the addenda's ids) is what there
+    is now."""
+    return (isinstance(stored, list) and all(isinstance(name, str) for name in stored)
             and sorted(stored) == sorted(now or ()))
 
 
@@ -2381,7 +2425,8 @@ def with_changed_after(exports_, round_):
     """``exports_`` - a query of the document's exports - with what changed_since compares for a report of ``round_``,
     the latest round, read in the same statement as the exports, so no statement is added (D-F-23): ``made_from``, the
     state each report carries (its export.created row's, D-X-84); the state now - ``acts_now`` and ``act_now``, how many
-    acts there are on the document's found answers and the newest one's id, and, for a round whose notes are checked
+    acts there are on the document's found answers and the newest one's id, ``addenda_now``, the ids of the signed
+    addenda to its dictated note (ruling DA-18; none for any other document), and, for a round whose notes are checked
     again on reading (rechecked_on_read), ``lists_now``, the installed ICD-10-CM releases' versions. A member's own acts
     start a new round anyway. The AMA's line a report's state names is compared with the code's own constant, which no
     statement reads (changed_since). A report stored before D-X-84 carries no state and is made again (release 3.1: it
@@ -2402,7 +2447,8 @@ def with_changed_after(exports_, round_):
              'quotes_now': Value(quote_mark(round_), output_field=CharField()),
              # S8's repair of the anesthesia build (L3-A1): an anesthesia round's PDF content now - a constant of the
              # round's own loaded context (report_state's 'anesthesia_content'; None for every other round)
-             'anesthesia_now': Value(anesthesia_mark(round_), output_field=CharField())}
+             'anesthesia_now': Value(anesthesia_mark(round_), output_field=CharField()),
+             'addenda_now': ArraySubquery(signed_addenda(**{ADDED_TO: round_.encounter_id}).values('pk'))}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
         acts = action_model.objects.filter(found_answer__round__encounter_id=round_.encounter_id)

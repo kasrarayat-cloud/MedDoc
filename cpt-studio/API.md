@@ -157,7 +157,7 @@ Release 2 (R2-17): the page shell (`GET /`) carries this same payload, from the 
 `<body data-session-json="...">` (HTML-escaped JSON), so a page load needs no session request; the page asks for it
 again at most once a minute on document opens, and after its own acts.
 
-### `GET /api/encounters[?list=documents|queue|recent|finished][&state=<state>][&sort=<sort>][&before=<cursor>]`
+### `GET /api/encounters[?list=documents|queue|recent|finished|addenda][&state=<state>][&sort=<sort>][&before=<cursor>]`
 
 One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 
@@ -175,6 +175,9 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   sign-in - the account's successful sign-in at the practice's door before the one of this session, read from the
   sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
   running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
+- `addenda` (an addendum to a signed document, ruling DA-18): the documents to whose dictated note an addendum was signed
+  after that same previous sign-in, whatever their coding rounds did since. Shape, order, pages, total and the empty
+  list as `finished`'s. The Overview asks for it where the practice has signed documents.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
   whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
   or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.
@@ -197,6 +200,9 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   counted. It is `null` for `recent` and for a later page.
 - `kind` is `dictated` for a document made from a note signed in Dictation Studio ("Dictated note" on the page, and to
   the search); its own page's `document.kind` stays `paste`, with that name.
+- `addendum_signed` (ruling DA-18) is on the row of a document to whose dictated note an addendum was signed, in every
+  list and in the search's answers: the day the newest one was signed as Dictation Studio prints it, null while no day
+  can be told. Every other row is without the key. The page shows it outside the row's text, so no search reads it.
 - `opens_pdf` (R2-16) is true when the document's first stored file is a PDF of at most 1 MiB, so the page may ask for
   its view at the click. A Word document's converted view is not hinted.
 - `workspace` is the id of the practice the page was read in: the caller's active practice at that request (for a
@@ -836,7 +842,8 @@ round).
   exact size of the view (the review page checks its frame of the view against it).
 - `document.addenda` (an addendum to a signed document, ruling DA-18): the signed addenda to the dictated note this
   document was made from, oldest first; a document with none is served without the key. The codes are made without
-  them, and the page says so. `id` is the addendum's address in the practice's signed documents
+  them, and the page says so: under its heading, in the review dialog, and after an act recorded on a page drawn before
+  one was signed, which no act is refused for. `id` is the addendum's address in the practice's signed documents
   (`/signed/<id>/pdf`, `/signed/<id>/docx`, for every member, each opening recorded); `signed` is the day it was signed
   as Dictation Studio prints it, null while no day can be told. One that is not signed is its doctor's alone and is not
   among them.
@@ -907,8 +914,11 @@ round).
   "Quoted by the coding review, not matched to the file word for word", and the review-scope row ("The coding review's
   own quotations, not matched to the file word for word" where every excerpt is one; R46-LENS-8) - so a PDF stored
   before release 4.6 with such a quote, which records none, or one printed in words a later release rewrites, is
-  earlier and made again; a PDF whose quotes are all cited records none and is judged as before. The page's sentence
-  for an earlier report is unchanged ("made before a later decision or coding review").
+  earlier and made again; a PDF whose quotes are all cited records none and is judged as before. Ruling DA-18: the state
+  names the signed addenda to the dictated note, when there are any, so a report made before one was signed is earlier
+  and made again, with the sentence on it; a document without one is judged as before. The page's sentence for an
+  earlier report is unchanged ("made before a later decision or coding review"), but for a document with a signed
+  addendum, where it reads "made before a later decision, coding review or addendum".
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 
@@ -1024,6 +1034,9 @@ the latest round offers of the answers found only with the answer step on for th
   is printed (the record has none). No vendor or model name, provider, run, usage or log field reaches it: text the
   coding review wrote passes the same filter as the page. Two PDFs of the same saved state read the same but for their
   Prepared line (when, and by whom, each was made) and the PDF's own date.
+- Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, on the first
+  page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027. The codes in this report were
+  made without it." Several are said in one sentence, each day once; no day is named while one of them cannot be told.
 - Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
   order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
   evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked
@@ -1060,7 +1073,9 @@ the latest round offers of the answers found only with the answer step on for th
   specialty, encounter, the two counts, the approval record, the coding review, Prepared, a corrected date of service as
   "Date of service correction", the report format "Excel · cpt-studio-customer-export@3" or "@4", the report
   reference), where the answers this coding review used are, with the PDF's addendum sentence, when it lists any, and a
-  sentence on where the evidence is. Sheet 3, "Approved diagnoses" (release 3): one row per approved diagnosis in the
+  sentence on where the evidence is. The PDF's sentence on a signed addendum (ruling DA-18) has a row of its own here,
+  "Addendum", and opens row 2 of the two sheets that list codes.
+  Sheet 3, "Approved diagnoses" (release 3): one row per approved diagnosis in the
   PDF's order - No. (the number the PDF gives its row and its evidence, on from the codes'), Letter, ICD-10-CM code,
   Official title, Line, ICD-10-CM release, Approved by, Approved at (UTC), Review type, Official list note, Encounter -
   then the PDF's sentence on the order and the pointers (or that the report lists no diagnosis). Every sheet ends with
