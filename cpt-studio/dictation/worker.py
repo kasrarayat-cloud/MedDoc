@@ -404,8 +404,8 @@ def _the_wav(dictation, *, now):
     for segment in segments:  # the WAV's row has committed: only now the segment files go (their rows stay)
         try:
             audio_store.remove_file(dictation, segment.stored_name)
-        except Exception as exc:  # noqa: BLE001 - logged by type; the store's orphan sweep removes it later
-            log.warning('a segment file of dictation %s could not be removed (%s); the orphan sweep removes it',
+        except Exception as exc:  # noqa: BLE001 - logged by type; its row names it still, so no orphan sweep takes it
+            log.warning('a segment file of dictation %s could not be removed (%s): it goes with the dictation\'s audio',
                         dictation.pk, type(exc).__name__)
             continue
         dm.AudioSegment.objects.filter(pk=segment.pk).update(removed_at=now)

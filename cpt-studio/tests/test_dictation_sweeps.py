@@ -24,9 +24,10 @@ from django.db import connection, transaction
 from django.db.utils import ProgrammingError
 from django.test import TestCase, override_settings
 
-from dictation import audio_store, jobs, printzone, sweeps
+from dictation import audio_store, jobs, printzone, sweeps, worker
 from dictation import models as dm
 from studio import models
+from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 
 NOW = datetime(2027, 1, 14, 21, 30, tzinfo=zoneinfo.ZoneInfo('America/Los_Angeles')).astimezone(dt_timezone.utc)
@@ -229,6 +230,18 @@ class OrphanSweepTests(SweepCase):
         self.assertEqual(self.files(dictation), sorted([segment.name, wav.name, young.name]))
         self.assertEqual(outside.read_bytes(), b'never touched')
         self.assertTrue((originals / ('d' * 48 + '.pdf')).exists())  # nothing outside STATE_DIR/dictation
+
+    def test_a_piece_the_worker_could_not_remove_goes_with_its_dictations_audio(self):
+        """As its log line says: the piece's row names it still, so it is no orphan."""
+        dictation, _ = speech.recorded(self.membership, [PCM], store=audio_store, now=NOW, queue=False)
+        with mock.patch.object(audio_store, 'remove_file', side_effect=PermissionError), \
+                self.assertLogs('dictation.worker', 'WARNING') as logged:
+            worker._the_wav(dictation, now=NOW)
+        self.assertIn("(PermissionError): it goes with the dictation's audio", logged.output[0])
+        self.date_files(dictation, NOW - 2 * 3600 * SECOND)
+        self.assertEqual((self.sweep()['orphan_files'], len(self.files(dictation))), (0, 2))  # the piece and the WAV
+        dm.Dictation.objects.filter(pk=dictation.pk).update(signed_at=NOW - 31 * DAY)
+        self.assertEqual((self.sweep()['audio_deleted'], self.files(dictation)), (1, []))
 
     def test_the_folders_of_a_dictation_and_a_practice_with_no_row_are_removed_once_empty(self):
         dictation = ds.dictation(self.membership, state=dm.Dictation.RECORDING, now=NOW)

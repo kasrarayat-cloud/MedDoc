@@ -27,6 +27,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from django.conf import settings
 from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -457,27 +458,46 @@ class LeftAloneTests(StoredCase, TestCase):
         self.act('--write')
         self.assertSealed(made, reads)
 
-    def test_a_practice_without_a_key_keeps_its_plain_files_when_another_key_comes_into_its_place_meanwhile(self):
+    def test_a_key_that_changes_in_the_middle_of_a_run_replaces_no_file_of_a_practice_that_has_none(self):
         """The site's key is asked for when a run begins. Under one that stands there later no practice is made a key: its
         plain files would be gone, and in their place sealed ones that the right key does not open."""
-        first, made = self.practice(), self.practice()
-        reads, plain = self.reads(made), self.stored(made)
+        first, second = self.practice(), self.practice()
+        reads, plain = [self.reads(made) for made in (first, second)], self.stored(second)
         self.turn('on')
-        self.act('--write', '--workspace-id', str(first.ws.pk))
-        right, unopened_keys = os.environ[file_crypto.KEK_NAME], sealing.unopened_keys
+        right, other, step = os.environ[file_crypto.KEK_NAME], kek_text(), sealing._step
 
-        def asked():
-            unopened = unopened_keys()
-            self.kek(kek_text())
-            return unopened
-        with mock.patch.object(sealing, 'unopened_keys', asked):
-            out, refusal = self.refused('--write', '--workspace-id', str(made.ws.pk))
-        self.assertIn('Sealed now: 0 (', out)
-        self.assertEqual(refusal.count('cannot be read or sealed now'), len(KINDS))
-        self.assertEqual((self.stored(made), models.FileKey.objects.count()), (plain, 1))
+        def and_the_key_changes(*args):
+            outcome = step(*args)
+            os.environ[file_crypto.KEK_NAME] = other
+            return outcome
+        with mock.patch.object(sealing, '_step', and_the_key_changes):
+            out, refusal = self.refused('--write')
+        self.assertIn('Sealed now: 1 (originals 1, ', out)
+        left = [pk for made in (first, second) for kind, pk in made.pks.items() if (made, kind) != (first, 'original')]
+        self.assertEqual([str(pk) for pk in left if f'{pk}: cannot be read or sealed now' not in refusal], [])
+        self.assertEqual((self.stored(second), models.FileKey.objects.count()), (plain, 1))
         self.kek(right)
-        self.act('--write', '--workspace-id', str(made.ws.pk))
-        self.assertSealed(made, reads)
+        self.act('--write')
+        for made, read in zip((first, second), reads):
+            self.assertSealed(made, read)
+
+    def test_a_missing_piece_of_a_recording_that_is_whole_is_told_from_a_loss_as_the_manual_says(self):
+        """A worker killed while it removes the pieces it joined leaves a row that names one that is gone."""
+        joined, lost = (self.practice() for _ in range(2))
+        dm.Dictation.objects.filter(pk=lost.dictation.pk).update(wav_name='')  # not joined yet: the piece was all of it
+        for made in (joined, lost):
+            made.paths['segment'].unlink()
+        self.turn('on')
+        for _ in range(2):  # and every run says it again
+            _, refusal = self.refused('--write')
+            self.assertEqual(refusal.count('segment '), 2)
+            self.assertNotIn('recording of dictation', refusal)
+        manual = (Path(settings.BASE_DIR) / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        [question] = re.findall(r'docker exec cpt-studio-db psql [^"]*"(select [^"]*<id>)"', manual)
+        for made, stored in ((joined, True), (lost, False)):
+            with connection.cursor() as cursor:
+                cursor.execute(question.replace('<id>', str(made.pks['segment'])))
+                self.assertEqual(cursor.fetchall(), [(stored,)])
 
     def test_a_copy_that_does_not_read_back_never_takes_the_files_place(self):
         for module, spared in ((storage, KINDS[2:]), (audio_store, KINDS[:3])):

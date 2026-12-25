@@ -2733,6 +2733,20 @@ The steps, in this order:
    release seals it. Nothing is sealed while the pair that serves could not read a
    sealed file, or while an install or a switch-back is in progress: the act
    refuses.
+
+   `segment <id>: missing`, in every run, need not be a loss: a worker killed
+   while it removes the pieces of a recording it has joined and stored leaves a
+   row that names a piece that is gone. Whether the recording is stored:
+
+   ```bash
+   docker exec cpt-studio-db psql -U cptstudio -d cptstudio -XAtc \
+     "select wav_name > '' from dictation_dictation d
+      join dictation_audiosegment s on s.dictation_id = d.id where s.id = <id>"
+   ```
+
+   `t`: it is, and it is whole: a run that reaches its end has read it too, and
+   names one that does not read (`recording of dictation <id>`). The piece's line
+   goes when the dictation's audio is deleted. `f`: the piece is lost.
 7. **Back up the database at once**, and the files volume with it. The
    practices' own keys are made in the database when the first of their files
    is sealed: a database restored from a backup older than they are does not

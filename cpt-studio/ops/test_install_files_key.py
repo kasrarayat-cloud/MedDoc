@@ -1232,7 +1232,7 @@ class ManualTests(unittest.TestCase):
     def test_the_safe_copy_s_check_is_the_receipts_fingerprint_and_shows_nothing_of_the_key(self):
         """The command is run as the manual prints it."""
         section = self.section('The key of the stored files')
-        [_, command, _] = re.findall(r'```bash\n(.*?)```', section, re.DOTALL)
+        [command] = re.findall(r'```bash\n([^`]*sha256sum[^`]*)```', section)
         key, other = os.urandom(32), os.urandom(32)
         with tempfile.TemporaryDirectory() as folder:
             for copy, holds in ((key_line(key), True), (key_line(key).rstrip(), True), (key_line(other), False),
