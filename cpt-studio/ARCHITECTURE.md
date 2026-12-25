@@ -1214,7 +1214,8 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   more than the doctor did: "New patient visit" is a type, and a new and a returning patient are coded differently. So the
   other three are told under such a name that it is no source (`instructions.HEARD`, `HEARD_CHECK`; of a kind the doctor
   chose, nothing): what it says of the patient, the place or the service stands in the document only where the doctor
-  said it, in whatever words, and is named as not said where they did not - but for the place, which the header has.
+  said it, in whatever words, and is named as not said where they did not - but for the place's name, which the header
+  has.
 - *The library* (`dictation/library.py`, `dictation/notetypes/*.json`): for each of 49 specialties the ten documents
   doctors make most, with ten general documents and ten schedules every practice shares - each an outline of what it
   usually holds, its tables' columns included, which the writer leaves out where nothing was said. Any doctor may
