@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock, skipUnless
 
@@ -236,15 +237,16 @@ class MoneyTests(SimpleTestCase):
         self.money = Money()
 
     def ask(self, *answers, step=a.CHECK, room=None, **more):
-        """(the asker, its sender) after ``step`` was asked under ``answers``; ``stopped``: why it ended, or ''."""
-        self.sender, self.stopped = Kept({step: list(answers)}, **more), ''
+        """The asker after ``step`` was asked under ``answers``; ``stopped``: why it ended, or '', and ``said``: in
+        whose words."""
+        self.sender, self.stopped, self.said = Kept({step: list(answers)}, **more), '', ''
         if step in agents.OWN:
             self.sender.step_of = {agents.OWN[step].system: step}
         asker = agents.Asker(self.sender, self.money)
         try:
             self.answer = asker.ask(step, 'What there is to read.', lambda answer: answer, room)
         except agents.Stopped as stopped:
-            self.stopped = stopped.kind
+            self.stopped, self.said = stopped.kind, stopped.said
         return asker
 
     def worst(self, step=a.CHECK):
@@ -292,6 +294,25 @@ class MoneyTests(SimpleTestCase):
         self.ask('No object.', a.NOTHING_WRONG, step=agents.JUDGE)
         first, second = self.sender.read_by(agents.JUDGE)
         self.assertEqual(second, instructions.once_more(first, 'no JSON object ends the answer'))
+
+
+    def test_a_stop_keeps_the_words_the_app_keeps_for_its_operator(self):
+        words = 'invalid_request_error (HTTP 400): no credit'
+        with mock.patch.object(a.Sender, 'refused_count', fable_client.CountRefusal(400, 'an error', '', words),
+                               create=True):
+            self.ask(counted=None)
+        self.assertEqual((self.stopped, self.said, self.sender.sent), ('busy', words, []))
+        self.ask(replace(a.refused(500, 'api_error'), error='api_error (HTTP 500)'))
+        self.assertEqual((self.stopped, self.said), ('failed', 'api_error (HTTP 500)'))
+        self.ask(replace(BUSY, error='overloaded_error (HTTP 529)'), 'No object.')
+        self.assertEqual((self.stopped, self.said), ('unreadable', 'no JSON object ends the answer'))
+        self.money.room = 0
+        self.ask(a.NOTHING_WRONG)
+        self.assertEqual((self.stopped, self.said), ('cap', ''))
+        with self.assertRaises(agents.Stopped) as ended:
+            agents.Asker(None, Money()).transcript(fake.FakeTransport('hold_payment'), audio.wav_of_pcm(bytes(32_000)))
+        self.assertEqual(ended.exception.kind, 'hold')
+        self.assertIn('HTTP 402 (insufficient_credits)', ended.exception.said)
 
 
 @here_only

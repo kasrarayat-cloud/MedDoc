@@ -34,10 +34,11 @@ CAP = 'cap'  # the run's money does not hold the send's worst case
 
 
 class Stopped(Exception):
-    """``step`` ended without an answer: ``kind`` says why (steps.ERRORS, or CAP)."""
+    """``step`` ended without an answer: ``kind`` says why (steps.ERRORS, or CAP), and ``said`` in the words the app
+    keeps for its operator, the vendor's own among them."""
 
-    def __init__(self, step, kind):
-        self.step, self.kind = step, kind
+    def __init__(self, step, kind, said=''):
+        self.step, self.kind, self.said = step, kind, said
         super().__init__(f'{step}: {kind}')
 
 
@@ -60,7 +61,7 @@ class Asker:
     limit (settings.DICTATION_CEILING_USD): the judge and the ear are the test's and count to the run's money alone."""
 
     def __init__(self, sender, money):
-        self.sender, self.money, self.units = sender, money, 0
+        self.sender, self.money, self.units, self.refusal = sender, money, 0, ''
 
     def _paid(self, step, model, worst, send):
         """What ``send`` brings back - (its raw answer, a dictation.jobs.Outcome) - once its worst case is reserved."""
@@ -70,6 +71,7 @@ class Asker:
             raise Stopped(step, CAP)
         started = time.monotonic()
         raw, outcome = send()
+        self.refusal = outcome.error
         known = dictation_jobs.known_units(outcome)
         cost = worst if known is None else known
         self.units += 0 if step in OWN else cost
@@ -85,10 +87,11 @@ class Asker:
                     step, content if again in ('', BUSY) else instructions.once_more(content, again), room))
             except (note.Unreadable, judge.Unreadable) as unreadable:
                 kind, why = UNREADABLE, str(unreadable)
+                self.refusal = why
             except steps.Stopped as stopped:
                 kind = why = stopped.kind
             if again or kind not in steps.ASKED_AGAIN:
-                raise Stopped(step, kind)
+                raise Stopped(step, kind, self.refusal)
             if kind == BUSY:
                 time.sleep(steps.BUSY_SECONDS)
             again = why
@@ -99,6 +102,7 @@ class Asker:
         request = steps.request_of(replace(agent, max_tokens=min(agent.max_tokens, room or agent.max_tokens)), content)
         counted = self.sender.count_input_tokens(request)
         if counted is None:
+            self.refusal = getattr(getattr(self.sender, 'refused_count', None), 'detail', '')
             raise steps.Stopped(BUSY)
 
         def send():
@@ -139,7 +143,7 @@ class Asker:
         _raw, outcome = self._paid(SPEECH, elevenlabs.MODEL,
                                    speech_pricing.worst_case_units(recording.whole_seconds, rate), send)
         if outcome.state != 'succeeded':
-            raise Stopped(SPEECH, outcome.failure_kind)
+            raise Stopped(SPEECH, outcome.failure_kind, outcome.error)
         try:
             return elevenlabs.transcript(outcome.response_bytes, duration_ms=recording.duration_ms).text
         except elevenlabs.Unreadable:

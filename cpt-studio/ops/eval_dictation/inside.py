@@ -123,7 +123,7 @@ def main() -> None:
                 emit('answer', who=who, answer=asker.ask(who, content, read))
         emit('end')
     except agents.Stopped as stopped:
-        emit('stopped', step=stopped.step, kind=stopped.kind)
+        emit('stopped', step=stopped.step, kind=stopped.kind, said=stopped.said)
 
 
 if __name__ == '__main__':

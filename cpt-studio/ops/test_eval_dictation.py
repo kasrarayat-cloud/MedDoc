@@ -47,7 +47,7 @@ if word == 'go\\n':
     say('request', who='judge', text='What the judge would be asked.')
     say('end')
 else:
-    say('stopped', step='write_note', kind='cap')
+    say('stopped', step='write_note', kind='cap', said='')
 '''
 
 
@@ -255,8 +255,9 @@ class ADryRunTests(Folder):
         folder = self.at / 'run'
         status, said = self.main('run', folder, '--dry', '--items', 'letter-01,death-01')
         self.assertEqual(status, 0, said)
-        self.assertRegex(said, r'letter-01 +passed +heard \S+ \| key .+ \| facts (\d+) of \1 \| [\d.]+ s \| \$0\.\d{4}')
-        self.assertIn('2 documents: 2 passed', said)
+        self.assertRegex(
+            said, r'letter-01 +passed +\| heard \S+ \| key .+ \| facts (\d+) of \1 \| [\d.]+ s \| \$0\.\d{4}')
+        self.assertIn('2 of 55 documents: 2 passed', said)  # and says so of the 53 nobody made
         rows = rows_of(folder / 'ledger.jsonl')
         self.assertEqual([row['event'] for row in rows], ['reserve', 'settle'] * 12)
         self.assertEqual([row['step'] for row in rows[:12:2]],
@@ -265,8 +266,9 @@ class ADryRunTests(Folder):
             for words in (*item['dictation'].split('. '), *(one['fact'] for one in item['facts'])):
                 self.assertNotIn(words, said)
         report = (folder / 'report.txt').read_text()
-        for words in ('answers: scripted: nothing was sent', 'write_note: claude-opus-5-6, effort high', 'tree: ',
-                      'judge: claude-opus-5-6', 'dictation-agents@1', judge.VERSION, '2 documents: 2 passed'):
+        for words in ('answers: scripted: nothing was sent', 'kind of document: heard', 'tree: ',
+                      'image: none: on this host', 'write_note: claude-opus-5-6, effort high',
+                      'judge: claude-opus-5-6', 'dictation-agents@1', judge.VERSION, '2 of 55 documents: 2 passed'):
             self.assertIn(words, report)
         self.assertEqual([row['unit'] for row in items.read(folder / 'report.json')['documents']],
                          ['death-01', 'letter-01'])
@@ -309,15 +311,17 @@ class ADryRunTests(Folder):
         status, said = self.main('run', self.at / 'run', '--dry', *cases)
         self.assertEqual((status, 'planted mistakes caught: 4 of 4' in said), (0, True), said)
         folder = self.at / 'by hand'
-        self.main('run', folder, '--judge-by-hand', *cases)  # nothing is sent: it asks for no ledger and no image
+        said = self.main('run', folder, '--judge-by-hand', *cases)[1]  # it asks for no ledger and no image
+        self.assertIn('answers: none: nothing was sent', said)
+        self.assertIn('kind of document: given', (folder / 'report.txt').read_text())
         item = items.read(items.PLANTED / 'knees-short.json')['item']
         names = cases[2].split(',')
         clean, planted = (set((folder / f'{name}.judge.txt').read_text().splitlines()) for name in names)
         self.assertGreaterEqual(min(len(clean - planted), len(planted - clean)), 3)  # its mistakes stand in it
         (self.at / 'answers').write_text(json.dumps(dict.fromkeys(names, answer_of(item))))
         status, said = self.main('count', folder, '--answers', self.at / 'answers')
-        self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said, '1 not passed, 1 passed' in said),
-                         (1, True, True), said)
+        self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said), (1, True), said)
+        self.assertIn('2 of 18 documents: 1 not passed, 1 passed', said)
 
     def test_a_dictation_that_is_heard(self):
         tone = array('h', (round(9000 * math.sin(at / 9)) for at in range(8000))).tobytes()
@@ -343,7 +347,7 @@ class ADryRunTests(Folder):
                                       env=env).stdout
                 rows = [json.loads(row) for row in said.splitlines()]
                 self.assertEqual([row['event'] for row in rows], ['about', 'reserve', 'stopped'])
-                self.assertEqual((rows[2]['step'], rows[2]['kind']), ('pick_type', 'cap'))
+                self.assertEqual(rows[2], {'event': 'stopped', 'step': 'pick_type', 'kind': 'cap', 'said': ''})
 
 
 class ARunThatSendsTests(Folder):
@@ -357,7 +361,7 @@ class ARunThatSendsTests(Folder):
                                                          ledger=str(self.ledger)))
         (self.bin / 'docker').chmod(0o755)
         self.enterContext(mock.patch.dict(os.environ, {'PATH': f"{self.bin}:{os.environ['PATH']}"}))
-        self.enterContext(mock.patch.object(run, 'about_run', return_value={'answers': 'sent', 'tree': 'a tree'}))
+        self.enterContext(mock.patch.object(run, 'about_run', return_value={'answers': 'sent', 'in all': 55}))
 
     def go(self, *words, cap='10', name='letter-01'):
         return self.main('run', self.at / 'run', '--ledger', self.ledger, '--cap', cap, '--image', IMAGE,
@@ -416,21 +420,25 @@ class ARunThatSendsTests(Folder):
             run.keep(folder / f'{unit}.judge.json', answer)
             run.keep(folder / f'{unit}.json', {
                 'item': job['item'], 'planted': None, 'at': run.now(), 'transcript': '', 'document': None, 'sends': [],
-                'stopped': {'step': 'check_note', 'kind': 'unknown'} if unit == 'eyes-01' else None})
+                'stopped': {'step': 'check_note', 'kind': 'unknown', 'said': 'the words of the API'}
+                if unit == 'eyes-01' else None})
         four = 'letter-01,death-01,eyes-01,echo-01'
         with mock.patch.object(run, 'make', side_effect=make):
             self.assertEqual(self.go(name=four)[0], 1)
             self.assertEqual(made, ['letter-01', 'death-01'])
             status, said = self.go('--go-on', name=four)
         self.assertEqual((status, made), (1, four.split(',')[:3]))  # nothing goes past a send of unknown outcome
-        self.assertIn('3 documents: 1 not passed, 1 passed, 1 stopped', said)
+        self.assertIn('3 of 55 documents: 1 not passed, 1 passed, 1 stopped', said)
         self.assertIn('held against them: 1 claims that stand', said)
+        self.assertNotIn('the words of the API', said)
+        self.assertIn('    why: the words of the API\n', (self.at / 'run' / 'report.txt').read_text())
 
     def test_a_container_that_does_not_start_is_a_stop(self):
         (self.bin / 'docker').write_text('#!/bin/sh\necho no such image >&2\nexit 125\n')
         status, said = self.go('--go-on', name='letter-01,eyes-01')
         self.assertEqual((status, 'stopped: inside.py died' in said, 'eyes-01' in said), (1, True, False), said)
         self.assertIn('no such image', (self.at / 'run' / 'letter-01.err').read_text())
+        self.assertIn('letter-01.err', (self.at / 'run' / 'report.txt').read_text())
 
 
 class TheVoiceTests(Folder):

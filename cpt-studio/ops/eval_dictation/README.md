@@ -53,8 +53,8 @@ and count them:
 $run count ~/eval/set --answers answers.json
 ```
 
-They are read as strictly as the judge's own. With `--planted --judge-by-hand` nothing is sent at all, so it needs no
-ledger, no cap and no image.
+They are read as strictly as the judge's own. With `--planted --judge-by-hand` nothing is sent at all: like a dry run it
+needs no ledger, no cap and no image, but a Python that has the app's libraries.
 
 **Voices.** `--voice FOLDER` takes recordings, `<name>.wav` at 16 kHz, one channel, 16 bits. Each goes through the app's
 speech engine, and the agents get its transcript in place of the words. `--noise` puts the recording into a small room
@@ -63,6 +63,7 @@ something else. To measure the engine take a person's voice, or a vendor's (abou
 makes one). A computer's voice made on this host costs nothing and is good for trying the road:
 
 ```bash
+mkdir -p ~/eval/voices
 for f in cpt-studio/ops/eval_dictation/set/*.json; do
   jq -r .dictation "$f" | espeak-ng -v en-us -s 150 --stdout |
     ffmpeg -v error -y -i - -ar 16000 -ac 1 -c:a pcm_s16le ~/eval/voices/"$(jq -r .id "$f")".wav

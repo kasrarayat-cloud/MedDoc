@@ -104,7 +104,7 @@ def make(folder, unit, job, args, ledger, meta) -> None:
         path.unlink()
     started, name = now(), ''
     record = {'item': job['item'], 'planted': job['planted'], 'at': started, 'sends': [], 'transcript': '',
-              'document': None, 'stopped': {'step': 'inside.py', 'kind': 'died'}}
+              'document': None, 'stopped': {'step': 'inside.py', 'kind': 'died', 'said': f'it wrote {unit}.err'}}
     if args.here:
         argv = [sys.executable, '-I', '-B', str(TREE / 'ops' / 'eval_dictation' / 'inside.py')]
         env = {'PATH': os.environ['PATH'], 'CPT_STUDIO_SECRET_KEY': 'not-a-secret'}
@@ -176,6 +176,7 @@ def counted(folder, unit) -> dict:
                        for number, one in enumerate(otherwise, 1)}
     if record['stopped'] and record['stopped']['step'] not in answers:  # what an agent did not answer, a hand may have
         row['state'] = f"stopped: {record['stopped']['step']} {record['stopped']['kind']}"
+        row['why'] |= {'why': record['stopped']['said']} if record['stopped']['said'] else {}
     if row['state'] or 'judge' not in answers:
         return {**row, 'state': row['state'] or 'to be judged'}
     made, held = answers['judge'], judge.against(answers['judge'])
@@ -218,7 +219,7 @@ def line(row) -> str:
     if 'otherwise' in row:
         kinds = ', '.join(f'{count} {kind}' for kind, count in sorted(row['otherwise'].items()))
         found.append(f"heard otherwise: {kinds or 'nothing'}")
-    return (f"{row['unit']:<36} {row['state']:<12} heard {row['heard'] or '-'} | key {', '.join(row['key'])} | "
+    return (f"{row['unit']:<36} {row['state']:<12} | heard {row['heard'] or '-'} | key {', '.join(row['key'])} | "
             f"{'; '.join(found) or '-'} | {row['seconds']} s | ${Decimal(row['cost']):.4f}")
 
 
@@ -232,7 +233,8 @@ def report(folder, ledger=None) -> list:
     answered = sum((row['answered'] for row in rows), Counter())
     planted, right, facts = (sum(numbers) for numbers in zip(
         (0, 0, 0), *((row.get('planted', 0), *row['facts']) for row in rows)))
-    totals = [f"{len(rows)} documents: {', '.join(f'{count} {state}' for state, count in sorted(states.items()))}",
+    totals = [f"{len(rows)} of {meta['in all']} documents: "
+              + ', '.join(f'{count} {state}' for state, count in sorted(states.items())),
               f"planted mistakes caught: {planted - sum(len(row['missed']) for row in rows)} of {planted}" if planted
               else f'facts right: {right} of {facts}',
               f"held against them: {', '.join(f'{held[one]} {HELD[one]}' for one in HELD if held[one]) or 'nothing'}",
@@ -264,16 +266,17 @@ def outside(path) -> Path:
     return path
 
 
-def units(args) -> dict:
-    """{name: (its item, its planted case or None)} of what the run holds, in order."""
+def units(planted, wanted='') -> dict:
+    """{name: (its item, its planted case or None)} of the set or of the ``planted`` documents, in order; of the
+    ``wanted`` alone where some are named."""
     the_set = {one['id']: one for one in (items.read(path) for path in sorted(items.SET.glob('*.json')))}
     found = {name: (one, None) for name, one in the_set.items()}
-    if args.planted:
+    if planted:
         found = {f"{one['id']}.{case['id']}": (
             one['item'] if isinstance(one['item'], dict) else the_set[one['item']],
             {**{part: one[part] for part in ('type', 'document', 'not_said')}, 'mistakes': case['mistakes']})
             for one in (items.read(path) for path in sorted(items.PLANTED.glob('*.json'))) for case in one['cases']}
-    wanted = args.items.split(',') if args.items else list(found)
+    wanted = wanted.split(',') if wanted else list(found)
     if set(wanted) - set(found):
         raise SystemExit(f"Not in the set: {', '.join(sorted(set(wanted) - set(found)))}.")
     return {name: found[name] for name in wanted}
@@ -283,10 +286,13 @@ def about_run(args) -> dict:
     """What the figures of the run hold for, beside its agents (agents.about)."""
     sha, changed = (subprocess.run(['git', '-C', str(TREE), *words], capture_output=True, text=True).stdout.strip()
                     for words in (('rev-parse', 'HEAD'), ('status', '--porcelain', '--', '.')))
-    return {'answers': 'scripted: nothing was sent and no figure is real' if args.dry else 'sent',
+    return {'answers': 'scripted: nothing was sent and no figure is real' if args.dry
+            else 'none: nothing was sent' if args.here else 'sent',
             'judged': 'by hand' if args.by_hand else 'by the judge',
             'documents': 'with planted mistakes' if args.planted else 'written by the agents',
-            'kind of document': "the key's, as if the doctor had chosen it" if args.chosen else 'heard',
+            'in all': len(units(args.planted)),
+            'kind of document': 'given' if args.planted
+            else "the key's, as if the doctor had chosen it" if args.chosen else 'heard',
             'voice': 'none: the words themselves' if not args.voice else 'in a room' if args.noise else 'as recorded',
             'image': 'none: on this host' if args.here else args.image,
             'tree': (sha or 'unknown') + (' with changes' if changed else '')}
@@ -299,7 +305,7 @@ def run(args) -> int:
     args.here = args.dry or args.planted and args.by_hand  # nothing is sent: no container, no key, no money
     if not args.here and not (args.ledger and args.cap and args.image):
         raise SystemExit('A run that sends needs --ledger, --cap and --image.')
-    folder, wanted, meta = outside(args.folder), units(args), about_run(args)
+    folder, wanted, meta = outside(args.folder), units(args.planted, args.items), about_run(args)
     recordings = {unit: Path(args.voice) / f'{unit}.wav' for unit in wanted} if args.voice else {}
     missing = [unit for unit, path in recordings.items() if not path.is_file()]
     if missing:
