@@ -282,8 +282,9 @@
     },
     {
       "name": "practice_details_set", "method": "POST", "path": "/api/dictation-practice-details", "view": "dictation.letterhead.practice_details", "owner": "L", "contract": true,
+      "about": "answers as practice_details does, with what is in force now, and whether this changed it",
       "request": {"content_type": "application/json", "keys": {"address": "string or null: at most three lines", "phone": "string or null", "fax": "string or null: '' prints nothing, null leaves what is in force by then, as of the others; no other key"}},
-      "answer": {"status": [200], "keys": {"changed": "boolean"}},
+      "answer": {"status": [200], "keys": {"letterhead": {"ref": "letterhead"}, "address": "string", "phone": "string", "fax": "string", "may_change": "boolean", "changed": "boolean"}},
       "refused": "400 with the shape sentence for any other body; 400 {error, details: {refusal: not_printable, fields: {<key>: its sentence}}} for a line that could not print exactly as typed, white space at its ends aside, an empty line inside the address, a line over 80 characters or an address over three lines; 403 {error, details: {refusal: owners_only}} for a member who is no owner",
       "writes": "one PracticeDetails row and AuditEvent dictation.practice_details_set {practice_details}; nothing (changed false) for what is in force already"
     },

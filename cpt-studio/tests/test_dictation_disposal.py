@@ -345,6 +345,25 @@ class AddendumTests(DisposalCase):
             self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
             self.assertEqual(self.kept([first, added]), left)
 
+    def test_a_file_the_orphan_sweep_took_first_is_gone_and_no_failure(self):
+        """Once the rows are gone a sweep may take the files before the disposal does."""
+        first, encounter = self.signed(document=True)
+        remove = disposal._remove_files
+
+        def swept(scope, outcome):
+            for path in self.folder(first).iterdir():
+                path.unlink()
+            return remove(scope, outcome)
+
+        with mock.patch.object(disposal, '_remove_files', side_effect=swept):
+            _plan, event, _ = self.dispose_document(encounter)
+        self.assertEqual((event.stage, event.files['deleted'], event.files['remaining']), (models.DisposalEvent.COMPLETED, 0, 0),
+                         disposal.certificate(event))
+        name = f'{"a" * 48}.wav'  # and what stands there and is no stored file is left, as ever
+        (self.folder(first) / name).mkdir(parents=True)
+        with self.assertRaises(disposal.storage.StoreRefused):
+            disposal._delete_disk_file(f'dictation/{self.ws.pk}/{first.pk}/{name}')
+
     def test_a_practice_takes_an_addendum_an_earlier_release_coded_along(self):
         (first, _), (added, _) = self.signed(document=True), self.signed(document=True)
         dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
@@ -465,3 +484,39 @@ class ReplayTests(DisposalCase):
         for name in (dm.PrintName, dm.PracticeDetails):
             self.assertFalse(name.objects.filter(membership__workspace=self.ws).exists())
         self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())
+
+    def restored(self, encounter):
+        """What a backup older than its disposal brings back of a document that was dictated: its dictation."""
+        dictation = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
+        self.files_for(dictation, signed=True)
+        models.Encounter._base_manager.filter(pk=encounter.pk).update(destroyed_at=None, title='ZZ restored', state='ready')
+        encounter = models.Encounter._base_manager.get(pk=encounter.pk)
+        revision = f.paste(encounter, self.membership.user, text=dictation.signature.text)
+        dm.DictationLink.objects.create(dictation=dictation, signature=dictation.signature, revision=revision,
+                                        text_sha256=dictation.signature.text_sha256)
+        return dictation
+
+    def test_a_replay_goes_on_over_an_addendum_that_an_earlier_entry_destroys(self):
+        """A document whose addendum an earlier release coded is disposed of after that one, and a replay after a restore
+        does both again in that order; where the ledger holds no disposal of the addendum it refuses, as ever."""
+        (first, encounter), (added, coded) = self.signed(document=True), self.signed(document=True)
+        dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
+        for document in (coded, encounter):
+            self.dispose_document(document)
+        ledger = disposal.ledger_lines()
+
+        def replayed(lines):
+            again = [self.restored(encounter), self.restored(coded)]
+            dm.Dictation.objects.filter(pk=again[1].pk).update(adds_to=again[0])
+            return again, disposal.replay(lines, execute_it=True, by='Synthetic Operator', approved_by='Synthetic Approver',
+                                          authorization_ref=LAYERS)
+
+        again, report = replayed(ledger)
+        self.assertEqual((report['stopped'], [item['status'] for item in report['items']]),
+                         (None, [models.DisposalEvent.COMPLETED] * 2), json.dumps(report, default=str)[:2000])
+        self.assertFalse(dm.Dictation.objects.filter(pk__in=[one.pk for one in again]).exists())
+        alone = [line for line in ledger if str(coded.pk) not in line]
+        self.assertNotEqual(len(alone), len(ledger))
+        with self.assertRaises(disposal.Refused) as refused:
+            replayed(alone)
+        self.assertIn(f'({coded.pk}): dispose of that one first.', ' '.join(refused.exception.reasons))

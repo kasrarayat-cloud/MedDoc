@@ -1232,11 +1232,11 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   are WebAuthn keys of the doctors' own host (`settings.SIGNING_RP_ID`), kept beside the console's and checked by the
   same code (`studio/second_factor.py`): none opens the console, and none of the console's signs a document.
 - *What prints under the practice's name* (`dictation/letterhead.py`): its address, phone and fax, on page 1 of a signed
-  document's two files. An owner of the account sets them, and a Save changes only what they typed; each change is a new
-  `PracticeDetails` row, the latest is in force, and a signature keeps which row it printed, so a document already signed
-  stays as it is. The review draws them,
-  and the sha256 a Sign names covers them: a letterhead that changed since is read before anything is signed. The signed
-  text holds none of it.
+  document's two files. An owner of the account sets them. A Save changes only what they typed, whatever another window set
+  since, and answers with what is in force; each change is a new `PracticeDetails` row, the latest is in force, and a
+  signature keeps which row it printed, so a document already signed stays as it is. The review draws them, and the
+  sha256 a Sign names covers them: a letterhead that changed since is read before anything is signed. The signed text
+  holds none of it.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
   exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -

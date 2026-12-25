@@ -98,6 +98,7 @@ import json
 import logging
 import os
 import re
+import stat
 import threading
 import time
 import unicodedata
@@ -855,12 +856,13 @@ def own_file(workspace_id, name) -> bool:
 
 
 def _delete_disk_file(name) -> bool:
-    """Remove the file ``name`` names (storage.delete_stored for an original): True when one was removed."""
+    """Remove the file ``name`` names, as storage.delete_stored does an original: True when one was removed, False when none
+    was there (once its row is gone the orphan sweep may take it first)."""
     if not is_dictation_file(name):
         return storage.delete_stored(name)
     path = disk_path(name)
     try:
-        if not os.path.isfile(path) or os.path.islink(path):
+        if not stat.S_ISREG(os.lstat(path).st_mode):
             raise storage.StoreRefused('not a stored file')
         os.unlink(path)
     except FileNotFoundError:
@@ -1013,9 +1015,10 @@ def coded_addenda(scope) -> list:
                 .order_by('revision__encounter').values_list('revision__encounter', flat=True))
 
 
-def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> list:
+def refusals(scope, names=None, *, holds_only=False, closed_required=True, going=()) -> list:
     """Every reason ``scope`` cannot be destroyed now (the install check and the plan's age are the caller's).
-    ``closed_required`` False: a replay's check before it starts, whose destruction closes the practice itself."""
+    ``closed_required`` False: a replay's check before it starts, whose destruction closes the practice itself.
+    ``going``: the documents that same replay destroys before this scope."""
     reasons = []
     if legal_hold.is_held(scope.workspace_id):
         reasons.append('The practice is under a legal hold: nothing of it is destroyed until the hold is released '
@@ -1026,7 +1029,7 @@ def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> li
                        'that.')
     reasons += open_work(scope, holds_only=holds_only)
     reasons += [f'An addendum to this document was coded as a document of its own ({pk}): dispose of that one first.'
-                for pk in coded_addenda(scope)]
+                for pk in coded_addenda(scope) if pk not in going]
     for table, column, count in outside_references(scope):
         reasons.append(f'{count} row(s) of {table} outside the scope refer to it through {column}.')
     if names is not None and files_named_outside(scope, names):
@@ -1990,17 +1993,18 @@ def replay(lines, *, execute_it=False, by='', approved_by='', authorization_ref=
     missing = sum(not DisposalEvent.objects.filter(pk=entry['id']).exists() for entry in entries)
     if not execute_it:
         return {'ledger_rows_missing': missing, 'items': items, 'stopped': None}
-    reasons = []  # every entry's refusals first: a replay refuses having changed nothing, or it goes on
+    reasons, going = [], set()  # every entry's refusals first: a replay refuses having changed nothing, or it goes on
     for item in items:
         if not item['needed']:
             continue
         try:
             names = scope_files(item['scope'])
             manifest(names)  # a file that cannot be read refuses here, before any entry is destroyed
-            found = refusals(item['scope'], names, holds_only=True, closed_required=False)
+            found = refusals(item['scope'], names, holds_only=True, closed_required=False, going=going)
         except Refused as exc:
             found = exc.reasons
         reasons += [f'Ledger entry {item["entry"]}: {reason}' for reason in found]
+        going.update(item['scope'].encounter_ids)
     if reasons:
         raise Refused(*reasons)
     with transaction.atomic():

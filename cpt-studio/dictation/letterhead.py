@@ -3,7 +3,8 @@ then on (models.PracticeDetails; as render.note_document.details_lines says). Be
 
     practice_details  GET   {letterhead: {practice, lines}, address, phone, fax, may_change}  for whoever dictates here
                       POST  {address, phone, fax}  sets them, an owner's alone; '' prints nothing, and null leaves
-                            what is in force by then: a box they did not touch may hold what another window changed since
+                            what is in force by then: a box they did not touch may hold what another window changed since.
+                            Its answer is the GET's, what is in force now, and whether this changed it
 
 A line that could not print exactly as it was typed (note_document's rule for every printed line) is refused in words,
 at its field; nothing is changed but white space at a line's ends (and a letter typed as itself and its accent is kept
@@ -61,13 +62,14 @@ def practice_details(request):
     """GET and POST /api/dictation-practice-details (the module)."""
     membership = request.dictation_membership
     may_change = membership.role == Membership.OWNER
+    changed = {}
     if request.method == 'POST':
         if not may_change:
             raise house_api.ApiError(403, OWNERS_ONLY, refusal='owners_only')
-        return JsonResponse({'changed': _set(request, membership)})
+        changed = {'changed': _set(request, membership)}
     row = compose.practice_details(membership.workspace_id)
     return JsonResponse({'letterhead': compose.letterhead(membership.workspace, row), 'may_change': may_change,
-                         **{name: getattr(row, name, '') for name in FIELDS}})
+                         **{name: getattr(row, name, '') for name in FIELDS}, **changed})
 
 
 def _set(request, membership) -> bool:
