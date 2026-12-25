@@ -2940,8 +2940,10 @@ ctx=$(mktemp -d) && git archive HEAD cpt-studio | tar -x -C "$ctx" \
   && docker build -f "$ctx/cpt-studio/deploy/Dockerfile" -t cpt-studio:dev-build "$ctx/cpt-studio"
 ```
 
-The Django suite inside the image needs a disposable PostgreSQL:
-`docker run --rm --network host --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env-file <0600 file with CPT_STUDIO_SECRET_KEY and CPT_STUDIO_DB_PASSWORD> -e CPT_STUDIO_DB_HOST=127.0.0.1 -e CPT_STUDIO_DB_PORT=<port> -e CPT_STUDIO_TEST_DB_SUFFIX=<unique> -e CPT_STUDIO_STATE_DIR=/tmp/state cpt-studio:dev-build manage test tests --noinput`.
+The Django suite inside the image needs a disposable PostgreSQL, and a made-up
+key for the files it stores (`CPT_STUDIO_FILES_KEK`, 32 random bytes in base64,
+made for that run: never a site's own key):
+`docker run --rm --network host --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env-file <0600 file with CPT_STUDIO_SECRET_KEY, CPT_STUDIO_DB_PASSWORD and CPT_STUDIO_FILES_KEK> -e CPT_STUDIO_DB_HOST=127.0.0.1 -e CPT_STUDIO_DB_PORT=<port> -e CPT_STUDIO_TEST_DB_SUFFIX=<unique> -e CPT_STUDIO_STATE_DIR=/tmp/state cpt-studio:dev-build manage test tests --noinput`.
 `exec` on `/tmp` is for the tests only (a test may run a stand-in executable
 from a temporary directory). The installed containers keep `/tmp` `noexec`;
 LibreOffice runs from `/usr/bin` and `/usr/lib/libreoffice`.
