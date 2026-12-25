@@ -146,7 +146,6 @@ const SCENARIOS = {
     const form = { button: (await phone.innerText('#talk')).trim(), small: await smallBoxes(phone), wide: await tooWide(phone) };
     // (one screen, never the whole page: Chromium forgets the finger after a picture of that)
     if (INPUT.shots) await phone.screenshot({ path: path.join(INPUT.shots, 'phone_form.png') });
-    await phone.waitForTimeout(1000);
     await fingerHold(phone, 3000);
     await phone.waitForTimeout(800);
     const clock = await phone.innerText('#clock');
@@ -161,7 +160,6 @@ const SCENARIOS = {
     await held;
     await phone.waitForFunction(() => window.given.length === 2);
     await phone.waitForSelector('#talk:not([disabled])');
-    await phone.waitForTimeout(1000);
     await fingerHold(phone, 2000);
     await phone.waitForTimeout(800);
     await Promise.all([phone.waitForResponse(response => response.url().endsWith('/finish') && response.status() === 200), phone.tap('#finishButton')]);

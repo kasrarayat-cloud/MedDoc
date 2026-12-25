@@ -90,10 +90,13 @@ const DISCARD_COVERED_TEXT = 'The sign-out warning cancelled your Discard, so no
 const CLICK_THROUGH_MS = 700;
 // a microphone lost this soon after it was given is not asked for again by itself: the doctor presses for it
 const MIC_BRIEF_MS = 3000;
+const SOUND_WAIT_MS = 10000;  // a microphone given that gives no sound: said after this long
+const SILENT_SAMPLES = 3 * OUTPUT_RATE;  // zeros alone for this long in a held take: a room is never that quiet
 const CANNOT_RECORD_TEXT = 'This browser cannot record here. Use a current Chrome, Edge, Firefox or Safari.';
 const MIC_REFUSED_TEXT = 'The microphone could not be used. Allow it for this site in the browser, then try again.';
 const MIC_LOST_TEXT = 'The microphone stopped: unplugged, muted or taken by a call. What you said before that is kept. Say your last sentence again.';
 const MIC_MUTED_TEXT = 'Your microphone is muted. Turn it on, then press again.';
+const MIC_SILENT_TEXT = 'No sound comes from your microphone. Check it and the sound settings, then try again.';
 const OFFLINE_TEXT = 'The server could not be reached. Check the connection and try again.';
 const OUTDATED_TEXT = 'Dictation Studio was updated. Reload this page to continue.';
 const SIGNED_OUT_TEXT = 'Your session has ended. Sign in again.';
@@ -915,8 +918,10 @@ class Recorder {
     this.wiped = false;
     this.ended = false;
     this.behind = false;  // FAIL-2: a segment could not be sent, or a second one was sealed before the first was stored
-    this.lost = false;  // the device took the microphone back: unplugged, muted, a call
-    this.brief = false;  // ... as soon as it was given (MIC_BRIEF_MS)
+    this.lost = '';  // why the microphone is gone, as the doctor is told: the device took it back, or it gave no sound
+    this.brief = false;  // ... as soon as it was given (MIC_BRIEF_MS), or before its first sound
+    this.zeros = 0;  // how many of the last samples a take kept were zeros alone
+    this.hushed = false;  // ... and the doctor told so
   }
 
   get offset() {
@@ -972,28 +977,32 @@ class Recorder {
     this.node = node;
     this.source = source;
     this.sink = sink;
-    if (context.state === 'suspended' && typeof context.resume === 'function') await context.resume();
+    // not waited for: a browser with nothing to play sound on never answers it
+    if (context.state === 'suspended' && typeof context.resume === 'function') Promise.resolve(context.resume()).catch(() => {});
+    // the button opens with the first whole ring of sound (`ready`), never with the microphone alone: a device may take
+    // a second to give any, and what is said before it is in no take. So a shorter pre-roll is always a seam
+    // (storedTakes)
     this.armed = true;
     this.watch(context);
-    // a dictation that already holds audio waits for a full ring before its first press, so a short pre-roll there is
-    // always a seam (storedTakes)
-    this.ready = this.segmenter.offset === 0;
     this.onChange();
     return true;
   }
 
-  // The microphone gone while this recorder listens is noticed at once: nobody dictates into nothing.
+  // The microphone gone while this recorder listens is noticed at once, and one that gives no sound soon: nobody
+  // dictates into nothing.
   watch(context) {
     const since = env.now();
-    const lost = () => {
+    const lost = words => {
       if (this.context !== context || this.lost || this.stopped) return;  // its own end is no loss
-      this.lost = true;
-      this.brief = env.now() - since < MIC_BRIEF_MS;
+      this.lost = words;
+      this.brief = !this.ready || env.now() - since < MIC_BRIEF_MS;
       this.onChange();
     };
-    for (const track of this.tracks) for (const type of ['ended', 'mute']) track.addEventListener?.(type, lost);
-    context.addEventListener?.('statechange', () => { if (context.state !== 'running') lost(); });
-    if (this.tracks.some(track => track.readyState === 'ended')) lost();
+    const gone = () => lost(MIC_LOST_TEXT);
+    for (const track of this.tracks) for (const type of ['ended', 'mute']) track.addEventListener?.(type, gone);
+    context.addEventListener?.('statechange', () => { if (context.state !== 'running') gone(); });
+    if (this.tracks.some(track => track.readyState === 'ended')) gone();
+    env.setTimeout(() => { if (!this.ready) lost(MIC_SILENT_TEXT); }, SOUND_WAIT_MS);
   }
 
   get muted() {
@@ -1007,6 +1016,7 @@ class Recorder {
       return;
     }
     if (audio && audio.length) {
+      this.zeros = audio.every(sample => sample === 0) ? this.zeros + audio.length : 0;
       this.segmenter.append(audio);
       audio.fill(0);
     }
@@ -2183,7 +2193,7 @@ const page = {
 
 function newForm(detail = null, first = null) {
   return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', first,
-    starting: null, startBody: null, discarded: false, noMic: false, recorders: new Set() };
+    starting: null, startBody: null, discarded: false, noMic: '', recorders: new Set() };
 }
 
 function readShell(dataset) {
@@ -2669,9 +2679,9 @@ function recorderChanged(recorder) {
   if (recorder.failed) showError('dictateError', recorder.failed.message);
   else if (recorder.lost) {
     // what was said before is kept and sent; the pause's end asks for the microphone again
-    showError('dictateError', MIC_LOST_TEXT);
-    announce(MIC_LOST_TEXT);
-    if (recorder.form) recorder.form.noMic = recorder.brief;
+    showError('dictateError', recorder.lost);
+    announce(recorder.lost);
+    if (recorder.form) recorder.form.noMic = recorder.brief ? recorder.lost : '';
     if (!recorder.pausing && !recorder.ended) pauseRecording('lost');
   } else if (recorder.behind) {
     // a segment could not be sent (or the connection cannot keep up): the recording stops now and what was recorded
@@ -2680,6 +2690,15 @@ function recorderChanged(recorder) {
     showError('dictateError', UNSENT_TEXT);
     announce(UNSENT_TEXT);
     if (!recorder.pausing && !recorder.ended) pauseRecording('unsent');
+  } else if (recorder.zeros >= SILENT_SAMPLES && !recorder.hushed) {
+    recorder.hushed = true;
+    showError('dictateError', MIC_SILENT_TEXT);
+    announce(MIC_SILENT_TEXT);
+  } else if (recorder.hushed && !recorder.zeros) {  // it is heard again: the box keeps what else it says by then
+    recorder.hushed = false;
+    const box = $('#dictateError');
+    const words = text(box?.textContent).replace(MIC_SILENT_TEXT, '').trim();
+    if (box) Object.assign(box, { textContent: words, hidden: !words });
   }
 }
 
@@ -2732,7 +2751,7 @@ async function maybeArm() {
   if (!form || form.discarded || form.refused || form.finishing || finishingOf(form) || refusalOf(form)) return;
   if (page.recorder && (page.recorder.armed || page.recorder.arming)) return;
   if (form.noMic) {
-    micRefused(MIC_LOST_TEXT);
+    micRefused(form.noMic);
     return;
   }
   if (pauseInFlight(form)) return;  // its pause arms the next one when it has sent
@@ -2781,7 +2800,7 @@ function micRefused(words) {
 }
 
 function micAgain() {
-  if (page.form) page.form.noMic = false;
+  if (page.form) page.form.noMic = '';
   maybeArm();
 }
 
@@ -4268,7 +4287,7 @@ function boot() {
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     CLIENT_HEADER, CLIENT_VERSION, POLL_HEADER, ACTIVITY_URL, ACTIVITY_EVERY_MS, ACTIVITY_INPUTS, SESSION_CHANNEL,
-    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, MIC_LOST_TEXT, MIC_MUTED_TEXT,
+    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, MIC_LOST_TEXT, MIC_MUTED_TEXT, MIC_SILENT_TEXT,
     SYNTHETIC_TEXT, CAP_TEXT, env, idle, page, escapeHtml, pageSession, armFromPage, shareSession,
     receiveSession, openSessionChannel, adoptDeadline, applySessionAnswer, sendActivity, checkSession, noteInput, holdPings,
     scheduleIdle, showIdleWarning, hideIdleWarning, leaveSignedOut, sessionEnded, signOutIdle, goToLogin, goToAccount,

@@ -155,8 +155,8 @@
             this.ringAt = (this.ringAt + 1) % this.ring.length;
             if (this.ringFill < this.ring.length) this.ringFill += 1;
           }
-          // the first time the ring holds a whole pre-roll after arming: a dictation that already holds audio waits for
-          // this before its first press, so its shortened pre-rolls are always seams
+          // the first time the ring holds a whole pre-roll after arming: the page opens its button with it, so a
+          // shortened pre-roll is always a seam
           if (!this.ringFull && this.ringFill >= this.ring.length) {
             this.ringFull = true;
             this.events.push({ type: 'ring-full' });

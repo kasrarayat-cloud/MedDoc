@@ -125,4 +125,5 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   said where it is announced: a real phone's call or lock in mid-sentence, and an iPhone's own microphone and passkey sheet. A microphone
   that goes while the doctor speaks ends the take where it was. What was said is kept and sent, the page says it at once and asks for the
   microphone again; one that is gone again within seconds, or that the browser does not give, waits for the doctor's press. A press on a
-  muted microphone records nothing and says why. Nobody dictates into nothing.
+  muted microphone records nothing and says why. The button opens only once the first sound has come: until then a microphone that starts
+  slowly would lose what is said into it. One that gives no sound is said to be silent. Nobody dictates into nothing.
