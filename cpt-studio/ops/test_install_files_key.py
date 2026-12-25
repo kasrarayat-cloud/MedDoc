@@ -783,6 +783,44 @@ class SwitchTests(TemporaryDirectoryTest):
                                  dict.fromkeys(('web', 'worker'), 2 if files_key else 0))
                 self.assertEqual(details.get('files_key'), files_key or None)
 
+    def test_a_release_that_seals_goes_over_a_pair_that_was_started_with_the_key_and_back(self):
+        """The pair that serves is told by the binds an earlier release really started it with."""
+        def binds(argv):
+            told = [dict(part.partition('=')[::2] for part in mount.split(',')) for mount in flags(argv, '--mount')]
+            return [{'Type': 'bind', 'Source': each['src'], 'Destination': each['dst'], 'RW': 'readonly' not in each}
+                    for each in told if each['type'] == 'bind']
+
+        class Served(bluegreen.BlueGreenWorld):
+            started = {}
+
+            def inspect(self, kind, name):
+                found = super().inspect(kind, name)
+                if kind == 'container' and found:
+                    role = found['Config']['Labels'][install.ROLE_LABEL]
+                    found['Mounts'] = binds(self.runs.get(name) or self.started[role])
+                return found
+        for files_key in (False, True):
+            with self.subTest(files_key=files_key):
+                _, error, Served.started = self.started(bluegreen.BlueGreenWorld(self.tmp), install.phase_app,
+                                                        bluegreen.live_app_args(self.tmp), files_key=files_key)
+                self.assertIsNone(error, error and str(error))
+                world = Served(self.tmp)
+                with mock.patch.object(install, 'seals_files', return_value=True):
+                    _, error, runs = self.started(world, install.phase_app, bluegreen.live_app_args(self.tmp))
+                    if not files_key:  # the earlier release was installed before the host had a key
+                        self.assertIn('was started without the key and could not read a sealed file', str(error))
+                        self.assertIn('Nothing was started or stopped', str(error))
+                        self.assertEqual(world.acts('run', 'stop', 'rename', 'vhost'), [])
+                        continue
+                    self.assertIsNone(error, error and str(error))
+                    self.assertEqual({role: KEY_BIND in binds(argv) for role, argv in runs.items()},
+                                     {'web': True, 'worker': True})
+                    _, error, runs = self.started(self.switched_in(), install.phase_switch_back,
+                                                  bluegreen.switch_back_args(self.tmp), sealed={**ONE_KEY, 'originals': True})
+                    self.assertIsNone(error, error and str(error))
+                    self.assertEqual({role: KEY_BIND in binds(argv) for role, argv in runs.items()},
+                                     {'web': True, 'worker': True})
+
     def switched_in(self):
         return bluegreen.InterpreterBlueGreenTests.switched_in(self)
 
