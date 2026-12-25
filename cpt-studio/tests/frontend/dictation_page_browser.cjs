@@ -394,6 +394,22 @@ const SCENARIOS = {
     await tab.waitForTimeout(4000);
     return { discards, said: await saidIn(tab) };
   },
+
+  // The page of the document a note became: the note coded again with its addendum, and what the page then says and shows
+  async code_again(tab) {
+    const shown = async () => ({ meta: await tab.innerText('.review-meta > span:last-child'), notices: await textsOf(tab, '#reviewHead .notice'),
+      text: await tab.frameLocator('#documentViewer').locator('body').innerText() });
+    await tab.goto(`${base}/#doc/${INPUT.document}`);
+    await tab.waitForSelector('#addendaNotice');
+    const before = await shown();
+    await tab.click('[data-action="code-addenda"]');
+    await tab.waitForSelector('#confirmDialog[open]');
+    const box = await tab.innerText('#confirmText');
+    await tab.click('#confirmGo');
+    await tab.waitForSelector('#addendaCoded');
+    await tab.frameLocator('#documentViewer').getByText('CORRECTION').waitFor();
+    return { before, box, after: await shown(), said: await tab.innerText('#toast') };
+  },
 };
 
 browse(async (tab, seen) => step('result', await SCENARIOS[INPUT.scenario](tab, seen)));

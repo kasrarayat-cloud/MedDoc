@@ -103,7 +103,7 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   before the AMA's line, or before its words changed - every report made before release 3.1 among them, and the TXT and
   CSV records -, so the download button never hands out a report without the line; the same sentence is shown for it.
   Ruling DA-18: also one made before an addendum was signed to the document's dictated note. A report made after it says
-  so above its codes, which were made without it.
+  so above its codes, which were made without it; one of a review that read the note with its addenda says that.
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
   CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
   `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3`, with release 3.1's AMA line and ® marks
@@ -392,9 +392,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   coding review has changed. The page is loading the latest; the downloads are offered again once it has." and offers
   nothing; once the read has ended it is drawn as opened on the read the page then has, so its download names the latest
   round. The refused download's own guard is released first, so no other choice waits on that read.
-- An addendum signed to the dictated note a document was made of (ruling DA-18) is read by no coding review, so the page
-  says it wherever the document's codes are met, and refuses nothing for it. {when} is Dictation Studio's own stamp, a date
-  and a time with its zone. The heading's notice (`p#addendaNotice`, with the addenda's files) and, first in `#reviewPages`,
+- An addendum signed to the dictated note a document was made of (ruling DA-18) is read by no coding review until a person
+  has the note coded again with it, so the page says it wherever the document's codes are met, and refuses nothing for it.
+  {when} is Dictation Studio's own stamp, a date and a time with its zone. The heading's notice (`p#addendaNotice`, with the addenda's files) and, first in `#reviewPages`,
   which describes it, the review dialog: "An addendum to this document was signed on {when}. The codes on this page are made
   without it." Where there is no code: "The coding review is made without it.", and no second sentence where the coding
   failed or was stopped. The word that an act was recorded names besides, for 12 s, each addendum the act's own dialog did
@@ -407,6 +407,14 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   spoken at once; what is beyond those is a number, for the addenda with a link to `/signed/`. The export dialog of a
   dictated note reads the document again as it opens, so a report made before an addendum is not handed out as the current
   one. The line of an earlier download of such a document: "made before a later decision, coding review or addendum".
+- The note is coded again with its addenda (ruling DA-18) on the button in `p#addendaNotice`, drawn where the server offers
+  it (`document.can_code_addenda`): "Code again with the addendum" - "the addenda" where there are more, those it was coded
+  with before among them, for all are read. The confirm box comes first: what the new review reads, that its codes replace
+  these and no decision carries over, and how many of these codes are approved. It sends the round and the addenda the page
+  showed as the box opened; a refusal is said in the server's words, and after a 409 the document is read again. The review
+  it starts is told as "Coding review 2, with the addendum" - one after it says what started it, as ever -, and a notice of
+  its own (`p#addendaCoded`, above the other) says that the review is made from the note and its addendum, with when it was
+  signed and its files. An addendum signed later is told of below it, with the button again.
 - Downloads: while the server makes the file, every option of the export dialog waits (disabled), the chosen one says
   so ("Preparing PDF…" on a PDF button, with `aria-busy`) and `#exportStatus` says the file is being prepared. Only the
   server's 201 makes the page say the file is ready ("Your PDF is ready. Downloading <filename>.") and start the

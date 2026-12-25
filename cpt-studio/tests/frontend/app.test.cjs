@@ -1037,6 +1037,141 @@ test('an approval, an Undo or an answer on a page drawn before an addendum was s
   assert.match((await after(clone(drawn), { status: 500, body: { error: 'Try again.' } }))[0], /^The review could not be refreshed\./);
 });
 
+const DAYS = [SIGNED_AT, '15 Jan 2027, 8:30 AM PST', '16 Jan 2027, 7:15 AM PST'];
+const LATER = ADDED.map((id, index) => ({ id, signed: DAYS[index] }));
+
+// A dictated note's page as it is served to a reviewer: `coded` are the addenda its codes were made with, `left` those they
+// were made without.
+function dictatedDoc(coded, left, round = {}, name = 'encounter-ready.json') {
+  const doc = clone(fixture(name));
+  Object.assign(doc.document, { name: 'Dictated note', kind: 'paste' }, coded.length && { addenda_coded: coded },
+    left.length && { addenda: left, can_code_addenda: true });
+  Object.assign(doc.round, round);
+  assert.deepEqual(contractProblems(doc, CONTRACT.encounter, 'doc'), []);
+  return doc;
+}
+
+test('a note coded with its addendum says so beside the review\'s number and in a notice of its own, above that of one signed since', () => {
+  const [first, second, third] = LATER;
+  const head = doc => {
+    const page = dom(app.reviewView(doc, {})).one('#reviewHead');
+    return [page.one('.review-meta').text.match(/Coding review.*/)[0], ...page.all('.notice').map(one => `${one.attr('id')}: ${one.text}`)];
+  };
+  const retry = { number: 2, trigger: 'retry' };
+  assert.deepEqual(head(dictatedDoc([first], [], retry)), ['Coding review 2, with the addendum',
+    `addendaCoded: This coding review is made from the note and its addendum signed on ${DAYS[0]} (PDF, Word).`]);
+  assert.deepEqual(head(dictatedDoc([first, second], [], { ...retry, number: 3 })), ['Coding review 3, with the addenda',
+    `addendaCoded: This coding review is made from the note and its addenda signed on ${DAYS[0]} (PDF, Word) and on ${DAYS[1]} (PDF, Word).`]);
+  // one signed since: told below it as before, alone
+  const both = dictatedDoc([first, second], [third], { ...retry, number: 3 });
+  delete both.document.can_code_addenda;
+  assert.deepEqual(head(both).slice(1).map(said => said.split(':')[0]), ['addendaCoded', 'addendaNotice']);
+  assert.equal(head(both)[2], `addendaNotice: An addendum to this document was signed on ${DAYS[2]} (PDF, Word). The codes on this page are made without it.`);
+  // what started the review shown is said as ever; so is a retry of a note coded alone
+  assert.equal(head(dictatedDoc([first], [], { number: 3, trigger: 'answers' }))[0], 'Coding review 3, after your answers');
+  assert.equal(head(dictatedDoc([first], [], { number: 3, trigger: 'answers', date_correction: true }))[0], 'Coding review 3, after a date correction');
+  assert.equal(head(dictatedDoc([], [first], retry))[0], 'Coding review 2, after a retry');
+  // no time where the server could tell none; each file under its own name, and no link of another shape
+  const untold = dom(app.reviewHeading(dictatedDoc([{ id: ADDED[0], signed: null }, { id: '../admin', signed: DAYS[1] }], [], retry))).one('#addendaCoded');
+  assert.equal(untold.text, 'This coding review is made from the note and its addendum (PDF, Word).');
+  assert.deepEqual(untold.all('a').map(link => [link.attr('href'), link.attr('aria-label')]),
+    [[`/signed/${ADDED[0]}/pdf`, 'PDF of the addendum signed'], [`/signed/${ADDED[0]}/docx`, 'Word of the addendum signed']]);
+  assert.ok(!app.reviewHeading(dictatedDoc([{ id: ADDED[0], signed: '<b>"day' }], [], retry)).includes('<b>'), 'the time is printed as text');
+});
+
+test('the text a note was coded again with is drawn in the viewer anew, and is a dictated note as before, no converted file', () => {
+  const original = `/api/encounters/${UUID}/original`;
+  const shown = (doc, conversion) => Object.assign(doc, { document: { ...doc.document, media_type: 'text/plain', view_media_type: 'text/plain', converted: false,
+    original_url: original, view_url: `${original}?view=1`, view_conversion: conversion } });
+  const alone = shown(dictatedDoc([], [LATER[0]]), null);
+  const joined = shown(dictatedDoc([LATER[0]], [], { number: 2, trigger: 'retry' }), UUID);
+  assert.notEqual(app.viewerKey(joined), app.viewerKey(alone), 'the server names the other text, at the same address');
+  const panel = dom(app.viewerPanel(joined));
+  assert.deepEqual([panel.one('.viewer-name').text, panel.one('.viewer-note'), ...panel.all('.viewer-bottom a').map(link => link.text)],
+    ['Dictated note', null, 'Download PDF', 'Download Word']);
+});
+
+test('the notice offers to code the note again with every addendum, where the server offers it alone', () => {
+  const button = doc => dom(app.reviewHeading(doc)).one('#addendaNotice [data-action]');
+  const [first, second] = LATER;
+  const one = button(dictatedDoc([], [first]));
+  assert.deepEqual([one.attr('data-action'), one.attr('class'), one.text], ['code-addenda', 'button secondary', 'Code again with the addendum']);
+  assert.equal(button(dictatedDoc([], [first, second])).text, 'Code again with the addenda');
+  assert.equal(button(dictatedDoc([first], [second])).text, 'Code again with the addenda', 'the one it was made with is read again');
+  // a viewer, a review at work, an agent on real documents: the server leaves the key out
+  for (const other of [undefined, false, 'true', 1]) {
+    const doc = dictatedDoc([], [first]);
+    doc.document.can_code_addenda = other;
+    assert.equal(button(doc), null, String(other));
+  }
+  assert.equal(dom(app.reviewHeading(dictatedDoc([first], []))).one('[data-action="code-addenda"]'), null, 'none is left to be read');
+  assert.match(fs.readFileSync(STYLES, 'utf8'), /#addendaNotice\{flex-wrap:wrap\}/, 'on a phone the button stands below the words');
+});
+
+test('Code again asks first, naming what becomes of the codes and of an approval, and sends the review and the addenda the page showed', async () => {
+  const [first, second] = LATER;
+  const asked = async (doc, answers, then = async () => {}) => {
+    let said;
+    await withPage({ answers }, async page => {
+      const { calls, element } = page;
+      Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 41, docKey: '', viewerKey: app.viewerKey(doc) });
+      click('[data-action]', { action: 'code-addenda' });
+      await settle(() => element('#confirmDialog').open);
+      assert.deepEqual(posted(calls), [], 'nothing before its button');
+      said = [element('#confirmTitle').textContent, element('#confirmText').textContent, element('#confirmGo').textContent];
+      await then(page);
+    });
+    return said;
+  };
+  const replaced = 'Its codes replace these when it finishes, and decisions on these codes do not carry over.';
+  assert.deepEqual(await asked(dictatedDoc([], [first])), ['Code again with the addendum?',
+    `A new coding review reads the note and its addendum. ${replaced}`, 'Code again']);
+  assert.deepEqual(await asked(dictatedDoc([first], [second])), ['Code again with the addenda?',
+    `A new coding review reads the note and its addenda. ${replaced}`, 'Code again']);
+  // approved codes are named by their number, a rejected one is none
+  const reviewed = dictatedDoc([], [first], {}, 'encounter-reviewed.json');
+  assert.equal((await asked(reviewed))[1], `A new coding review reads the note and its addendum. ${replaced} 2 codes are approved. The new codes need a new approval.`);
+  const single = clone(reviewed);
+  single.codes[0].decision = null;
+  assert.equal((await asked(single))[1], `A new coding review reads the note and its addendum. ${replaced} 1 code is approved. The new codes need a new approval.`);
+  // a review that made none has none to replace
+  assert.equal((await asked(dictatedDoc([], [first], {}, 'encounter-failed.json')))[1], 'A new coding review reads the note and its addendum.');
+
+  const doc = dictatedDoc([first], [second], { number: 4 });
+  const address = `/api/encounters/${doc.id}`;
+  const started = dictatedDoc([first, second], [], { number: 5, trigger: 'retry' });
+  await asked(doc, [{ match: (method, url) => method === 'POST' && url === `${address}/addenda`, status: 201, body: { round: 5 } },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: started }], async ({ calls, element }) => {
+    app.confirmChosen();
+    await settle(() => app.state.doc.round.number === 5);
+    assert.deepEqual(posted(calls), [{ url: `${address}/addenda`, body: { round: 4, addenda: [second.id] } }], 'those its codes were made without, once');
+    assert.equal(element('#toast').textContent, 'A new coding review has started.');
+    assert.match(element('#reviewHead').innerHTML, /Coding review 5, with the addenda/);
+  });
+});
+
+test('a refused Code again says why in the server\'s words, and reads the document again where it is another by now', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 });
+  const address = `/api/encounters/${doc.id}`;
+  const press = async (status, error, read) => {
+    let page;
+    await withPage({ answers: [{ match: method => method === 'POST', status, body: { error } }, { match: (method, url) => method === 'GET' && url === address, status: 200, body: read }] }, async ({ calls, element }) => {
+      Object.assign(app.state, { session: fixture('session.json'), doc: clone(doc), route: { name: 'doc', id: doc.id }, routeSerial: 42, docKey: '', viewerKey: app.viewerKey(doc) });
+      click('[data-action]', { action: 'code-addenda' });
+      await settle(() => element('#confirmDialog').open);
+      app.confirmChosen();
+      await settle(() => element('#toast').textContent && !app.state.pending.size);
+      page = [element('#toast').textContent, calls.filter(call => call.url === address).length, app.state.doc.document.addenda.length];
+    });
+    return page;
+  };
+  const signed = dictatedDoc([], LATER.slice(0, 2), { number: 1 });
+  assert.deepEqual(await press(409, 'This coding review has changed. Reload to see the latest.', signed),
+    ['This coding review has changed. Reload to see the latest.', 1, 2]);
+  assert.deepEqual(await press(403, 'On real documents a person codes a note again with its addendum.', signed),
+    ['On real documents a person codes a note again with its addendum.', 0, 1]);
+});
+
 test('a Word document is viewed as the PDF the coding review read, with the note saying so under the viewer', () => {
   const doc = fixture('encounter-word.json');
   assert.equal(app.CONVERTED_NOTE, 'Shown as the PDF the coding review read (converted from the Word file).');

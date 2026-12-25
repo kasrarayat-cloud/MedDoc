@@ -1692,16 +1692,22 @@ function reviewMeta(doc) {
   const items = [date ? `Date of service ${date}` : 'Date of service not entered', insuranceText(context.insurance)];
   const round = record(doc?.round);
   if (Number.isInteger(round.number) && round.number > 0) {
-    // release 4: a round a date correction started says so (J7's round.date_correction)
-    const trigger = round.date_correction === true ? 'after a date correction' : lookup(TRIGGER_TEXT, round.trigger, '');
+    // release 4: a round a date correction started says so (J7's round.date_correction); so does one of a note and its addenda
+    const coded = addendaOf(doc, 'addenda_coded').length;
+    const trigger = round.date_correction === true ? 'after a date correction'
+      : coded && round.trigger === 'retry' ? `with the ${addendaWord(coded)}` : lookup(TRIGGER_TEXT, round.trigger, '');
     items.push(`Coding review ${round.number}${trigger ? `, ${trigger}` : ''}`);
   }
   return [`<span>${stateBadge(doc?.state, doc?.state_label)}</span>`, ...items.map(item => `<span>${escapeHtml(item)}</span>`)].join('');
 }
 
-// The signed addenda to a dictated note.
-function addendaOf(doc) {
-  return objects(doc?.document?.addenda).filter(one => UUID.test(one.id));
+// The signed addenda to a dictated note: those its codes were made without, or (`addenda_coded`) with.
+function addendaOf(doc, key = 'addenda') {
+  return objects(doc?.document?.[key]).filter(one => UUID.test(one.id));
+}
+
+function addendaWord(count) {
+  return count === 1 ? 'addendum' : 'addenda';
 }
 
 // What is made without the addenda (`them`): the `codes`, where there are any, else the coding review - one that found none,
@@ -1724,17 +1730,26 @@ function addendaWords(doc, addenda) {
   return addenda.length ? addendaSaid(doc, addenda.length > 1, [...new Set(times)]) : '';
 }
 
-// The heading's notice: when each was signed, and its files, which every member may open.
-function addendaNotice(doc) {
-  const addenda = addendaOf(doc);
-  if (!addenda.length) return '';
-  const signed = addenda.map(one => {
+// Of each: when it was signed, and its files, which every member may open.
+function addendaSigned(addenda) {
+  return addenda.map(one => {
     const on = text(one.signed) ? `on ${escapeHtml(one.signed)} ` : '';
     const link = (format, word) => `<a href="/signed/${one.id}/${format}" aria-label="`
       + `${`${word} of the addendum signed ${on}`.trim()}">${word}</a>`;
     return `${on}(${link('pdf', 'PDF')}, ${link('docx', 'Word')})`;
   });
-  return `<p class="notice info" id="addendaNotice">${icon('info')}<span>${addendaSaid(doc, addenda.length > 1, signed)}</span></p>`;
+}
+
+// The heading's notices: the addenda the coding review was made with, and those it was made without, there with the way to
+// code the note again with every one of them, where the server offers it.
+function addendaNotice(doc) {
+  const coded = addendaOf(doc, 'addenda_coded');
+  const addenda = addendaOf(doc);
+  const notice = (id, words, act = '') => `<p class="notice info" id="${id}">${icon('info')}<span>${words}</span>${act}</p>`;
+  const signed = coded.some(one => text(one.signed)) ? ' signed' : '';
+  return (coded.length ? notice('addendaCoded', `This coding review is made from the note and its ${addendaWord(coded.length)}${signed} ${addendaSigned(coded).join(' and ')}.`) : '')
+    + (addenda.length ? notice('addendaNotice', addendaSaid(doc, addenda.length > 1, addendaSigned(addenda)),
+      doc.document.can_code_addenda === true ? `<button type="button" class="button secondary" data-action="code-addenda">Code again with the ${addendaWord(coded.length + addenda.length)}</button>` : '') : '');
 }
 
 function reviewHeading(doc) {
@@ -5315,6 +5330,31 @@ function progressAction(action, button) {
   });
 }
 
+// A note coded again with every addendum signed to it, once its box is answered. What the page showed is sent: another
+// review or another addendum by now is refused, and the page then reads the document again.
+function codeAddenda(button) {
+  const doc = state.doc;
+  const addenda = addendaOf(doc);
+  const word = addendaWord(addendaOf(doc, 'addenda_coded').length + addenda.length);
+  const rows = rowsOf(doc);
+  const approved = rows.filter(code => currentDecision(code)?.action === 'approve').length;
+  askConfirm({ title: `Code again with the ${word}?`,
+    text: [`A new coding review reads the note and its ${word}.`,
+      rows.length && 'Its codes replace these when it finishes, and decisions on these codes do not carry over.',
+      approved && `${approved === 1 ? '1 code is' : `${approved} codes are`} approved. The new codes need a new approval.`].filter(Boolean).join(' '),
+    action: 'Code again', run: () => guarded('code-addenda', async () => {
+      setBusy(button, true);
+      try {
+        await api(`/api/encounters/${encodeURIComponent(doc.id)}/addenda`, { method: 'POST', json: { round: doc.round.number, addenda: addenda.map(one => one.id) } });
+        await afterChange('A new coding review has started.');
+      } catch (error) {
+        toast(error.message);
+        setBusy(button, false);
+        if (changedUnderPage(error)) await refreshDocument();
+      }
+    }) });
+}
+
 // The export dialog is built from the document and coding review it was opened on, and a download names that review, so
 // one changed under it is refused. Opened again while a file is made or downloads, it says so and its options wait;
 // while the page loads the latest after a refused download, it says so and offers nothing (redrawExportDialog). Opened on a
@@ -6064,6 +6104,7 @@ function onClick(event) {
     resume: () => progressAction('resume', action),
     retry: () => progressAction('retry', action),
     'not-coded': async () => { if (await confirmAsk(NOT_CODED_ASK, "Don't code it")) progressAction('not-coded', action); },
+    'code-addenda': () => codeAddenda(action),
     reload: () => location.reload(),
     'reload-view': route,
     confirm: confirmChosen,
