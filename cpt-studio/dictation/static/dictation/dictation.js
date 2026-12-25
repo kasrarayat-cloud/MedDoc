@@ -2403,7 +2403,8 @@ function pauseRecording(reason) {
     if (recorder.failed && !over && !here) tellLoss(`${recorder.failed.why} ${LEFT_LOST_TEXT}`);  // wherever they are now
     if (page.screen !== 'dictate') return;
     if (!over && here) {
-      drawClock(recorder);
+      if (recorder.failed) drawStored();  // what is stored, without the piece that was lost
+      else drawClock(recorder);
       if (recorder.failed) {
         // PG2-1: a piece refused while paused is said on its screen, and no recorder is armed over it
         showError('dictateError', recorder.failed.message);
@@ -2776,13 +2777,13 @@ function refusalOf(form) {
 function sayPauses(form) {
   if (!form || page.screen !== 'dictate') return;
   const refused = refusalOf(form);
-  if (refused) showError('dictateError', refused);
+  if (refused) addError('dictateError', refused);  // behind a loss kept for this screen, or a refused Discard
   for (const recorder of page.pauses) {
     if (!(recorder.form === form || samePause(form, recorder))) continue;
-    if (recorder.failed) showError('dictateError', recorder.failed.message);
+    if (recorder.failed) addError('dictateError', recorder.failed.message);
     else if (recorder.behind) {
       recorder.told = true;
-      showError('dictateError', UNSENT_TEXT);
+      addError('dictateError', UNSENT_TEXT);
     }
   }
 }

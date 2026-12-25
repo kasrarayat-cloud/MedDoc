@@ -2050,7 +2050,7 @@ test('what is said of the microphone stands beside any other sentence, and calls
     assert.equal(flow.said(), inMidSentence(D.MIC_LOST_TEXT));
     for (const waiting of held.splice(0)) waiting.release(REFUSED);
     await settle(20);
-    assert.deepEqual([flow.said(), flow.other()], 
+    assert.deepEqual([flow.said(), flow.other()],
       start ? [D.MIC_LOST_TEXT, `Refused. ${D.NOT_KEPT_TEXT}`] : ['', `Refused. ${D.DISCARD_LOST_TEXT}`]);
     D.endAll('test');
   }
@@ -2407,10 +2407,62 @@ test('a piece refused in the midst of a take is said, its microphone let go, and
   node.feed(tone(48000, 16));
   await settle(20);
   D.talkUp();
-  assert.deepEqual([screen.shown(), screen.els['#finishButton'].disabled, Boolean(D.page.recorder), live()],
-    [[`dictateError: ${TOO_LARGE_LOST}`], false, false, 0]);
+  await settle(20);
+  assert.deepEqual([screen.shown(), screen.els['#finishButton'].disabled, screen.els['#clock'].textContent, Boolean(D.page.recorder), live()],
+    [[`dictateError: ${TOO_LARGE_LOST}`], false, '0:02 of 15:00', false, 0]);
   await over(D.finishDictation());
   assert.deepEqual([finishes(), row.state], [[ONE_STORED], 'transcribing']);
+  D.endAll('test');
+});
+
+test('where the first piece of all is refused there is nothing to finish: its button is off, and the loss stays said', async () => {
+  const ends = {
+    'in the midst of a take': async node => {
+      node.feed(tone(48000, 0.6));
+      D.talkDown();
+      node.feed(tone(48000, 16));
+      await settle(20);
+      D.talkUp();
+    },
+    'while Finish is out': async node => {
+      await takeOn(node, 3);
+      await over(D.finishDictation());
+    },
+    'in a pause': async (node, screen) => {
+      await takeOn(node, 3);
+      await tab(screen, true, false);
+    },
+  };
+  for (const [how, end] of Object.entries(ends)) {
+    reset();
+    useModel();
+    model.ids = [DICTATION_ID];
+    const serve = respond;
+    respond = (url, init) => (url.endsWith('/segments') ? TOO_LARGE : serve(url, init));
+    const screen = r3Screen('ZZPATIENTZZ Alpha');
+    doc = screen.doc;
+    await at('#new');
+    await chooseAndTick(screen.els);
+    await end(FakeNode.made.at(-1), screen);
+    await settle(20);
+    assert.deepEqual([screen.shown(), screen.els['#finishButton'].disabled, screen.els['#clock'].textContent, finishes()],
+      [[`dictateError: ${TOO_LARGE_LOST}`], true, '0:00 of 15:00', []], how);
+    D.endAll('test');
+  }
+});
+
+test('a refused Discard of a dictation that lost a piece is said, and the loss behind it', async () => {
+  const { screen } = await storedScreen();
+  const serve = respond;
+  const answers = { segments: TOO_LARGE, discard: BUSY_503 };
+  respond = (url, init) => answers[url.split('/').at(-1)] || serve(url, init);
+  await takeOn(FakeNode.made.at(-1), 3);
+  await tab(screen, true, false);
+  assert.deepEqual(screen.shown(), [`dictateError: ${TOO_LARGE_LOST}`]);
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(40);
+  assert.deepEqual(screen.shown(), [`dictateError: ${BUSY_503.body.error} ${TOO_LARGE_LOST}`]);
   D.endAll('test');
 });
 
@@ -2530,6 +2582,31 @@ test('a loss that comes while the next screen loads is said on the one after it,
   await open('');
   assert.deepEqual(screen.shown(), [], 'said once');
   D.endAll('test');
+});
+
+test("a loss kept for the next screen is said there before that dictation's own trouble, never covered by it", async () => {
+  for (const [answer, trouble] of [[TOO_LARGE, TOO_LARGE_LOST], [BUSY_503, D.UNSENT_TEXT]]) {
+    const { screen, open } = await storedScreen();
+    const other = modelRow(SECOND_ID, KEY_B);
+    other.segments.set(1, { key: 'its own', size: 64000 });
+    model.rows.set(SECOND_ID, other);
+    const serve = respond;
+    respond = (url, init) => (url.endsWith('/segments') && url.includes(SECOND_ID) ? answer : serve(url, init));
+    await open(`#d/${SECOND_ID}`);
+    await takeOn(FakeNode.made.at(-1), 3);  // sent as its screen is left
+    await open('');
+    await open(`#d/${DICTATION_ID}`);
+    model.hold = (url, init) => (url.endsWith('/segments') || (url === '/api/dictations' && init.method !== 'POST') ? 'before' : false);
+    await takeOn(FakeNode.made.at(-1), 3);
+    hash.value = '';
+    D.route();  // the list, slow to come
+    await settle(10);
+    heldOut(url => url.endsWith('/segments')).release({ status: 409, body: { error: 'It holds no more.' } });
+    await settle(20);
+    await open(`#d/${SECOND_ID}`);
+    assert.deepEqual(screen.shown(), [`dictateError: It holds no more. ${D.LEFT_LOST_TEXT} ${trouble}`]);
+    D.endAll('test');
+  }
 });
 
 test('a recording that holds no more is not told to go on once what waited has reached the server', async () => {
@@ -3849,9 +3926,8 @@ test('R3PG-1: a Discard the server refuses never leaves "The recording reached t
   model.segmentsDown = false;
   for (let i = 0; i < 40; i++) { timers.advance(1000); await settle(10); soundComes(FakeNode.made.at(-1)); }
   assert.equal(row.segments.size, 0, 'the take was let go by the Discard');
-  assert.ok(!screen.shown().some(line => line.includes(D.SENT_AGAIN_TEXT)), '"reached the server" is not said of it');
-  assert.ok(screen.shown().some(line => line.includes('What you recorded since it last reached the server was not kept.')),
-    'the refused Discard says what it let go');
+  assert.deepEqual(screen.shown(), [`dictateError: ${BUSY_503.body.error} ${D.DISCARD_LOST_TEXT}`],
+    'the refused Discard and what it let go: not that it reached the server, nor that it is kept');
   D.endAll('test');
 });
 
