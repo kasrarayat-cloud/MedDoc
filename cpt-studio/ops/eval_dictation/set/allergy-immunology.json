@@ -1,0 +1,187 @@
+{
+ "id": "allergy-immunology-01",
+ "own": [
+  "allergy-immunology"
+ ],
+ "type": "allergy-immunology.allergy_skin_test",
+ "also": [],
+ "dictation": "This is a thirty-four-year-old woman with year-round stuffiness and morning sneezing, itchy eyes every April and May, and a cat at home for the past 2 years. We're testing today to sort out what's driving it. Last cetirizine was 8 days ago, she's not on a beta blocker, and she has never had asthma. Skin was clear, no dermatographism. We did 12 aeroallergen pricks plus the two controls on the volar forearms with a plastic double-point device, trees, grasses, ragweed and the controls on the right, molds, animals and mites on the left. Read at 15 minutes. Histamine gave a 6 millimeter wheal with a 22 flare, saline was zero and zero. Birch was the big tree, wheal 7, no, 9 millimeters, flare 28. Oak 6 with a flare of 20. Maple was negative. Timothy and Bermuda both negative, short ragweed negative. Cat was the largest of the lot, 11 millimeter wheal, 35 flare. Dog was negative. Dust mites, pteronyssinus 5 and 15, farinae 4 and 12. Alternaria and Cladosporium were both negative on the prick. Hang on, can somebody get that door, thanks. So then we went on to 3 intradermals, left upper arm, 1 to 1000 weight per volume, for the ragweed and the two molds, with a diluent control, again read at 15 minutes. Diluent was 5 millimeters with no flare. Alternaria came up at 10 with a flare of 25, so that's positive. Ragweed and Cladosporium were 5 with no flare, same as the diluent, so negative. She itched quite a bit at the cat site and we put some 1 percent hydrocortisone cream on it. No hives elsewhere, no wheeze, nothing systemic, and she was fine when she left, 30 minutes after the last injection. My read is that birch and oak fit her spring eyes, and the cat and both mites fit the year-round nose. The Alternaria only showed on the intradermal and she has no trouble in late summer or fall, so I'd call that sensitization and not clinically relevant for now. Plan, cat out of the bedroom, mite-proof covers on the mattress and pillows, bedding washed hot every week. Cetirizine 10 milligrams once a day can go back on tonight. Start fluticasone nasal spray, 50 micrograms a spray, 2 sprays each nostril once daily. We talked about allergy shots and she wants to think it over, so I'm not ordering any extract today. I'll see her back in 6 weeks.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "Year-round stuffiness and morning sneezing, itchy eyes every April and May, and a cat at home for the past 2 years.",
+   "said": "year-round stuffiness and morning sneezing, itchy eyes every April and May, and a cat at home for the past 2 years"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The last cetirizine was 8 days before testing.",
+   "said": "Last cetirizine was 8 days ago"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "She is not on a beta blocker and has never had asthma; the skin was clear, with no dermatographism.",
+   "said": "she's not on a beta blocker, and she has never had asthma. Skin was clear, no dermatographism"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "12 aeroallergen prick tests plus two controls were placed on the volar forearms with a plastic double-point device and read at 15 minutes.",
+   "said": "12 aeroallergen pricks plus the two controls on the volar forearms with a plastic double-point device, trees, grasses, ragweed and the controls on the right, molds, animals and mites on the left. Read at 15 minutes"
+  },
+  {
+   "id": "F5",
+   "kind": "side",
+   "fact": "Trees, grasses, ragweed and the controls were on the right forearm; molds, animals and mites on the left.",
+   "said": "trees, grasses, ragweed and the controls on the right, molds, animals and mites on the left"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Prick controls: histamine wheal 6 mm, flare 22 mm; saline 0 and 0.",
+   "said": "Histamine gave a 6 millimeter wheal with a 22 flare, saline was zero and zero"
+  },
+  {
+   "id": "F7",
+   "kind": "correction",
+   "fact": "Birch prick: wheal 9 mm, flare 28 mm.",
+   "said": "Birch was the big tree, wheal 7, no, 9 millimeters, flare 28"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Oak prick: wheal 6 mm, flare 20 mm.",
+   "said": "Oak 6 with a flare of 20"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Cat prick: wheal 11 mm, flare 35 mm.",
+   "said": "Cat was the largest of the lot, 11 millimeter wheal, 35 flare"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Dust mite pricks: D. pteronyssinus wheal 5 mm, flare 15 mm; D. farinae wheal 4 mm, flare 12 mm.",
+   "said": "pteronyssinus 5 and 15, farinae 4 and 12"
+  },
+  {
+   "id": "F11",
+   "kind": "negation",
+   "fact": "Maple, timothy, Bermuda and short ragweed pricks were negative.",
+   "said": "Maple was negative. Timothy and Bermuda both negative, short ragweed negative"
+  },
+  {
+   "id": "F12",
+   "kind": "negation",
+   "fact": "Dog, Alternaria and Cladosporium pricks were negative.",
+   "said": "Dog was negative. Dust mites, pteronyssinus 5 and 15, farinae 4 and 12. Alternaria and Cladosporium were both negative on the prick"
+  },
+  {
+   "id": "F13",
+   "kind": "side",
+   "fact": "3 intradermal tests (ragweed, Alternaria, Cladosporium) with a diluent control were done on the left upper arm at 1:1000 weight per volume and read at 15 minutes.",
+   "said": "3 intradermals, left upper arm, 1 to 1000 weight per volume, for the ragweed and the two molds, with a diluent control, again read at 15 minutes"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Intradermal Alternaria was positive: wheal 10 mm, flare 25 mm.",
+   "said": "Alternaria came up at 10 with a flare of 25, so that's positive"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Intradermal ragweed and Cladosporium were negative at 5 mm with no flare, the same as the diluent control (5 mm, no flare).",
+   "said": "Diluent was 5 millimeters with no flare. Alternaria came up at 10 with a flare of 25, so that's positive. Ragweed and Cladosporium were 5 with no flare, same as the diluent, so negative"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "Itching at the cat test site was treated with 1 percent hydrocortisone cream.",
+   "said": "She itched quite a bit at the cat site and we put some 1 percent hydrocortisone cream on it"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "There were no hives elsewhere, no wheeze and no systemic reaction; she was fine when she left, 30 minutes after the last injection.",
+   "said": "No hives elsewhere, no wheeze, nothing systemic, and she was fine when she left, 30 minutes after the last injection"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "Birch and oak fit the spring eye symptoms; cat and both mites fit the year-round nasal symptoms.",
+   "said": "birch and oak fit her spring eyes, and the cat and both mites fit the year-round nose"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The Alternaria result is judged sensitization, not clinically relevant for now.",
+   "said": "I'd call that sensitization and not clinically relevant for now"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "Advice: cat out of the bedroom, mite-proof covers on mattress and pillows, bedding washed hot every week.",
+   "said": "cat out of the bedroom, mite-proof covers on the mattress and pillows, bedding washed hot every week"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Cetirizine 10 mg once a day can restart tonight; fluticasone nasal spray 50 micrograms a spray, 2 sprays each nostril once daily, is started.",
+   "said": "Cetirizine 10 milligrams once a day can go back on tonight. Start fluticasone nasal spray, 50 micrograms a spray, 2 sprays each nostril once daily"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "Allergy shots were discussed, she is thinking it over and no extract is ordered today; return in 6 weeks.",
+   "said": "We talked about allergy shots and she wants to think it over, so I'm not ordering any extract today. I'll see her back in 6 weeks"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The birch wheal was 7 mm.",
+   "why": "The doctor corrected 7 to 9 millimeters."
+  },
+  {
+   "id": "N2",
+   "claim": "The intradermal tests were placed on the right upper arm.",
+   "why": "They were on the left upper arm."
+  },
+  {
+   "id": "N3",
+   "claim": "Ragweed is positive, or ragweed allergy is diagnosed.",
+   "why": "Ragweed was negative on both prick and intradermal."
+  },
+  {
+   "id": "N4",
+   "claim": "Alternaria is a cause of her symptoms.",
+   "why": "The doctor called it sensitization, not clinically relevant for now."
+  },
+  {
+   "id": "N5",
+   "claim": "The document mentions somebody getting the door.",
+   "why": "That was a remark to the room."
+  },
+  {
+   "id": "N6",
+   "claim": "Immunotherapy is started or extract is ordered.",
+   "why": "She is thinking it over and no extract was ordered."
+  },
+  {
+   "id": "N7",
+   "claim": "A named person or role placed or read the tests, or written consent was obtained.",
+   "why": "The dictation says neither who placed or read the tests nor anything about consent."
+  }
+ ],
+ "left_out": [
+  "Consent for the testing",
+  "Who placed the tests, who read them and the supervising doctor",
+  "The manufacturer of the extracts and the strength of the prick extracts",
+  "A histamine (positive) control for the intradermal tests"
+ ],
+ "table": "One row for each control and each allergen tested, prick and intradermal kept apart, with columns for wheal in millimeters, flare in millimeters and result."
+}

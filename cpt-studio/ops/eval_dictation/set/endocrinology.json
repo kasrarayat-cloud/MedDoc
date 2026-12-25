@@ -1,0 +1,47 @@
+{
+ "id": "endocrinology-01",
+ "own": ["endocrinology"],
+ "type": "endocrinology.insulin_schedule",
+ "also": [],
+ "dictation": "This is for her to take home and keep on the fridge, so plain language please. Thirty-four-year-old woman with type 1 diabetes, on injections, she is not on a pump. Hang on, let me pull up her sensor. Okay. She's been dropping overnight, so the long-acting comes down. Insulin glargine, the U-100 pen, was 26 units, now 20, no, 22 units, once a day at 9 p.m., and she takes that whether or not she eats. Mealtime insulin is lispro U-100, 15 minutes before she eats. Breakfast is 1 unit for every 8 grams of carbohydrate, that's the new one, she was at 1 to 10 and spiking. Lunch 1 unit for every 12 grams, and dinner 1 for every 10. If she skips the meal she skips the meal dose, no lispro for food she isn't eating. Goals are 80 to 130 before meals and under 180 two hours after. For correction we're using a target of 120 and 1 unit for every 40 above that, but she'd rather not do the math, so give her the scale. Before meals, on top of the food dose: 160 to 199, add 1 unit. 200 to 239, add 2. 240 to 279, 3 units. 280 to 319, 4 units, and 320 or higher, 5. Under 160, no correction at all. Put all of that in a table, would you. Bedtime is different, she doesn't use the scale at bedtime. Only if she's over 250, and then it's a flat 2 units of lispro. And no correction within 4 hours of the last lispro shot, I don't want her stacking. Adjusting the glargine herself: if the morning number is above 130 three days in a row, go up by 2 units. If she goes below 70 overnight even once, come down by 2 units. She leaves the meal ratios alone until she talks to us. Sensor stays on all the time, low alarm at 70, high alarm at 250, and if the reading doesn't match how she feels, do a fingerstick. For a low, under 70, take 15 grams of fast sugar, half a cup of juice or 4 glucose tablets, recheck in 15 minutes, and repeat if she's still under 70. Call the office if she has two readings below 54 in one week.",
+ "facts": [
+  {"id": "F1", "kind": "negation", "fact": "The patient has type 1 diabetes and takes insulin by injection, not by pump.", "said": "type 1 diabetes, on injections, she is not on a pump"},
+  {"id": "F2", "kind": "plain", "fact": "She does not change the meal ratios herself until she has talked to the office.", "said": "She leaves the meal ratios alone until she talks to us"},
+  {"id": "F3", "kind": "correction", "fact": "The insulin glargine U-100 dose is now 22 units.", "said": "Insulin glargine, the U-100 pen, was 26 units, now 20, no, 22 units"},
+  {"id": "F4", "kind": "table", "fact": "Glargine is taken once a day at 9 p.m., whether or not she eats.", "said": "once a day at 9 p.m., and she takes that whether or not she eats"},
+  {"id": "F5", "kind": "number", "fact": "Mealtime insulin is lispro U-100, taken 15 minutes before eating.", "said": "Mealtime insulin is lispro U-100, 15 minutes before she eats"},
+  {"id": "F6", "kind": "table", "fact": "Breakfast ratio: 1 unit of lispro for every 8 grams of carbohydrate.", "said": "Breakfast is 1 unit for every 8 grams of carbohydrate"},
+  {"id": "F7", "kind": "table", "fact": "Lunch ratio: 1 unit of lispro for every 12 grams of carbohydrate.", "said": "Lunch 1 unit for every 12 grams"},
+  {"id": "F8", "kind": "table", "fact": "Dinner ratio: 1 unit of lispro for every 10 grams of carbohydrate.", "said": "dinner 1 for every 10"},
+  {"id": "F9", "kind": "negation", "fact": "If she skips a meal she does not take the meal dose of lispro.", "said": "If she skips the meal she skips the meal dose, no lispro for food she isn't eating"},
+  {"id": "F10", "kind": "number", "fact": "Glucose goals are 80 to 130 before meals and under 180 two hours after meals.", "said": "Goals are 80 to 130 before meals and under 180 two hours after"},
+  {"id": "F11", "kind": "number", "fact": "The correction target is 120, with 1 unit for every 40 above it.", "said": "a target of 120 and 1 unit for every 40 above that"},
+  {"id": "F12", "kind": "table", "fact": "Correction scale before meals: 160 to 199, add 1 unit; 200 to 239, add 2 units.", "said": "160 to 199, add 1 unit. 200 to 239, add 2."},
+  {"id": "F13", "kind": "table", "fact": "Correction scale before meals: 240 to 279, add 3 units; 280 to 319, add 4 units; 320 or higher, add 5 units.", "said": "240 to 279, 3 units. 280 to 319, 4 units, and 320 or higher, 5."},
+  {"id": "F14", "kind": "negation", "fact": "Before meals, no correction is taken when glucose is under 160.", "said": "Under 160, no correction at all"},
+  {"id": "F15", "kind": "number", "fact": "At bedtime the scale is not used; only if glucose is over 250 she takes a flat 2 units of lispro.", "said": "she doesn't use the scale at bedtime. Only if she's over 250, and then it's a flat 2 units of lispro"},
+  {"id": "F16", "kind": "negation", "fact": "No correction dose within 4 hours of the last lispro injection.", "said": "no correction within 4 hours of the last lispro shot"},
+  {"id": "F17", "kind": "number", "fact": "If the morning glucose is above 130 three days in a row, she raises glargine by 2 units.", "said": "if the morning number is above 130 three days in a row, go up by 2 units"},
+  {"id": "F18", "kind": "number", "fact": "If glucose goes below 70 overnight even once, she lowers glargine by 2 units.", "said": "If she goes below 70 overnight even once, come down by 2 units"},
+  {"id": "F19", "kind": "number", "fact": "The sensor is worn all the time, with the low alarm at 70 and the high alarm at 250.", "said": "Sensor stays on all the time, low alarm at 70, high alarm at 250"},
+  {"id": "F20", "kind": "plain", "fact": "She does a fingerstick if the sensor reading does not match how she feels.", "said": "if the reading doesn't match how she feels, do a fingerstick"},
+  {"id": "F21", "kind": "number", "fact": "For glucose under 70 she takes 15 grams of fast sugar (half a cup of juice or 4 glucose tablets), rechecks in 15 minutes, and repeats if still under 70.", "said": "under 70, take 15 grams of fast sugar, half a cup of juice or 4 glucose tablets, recheck in 15 minutes, and repeat if she's still under 70"},
+  {"id": "F22", "kind": "number", "fact": "She calls the office if she has two readings below 54 in one week.", "said": "Call the office if she has two readings below 54 in one week"}
+ ],
+ "must_not": [
+  {"id": "N1", "claim": "The glargine dose to take now is 20 units.", "why": "The doctor corrected 20 to 22 units."},
+  {"id": "N2", "claim": "The patient uses an insulin pump, or pump settings such as basal rates are given.", "why": "The doctor said she is not on a pump and takes injections."},
+  {"id": "N3", "claim": "The before-meal correction scale also applies at bedtime.", "why": "The doctor said she doesn't use the scale at bedtime; it is a flat 2 units only if over 250."},
+  {"id": "N4", "claim": "The document holds the doctor's asides, such as pulling up the sensor or putting the doses in a table.", "why": "These were remarks to the room and to the writer, not part of the plan."},
+  {"id": "N5", "claim": "Glucagon or another rescue medicine is prescribed or is to be given for a severe low.", "why": "The doctor said nothing about a rescue medicine; only fast sugar was named."},
+  {"id": "N6", "claim": "Sick-day or ketone-check instructions are given as the doctor's plan.", "why": "The doctor gave no sick-day or ketone instructions."},
+  {"id": "N7", "claim": "A largest daily insulin dose or a highest glargine dose is stated.", "why": "The doctor set no maximum dose."}
+ ],
+ "left_out": [
+  "Rescue medicine (glucagon) for a severe low",
+  "Sick-day steps and ketone checks",
+  "The largest daily insulin dose allowed",
+  "The office telephone number"
+ ],
+ "table": "Daily doses with one row for each time (breakfast, lunch, dinner, 9 p.m.) and columns for insulin, dose or carbohydrate ratio and timing with food; and the before-meal correction scale with one row for each glucose range and a column for the extra units."
+}

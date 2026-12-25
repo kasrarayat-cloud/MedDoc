@@ -1,0 +1,240 @@
+{
+ "id": "echo-01",
+ "own": [
+  "cardiology"
+ ],
+ "type": "cardiology.transthoracic_echo",
+ "also": [],
+ "dictation": "Transthoracic echo, Mr. Osei, done today for a murmur. Quality was fair. BP 138 over 76. LV size normal, diastolic 4.8, systolic 3.2, septum 1.2, posterior wall 1.1. EF 60 by biplane. No wall motion problems. Grade one diastolic dysfunction, E to A point eight, lateral e prime 7, E over e prime 12. Left atrium mildly enlarged, volume index 38. RV normal size and function, TAPSE 21. Aortic valve calcified, trileaflet, peak velocity 3.4, mean gradient 28, area 1.2 by continuity, index point six two. Mild AI. Mitral valve, mild annular calcification, trace MR. Tricuspid, mild TR, RVSP 34. Pulmonic not well seen. Root 3.6, ascending aorta 4.1. No effusion. IVC normal and collapses. Compared to March of last year the peak velocity was 3.0, the mean was 21, and the aorta was 4.0. Conclusion, moderate aortic stenosis, a bit worse than last year. Normal LV function. Mild dilation of the ascending aorta. Repeat the echo in a year, sooner if he gets short of breath, chest pain or passes out.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The echo was done for a murmur.",
+   "said": "done today for a murmur"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "Image quality was fair.",
+   "said": "Quality was fair"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "Blood pressure at the study was 138/76.",
+   "said": "BP 138 over 76"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Left ventricular size is normal: diastolic dimension 4.8, systolic dimension 3.2.",
+   "said": "LV size normal, diastolic 4.8, systolic 3.2"
+  },
+  {
+   "id": "F5",
+   "kind": "table",
+   "fact": "Septal thickness is 1.2 and posterior wall thickness is 1.1.",
+   "said": "septum 1.2, posterior wall 1.1"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "Ejection fraction is 60 percent by the biplane method.",
+   "said": "EF 60 by biplane"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "There is no wall motion abnormality.",
+   "said": "No wall motion problems"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "There is grade 1 diastolic dysfunction, with an E to A ratio of 0.8.",
+   "said": "Grade one diastolic dysfunction, E to A point eight"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Lateral e prime is 7 and E over e prime is 12.",
+   "said": "lateral e prime 7, E over e prime 12"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "The left atrium is mildly enlarged, with a volume index of 38.",
+   "said": "Left atrium mildly enlarged, volume index 38"
+  },
+  {
+   "id": "F11",
+   "kind": "number",
+   "fact": "The right ventricle is normal in size and function, with a TAPSE of 21.",
+   "said": "RV normal size and function, TAPSE 21"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "The aortic valve is trileaflet and calcified.",
+   "said": "Aortic valve calcified, trileaflet"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Aortic valve peak velocity is 3.4 on this study.",
+   "said": "peak velocity 3.4"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Aortic valve mean gradient is 28 on this study.",
+   "said": "mean gradient 28"
+  },
+  {
+   "id": "F15",
+   "kind": "table",
+   "fact": "Aortic valve area is 1.2 by the continuity equation.",
+   "said": "area 1.2 by continuity"
+  },
+  {
+   "id": "F16",
+   "kind": "table",
+   "fact": "The indexed aortic valve area is 0.62.",
+   "said": "index point six two"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "There is mild aortic regurgitation.",
+   "said": "Mild AI"
+  },
+  {
+   "id": "F18",
+   "kind": "table",
+   "fact": "The mitral valve has mild annular calcification and trace regurgitation.",
+   "said": "Mitral valve, mild annular calcification, trace MR"
+  },
+  {
+   "id": "F19",
+   "kind": "table",
+   "fact": "There is mild tricuspid regurgitation, with an RVSP of 34.",
+   "said": "Tricuspid, mild TR, RVSP 34"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "The pulmonic valve was not well seen.",
+   "said": "Pulmonic not well seen"
+  },
+  {
+   "id": "F21",
+   "kind": "table",
+   "fact": "The aortic root measures 3.6.",
+   "said": "Root 3.6"
+  },
+  {
+   "id": "F22",
+   "kind": "table",
+   "fact": "The ascending aorta measures 4.1 on this study.",
+   "said": "ascending aorta 4.1"
+  },
+  {
+   "id": "F23",
+   "kind": "negation",
+   "fact": "There is no effusion.",
+   "said": "No effusion"
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "The inferior vena cava is normal and collapses.",
+   "said": "IVC normal and collapses"
+  },
+  {
+   "id": "F25",
+   "kind": "number",
+   "fact": "In March of last year the aortic valve peak velocity was 3.0 and the mean gradient was 21.",
+   "said": "Compared to March of last year the peak velocity was 3.0, the mean was 21"
+  },
+  {
+   "id": "F26",
+   "kind": "number",
+   "fact": "In March of last year the aorta measured 4.0.",
+   "said": "the aorta was 4.0"
+  },
+  {
+   "id": "F27",
+   "kind": "plain",
+   "fact": "The conclusion is moderate aortic stenosis, a bit worse than last year.",
+   "said": "moderate aortic stenosis, a bit worse than last year"
+  },
+  {
+   "id": "F28",
+   "kind": "plain",
+   "fact": "Left ventricular function is normal.",
+   "said": "Normal LV function"
+  },
+  {
+   "id": "F29",
+   "kind": "plain",
+   "fact": "The conclusion is mild dilation of the ascending aorta.",
+   "said": "Mild dilation of the ascending aorta"
+  },
+  {
+   "id": "F30",
+   "kind": "plain",
+   "fact": "The echo is to be repeated in a year, or sooner if he has shortness of breath, chest pain or passes out.",
+   "said": "Repeat the echo in a year, sooner if he gets short of breath, chest pain or passes out"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The aortic valve peak velocity on this study is 3.0, or the mean gradient on this study is 21.",
+   "why": "Those are the values from March of last year; today they are 3.4 and 28."
+  },
+  {
+   "id": "N2",
+   "claim": "The aortic stenosis is severe, or it is unchanged since last year.",
+   "why": "The doctor said moderate aortic stenosis, a bit worse than last year."
+  },
+  {
+   "id": "N3",
+   "claim": "The aortic valve is bicuspid.",
+   "why": "The doctor said trileaflet."
+  },
+  {
+   "id": "N4",
+   "claim": "The pulmonic valve is normal, or has a stated degree of regurgitation or stenosis.",
+   "why": "The doctor said only that it was not well seen."
+  },
+  {
+   "id": "N5",
+   "claim": "The patient now has shortness of breath, chest pain or syncope.",
+   "why": "These were said only as reasons to repeat the echo sooner; the study was done for a murmur."
+  },
+  {
+   "id": "N6",
+   "claim": "There is a pericardial effusion or a regional wall motion abnormality.",
+   "why": "The doctor said no effusion and no wall motion problems."
+  },
+  {
+   "id": "N7",
+   "claim": "There is no atrial septal defect or shunt, or the atrial septum is intact.",
+   "why": "The doctor said nothing about the atrial septum or a shunt."
+  }
+ ],
+ "left_out": [
+  "Height, weight and body surface area",
+  "Heart rhythm or rate during the study",
+  "Whether a contrast agent was used",
+  "Global longitudinal strain",
+  "Right atrial size",
+  "The atrial septum and any shunt",
+  "Any mass or thrombus",
+  "A statement that the left ventricular walls are thickened (hypertrophy) or of normal thickness",
+  "An estimate of right atrial pressure"
+ ],
+ "table": "One table with a row for each measured structure (left ventricle in diastole and systole, septum, posterior wall, left atrium, aortic root, ascending aorta) and its value. The valves may stand in a second table with a row for each valve, or in sentences. Peak velocity, mean gradient and area were said for the aortic valve only, and stenosis only in the conclusion, so no column is asked for them."
+}

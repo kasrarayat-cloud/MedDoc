@@ -2044,6 +2044,9 @@ class NewListPlanTests(TestCase):
         found = []
         for item in seen.captured_queries:
             with connection.cursor() as cursor:
+                # planned for one process: workers sharing the table and workers sharing its index cost nearly the
+                # same here, and the dead rows of the tests before this one decided which the planner took
+                cursor.execute('SET LOCAL max_parallel_workers_per_gather = 0')
                 cursor.execute('EXPLAIN ' + item['sql'])
                 found.append((item['sql'], '\n'.join(row[0] for row in cursor.fetchall())))
         return page, found

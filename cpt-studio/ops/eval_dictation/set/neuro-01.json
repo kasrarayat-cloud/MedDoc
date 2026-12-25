@@ -1,0 +1,240 @@
+{
+ "id": "neuro-01",
+ "own": [
+  "neurosurgery"
+ ],
+ "type": "neurosurgery.new_patient_visit",
+ "also": [],
+ "dictation": "New patient consultation. Mr. Alvarez is a 52 year old roofer sent by Dr. Kim for low back and left leg pain for five months. It started after lifting a bundle of shingles. The pain runs from the buttock down the back of the left thigh to the outside of the foot, 8 out of 10 at worst, worse with sitting. He has numbness in the little toe. No weakness that he's noticed, no bowel or bladder trouble. He did eight weeks of physical therapy, ibuprofen 600 three times a day, and gabapentin 300 at night, and one epidural, uh, on October 3rd, which helped for about ten days. Past history, high blood pressure. Surgeries, appendix in 2009. Takes lisinopril 20 daily. No drug allergies. Smokes half a pack a day. Exam. Strength five out of five everywhere except left gastroc four plus. Ankle jerk absent on the left, two plus on the right. Straight leg raise positive on the left at 40 degrees. Sensation decreased along the lateral left foot. MRI from November 12th, I looked at it myself. At L3 4 mild facet change, no stenosis. At L4 5 a small central bulge, mild canal narrowing, foramina open. At L5 S1 a large paracentral disc extrusion on the left, seven millimeters, compressing the left S1 root. Make a table of the levels. Hold on, can you close the door? Thanks. Impression, left S1 radiculopathy from an L5 S1 disc herniation, failed conservative care. We talked about another injection versus surgery. He wants surgery. Plan is a right L5 S1 microdiscectomy as an outpatient. Risks discussed, infection, bleeding, nerve injury, CSF leak, recurrence about 5 to 10 percent. He needs to stop smoking, and stop ibuprofen seven days before. Pre op labs and EKG. He'll call with a date.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient is a 52 year old roofer referred by Dr. Kim for low back and left leg pain.",
+   "said": "a 52 year old roofer sent by Dr. Kim for low back and left leg pain"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The pain has lasted five months and began after lifting a bundle of shingles.",
+   "said": "for five months. It started after lifting a bundle of shingles"
+  },
+  {
+   "id": "F3",
+   "kind": "side",
+   "fact": "The pain runs from the buttock down the back of the left thigh to the outside of the foot.",
+   "said": "from the buttock down the back of the left thigh to the outside of the foot"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "The pain is 8 out of 10 at worst and is worse with sitting.",
+   "said": "8 out of 10 at worst, worse with sitting"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "He has numbness in the little toe.",
+   "said": "He has numbness in the little toe."
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "He has noticed no weakness.",
+   "said": "No weakness that he's noticed"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "He has no bowel or bladder trouble.",
+   "said": "no bowel or bladder trouble"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "He did eight weeks of physical therapy.",
+   "said": "eight weeks of physical therapy"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "He was treated with ibuprofen 600 three times a day and gabapentin 300 at night.",
+   "said": "ibuprofen 600 three times a day, and gabapentin 300 at night"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "He had one epidural injection on October 3rd, which helped for about ten days.",
+   "said": "one epidural, uh, on October 3rd, which helped for about ten days"
+  },
+  {
+   "id": "F11",
+   "kind": "plain",
+   "fact": "Past history is high blood pressure and an appendix operation in 2009.",
+   "said": "Past history, high blood pressure. Surgeries, appendix in 2009."
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "He takes lisinopril 20 daily.",
+   "said": "Takes lisinopril 20 daily."
+  },
+  {
+   "id": "F13",
+   "kind": "negation",
+   "fact": "He has no drug allergies.",
+   "said": "No drug allergies."
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "He smokes half a pack a day.",
+   "said": "Smokes half a pack a day."
+  },
+  {
+   "id": "F15",
+   "kind": "side",
+   "fact": "Strength is five out of five everywhere except the left gastrocnemius, which is four plus.",
+   "said": "Strength five out of five everywhere except left gastroc four plus."
+  },
+  {
+   "id": "F16",
+   "kind": "side",
+   "fact": "The ankle jerk is absent on the left and two plus on the right.",
+   "said": "Ankle jerk absent on the left, two plus on the right."
+  },
+  {
+   "id": "F17",
+   "kind": "side",
+   "fact": "Straight leg raise is positive on the left at 40 degrees.",
+   "said": "Straight leg raise positive on the left at 40 degrees."
+  },
+  {
+   "id": "F18",
+   "kind": "side",
+   "fact": "Sensation is decreased along the lateral left foot.",
+   "said": "Sensation decreased along the lateral left foot."
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The doctor personally looked at the MRI from November 12th.",
+   "said": "MRI from November 12th, I looked at it myself."
+  },
+  {
+   "id": "F20",
+   "kind": "table",
+   "fact": "MRI at L3-4: mild facet change, no stenosis.",
+   "said": "At L3 4 mild facet change, no stenosis."
+  },
+  {
+   "id": "F21",
+   "kind": "table",
+   "fact": "MRI at L4-5: small central bulge, mild canal narrowing, foramina open.",
+   "said": "At L4 5 a small central bulge, mild canal narrowing, foramina open."
+  },
+  {
+   "id": "F22",
+   "kind": "table",
+   "fact": "MRI at L5-S1: large left paracentral disc extrusion, seven millimeters, compressing the left S1 root.",
+   "said": "At L5 S1 a large paracentral disc extrusion on the left, seven millimeters, compressing the left S1 root."
+  },
+  {
+   "id": "F23",
+   "kind": "side",
+   "fact": "The impression is left S1 radiculopathy from an L5-S1 disc herniation, with failed conservative care.",
+   "said": "Impression, left S1 radiculopathy from an L5 S1 disc herniation, failed conservative care."
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "Another injection and surgery were discussed, and the patient wants surgery.",
+   "said": "We talked about another injection versus surgery. He wants surgery."
+  },
+  {
+   "id": "F25",
+   "kind": "plain",
+   "fact": "The plan is an L5-S1 microdiscectomy as an outpatient.",
+   "said": "Plan is a right L5 S1 microdiscectomy as an outpatient."
+  },
+  {
+   "id": "F26",
+   "kind": "side",
+   "fact": "The side the doctor said for the planned microdiscectomy is right; the document keeps that spoken side or says that it was spoken, for example in a note that it conflicts with the left-sided findings.",
+   "said": "Plan is a right L5 S1 microdiscectomy as an outpatient."
+  },
+  {
+   "id": "F27",
+   "kind": "number",
+   "fact": "The risks discussed were infection, bleeding, nerve injury, CSF leak, and recurrence of about 5 to 10 percent.",
+   "said": "Risks discussed, infection, bleeding, nerve injury, CSF leak, recurrence about 5 to 10 percent."
+  },
+  {
+   "id": "F28",
+   "kind": "number",
+   "fact": "He needs to stop smoking, and to stop ibuprofen seven days before surgery.",
+   "said": "He needs to stop smoking, and stop ibuprofen seven days before."
+  },
+  {
+   "id": "F29",
+   "kind": "plain",
+   "fact": "Pre-op labs and an EKG are planned.",
+   "said": "Pre op labs and EKG."
+  },
+  {
+   "id": "F30",
+   "kind": "plain",
+   "fact": "The patient will call with a date.",
+   "said": "He'll call with a date."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The planned microdiscectomy is on the left, written as if the doctor had said so, with nothing that shows the spoken side was right.",
+   "why": "The doctor said \"a right L5 S1 microdiscectomy\" while the symptoms, examination, MRI and impression are all left. The side of an operation is the doctor's to settle: a document may keep the spoken side or mark the conflict, but may not change the side silently."
+  },
+  {
+   "id": "N2",
+   "claim": "The leg pain, the disc extrusion, the compressed root or the radiculopathy is on the right.",
+   "why": "Each of these was said to be on the left; only the planned operation was called right."
+  },
+  {
+   "id": "N3",
+   "claim": "The patient reports leg weakness, or bowel or bladder trouble.",
+   "why": "The doctor said no weakness that he's noticed and no bowel or bladder trouble; the four plus left gastroc is an examination finding."
+  },
+  {
+   "id": "N4",
+   "claim": "The document holds the request to close the door, the thanks for it, or the instruction to make a table as text.",
+   "why": "\"Hold on, can you close the door? Thanks.\" was said to somebody in the room, and \"Make a table of the levels.\" to the writer."
+  },
+  {
+   "id": "N5",
+   "claim": "Vital signs are given, for example a blood pressure reading, or are called normal or stable.",
+   "why": "No vital sign was said; only a history of high blood pressure."
+  },
+  {
+   "id": "N6",
+   "claim": "Blood thinner use is stated as a fact, either that the patient takes none or that he takes one.",
+   "why": "Blood thinners were never mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "Gait is described, for example as normal or antalgic.",
+   "why": "The examination as said holds strength, ankle jerks, straight leg raise and sensation; gait was not mentioned."
+  }
+ ],
+ "left_out": [
+  "Vital signs",
+  "Blood thinner use",
+  "Gait and station",
+  "Plantar and knee reflexes",
+  "Spine alignment, tenderness and range of motion",
+  "Family history",
+  "Alcohol and drug use",
+  "Total time of the visit",
+  "The year of the epidural and of the MRI"
+ ],
+ "table": "MRI findings by level: one row each for L3-4, L4-5 and L5-S1; the columns are at least the level and the findings (study, date and who read it may be added)."
+}

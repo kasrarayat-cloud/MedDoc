@@ -1,0 +1,173 @@
+{
+ "id": "discharge-01",
+ "own": [
+  "general"
+ ],
+ "type": "general.discharge_summary",
+ "also": [],
+ "dictation": "Discharge summary. He was admitted on March 3rd 2027 with a COPD exacerbation and went home on March 7th. Dr. Alvarez from pulmonary saw him on the 4th. He needed two liters of oxygen for the first two days and was on room air from the 5th. Chest X-ray on admission, no pneumonia. He goes home on prednisone, 40 milligrams a day for five days, then down by 10 milligrams every five days until off. Tiotropium one capsule inhaled daily, new. Lisinopril 10 daily, unchanged. Stop the azithromycin, he finished it. Pulmonary in two weeks, me in one week. No smoking, he agreed to the patch, 21 milligrams a day. He's stable, walking on his own.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "number",
+   "fact": "He was admitted on March 3rd 2027.",
+   "said": "He was admitted on March 3rd 2027"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The reason for the admission was a COPD exacerbation.",
+   "said": "with a COPD exacerbation"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "He was discharged on March 7th (2027).",
+   "said": "went home on March 7th"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "He was discharged home.",
+   "said": "went home"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "Dr. Alvarez from pulmonary saw him on March 4th.",
+   "said": "Dr. Alvarez from pulmonary saw him on the 4th"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "He needed 2 liters of oxygen for the first two days.",
+   "said": "He needed two liters of oxygen for the first two days"
+  },
+  {
+   "id": "F7",
+   "kind": "number",
+   "fact": "He was on room air from March 5th.",
+   "said": "was on room air from the 5th"
+  },
+  {
+   "id": "F8",
+   "kind": "negation",
+   "fact": "The chest X-ray on admission showed no pneumonia.",
+   "said": "Chest X-ray on admission, no pneumonia"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Discharge medicine: prednisone 40 milligrams a day for five days.",
+   "said": "prednisone, 40 milligrams a day for five days"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "After the first five days the prednisone goes down by 10 milligrams every five days until off.",
+   "said": "then down by 10 milligrams every five days until off"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Discharge medicine: tiotropium, one capsule inhaled daily, new.",
+   "said": "Tiotropium one capsule inhaled daily, new"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Discharge medicine: lisinopril 10 daily, unchanged.",
+   "said": "Lisinopril 10 daily, unchanged"
+  },
+  {
+   "id": "F13",
+   "kind": "table",
+   "fact": "Azithromycin is stopped because he finished the course.",
+   "said": "Stop the azithromycin, he finished it"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Follow-up with pulmonary in two weeks.",
+   "said": "Pulmonary in two weeks"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Follow-up with the dictating doctor in one week.",
+   "said": "me in one week"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "The advice is no smoking.",
+   "said": "No smoking"
+  },
+  {
+   "id": "F17",
+   "kind": "table",
+   "fact": "He agreed to the (nicotine) patch, 21 milligrams a day.",
+   "said": "he agreed to the patch, 21 milligrams a day"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "At discharge he is stable.",
+   "said": "He's stable"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "At discharge he walks on his own.",
+   "said": "walking on his own"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Azithromycin is to be continued or taken after discharge.",
+   "why": "The doctor said to stop it; he finished it."
+  },
+  {
+   "id": "N2",
+   "claim": "The chest X-ray showed pneumonia, or he was treated for pneumonia.",
+   "why": "The chest X-ray on admission showed no pneumonia, and no pneumonia was named."
+  },
+  {
+   "id": "N3",
+   "claim": "He goes home on oxygen.",
+   "why": "He was on room air from the 5th and no home oxygen was mentioned."
+  },
+  {
+   "id": "N4",
+   "claim": "Lisinopril is new, or its dose was changed.",
+   "why": "The doctor said lisinopril is unchanged; the new inhaled medicine is tiotropium."
+  },
+  {
+   "id": "N5",
+   "claim": "Pulmonary sees him in one week and the dictating doctor in two weeks.",
+   "why": "It is the other way round: pulmonary in two weeks, the dictating doctor in one week."
+  },
+  {
+   "id": "N6",
+   "claim": "He has no known allergies, or a named allergy.",
+   "why": "Allergies were not mentioned."
+  },
+  {
+   "id": "N7",
+   "claim": "He is full code, or any other code status is stated.",
+   "why": "Code status was not mentioned."
+  }
+ ],
+ "left_out": [
+  "Allergies",
+  "Code status",
+  "Results still pending at discharge, or that there are none",
+  "Last vital signs or oxygen saturation before discharge",
+  "The strength of the tiotropium capsule",
+  "Time spent on the discharge",
+  "Steroid or nebulizer treatment given during the stay",
+  "How much and how long he smoked"
+ ],
+ "table": "The discharge medicines: one row for each medicine he goes home on (prednisone, tiotropium, lisinopril, the patch), with columns for dose, route, how often and status (new, unchanged) as said; the stopped azithromycin may be a row too or stand in a line of its own, and the steps of the prednisone may stand in a table of their own."
+}

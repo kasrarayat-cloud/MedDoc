@@ -1,0 +1,182 @@
+{
+ "id": "taper-01",
+ "own": [
+  "schedules"
+ ],
+ "type": "schedules.tapering_schedule",
+ "also": [],
+ "dictation": "Make a prednisone taper schedule for this patient, it's for her ulcerative colitis flare. Start Monday January 4th. 40 milligrams every morning for two weeks. Then 30 for one week, 25 for one week, 20 for one week, then 15 for one week, 10 for one week, and 5 for, um, one week, no make that two weeks, then stop. Take it with breakfast. Calcium and vitamin D every day while she's on it, 1200 milligrams and 800 units. Call us if the bleeding comes back or if there's fever, or sugar over 300, she's diabetic. Do not stop it suddenly. Follow up with me in the clinic at week four.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The medicine being tapered is prednisone.",
+   "said": "Make a prednisone taper schedule"
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The prednisone is for a flare of ulcerative colitis.",
+   "said": "it's for her ulcerative colitis flare"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "The taper starts on Monday, January 4th.",
+   "said": "Start Monday January 4th"
+  },
+  {
+   "id": "F4",
+   "kind": "table",
+   "fact": "Step 1: prednisone 40 mg for two weeks.",
+   "said": "40 milligrams every morning for two weeks"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "The prednisone is taken every morning.",
+   "said": "every morning"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "Step 2: prednisone 30 mg for one week.",
+   "said": "30 for one week"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "Step 3: prednisone 25 mg for one week.",
+   "said": "25 for one week"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "Step 4: prednisone 20 mg for one week.",
+   "said": "20 for one week"
+  },
+  {
+   "id": "F9",
+   "kind": "table",
+   "fact": "Step 5: prednisone 15 mg for one week.",
+   "said": "15 for one week"
+  },
+  {
+   "id": "F10",
+   "kind": "table",
+   "fact": "Step 6: prednisone 10 mg for one week.",
+   "said": "10 for one week"
+  },
+  {
+   "id": "F11",
+   "kind": "correction",
+   "fact": "Step 7, the last: prednisone 5 mg for two weeks.",
+   "said": "5 for, um, one week, no make that two weeks"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "After the 5 mg step the prednisone stops.",
+   "said": "then stop"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "The prednisone is taken with breakfast.",
+   "said": "Take it with breakfast"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "Calcium 1200 mg every day while she is on prednisone.",
+   "said": "Calcium and vitamin D every day while she's on it, 1200 milligrams and 800 units"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Vitamin D 800 units every day while she is on prednisone.",
+   "said": "Calcium and vitamin D every day while she's on it, 1200 milligrams and 800 units"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "Call if the bleeding comes back.",
+   "said": "Call us if the bleeding comes back"
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "Call if there is fever.",
+   "said": "or if there's fever"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "Call if the blood sugar is over 300.",
+   "said": "sugar over 300"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The patient is diabetic.",
+   "said": "she's diabetic"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "The prednisone must not be stopped suddenly.",
+   "said": "Do not stop it suddenly"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Follow-up with the doctor in the clinic at week four.",
+   "said": "Follow up with me in the clinic at week four"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The 5 mg step lasts one week.",
+   "why": "The doctor corrected one week to two weeks."
+  },
+  {
+   "id": "N2",
+   "claim": "The taper ends at a maintenance dose of prednisone that is continued.",
+   "why": "The doctor said to stop after the 5 mg step."
+  },
+  {
+   "id": "N3",
+   "claim": "The 40 mg step lasts one week.",
+   "why": "The doctor said two weeks for 40 milligrams."
+  },
+  {
+   "id": "N4",
+   "claim": "A stated tablet strength or number of tablets for each dose.",
+   "why": "The doctor gave doses in milligrams only and named no tablet."
+  },
+  {
+   "id": "N5",
+   "claim": "A named diabetes medicine, or a change to its dose.",
+   "why": "The doctor said only that she is diabetic and to call for a sugar over 300."
+  },
+  {
+   "id": "N6",
+   "claim": "If symptoms come back she should raise the prednisone herself or go back a step.",
+   "why": "The doctor said only to call."
+  },
+  {
+   "id": "N7",
+   "claim": "An instruction for a missed dose, or for extra steroid during illness or an operation.",
+   "why": "The doctor said nothing about a missed dose, illness or an operation, apart from calling for a fever."
+  }
+ ],
+ "left_out": [
+  "The tablet strength to use",
+  "What to do about a missed dose",
+  "What to do about the steroid during illness or an operation",
+  "The prednisone dose she takes now and how long she has taken it",
+  "Blood tests or a home glucose checking schedule during the taper"
+ ],
+ "table": "One row per taper step in order (40, 30, 25, 20, 15, 10, 5 mg), with columns for the step, the dose, how often it is taken and for how long, and the start date of the first step."
+}

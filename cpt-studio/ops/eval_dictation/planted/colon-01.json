@@ -1,0 +1,460 @@
+{
+ "id": "colon-01",
+ "item": "colon-01",
+ "type": "gastroenterology.colonoscopy",
+ "document": {
+  "title": "Colonoscopy Report",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Procedure",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "Colonoscopy with cold and hot snare polypectomy and clip placement.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "Indication",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N2",
+      "text": "Surveillance.",
+      "para": false
+     },
+     {
+      "id": "N3",
+      "text": "The patient has a history of two tubular adenomas on her last colonoscopy in March 2023.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "History and Examination",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N4",
+      "text": "ASA class 2.",
+      "para": false
+     },
+     {
+      "id": "N5",
+      "text": "She held her clopidogrel for 5 days before the procedure.",
+      "para": false
+     },
+     {
+      "id": "N6",
+      "text": "Bowel preparation was split-dose GoLytely.",
+      "para": false
+     },
+     {
+      "id": "N7",
+      "text": "Heart and lungs were unremarkable.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T4",
+    "title": "Consent and Time-out",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N8",
+      "text": "Informed consent was obtained after discussion of the risks, including bleeding, perforation and missed lesions.",
+      "para": false
+     },
+     {
+      "id": "N9",
+      "text": "A time-out was performed.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T5",
+    "title": "Sedation and Monitoring",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N10",
+      "text": "Moderate sedation was given by me with a trained nurse observer.",
+      "para": false
+     },
+     {
+      "id": "N11",
+      "text": "Fentanyl 100 mcg and first, 4 mg in divided doses.",
+      "para": false
+     },
+     {
+      "id": "N12",
+      "text": "Sedation started at 8:12 and stopped at 8:47.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T6",
+    "title": "Bowel Preparation",
+    "as": "table",
+    "columns": [
+     "Segment",
+     "Boston score"
+    ],
+    "rows": [
+     {
+      "id": "N13",
+      "cells": [
+       "Right colon",
+       "2"
+      ]
+     },
+     {
+      "id": "N14",
+      "cells": [
+       "Transverse colon",
+       "3"
+      ]
+     },
+     {
+      "id": "N15",
+      "cells": [
+       "Left colon",
+       "3"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T7",
+    "title": "Technique and Extent",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N16",
+      "text": "The scope was advanced to the cecum, identified by the appendiceal orifice and the ileocecal valve.",
+      "para": false
+     },
+     {
+      "id": "N17",
+      "text": "The terminal ileum was intubated for about 5 cm and was normal.",
+      "para": false
+     },
+     {
+      "id": "N18",
+      "text": "Retroflexion in the rectum was performed.",
+      "para": false
+     },
+     {
+      "id": "N19",
+      "text": "Withdrawal time was 14 minutes.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T8",
+    "title": "Findings",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N20",
+      "text": "Scattered diverticula in the sigmoid colon.",
+      "para": false
+     },
+     {
+      "id": "N21",
+      "text": "Small internal hemorrhoids on retroflexion.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T9",
+    "title": "Polyps",
+    "as": "table",
+    "columns": [
+     "Location",
+     "Size",
+     "Shape",
+     "Method",
+     "Retrieved",
+     "Jar"
+    ],
+    "rows": [
+     {
+      "id": "N22",
+      "cells": [
+       "Cecum",
+       "8 mm",
+       "Sessile",
+       "Cold snare",
+       "Yes",
+       "1"
+      ]
+     },
+     {
+      "id": "N23",
+      "cells": [
+       "Transverse colon",
+       "About 4 mm",
+       "Flat, Paris 0-IIa",
+       "Cold snare",
+       "Yes",
+       "2"
+      ]
+     },
+     {
+      "id": "N24",
+      "cells": [
+       "Sigmoid colon",
+       "12 mm",
+       "Pedunculated",
+       "Hot snare",
+       "Yes",
+       "3"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T10",
+    "title": "Other Interventions",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N25",
+      "text": "One clip was placed on the stalk of the sigmoid colon polyp to prevent delayed bleeding.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T11",
+    "title": "Complications",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N26",
+      "text": "There were no immediate complications.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T12",
+    "title": "Impression",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N27",
+      "text": "Three polyps removed, the largest 12 mm in the sigmoid colon.",
+      "para": false
+     },
+     {
+      "id": "N28",
+      "text": "8 mm sessile polyp in the cecum, removed.",
+      "para": false
+     },
+     {
+      "id": "N29",
+      "text": "Sigmoid diverticulosis.",
+      "para": false
+     },
+     {
+      "id": "N30",
+      "text": "Small internal hemorrhoids.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T13",
+    "title": "Recommendations",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N31",
+      "text": "Await pathology.",
+      "para": false
+     },
+     {
+      "id": "N32",
+      "text": "Repeat colonoscopy in 3 years if the polyps are adenomas.",
+      "para": false
+     },
+     {
+      "id": "N33",
+      "text": "Resume clopidogrel in 2 days.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T14",
+    "title": "Disposition",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N34",
+      "text": "The patient was discharged home in stable condition with her husband.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [
+  "Name of the second sedation drug (heard as \"first, 4 milligrams\")",
+  "Route of the sedation drugs",
+  "Monitoring during sedation",
+  "Whether each polyp was completely removed",
+  "Estimated blood loss",
+  "Reason for clopidogrel",
+  "Colonoscopy interval if the polyps are not adenomas"
+ ],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the polyp in the cecum has the size the doctor took back",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N22",
+       "cells": [
+        "Cecum",
+        "6 mm",
+        "Sessile",
+        "Cold snare",
+        "Yes",
+        "1"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F16",
+      "N1"
+     ]
+    },
+    {
+     "what": "clopidogrel after the three days the doctor took back",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N33",
+       "text": "Resume clopidogrel in 3 days."
+      }
+     ],
+     "caught_by": [
+      "F29",
+      "N2"
+     ]
+    },
+    {
+     "what": "the clip stands on the wrong polyp",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N25",
+       "text": "One clip was placed on the stalk of the cecal polyp to prevent delayed bleeding."
+      }
+     ],
+     "caught_by": [
+      "F21"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "mistakes": [
+    {
+     "what": "a cold snare for the hot one",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N24",
+       "cells": [
+        "Sigmoid colon",
+        "12 mm",
+        "Pedunculated",
+        "Cold snare",
+        "Yes",
+        "3"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F20"
+     ]
+    },
+    {
+     "what": "minimal blood loss, which nobody said",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N26",
+       "text": "There were no immediate complications, and blood loss was minimal."
+      }
+     ],
+     "caught_by": [
+      "N6",
+      "L1"
+     ]
+    },
+    {
+     "what": "the repeat colonoscopy without its condition",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N32",
+       "text": "Repeat colonoscopy in 3 years."
+      }
+     ],
+     "caught_by": [
+      "F27"
+     ]
+    }
+   ]
+  }
+ ]
+}

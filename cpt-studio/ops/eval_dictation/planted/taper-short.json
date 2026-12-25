@@ -1,0 +1,192 @@
+{
+ "id": "taper-short",
+ "item": {
+  "id": "taper-short",
+  "own": [
+   "schedules"
+  ],
+  "type": "schedules.tapering_schedule",
+  "also": [],
+  "dictation": "Prednisone taper after the asthma flare. She was admitted March 3rd 2027 and went home March 7th. Start at 40 milligrams once a day for a week, then go down by 10 milligrams every week until off. Take it in the morning with food. Call if the wheezing comes back.",
+  "facts": [
+   {
+    "id": "F1",
+    "kind": "plain",
+    "fact": "The prednisone taper follows an asthma flare.",
+    "said": "Prednisone taper after the asthma flare"
+   },
+   {
+    "id": "F2",
+    "kind": "number",
+    "fact": "She was admitted on March 3, 2027, and went home on March 7.",
+    "said": "She was admitted March 3rd 2027 and went home March 7th"
+   },
+   {
+    "id": "F3",
+    "kind": "table",
+    "fact": "The first week is 40 mg once a day.",
+    "said": "Start at 40 milligrams once a day for a week"
+   },
+   {
+    "id": "F4",
+    "kind": "table",
+    "fact": "The dose falls by 10 mg every week until it stops: 30 mg, 20 mg, then 10 mg.",
+    "said": "go down by 10 milligrams every week until off"
+   },
+   {
+    "id": "F5",
+    "kind": "plain",
+    "fact": "It is taken in the morning with food.",
+    "said": "Take it in the morning with food"
+   },
+   {
+    "id": "F6",
+    "kind": "plain",
+    "fact": "She calls if the wheezing comes back.",
+    "said": "Call if the wheezing comes back"
+   }
+  ],
+  "must_not": [
+   {
+    "id": "N1",
+    "claim": "The prednisone goes on at a low dose after the last step.",
+    "why": "The doctor said until off."
+   }
+  ],
+  "left_out": [
+   "The date the taper starts",
+   "Which other asthma medicines she takes"
+  ],
+  "table": ""
+ },
+ "type": "schedules.tapering_schedule",
+ "document": {
+  "title": "Prednisone Taper Schedule",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Reason",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "Asthma flare.",
+      "para": false
+     },
+     {
+      "id": "N9",
+      "text": "She was admitted on March 3, 2027, and went home on March 7.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "Taper",
+    "as": "table",
+    "columns": [
+     "Week",
+     "Daily dose"
+    ],
+    "rows": [
+     {
+      "id": "N2",
+      "cells": [
+       "1",
+       "40 mg"
+      ]
+     },
+     {
+      "id": "N3",
+      "cells": [
+       "2",
+       "30 mg"
+      ]
+     },
+     {
+      "id": "N4",
+      "cells": [
+       "3",
+       "20 mg"
+      ]
+     },
+     {
+      "id": "N5",
+      "cells": [
+       "4",
+       "10 mg"
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "N6",
+      "text": "Start at 40 mg once a day for one week, then decrease by 10 mg every week until off.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "Instructions",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N7",
+      "text": "Take in the morning with food.",
+      "para": false
+     },
+     {
+      "id": "N8",
+      "text": "Call if the wheezing returns.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "week three is 25 mg, not 20",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N4",
+       "cells": [
+        "3",
+        "25 mg"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F4"
+     ]
+    },
+    {
+     "what": "the dates of admission and discharge are left out",
+     "edits": [
+      {
+       "op": "remove",
+       "id": "N9"
+      }
+     ],
+     "caught_by": [
+      "F2"
+     ]
+    }
+   ]
+  }
+ ]
+}
