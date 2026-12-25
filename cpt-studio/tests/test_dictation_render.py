@@ -90,8 +90,10 @@ GOLDEN = {
     'note-docx@5': 'fb29aa4e91d17dd88bd29fb190ef45cd162c1fdd37970977b878656f11080320',
 }
 # The golden note under a practice's details, by the same rule; its text is the golden note's
-DETAILS = {'address': '100 Synthetic Way\nSuite 2\nSan Diego, CA 92100', 'phone': '(619) 555-0100', 'fax': '(619) 555-0101'}
-DETAIL_LINES = ('100 Synthetic Way', 'Suite 2', 'San Diego, CA 92100', 'Phone: (619) 555-0100 \u00b7 Fax: (619) 555-0101')
+DETAILS = {'address': '100 Synthetic Way\nSuite 2\nSan Diego, CA 92100', 'phone': '(619) 555-0100',
+           'fax': '(619) 555-0101'}
+DETAIL_LINES = ('100 Synthetic Way', 'Suite 2', 'San Diego, CA 92100',
+                'Phone: (619) 555-0100 \u00b7 Fax: (619) 555-0101')
 GOLDEN_LETTERHEAD = {
     'note-document@5': 'fe5001f8ba0a9e43d9a79796c833ae6d20b628d1efa8ad643f459a21af6ce093',
     'note-pdf@5': '4b65cd76fd5a9463c1fb2165441a2615248b5c0f7c290626cf4217792d985a96',

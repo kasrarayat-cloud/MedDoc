@@ -18,7 +18,8 @@ from tests.test_dictation_review import ReviewCase
 
 URL = '/api/dictation-practice-details'
 PRACTICE = 'Synthetic review practice'
-FULL = {'address': '100 Synthetic Way\nSuite 2\nSan Diego, CA 92100', 'phone': '(619) 555-0100', 'fax': '(619) 555-0101'}
+FULL = {'address': '100 Synthetic Way\nSuite 2\nSan Diego, CA 92100', 'phone': '(619) 555-0100',
+        'fax': '(619) 555-0101'}
 LINES = ['100 Synthetic Way', 'Suite 2', 'San Diego, CA 92100', 'Phone: (619) 555-0100 \u00b7 Fax: (619) 555-0101']
 NONE = dict.fromkeys(FULL, '')
 
@@ -49,7 +50,8 @@ class TheSettingTests(LetterheadCase):
             self.assertEqual(self.now(client), {'letterhead': {'practice': PRACTICE, 'lines': LINES}, **FULL,
                                                 'may_change': may_change})
         self.assertEqual(self.set(**FULL).json(), {'changed': False}, 'in force already: nothing is written')
-        row, event = dm.PracticeDetails.objects.get(), house.AuditEvent.objects.get(event='dictation.practice_details_set')
+        row = dm.PracticeDetails.objects.get()
+        event = house.AuditEvent.objects.get(event='dictation.practice_details_set')
         self.assertEqual((row.membership, event.workspace, event.actor, event.data),
                          (self.owns, self.practice, self.owner, {'practice_details': row.pk}))
 
@@ -91,8 +93,9 @@ class TheSettingTests(LetterheadCase):
         self.assertEqual([now[name] for name in FULL], ['100 Synthetic Way\nSuite 2', '555\u00a00100', '5' * 80])
 
     def test_a_line_is_refused_exactly_when_no_file_can_print_it(self):
-        lines = ('P.O. Box 5 & 6 <x>', '5\u201310 Main St., #3', 'M\u00fcnchen \u00bd', 'a\u00a0b', 'a  b', 'a\tb', 'a\u2009b',
-                 'a\u2028b', 'a\u200bb', 'a\u00adb', '\ufeffa', '\u05d0', 'Suite \u0663', '\U0001f4de 555', '\u6771\u4eac', 'e\u0301')
+        lines = ('P.O. Box 5 & 6 <x>', '5\u201310 Main St., #3', 'M\u00fcnchen \u00bd', 'a\u00a0b', 'a  b', 'a\tb',
+                 'a\u2009b', 'a\u2028b', 'a\u200bb', 'a\u00adb', '\ufeffa', '\u05d0', 'Suite \u0663', '\U0001f4de 555',
+                 '\u6771\u4eac', 'e\u0301')
         refused = [line for line in lines if letterhead._problem(line)]
         self.assertEqual(refused, [line for line in lines if note_document.printable_problem(line) is not None])
         self.assertEqual(len(refused), len(lines) - 4)
@@ -119,7 +122,7 @@ class TheSignedDocumentTests(LetterheadCase):
         self.assertEqual((before.practice_details, signature.practice_details), (None, row))
         self.assertEqual(self.over_title(bare), [[PRACTICE]] * 2)
         self.assertEqual(self.over_title(letter), [[PRACTICE, *LINES]] * 2)
-        self.assertEqual(signature.text.split('\n')[:-1], before.text.split('\n')[:-1], 'the signed text holds none of it')
+        self.assertEqual(signature.text.split('\n')[:-1], before.text.split('\n')[:-1], 'the signed text has none')
         # a document already signed stays as it is
         self.set(phone='555 0199')
         self.assertEqual(self.over_title(letter), [[PRACTICE, *LINES]] * 2)

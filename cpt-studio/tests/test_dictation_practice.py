@@ -76,8 +76,9 @@ class SignedDocumentsTests(ReviewCase):
         letter = self.signed(kind=a.LETTER)
         signature = dm.NoteSignature.objects.get(dictation=letter)
         page = self.shown()
-        self.assertIn(f'data-copy="/signed/{letter.pk}/text" aria-label="Copy text of {signature.text.splitlines()[0]}, '
-                      f'{PATIENT}" hidden>Copy text</button> <span role="status"></span>', page)
+        title = signature.text.splitlines()[0]
+        self.assertIn(f'data-copy="/signed/{letter.pk}/text" aria-label="Copy text of {title}, {PATIENT}" hidden>'
+                      'Copy text</button> <span role="status"></span>', page)
         self.assertIn('<script defer src="/static/dictation/signed.js"></script>', page)
         self.assertNotIn('Electronically signed', page)
         answer = self.colleague.get(f'/signed/{letter.pk}/text')
