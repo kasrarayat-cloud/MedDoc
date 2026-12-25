@@ -1171,8 +1171,8 @@ def document_json(encounter, page_facts=None) -> dict:
     7, C8) serves another PDF at the same view_url, so the page redraws its viewer whole when this changes (integrated
     refutation round 1, viewer-0) - and only then: a later round that reads back the same file names the same
     conversion, so the page keeps its viewer, its zoom and its place (integrated refutation round 2, viewer-1).
-    shown_view is read once, as before: no statement is added. ``addenda``: a dictated note's (one statement), [] for
-    any other document."""
+    shown_view is read once, as before: no statement is added. ``addenda``: the signed addenda to a dictated note (one
+    statement asks for them); a document with none is served without the key, as before."""
     base = f'/api/encounters/{encounter.pk}/original'
     source = original_file(encounter)
     if source is None:
@@ -1180,11 +1180,12 @@ def document_json(encounter, page_facts=None) -> dict:
         text = revision.pasted_text if revision is not None and revision.kind == Revision.PASTE else None
         # a dictated note: its text is shown and coded, and its download is the note as signed
         dictated = made_by_dictation(encounter)
+        added = addenda(encounter) if dictated else []
         return {'name': DICTATED if dictated else None, 'media_type': TEXT,
                 'size': len(text.encode('utf-8')) if text is not None else None, 'kind': Revision.PASTE,
                 'original_url': base if dictated else None, 'view_url': f'{base}?view=1' if text is not None else None,
                 'view_media_type': TEXT if text is not None else None, 'converted': False, 'view_conversion': None,
-                'page_check': pagecheck.page_check(page_facts), 'addenda': addenda(encounter) if dictated else []}
+                'page_check': pagecheck.page_check(page_facts), **({'addenda': added} if added else {})}
     view_type, converted, conversion = None, False, None
     if source.media_type in (PDF, TEXT):
         view_type = source.media_type
@@ -1195,7 +1196,7 @@ def document_json(encounter, page_facts=None) -> dict:
     return {'name': source.original_name, 'media_type': source.media_type, 'size': source.size,
             'kind': Revision.UPLOAD, 'original_url': base, 'view_url': f'{base}?view=1' if view_type else None,
             'view_media_type': view_type, 'converted': converted, 'view_conversion': conversion,
-            'page_check': pagecheck.page_check(page_facts), 'addenda': []}
+            'page_check': pagecheck.page_check(page_facts)}
 
 
 # --- the round: progress, codes, questions -------------------------------------------------------------------------------------

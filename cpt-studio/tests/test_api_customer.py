@@ -41,8 +41,7 @@ ENCOUNTER_KEYS = {'id', 'title', 'created_at', 'updated_at', 'state', 'state_lab
 # view serves)
 DOCUMENT_KEYS = {'name', 'media_type', 'size', 'kind', 'original_url', 'view_url', 'view_media_type', 'converted',
                  'view_conversion',
-                 'page_check',  # release 4.5: the page check of the round shown, null when it has none
-                 'addenda'}  # ruling DA-18: the signed addenda to a dictated note, [] for any other document
+                 'page_check'}  # release 4.5: the page check of the round shown, null when it has none
 PROGRESS_KEYS = {'phase', 'busy', 'started_at', 'finished_at', 'server_time', 'message', 'can_stop', 'can_resume',
                  'can_retry', 'error'}
 CODE_KEYS = {'line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
@@ -189,8 +188,7 @@ class ContractTests(ApiCase):
             # release 4.5: the page check the coding stage made of the round's PDF - these test bytes open in no reader
             'page_check': {'state': 'not_checked', 'pages': None, 'warnings': [],
                            'text': 'CPT Studio could not look at these pages for scans or hidden text (the file could '
-                                   'not be read). Compare the quotes with the document before approving.'},
-            'addenda': []})
+                                   'not be read). Compare the quotes with the document before approving.'}})
         self.assertEqual(payload['context'], {'service_date': '2026-11-02', 'insurance': 'medicare'})
         self.assertEqual([item['text'] for item in payload['activity']],
                          [f'Uploaded by {self.reviewer.label()}.', 'Coding review 1 finished with 2 questions.'])
@@ -540,8 +538,7 @@ class ViewTests(ApiCase):
             'name': None, 'media_type': 'text/plain', 'size': len(f.NOTE.encode('utf-8')), 'kind': 'paste',
             'original_url': None, 'view_url': f'/api/encounters/{enc.pk}/original?view=1',
             'view_media_type': 'text/plain', 'converted': False, 'view_conversion': None,
-            'page_check': None,  # release 4.5: a paste has no pages to check
-            'addenda': []})
+            'page_check': None})  # release 4.5: a paste has no pages to check
         view = self.client.get(payload['document']['view_url'])
         self.assertEqual((view.status_code, view.content.decode('utf-8')), (200, f.NOTE))
         self.assertEqual(view['Content-Type'], 'text/plain; charset=utf-8')

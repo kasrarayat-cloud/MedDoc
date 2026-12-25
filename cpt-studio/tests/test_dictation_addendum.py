@@ -19,7 +19,7 @@ from dictation import models as dm
 from dictation.agents import instructions, steps
 from dictation.render import note_document
 from studio import models as house
-from studio import read_audit
+from studio import read_audit, record_bundle
 from tests import dictation_agent_support as a
 from tests import dictation_support as ds
 from tests import test_dictation_review as review
@@ -417,7 +417,7 @@ class WhereTheyNameEachOtherTests(AddendumCase):
                 self.assertEqual(shape_problems(detail['review'], {'ref': 'review_signed' if state else 'review'}), [])
             page = self.colleague.get(f'/api/encounters/{encounter}').json()
             self.assertEqual(customers.shape_problems(page, customers.CONTRACT['encounter']), [])
-            self.assertEqual(len(page['document']['addenda']), int(done))
+            self.assertEqual(len(page['document'].get('addenda', ())), int(done))
 
     def test_the_list_asks_as_much_for_many_as_for_one(self):
         def asked() -> int:
@@ -455,16 +455,17 @@ class WhereTheyNameEachOtherTests(AddendumCase):
     def test_on_the_coded_documents_page_and_a_member_opens_it(self):
         first, other = self.signed(), self.signed()
 
-        def addenda():
-            return [self.colleague.get(f'/api/encounters/{link.revision.encounter_id}').json()['document']['addenda']
-                    for link in (first.link, other.link)]
+        def addenda():  # None: the page is served without the key, as every document was before
+            return [self.colleague.get(f'/api/encounters/{link.revision.encounter_id}').json()['document'].get(
+                'addenda') for link in (first.link, other.link)]
         dictation = self.addendum(first)
-        self.assertEqual(addenda(), [[], []], 'not signed: nobody else is told of it')
+        self.assertEqual(addenda(), [None, None], 'not signed: nobody else is told of it')
         self.assertEqual(self.colleague.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
         self.signed(dictation)
-        self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': printzone.day(dictation.signed_at)}], []])
+        named = [{'id': str(dictation.pk), 'signed': printzone.day(dictation.signed_at)}]
+        self.assertEqual(addenda(), [named, None])
         with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
-            self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': None}], []])
+            self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': None}], None])
         row = dm.NoteFile.objects.get(signature__dictation=dictation, fmt='pdf')
         opened = self.colleague.get(f'/signed/{dictation.pk}/pdf')
         self.assertEqual((opened.status_code, hashlib.sha256(opened.content).hexdigest()), (200, row.sha256))
@@ -473,6 +474,12 @@ class WhereTheyNameEachOtherTests(AddendumCase):
             'dictation': str(dictation.pk), 'signed': 'practice', 'format': 'pdf'}))
         elsewhere = ds.doctor_client(ds.owner(ds.practice('Another synthetic practice'))[0])
         self.assertEqual(elsewhere.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
+        # and in the record its bundle and the practice's export hold, where the key costs no document its bundle
+        for link, given in ((first.link, named), (other.link, None)):
+            record = record_bundle.record_json(link.revision.encounter, self.membership)
+            self.assertEqual(record['document']['document'].get('addenda'), given)
+            plain = dict(record_bundle._without_line([('record.json', b'')], record))['record.json']
+            self.assertNotIn('addenda', json.loads(plain)['document']['document'])
 
     def test_a_vendors_name_in_the_signed_document_is_the_doctors_own_word(self):
         """A finding that quotes Dr. Claude Martin from the signed document reads as written."""

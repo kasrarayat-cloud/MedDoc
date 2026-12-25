@@ -345,7 +345,7 @@ test('every customer fixture matches ops/verification/customer-contract.json exa
   const found = contractProblems(planted, CONTRACT.encounter, 'planted');
   assert.deepEqual(found.sort(), [
     'planted.codes[0].second_check.agrees: not boolean: "yes"',
-    'planted.document: keys addenda,kind,media_type,name,original_url,page_check,preview_type,size,view_conversion,view_media_type,view_url are not addenda,converted,kind,media_type,name,original_url,page_check,size,view_conversion,view_media_type,view_url',
+    'planted.document: keys kind,media_type,name,original_url,page_check,preview_type,size,view_conversion,view_media_type,view_url are not converted,kind,media_type,name,original_url,page_check,size,view_conversion,view_media_type,view_url',
     'planted.progress.phase: "finished" is not one of queued, reading, checking, answering, done, failed, stopped, earlier',
   ]);
 });
@@ -916,6 +916,7 @@ test('a dictated note says when an addendum to it was signed, that its codes lac
   // several, one of a day the server could not tell; and an address of any other shape is no link
   const two = notice([{ id: first, signed: '15 Jan 2027' }, { id: '../admin', signed: '16 Jan 2027' },
     { id: second, signed: null }]);
+  assert.deepEqual(contractProblems(doc, CONTRACT.encounter, 'doc'), []);
   assert.equal(two.text, 'Addenda to this document were signed on 15 Jan 2027 (PDF, Word) and (PDF, Word). '
     + 'The codes on this page are made without them.');
   assert.deepEqual(two.all('a').map(link => link.attr('href')),

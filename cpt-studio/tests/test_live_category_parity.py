@@ -211,7 +211,7 @@ def without_dictation(test, files: dict) -> dict:
     """The files of a practice export as they would stand without Dictation Studio's part (dictation.export): its table,
     the manifest's two keys, and that table among the files listed and summed - each asserted to hold no dictation."""
     out, manifest = dict(files), json.loads(files['manifest.json'])
-    test.assertEqual(out.pop('dictations.csv').splitlines(), [b'id,folder,title,signed_by,signed_at,document'])
+    test.assertEqual(out.pop('dictations.csv').splitlines(), [b'id,folder,title,signed_by,signed_at,document,adds_to'])
     test.assertEqual((manifest.pop('dictations'), manifest.pop('unsigned_dictations')), ([], 0))
     listed = [row for row in manifest['files'] if row['path'] != 'dictations.csv']
     test.assertEqual(len(listed), len(manifest['files']) - 1)

@@ -130,7 +130,7 @@ def encounter():
                      'original_url': f'/api/encounters/{eid}/original',
                      'view_url': f'/api/encounters/{eid}/original?view=1', 'view_media_type': 'application/pdf',
                      'converted': False, 'view_conversion': None,
-                     'page_check': None, 'addenda': []},  # release 4.5: a round with no page check
+                     'page_check': None},  # release 4.5: a round with no page check
         'context': {'service_date': '2026-11-02', 'insurance': 'medicare'},
         'progress': {'phase': 'done', 'busy': False, 'started_at': '2026-11-20T10:00:01.123Z',
                      'finished_at': '2026-11-20T10:04:59Z', 'server_time': '2026-11-20T10:05:30Z', 'message': '',

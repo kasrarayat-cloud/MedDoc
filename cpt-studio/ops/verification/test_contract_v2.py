@@ -30,6 +30,8 @@ sc = load('cpt_contract_v2_scan', OPS / 'scan_customer.py')
 CONTRACT = json.loads((HERE / 'customer-contract.json').read_text(encoding='utf-8'))
 ENCOUNTER = CONTRACT['encounter']['keys']
 PLACES = {'places': {'items': {'items': 'integer', 'nullable': True}}}  # release 5.1's: a page note's optional key
+# ruling DA-18's: the document block's optional key
+ADDENDA = {'addenda': {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}}
 
 
 def literal(path, name):
@@ -246,9 +248,10 @@ class ContractTests(unittest.TestCase):
         self.assertIn('document.page_check', CONTRACT['about'])
 
     def test_an_addendum_adds_its_address_and_its_day_to_the_document_it_adds_to(self):
-        # ruling DA-18: document.addenda is always present - [] for a document nothing was added to
-        addenda = ENCOUNTER['document']['keys']['addenda']
-        self.assertEqual(addenda, {'items': {'keys': {'id': 'string', 'signed': 'string?'}}})
+        # ruling DA-18: served on a dictated note with signed addenda, and on no other document
+        self.assertEqual(ENCOUNTER['document']['optional'], ADDENDA)
+        self.assertNotIn('addenda', ENCOUNTER['document']['keys'])
+        addenda = ADDENDA['addenda']
         one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'signed': '15 Jan 2027'}
         for given in ([], [one], [one, {**one, 'signed': None}]):
             self.assertEqual(sc.shape_problems(given, addenda), [])
@@ -304,7 +307,7 @@ class ContractTests(unittest.TestCase):
                 for value in node:
                     yield from optional(value)
         self.assertEqual(list(optional({key: value for key, value in CONTRACT.items() if key != 'about'})),
-                         [{'decidable': 'boolean'}, PLACES])  # and release 5.1's, its own test below
+                         [{'decidable': 'boolean'}, PLACES, ADDENDA])  # and two later ones, each its own test
         item = {'line': 'D1', 'letter': 'A', 'code': 'The system', 'title': None, 'status': 'ready',
                 'status_label': 'Ready for approval', 'reason': 'Stated.',
                 'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None, 'quotes': [],
