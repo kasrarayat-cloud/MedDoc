@@ -5,10 +5,12 @@ answers in memory."""
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import threading
 import time
 import uuid
+import zipfile
 from datetime import timedelta
 from unittest import mock
 
@@ -19,7 +21,7 @@ from django.utils import timezone as clock
 
 from dictation import export, handoff, printzone
 from dictation import models as dm
-from studio import api, billing, console, customer, decisions, disposal, jobs, physician_report, state
+from studio import api, billing, console, customer, decisions, disposal, jobs, physician_report, record_bundle, state
 from studio import models as house
 from studio.fable import client as fable_client
 from studio.fable import document as fable_document
@@ -29,6 +31,7 @@ from tests import test_dictation_disposal as disposed
 from tests.support import coding as f
 from tests.support import rounds as r
 from tests.test_dictation_page import PLAIN_STATIC
+from tests.test_physician_xlsx import cells_of
 
 Round, Job = house.CodingRound, house.Job
 NOTE = 'Colonoscopy Report\n\nPOLYPS\nAscending colon, 6 mm, cold snare.\n\nElectronically signed by Dr A'
@@ -79,6 +82,14 @@ class CodedAgainCase(added.AddendumCase):
         self.assertEqual(contract.shape_problems(answer.json(), contract.CONTRACT['encounter']), [])
         return answer.json()
 
+    def code(self, encounter) -> list:
+        """The queued round, coded through the shipped job path: what was sent."""
+        fake = f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)), checker=f.succeeded(r.checker_message(r.CHECKER)))
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        self.assertEqual(state.latest_round(encounter).state, Round.DONE)
+        return [request.params for _role, request in fake.calls]
+
     def pressed(self, encounter, addenda, number=1):
         """The round a press started."""
         answer = press(self.client, encounter, addenda, number)
@@ -93,15 +104,7 @@ class TheNextRoundTests(CodedAgainCase):
         """Written, checked and signed through the real routes, and coded through the shipped job path."""
         note = self.signed()
         document = note.link.revision.encounter
-
-        def code() -> list:
-            fake = f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)),
-                               checker=f.succeeded(r.checker_message(r.CHECKER)))
-            with mock.patch.object(fable_client, 'coder', return_value=fake):
-                jobs.run_job(jobs.claim_next())
-            self.assertEqual(state.latest_round(document).state, Round.DONE)
-            return [request.params for _role, request in fake.calls]
-        code()
+        self.code(document)
         addendum = self.signed(self.addendum(note))
         before = customer.document_json(document)
         shown = self.page(document)
@@ -126,7 +129,7 @@ class TheNextRoundTests(CodedAgainCase):
         self.assertEqual([(row.actor, row.data) for row in house.AuditEvent.objects.filter(
             event='encounter.addenda_added')], [(biller, {'count': 1, 'revision': str(revision.pk),
                                                           'addenda': [str(addendum.pk)]})])
-        sent = code()
+        sent = self.code(document)
         self.assertEqual(len(sent), 2)
         for request in sent:
             self.assertIn(json.dumps(text), json.dumps(request))  # each agent's document, whole and in one piece
@@ -367,6 +370,134 @@ class ToldTests(CodedAgainCase):
         signature = dm.NoteSignature.objects.get(dictation=addenda[0])
         self.assertEqual((export.record(signature)['document'], export.folder(signature)),
                          (str(document.pk), f'{note.pk}/addendum-{addenda[0].pk}'))
+
+
+class ToldOnceCodedTests(CodedAgainCase):
+    """Once the note was coded with an addendum nothing says any more that its codes were made without it. Of one signed
+    later all of it is said again, and that one comes in beside the first."""
+
+    def told(self, document) -> tuple:
+        """The document's page (the addenda made without, those made with, the offer), its row in the list, and whether the
+        start page lists it."""
+        block = self.page(document)['document']
+        listed = {name: {row['id']: row for row in self.client.get(f'/api/encounters?list={name}').json()['encounters']}
+                  for name in ('documents', 'addenda')}
+        return (*([one['id'] for one in block.get(key, [])] for key in ('addenda', 'addenda_coded')),
+                block.get('can_code_addenda'), listed['documents'][str(document.pk)].get('addendum_signed'),
+                str(document.pk) in listed['addenda'])
+
+    def test_of_one_signed_later_alone_and_it_comes_in_beside_the_first(self):
+        document, note, [first] = coded(self.membership, FIRST)
+        one, stamp = str(first.pk), customer.signed_stamp
+        self.assertEqual(self.told(document), ([one], [], True, stamp(first.signed_at), True))
+        self.pressed(document, [first])
+        self.assertEqual(self.told(document), ([], [one], None, None, False))  # from the press on, whatever comes of it
+        ended(document)
+        self.assertEqual(self.told(document), ([], [one], None, None, False))
+        later = signed(self.membership, SECOND, 1, note)
+        two = str(later.pk)
+        self.assertEqual(self.told(document), ([two], [one], True, stamp(later.signed_at), True))
+        answer = press(self.client, document, [first, later], 2)  # it names those left out, not every one
+        self.assertEqual((answer.status_code, answer.json()['error']), (409, decisions.ROUND_CHANGED))
+        self.pressed(document, [later], 2)
+        self.assertEqual(self.told(document), ([], [one, two], None, None, False))
+        revisions = list(house.SourceRevision.objects.filter(encounter=document).order_by('number'))
+        self.assertEqual([(revision.number, revision.parent, revision.pasted_text) for revision in revisions],
+                         [(1, None, NOTE), (2, revisions[0], f'{NOTE}\n\n{FIRST}'),
+                          (3, revisions[1], f'{NOTE}\n\n{FIRST}\n\n{SECOND}')])
+        self.assertEqual({link.dictation: link.revision for link in dm.DictationLink.objects.all()},
+                         dict(zip((note, first, later), revisions)))
+        self.assertEqual(customer.signed_note(document), note.signature)
+        self.assertEqual([(row.data['count'], row.data['addenda']) for row in house.AuditEvent.objects.filter(
+            event='encounter.addenda_added').order_by('created_at')], [(1, [one]), (1, [two])])
+
+    def test_the_reports_say_what_their_codes_were_made_with(self):
+        """And the one approved before stays as it was made, listed as an earlier one."""
+        document, note, [first] = coded(self.membership, FIRST)
+        said = f'signed on {customer.signed_stamp(first.signed_at)}. The codes in this report were made without it.'
+
+        def approve():
+            page = self.page(document)
+            answer = self.client.post(f'/api/encounters/{document.pk}/decisions', json.dumps({
+                'round': page['round']['number'], 'line': 'L1', 'code': '45385', 'action': 'approve',
+                'acknowledgement': decisions.ACKNOWLEDGEMENTS['human']}), content_type='application/json')
+            self.assertEqual(answer.status_code, 201, answer.content[:300])
+
+        def report(kind, fmt) -> tuple:
+            """(its id, its bytes, its words, the state it was made from)."""
+            answer = self.client.post(f'/api/encounters/{document.pk}/reports', json.dumps({
+                'kind': kind, 'fmt': fmt, 'round': state.latest_round(document).number}), content_type='application/json')
+            self.assertEqual(answer.status_code, 201, answer.content[:300])
+            row = answer.json()
+            data = self.client.get(row['download_url']).content
+            words = r.pdf_words(data) if fmt == 'pdf' else ' '.join(
+                value for sheet in cells_of(data).values() for _kind, value, _style in sheet.values())
+            return row['id'], data, words, house.AuditEvent.objects.get(
+                event=customer.EXPORT_MADE, data__export=row['id']).data[customer.MADE_FROM]
+        approve()
+        before = report('approved', 'pdf')
+        self.assertIn(said, before[2])
+        self.assertEqual(before[3]['addenda'], [str(first.pk)])
+        self.pressed(document, [first])
+        self.code(document)
+        page = self.page(document)
+        self.assertEqual([(row['id'], row['current']) for row in page['reports']], [(before[0], False)])
+        self.assertEqual(self.client.get(page['reports'][0]['download_url']).content, before[1])
+        self.assertEqual([code['decision'] for code in page['codes']], [None] * len(page['codes']))  # none carried over
+        approve()
+        made = f'The codes in this report were made from the note and its addendum signed on ' \
+               f'{customer.signed_stamp(first.signed_at)}.'
+        kinds = (('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx'))
+        for kind, fmt in kinds:
+            with self.subTest(report=(kind, fmt)):
+                _pk, _data, words, made_from = report(kind, fmt)
+                self.assertIn(made, words)
+                self.assertNotIn('made without', words)
+                self.assertNotIn('addenda', made_from)
+                self.assertRegex(words, 'Review 2, with the addendum, finished')
+                if fmt == 'pdf':
+                    self.assertIn('Dictated note with its addendum · revision 2', words)
+        self.assertEqual(sum(row['current'] for row in self.page(document)['reports']), 3)
+        # one signed later, and a round of another kind on the same text
+        later = signed(self.membership, SECOND, 1, note)
+        self.assertEqual(sum(row['current'] for row in self.page(document)['reports']), 0)
+        Round.objects.filter(encounter=document, number=2).update(trigger=Round.ANSWERS)
+        for kind, fmt in kinds:
+            _pk, _data, words, made_from = report(kind, fmt)
+            self.assertIn(f'{made} An addendum to this note was signed on {customer.signed_stamp(later.signed_at)}. The '
+                          'codes in this report were made without it.', words)
+            self.assertEqual(made_from['addenda'], [str(later.pk)])
+            self.assertNotIn('with the addendum', words)
+
+    def test_the_record_holds_the_text_that_was_coded_and_each_file_that_was_signed(self):
+        note = self.signed()
+        addendum, document = self.signed(self.addendum(note)), note.link.revision.encounter
+        ended(document)
+
+        def held() -> tuple:
+            """What the bundle holds beside its reports, and the document's block of its record.json, none of whose words on
+            addenda counts for the bundle's cap."""
+            answer = self.client.get(f'/api/encounters/{document.pk}/bundle')
+            self.assertEqual(answer.status_code, 200)
+            with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+                files = {name: hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist() if '/' in name}
+                record = json.loads(archive.read('record.json'))
+            plain = dict(record_bundle._without_line([('record.json', b'')], record))['record.json']
+            self.assertNotIn(b'"addenda', plain)
+            return files, record['document']['document']
+        files, block = held()
+        named = [{'id': str(addendum.pk), 'signed': customer.signed_stamp(addendum.signed_at)}]
+        self.assertEqual((block['addenda'], 'addenda_coded' in block, 'can_code_addenda' in block), (named, False, False))
+        self.assertEqual(files.pop('original/pasted-text.txt'), note.signature.text_sha256)
+        self.assertEqual(sorted(files), sorted(
+            f'{folder}/{one.download_name}' for folder, made in (('original', note), ('addenda', addendum))
+            for one in made.signature.files.all()))
+        self.pressed(document, [addendum])
+        ended(document)
+        after, block = held()
+        self.assertEqual(after.pop('original/pasted-text.txt'), ds.sha(f'{note.signature.text}\n\n{addendum.signature.text}'))
+        self.assertEqual(after, files)  # the note's own under original/, the addendum's under addenda/
+        self.assertEqual((block['addenda_coded'], 'addenda' in block, 'can_code_addenda' in block), (named, False, False))
 
 
 class SaidInTheReportTests(SimpleTestCase):
