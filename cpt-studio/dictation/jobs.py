@@ -93,7 +93,7 @@ TRANSCRIPTION_TEXT = {
                'has been checked.',
     FAILED_KIND: 'Transcription did not finish. Try again.',
     UNAVAILABLE: 'Transcription is not available right now.',
-    STORAGE: 'The recording could not be read back. Record it again.',
+    STORAGE: 'The recording could not be read back. Try again. If it fails again, record it again.',
 }
 
 

@@ -68,6 +68,24 @@ class ASignedNoteIsThePracticesTests(ReviewCase):
         self.assertEqual((block['name'], block['original_url']), (None, None))
         self.assertEqual(self.client.get(f'{pasted}/original').status_code, 404)
 
+    def test_the_lists_the_search_and_the_history_call_it_a_dictated_note(self):
+        made = self.client.post('/api/encounters', {'text': 'Synthetic pasted note.', 'insurance': 'unknown',
+                                                    'synthetic_attestation': 'yes'})
+        self.assertEqual(made.status_code, 201, made.content[:300])
+        dictated, pasted = str(self.encounter.pk), made.json()['id']
+        kinds = {dictated: 'dictated', pasted: 'paste'}
+        for query in ('?list=documents', '?list=recent', '?list=documents&sort=title'):
+            rows = self.colleague.get(f'/api/encounters{query}').json()['encounters']
+            self.assertEqual({row['id']: row['kind'] for row in rows}, kinds, query)
+        for words, found in (('dictated note', {dictated}), ('pasted text', {pasted}), ('Synthetic zzz', set())):
+            answer = self.colleague.post('/api/encounters/search', {'text': words}, content_type='application/json')
+            self.assertEqual(answer.status_code, 200, answer.content[:300])
+            self.assertEqual({row['id']: row['kind'] for row in answer.json()['encounters']},
+                             {key: kinds[key] for key in found}, words)
+        doctor = self.user.label()
+        for key, first in ((dictated, f'Sent from Dictation Studio by {doctor}.'), (pasted, f'Pasted by {doctor}.')):
+            self.assertEqual(self.colleague.get(f'/api/encounters/{key}').json()['activity'][0]['text'], first)
+
     def test_a_stored_file_that_is_not_the_one_signed_is_never_served(self):
         stored = {entry.name: entry.path for entry in audio_store.stored_entries(self.practice.pk)}
         pdf, word = (stored[self.files[fmt].stored_name] for fmt in ('pdf', 'docx'))

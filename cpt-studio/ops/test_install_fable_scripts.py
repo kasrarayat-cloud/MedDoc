@@ -27,6 +27,7 @@ Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_install_f
 """
 import ast
 import datetime as dt
+import hashlib
 import sys
 import types
 import unittest
@@ -286,7 +287,8 @@ class CloseOnTheDatabaseTests(FableRows):
         models.CodingAnswer.objects.create(encounter=done, round=done_round, question='Was a biopsy taken?',
                                            answer='Yes, two.', answered_by=done.created_by)
         models.ExportArtifact.objects.create(encounter=done, round=done_round, kind='approved', fmt='pdf',
-                                             filename='synthetic.pdf', content=b'SYNTHETIC', sha256='f' * 64,
+                                             filename='synthetic.pdf', content=b'SYNTHETIC',
+                                             sha256=hashlib.sha256(b'SYNTHETIC').hexdigest(),
                                              created_by=done.created_by)
         earlier = self.encounter('earlier')
         extract = self.earlier_job(earlier, 'extract', 'queued')  # the earlier worker runs it: left to it
@@ -599,7 +601,8 @@ class CodingNoteOnTheDatabaseTests(FableRows):
         models.CodingAnswer.objects.create(encounter=created, round=round_, question='Was a biopsy taken?',
                                            answer='Yes.', answered_by=created.created_by)
         models.ExportArtifact.objects.create(encounter=created, round=round_, kind='approved', fmt='pdf',
-                                             filename='x.pdf', content=b'SYNTHETIC', sha256='f' * 64,
+                                             filename='x.pdf', content=b'SYNTHETIC',
+                                             sha256=hashlib.sha256(b'SYNTHETIC').hexdigest(),
                                              created_by=created.created_by)
         recoded = self.encounter('recoded')
         self.earlier_job(recoded, 'extract', 'succeeded')  # the earlier pipeline read it first

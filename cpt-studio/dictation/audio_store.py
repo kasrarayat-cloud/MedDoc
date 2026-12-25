@@ -11,13 +11,15 @@ Sealing (V1-D-11). Every write is sealed while FILES_ENCRYPTION is on, with the 
 associated data: a recording with a key of its own (dictation.recording_key), which goes when the recording is deleted, a
 signed document's file with the practice's (studio.file_crypto). Every read is opened by the blob's own format, never by
 the switch: is_sealed(blob), then open_sealed, else the plain bytes - CPT Studio's own mixed mode, so a file stored before
-release 1b turns sealing on still opens after it, and a sealed one opens with the switch off. The sha256 a row records is
-always the plaintext's, checked after opening; a download serves the opened file, never the stored bytes.
+sealing was turned on still opens after it, and a sealed one opens with the switch off. The sha256 a row records is
+always the plaintext's, checked after opening; a download serves the opened file, never the stored bytes. A file stored
+before is sealed by seal_in_place (studio.sealing).
 
 - store_segment(dictation, data) / read_segment(dictation, name, sha256): a segment's PCM (lane A writes, lane W reads);
 - store_wav(dictation, data) / read_wav(dictation, name, sha256): the joined WAV (lane W writes; lanes A and W read);
 - store_note_file(dictation, fmt, data) / read_note_file(dictation, name, sha256): a signed note's PDF or Word file
   (lane N writes inside the signing transaction; lane A serves it);
+- seal_in_place(dictation, name, sha256): a file stored before files were sealed, sealed (studio.sealing);
 - remove_file(dictation, name): one stored file unlinked (lane W, the segments once the WAV is stored);
 - remove_audio(workspace_id, dictation_id): the segments and the WAV, keeping the note files (the audio sweep, F2);
 - remove_dictation(workspace_id, dictation_id): the dictation's whole folder (Discard, the unsigned sweep, the disposal);
@@ -40,6 +42,7 @@ from pathlib import Path
 from django.conf import settings
 
 from studio import file_crypto
+from studio.storage import sealing_copy
 
 from . import recording_key
 
@@ -227,34 +230,48 @@ def _store(dictation, suffix, data) -> StoredFile:
     digest = hashlib.sha256(data).hexdigest()
     name = secrets.token_hex(24) + suffix
     _checked_name(name, (suffix,))
-    blob = data
-    if file_crypto.enabled():
-        practice, aad = _uuid_text(workspace_id, 'practice'), _aad(_kind_of(name), dictation_id, name)
-        blob = (recording_key.seal(practice, _uuid_text(dictation_id, 'dictation'), data, aad)
-                if suffix in AUDIO_SUFFIXES else file_crypto.seal(practice, data, aad))
+    blob = _sealed(workspace_id, dictation_id, name, data) if file_crypto.enabled() else data
     folder = _dictation_dir(workspace_id, dictation_id, create=True)
     try:
-        try:
-            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600, dir_fd=folder)
-        except FileExistsError:
-            raise StoreRefused('exists') from None
-        try:
-            with os.fdopen(fd, 'wb') as handle:
-                handle.write(blob)
-                handle.flush()
-                os.fsync(handle.fileno())
-            stored = _opened(workspace_id, dictation_id, name, _read_back(folder, name))
-            if hashlib.sha256(stored).hexdigest() != digest:
-                raise StoreRefused('changed')
-        except BaseException:
-            try:
-                os.unlink(name, dir_fd=folder)
-            except FileNotFoundError:
-                pass
-            raise
+        _write_once(folder, name, blob, digest, lambda stored: _opened(workspace_id, dictation_id, name, stored))
     finally:
         os.close(folder)
     return StoredFile(name=name, sha256=digest, size=len(data))
+
+
+def _sealed(workspace_id, dictation_id, name, data) -> bytes:
+    """``data`` sealed for the record ``name`` is: a recording's file with its own key, a signed note's file with the
+    practice's (the module's Sealing)."""
+    practice, aad = _uuid_text(workspace_id, 'practice'), _aad(_kind_of(name), dictation_id, name)
+    if name.endswith(AUDIO_SUFFIXES):
+        return recording_key.seal(practice, _uuid_text(dictation_id, 'dictation'), data, aad)
+    return file_crypto.seal(practice, data, aad)
+
+
+def _write_once(folder_fd, name, blob, digest, opened):
+    """Write ``blob`` as ``name`` in the folder - 0600, exclusive create, fsync -, read it back and compare the sha256 of
+    what ``opened`` makes of it with ``digest``. A write or a check that fails removes the file it wrote before raising."""
+    try:
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600, dir_fd=folder_fd)
+    except FileExistsError:
+        raise StoreRefused('exists') from None
+    try:
+        with os.fdopen(fd, 'wb') as handle:
+            handle.write(blob)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if hashlib.sha256(opened(_read_back(folder_fd, name))).hexdigest() != digest:
+            raise StoreRefused('changed')
+    except BaseException:
+        _unlink(folder_fd, name)
+        raise
+
+
+def _unlink(folder_fd, name) -> None:
+    try:
+        os.unlink(name, dir_fd=folder_fd)
+    except FileNotFoundError:
+        pass
 
 
 def _read_back(folder_fd, name) -> bytes:
@@ -292,6 +309,35 @@ def store_note_file(dictation, fmt: str, data: bytes) -> StoredFile:
 def read_note_file(dictation, name: str, sha256: str) -> bytes:
     """A signed note's PDF or Word file as rendered at signing, opened by format (lane A's downloads)."""
     return _read(dictation, name, sha256, tuple(NOTE_SUFFIXES.values()))
+
+
+def seal_in_place(dictation, name: str, sha256: str, *, write=True) -> bool:
+    """Seal one stored file of ``dictation`` that is still plain, as studio.storage.seal_in_place seals an original, with
+    the key a new file of its kind is sealed with: True when it was plain, False when it was sealed already. The plain
+    file is the one whose own sha256 is the recorded one; any other that does not open to it is refused (StoreRefused) and
+    left. With ``write`` False it only answers. The caller holds the locks and has COMMITTED the key (studio.sealing)."""
+    workspace_id, dictation_id = _ids(dictation)
+    name = _checked_name(name, (SEGMENT, WAV, PDF, DOCX))
+    folder = _dictation_dir(workspace_id, dictation_id)
+    try:
+        data = _read_bytes(folder, name)
+        if hashlib.sha256(data).hexdigest() != sha256:
+            if hashlib.sha256(_opened(workspace_id, dictation_id, name, data)).hexdigest() != sha256:
+                raise StoreRefused('changed')
+            return False
+        if write:
+            copy, blob = sealing_copy(name), _sealed(workspace_id, dictation_id, name, data)
+            _unlink(folder, copy)  # left by a run that died: the file itself still stands
+            _write_once(folder, copy, blob, sha256, lambda stored: _opened(workspace_id, dictation_id, name, stored))
+            try:
+                os.replace(copy, name, src_dir_fd=folder, dst_dir_fd=folder)
+            except BaseException:
+                _unlink(folder, copy)
+                raise
+            os.fsync(folder)
+    finally:
+        os.close(folder)
+    return True
 
 
 def remove_file(dictation, name: str) -> bool:

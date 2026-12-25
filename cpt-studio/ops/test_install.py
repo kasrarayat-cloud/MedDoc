@@ -196,6 +196,30 @@ def _guarded_legal_holds(image_id, env_bytes):
     return LEGAL_HOLDS_ANSWER
 
 
+# The sealing of stored files (F1): whether a revision reads sealed ones is read from its tree (install.reads_sealed_files),
+# which files stand sealed in this revision's image (install.sealed_files), and whether the host has their key by a root
+# helper (install.files_key_installed). Under the guard every revision reads them unless a test puts it in
+# PRE_SEALED_FILES_REVISIONS, none stand sealed (SEALED_FILES_ANSWER) and there is no key - every world before F1 runs as
+# it did; ops/test_install_files_key.py tests the three real ones.
+REAL_READS_SEALED_FILES = install.reads_sealed_files
+REAL_SEALED_FILES = install.sealed_files
+REAL_FILES_KEY_INSTALLED = install.files_key_installed
+PRE_SEALED_FILES_REVISIONS = set()
+SEALED_FILES_ANSWER = {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0, 'usable': False}
+
+
+def _guarded_reads_sealed_files(revision):
+    return revision not in PRE_SEALED_FILES_REVISIONS
+
+
+def _guarded_sealed_files(image_id, env_bytes, *, files_key=False):
+    return dict(SEALED_FILES_ANSWER)
+
+
+def _guarded_files_key_installed(*, judged=True):
+    return False
+
+
 # Release 1 (A13): main() appends the phase's one-shot journal to the host's /var/log/cpt-studio through a root helper
 # at the end of every phase. Under the guard it is kept in JOURNALS_FLUSHED instead (the real flush, REAL_FLUSH_JOURNAL,
 # is tested on its own with its helper stood in for).
@@ -232,7 +256,9 @@ def guard_host():
                                    has_session_policy=_guarded_has_session_policy,
                                    has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts,
                                    has_billing=_guarded_has_billing, has_dictation=_guarded_has_dictation,
-                                   has_legal_hold=_guarded_has_legal_hold, legal_holds=_guarded_legal_holds),
+                                   has_legal_hold=_guarded_has_legal_hold, legal_holds=_guarded_legal_holds,
+                                   reads_sealed_files=_guarded_reads_sealed_files, sealed_files=_guarded_sealed_files,
+                                   files_key_installed=_guarded_files_key_installed),
                mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': str(
                    2 * install.STOP_SECONDS['worker'] + install.WORKER_PHASE_MARGIN)})]
     for patcher in patches:

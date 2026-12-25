@@ -148,7 +148,7 @@ const CONVERTED_NOTE = 'Shown as the PDF the coding review read (converted from 
 const INSURANCE_CHOICES = [['medicare', 'Medicare'], ['medicaid', 'Medicaid'], ['commercial', 'Commercial or other'], ['unknown', 'Not sure']];
 const INSURANCE_VALUES = new Set(INSURANCE_CHOICES.map(([value]) => value));
 const INSURANCE_SHOWN = { medicare: 'Medicare', medicaid: 'Medicaid', commercial: 'Commercial or other' };
-const KIND_LABELS = { upload: 'Uploaded file', paste: 'Pasted text' };
+const KIND_LABELS = { upload: 'Uploaded file', paste: 'Pasted text', dictated: 'Dictated note' };
 const TRIGGER_TEXT = { answers: 'after your answers', retry: 'after a retry' };
 const ROUTE_TITLES = { workspace: 'Overview', documents: 'Documents', queue: 'Review queue', 'how-it-works': 'How it works', doc: 'Document review', team: 'Team' };
 const LIST_HEADER = '<div class="list-header"><span>Document</span><span>Status</span><span class="date-header">Service date</span><span>Uploaded</span><span></span></div>';

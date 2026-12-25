@@ -95,12 +95,13 @@ from django.utils.crypto import salted_hmac
 from dictation import audio_store as dictation_store  # a signed note's own files (D452)
 from dictation import models as dictation_models
 
-from . import ama, bulk, decisions, file_crypto, jobs, models, pagecheck, paging, request_meta, specialty, state
+from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state
 from .fable import CONVERT, DOCUMENT
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 from .reference import base_units as anesthesia_base_units
-from .storage import ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, OriginalCorrupted, read_own_original
+from .storage import (ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, OriginalCorrupted, StoreKeyUnavailable,
+                      read_own_original)
 
 Round, Revision, Export = models.CodingRound, models.SourceRevision, models.ExportArtifact
 PDF, DOCX, TEXT = ALLOWED_SUFFIXES['.pdf'], ALLOWED_SUFFIXES['.docx'], ALLOWED_SUFFIXES['.txt']
@@ -444,6 +445,10 @@ def stored_state(encounter, has_round: bool) -> str:
     return state.compute(encounter) or EARLIER
 
 
+DICTATED = 'Dictated note'  # what a document made from a signed dictation is called
+DICTATED_KIND = 'dictated'  # and its kind in a list's row; its own page's block keeps paste, with this name
+
+
 def document_kind(encounter, has_file=None) -> str:
     """What the document is: its current revision's kind (upload or paste), or for an earlier system's revision (an
     addendum, or none) an upload when it has a stored file and a paste otherwise. ``has_file``: whether it has one, when
@@ -517,9 +522,16 @@ LIST_FIELDS = ('pk', 'title', 'state', 'user_values', 'created_at', 'current_rev
 def list_rows_of(found) -> list:
     """The list rows of ``found`` - step 1's values (LIST_FIELDS) of a page, in order - by R2-19's steps 2 and 3: the
     page's ids that have a coding round, then each one's first stored file (one DISTINCT ON read), each row then built
-    by release 1's rules, with opens_pdf."""
+    by release 1's rules, with opens_pdf. The rounds' read also tells which documents a signed dictation made: the
+    hand-over writes the document, its round and its link in one transaction, so such a document is never without one."""
     ids = [row['pk'] for row in found]
-    rounds = set(Round.objects.filter(encounter_id__in=ids).order_by().values_list('encounter_id', flat=True))
+    from_dictation = Exists(dictation_models.DictationLink.objects.filter(revision=OuterRef('revision')))
+    rounds, dictated = set(), set()
+    for encounter_id, linked in (Round.objects.filter(encounter_id__in=ids).order_by()
+                                 .values_list('encounter_id', from_dictation)):
+        rounds.add(encounter_id)
+        if linked:
+            dictated.add(encounter_id)
     files = {item['encounter_id']: item for item in models.SourceFile.objects.filter(encounter_id__in=ids)
              .order_by('encounter_id', 'uploaded_at', 'pk').distinct('encounter_id')
              .values('encounter_id', 'media_type', 'size')}
@@ -533,7 +545,8 @@ def list_rows_of(found) -> list:
         out.append({'id': str(row['pk']), 'title': row['title'], 'state': value,
                     'state_label': ROW_STATE_LABELS.get(value, value), 'service_date': service_date(encounter),
                     'insurance': insurance(encounter), 'created_at': iso(row['created_at']),
-                    'kind': document_kind(encounter, has_file=first is not None),
+                    'kind': (DICTATED_KIND if row['pk'] in dictated
+                             else document_kind(encounter, has_file=first is not None)),
                     'opens_pdf': (first is not None and first['media_type'] == PDF
                                   and first['size'] <= OPENS_PDF_MAX_BYTES)})
     return out
@@ -797,7 +810,7 @@ SEARCH_FOLDED = ('\u03a3\u03c3\u03c2\u0130\u0307'  # sigma (capital, small, fina
 SEARCH_MAX_CHARS = 240  # not counting the combining dot above: a row's text is at most about 224 characters
 # app.js's own words for the row (KIND_LABELS, INSURANCE_SHOWN, MONTHS' first three letters); tests/test_lists.py holds the
 # rebuilt text to the shipped documentRow's (tests/frontend/row_text.cjs)
-SEARCH_KIND_TEXT = {Revision.UPLOAD: 'Uploaded file', Revision.PASTE: 'Pasted text'}
+SEARCH_KIND_TEXT = {Revision.UPLOAD: 'Uploaded file', Revision.PASTE: 'Pasted text', DICTATED_KIND: DICTATED}
 SEARCH_INSURANCE_TEXT = {'medicare': 'Medicare', 'medicaid': 'Medicaid', 'commercial': 'Commercial or other'}
 SEARCH_MONTHS = 'JanFebMarAprMayJunJulAugSepOctNovDec'
 
@@ -836,9 +849,13 @@ def search_row_text_sql() -> str:
     has_round = f'(SELECT 1 FROM {rounds} r WHERE r.encounter_id = e.id LIMIT 1) IS NOT NULL'
     has_file = f'(SELECT 1 FROM {files} s WHERE s.encounter_id = e.id LIMIT 1) IS NOT NULL'
     title = f"COALESCE(NULLIF(btrim(e.title, %(space)s), ''), {_sql_text('Untitled document')})"
-    upload, paste = (_sql_text(SEARCH_KIND_TEXT[kind]) for kind in (Revision.UPLOAD, Revision.PASTE))
+    upload, paste, dictated = (_sql_text(SEARCH_KIND_TEXT[kind]) for kind in (Revision.UPLOAD, Revision.PASTE,
+                                                                              DICTATED_KIND))
+    linked = (f'EXISTS (SELECT 1 FROM {dictation_models.DictationLink._meta.db_table} l '
+              'WHERE l.revision_id = e.current_revision_id)')
     kind = (f"(CASE d.kind WHEN {_sql_text(Revision.UPLOAD)} THEN {upload} WHEN {_sql_text(Revision.PASTE)} THEN "
-            f"{paste} ELSE (CASE WHEN {has_file} THEN {upload} ELSE {paste} END) END)")
+            f"(CASE WHEN {linked} THEN {dictated} ELSE {paste} END) "
+            f"ELSE (CASE WHEN {has_file} THEN {upload} ELSE {paste} END) END)")
     shown = ' '.join(f'WHEN {_sql_text(key)} THEN {_sql_text(" · " + label)}'
                      for key, label in SEARCH_INSURANCE_TEXT.items())
     insurance = f"(CASE e.user_values ->> 'insurance' {shown} ELSE '' END)"
@@ -914,9 +931,6 @@ def original_file(encounter):
     return encounter.files.order_by('uploaded_at', 'pk').first()
 
 
-DICTATED = 'Dictated note'  # what a document made from a signed dictation is called
-
-
 def signed_note(encounter):
     """The signature, with its dictation, a pasted document was made from (dictation.handoff's DictationLink), or None for
     any other document."""
@@ -924,15 +938,20 @@ def signed_note(encounter):
             .filter(link__revision__encounter_id=encounter.pk).first())
 
 
+# why Dictation's store refuses a file that says nothing against it (dictation.audio_store.REASONS): an OSError, as for an
+# original. Any other reason is a file that is not the one signed
+_NOT_READ_NOW = {'no_key': StoreKeyUnavailable, 'missing': FileNotFoundError, 'unreadable': OSError}
+
+
 def signed_file(signature, fmt) -> tuple:
     """(the NoteFile, its bytes) of what ``signature`` signed, as printed then, 'pdf' or 'docx': the practice's record, for
     each of its members and its exports (D452). storage.OriginalCorrupted when the stored file is not the one signed,
-    OSError when it cannot be read."""
+    OSError when it cannot be read: storage.StoreKeyUnavailable when its key cannot be had."""
     row = dictation_models.NoteFile.objects.get(signature_id=signature.pk, fmt=fmt)
     try:
         return row, dictation_store.read_note_file(signature.dictation, row.stored_name, row.sha256)
-    except (dictation_store.StoreRefused, file_crypto.FileCryptoError):
-        raise OriginalCorrupted('A signed note\'s stored file cannot be read as it was signed.') from None
+    except dictation_store.StoreRefused as refused:
+        raise _NOT_READ_NOW.get(refused.reason, OriginalCorrupted)(f'A signed note: {refused}') from None
 
 
 def _root_revision(encounter):
@@ -945,6 +964,13 @@ def _root_revision(encounter):
     while revision is not None and revision.kind == Revision.ADDENDUM and revision.parent_id and steps < 1000:
         revision, steps = revision.parent, steps + 1
     return revision
+
+
+def made_by_dictation(encounter) -> bool:
+    """Whether a signed dictation made this document: read with its revision (_root_revision), or asked, one statement,
+    when the revision was loaded without it."""
+    dictated = getattr(_root_revision(encounter), 'dictated', None)
+    return signed_note(encounter) is not None if dictated is None else dictated
 
 
 def converted_view(encounter):
@@ -1135,8 +1161,7 @@ def document_json(encounter, page_facts=None) -> dict:
         revision = _root_revision(encounter)
         text = revision.pasted_text if revision is not None and revision.kind == Revision.PASTE else None
         # a dictated note: its text is shown and coded, and its download is the note as signed
-        dictated = getattr(revision, 'dictated', None)
-        dictated = signed_note(encounter) is not None if dictated is None else dictated
+        dictated = made_by_dictation(encounter)
         return {'name': DICTATED if dictated else None, 'media_type': TEXT,
                 'size': len(text.encode('utf-8')) if text is not None else None, 'kind': Revision.PASTE,
                 'original_url': base if dictated else None, 'view_url': f'{base}?view=1' if text is not None else None,
@@ -2870,12 +2895,14 @@ def _positive(value) -> bool:
     return type(value) is int and value > 0
 
 
-def _activity_text(event, numbers, members) -> str:
+def _activity_text(event, numbers, members, dictated=False) -> str:
     data = event.data if isinstance(event.data, dict) else {}
     who = event.actor.label() if event.actor_id is not None and event.actor_id in members else OPERATOR
     name = event.event
     if name == 'encounter.created':
-        return f'Pasted by {who}.' if data.get('kind') == Revision.PASTE else f'Uploaded by {who}.'
+        if data.get('kind') != Revision.PASTE:
+            return f'Uploaded by {who}.'
+        return f'Sent from Dictation Studio by {who}.' if dictated else f'Pasted by {who}.'
     if name == 'coding.round_queued':
         if data.get('automatic') is True:  # release 3 (R3-12): written with no actor, never a member's act
             return AUTOMATIC_ROUND_TEXT
@@ -2973,15 +3000,17 @@ def activity_read(encounter) -> ActivityRead:
     return ActivityRead(numbers, members, events, marks)
 
 
-def activity_json(encounter, read=None) -> list:
+def activity_json(encounter, read=None, dictated=None) -> list:
     """What happened to the document, oldest first, each in a fixed sentence (never an event's stored data as text).
     An act names its member - anyone holding a membership of the workspace, active or not - and anyone else's act (a
     platform operator's retry) reads as CPT Studio's: who did it is the operator's record, never the practice's.
-    ``read``: the activity's rows when the caller has read them (activity_read), else read here."""
+    ``read``: the activity's rows when the caller has read them (activity_read), else read here; ``dictated`` likewise
+    (made_by_dictation)."""
     read = read if read is not None else activity_read(encounter)
+    dictated = made_by_dictation(encounter) if dictated is None else dictated
     out = []
     for event in read.events:
-        text = _activity_text(event, read.numbers, read.members)
+        text = _activity_text(event, read.numbers, read.members, dictated)
         if text:
             out.append({'at': iso(event.created_at), 'text': text})
     return out
@@ -3031,11 +3060,12 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     page_facts = getattr(round_, 'page_facts', None) if round_ is not None else None
     codes, diagnoses = coded_rows(round_, current, can_review, user=user, withdrawn=withdrawn, page_facts=page_facts)
     dates_shown = icd10_on or round_icd10_mode(round_) is not None  # a round coded with ICD-10 on keeps its date
+    document = document_json(encounter, page_facts)
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),
         'updated_at': iso(encounter.updated_at), 'state': value, 'state_label': ROW_STATE_LABELS.get(value, value),
         'permissions': {'can_review': can_review},
-        'document': document_json(encounter, page_facts),
+        'document': document,
         'context': {'service_date': service_date(encounter), 'insurance': insurance(encounter)},
         'progress': (bulk.progress_block(encounter, now, can_review) if waiting else
                      progress_json(encounter, round_, can_review, now, running=running,
@@ -3052,7 +3082,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
                                            and getattr(user, 'actor_kind', None) != models.User.AGENT)
                       if waiting else readiness(round_, current)),
         'reports': reports_json(encounter, round_, decided),
-        'activity': activity_json(encounter, read),
+        'activity': activity_json(encounter, read, document['kind'] == Revision.PASTE and document['name'] == DICTATED),
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),
         # the bulk upload's date (the lead's D630, the owner's D566): where a settled one came from - the reads that
         # agreed, with the note's words - or, while it waits for a person, why and what the readings offer: its own

@@ -25,6 +25,7 @@ import hashlib
 import logging
 import re
 import uuid
+from contextlib import suppress
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -34,7 +35,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from studio import api as house_api
-from studio import audit
+from studio import audit, file_crypto, storage
 from studio.api import UNSTORABLE
 from studio.fable.document import canonical_text
 
@@ -363,6 +364,13 @@ def sign(request, dictation_id):
             raise views_passkeys.refused(why) from None
     stored, committing = [], False
     try:
+        if file_crypto.enabled():
+            # the practice's key, should these be its first sealed files, is made and committed before the transaction: made
+            # in it, it would be held while the hand-off waits for the practice's billing account, which an upload holds
+            # while it waits to make that very key. Without the site's key the printing refuses, as it does, and a note
+            # signed already is answered all the same
+            with suppress(storage.StoreKeyUnavailable):
+                storage.seal_record(membership.workspace_id, 'key', b'')
         with transaction.atomic():
             answer = _sign(request, dictation_id, membership, shown, stored, passkey)
             committing = True  # the block's last statement: whatever raises from here is the commit

@@ -2714,6 +2714,7 @@ test('list rows show the state, the kind, the insurance and the date; the queue 
   assert.match(ready.text, /Synthetic EGD and colonoscopy, RileyUploaded file · MedicareReady for approval2 Nov 2026/);
   const pasted = page.all('a.document-row').find(row => row.attr('href') === '#doc/f8000000-0000-4000-8000-000000000001');
   assert.match(pasted.text, /Pasted textNo codes foundNot entered/);
+  assert.match(dom(app.documentRow({ ...rows[0], kind: 'dictated' })).text, /Dictated note/, 'a note signed in Dictation Studio');
   // release 4 (lane CU): the queue in the design's three groups - questions, review, approval - each newest first
   const queue = dom(app.listBody('queue', rows)).all('a.document-row').map(row => row.attr('href'));
   assert.deepEqual(queue, ['#doc/f3000000-0000-4000-8000-000000000001', '#doc/fd000000-0000-4000-8000-000000000001', '#doc/f4000000-0000-4000-8000-000000000001',

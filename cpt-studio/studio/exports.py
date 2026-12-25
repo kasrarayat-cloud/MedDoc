@@ -16,8 +16,8 @@ approved PDF is drawn from, so it carries the same lines and values, and refuses
 export is made only as MADE says (makes); TXT and CSV exports made before 2026-11-21 are records: they stay stored,
 listed and downloadable exactly as made (CONTENT_TYPES still names their types); none is made again. Each export is
 stored once as an immutable ExportArtifact (fmt 'pdf' or 'xlsx') with its sha256 and one export.created audit row - an
-Excel file's names its writer (physician_xlsx.writer, D-X-29: the round's own, the lead's D1152) - and served as the
-stored bytes. ExportArtifact.fmt's declared choices name only txt and csv; they are not a database constraint, and
+Excel file's names its writer (physician_xlsx.writer, D-X-29: the round's own, the lead's D1152) - and served as it
+was made. ExportArtifact.fmt's declared choices name only txt and csv; they are not a database constraint, and
 widening them would be a field migration the installer refuses. A file that cannot be made is refused (NotMade)
 before anything is stored: no empty or partial file is ever saved or served.
 
@@ -30,7 +30,14 @@ row alone (select_for_update(of=('self',))), so a report being made blocks no ot
 not order - an operator's withdrawal, an ICD-10-CM install - the state a report carries does (release 3, below). How
 many reports a member and a practice may ask for is studio.api's limit.
 
-Release 1b, not built here (D402): F1's reports half - sealing ExportArtifact.content with studio.file_crypto.
+Sealing (F1; studio.file_crypto). While FILES_ENCRYPTION is on, create stores the file sealed with the practice's own
+key, for the record 'report:<export id>'; while it is off it stores the file itself, as it always did. sha256 is the
+file's as it was made either way. stored_bytes is the column's one reader - for the download here, and for the bundles
+and practice exports of studio.record_bundle -: the bytes decide, never the switch, so a report is served as it was made
+whether it is stored plain or sealed, and only as it was made. One that is not the recorded file, or does not open, is
+storage.OriginalCorrupted, and one whose key cannot be had storage.StoreKeyUnavailable, as a stored file's are; a request
+for a report never answers the first (current_export). seal_in_place seals a report stored before (studio.sealing calls
+it).
 
 Readiness: a draft needs the latest round done; the approved report needs a code of it approved (customer.readiness, the
 rule the page shows). A request names the round the page shows (FIX-SPEC-2 section 5): one that is not the latest is
@@ -76,12 +83,15 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import uuid
 from datetime import timezone as dt_timezone
 
-from django.db import transaction
+from django.db import models as db_models, transaction
 from django.utils import timezone
 
 from . import audit, bulk, customer, decisions, jobs, models, physician_report, physician_xlsx, state
+from . import file_crypto
+from .storage import OriginalCorrupted, StoreKeyUnavailable, is_sealed, open_record, seal_record
 
 Round, Export = models.CodingRound, models.ExportArtifact
 DRAFT, APPROVED = Export.DRAFT, Export.APPROVED
@@ -108,6 +118,7 @@ PDF_NOT_MADE = 'The PDF could not be made. Nothing was saved. Try again.'
 # One sentence for every Excel refusal (D-X-14): a shape the writer cannot carry, or a cell over the limit, refuses the
 # same saved state every time, so the sentence never invites a retry; the approved PDF is the way to the same codes.
 XLSX_NOT_MADE = 'The Excel file could not be made for this coding review. Nothing was saved. The approved PDF lists the same codes.'
+REPORT_CHANGED = 'A stored report no longer matches its recorded sha256.'
 
 
 logger = logging.getLogger(__name__)
@@ -492,7 +503,8 @@ def current_export(encounter, round_, kind, fmt):
     """The newest stored export of ``round_`` of this kind and format that is still current (customer.export_current:
     release 3's marks - customer.with_changed_after, the state it was made from and the state now, D-X-84 - read in the
     same statement; the answer step read only when a stored copy's state needs it, from the workspace loaded with the
-    document), or None. Its bytes are not read: the caller lists it.
+    document), or None. Of a current copy the bytes are read too, and one that is not the file made any more is passed
+    over (_whole), so a request never answers a report nobody can download: an older whole copy, or a new report.
 
     Every stored copy of that round, kind and format is judged, newest first - not the newest alone: the answer step is
     the one part of a report's state that can switch back (customer.changed_since: a draft that listed what its round
@@ -522,10 +534,22 @@ def current_export(encounter, round_, kind, fmt):
     step = customer.answer_step(encounter.workspace) if any(customer.wants_step(item) for item in stored) else None
     decided = customer.last_decision_at(round_.pk)
     for item in stored:
-        if customer.export_current(item, round_.pk, decided, step):
+        if customer.export_current(item, round_.pk, decided, step) and _whole(encounter.workspace_id, item):
             item.step_now = step
             return item
     return None
+
+
+def _whole(workspace_id, export) -> bool:
+    """Whether the stored report is still the file that was made (stored_bytes). A key that cannot be had now does not say
+    it is not: the report opens again with the key."""
+    try:
+        stored_bytes(workspace_id, export)
+    except OriginalCorrupted:
+        return False
+    except StoreKeyUnavailable:
+        pass
+    return True
 
 
 def _checked(encounter, kind, round_number):
@@ -594,9 +618,12 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         made_from['offers'] = snap['release_3']['offers']
         content = (render_xlsx if fmt == XLSX else render_pdf)(snap, locked, round_)
         stamp = now.astimezone(dt_timezone.utc).strftime('%Y%m%dT%H%M%S')
+        export_id = uuid.uuid4()  # named before the row is written: a sealed report is sealed for it
         export = Export.objects.create(
-            encounter=locked, round=round_, kind=kind, fmt=fmt, filename=f'CPT-Studio-{kind}-r{round_.number}-{stamp}.{fmt}',
-            content=content, sha256=hashlib.sha256(content).hexdigest(), created_by=user)
+            id=export_id, encounter=locked, round=round_, kind=kind, fmt=fmt,
+            filename=f'CPT-Studio-{kind}-r{round_.number}-{stamp}.{fmt}',
+            content=_kept(locked.workspace_id, export_id, content, fmt), sha256=hashlib.sha256(content).hexdigest(),
+            created_by=user)
         audit.record(locked.workspace, customer.EXPORT_MADE, encounter=locked, actor=user, export=str(export.pk),
                      round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt, **{customer.MADE_FROM: made_from},
                      # D-X-29: the Excel file's writer - the round's own (the lead's D1152)
@@ -605,6 +632,62 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
     return export
 
 
+def _record(export_id) -> str:
+    """The record a report is sealed for (Sealing, above): sealed bytes under another report's row do not open."""
+    return f'report:{export_id}'
+
+
+def _kept(workspace_id, export_id, content, fmt) -> bytes:
+    """``content`` as the row keeps it: sealed for this report while files are sealed, itself while they are not. Without
+    a key nothing is stored: NotMade, the answer to any file that could not be made."""
+    if not file_crypto.enabled():
+        return content
+    try:
+        return seal_record(workspace_id, _record(export_id), content)
+    except StoreKeyUnavailable as exc:
+        logger.error('%s report of practice %s not stored: %s', fmt, workspace_id, type(exc).__name__)
+        raise NotMade(XLSX_NOT_MADE if fmt == XLSX else PDF_NOT_MADE) from None
+
+
+def _as_made(workspace_id, export) -> tuple:
+    """(the stored report's bytes as it was made, whether the row holds them sealed: storage.is_sealed); OriginalCorrupted
+    for any other bytes than the recorded ones, plain or sealed."""
+    stored = bytes(export.content)
+    sealed = is_sealed(stored, export.sha256)
+    content = open_record(workspace_id, _record(export.pk), stored) if sealed else stored
+    if hashlib.sha256(content).hexdigest() != export.sha256:
+        raise OriginalCorrupted(REPORT_CHANGED)
+    return content, sealed
+
+
+def stored_bytes(workspace_id, export) -> bytes:
+    """The bytes of the practice's stored export as it was made: the one reader of ExportArtifact.content (Sealing,
+    above). OriginalCorrupted when it does not open or is not the recorded one, and StoreKeyUnavailable, an OSError, when
+    a sealed one's key cannot be had."""
+    return _as_made(workspace_id, export)[0]
+
+
+def seal_in_place(workspace_id, export, *, write=True) -> bool:
+    """Seal one of the practice's stored exports that is still plain: True when it was, False for one sealed already;
+    OriginalCorrupted, and the row left as it is, when its bytes are not the recorded ones. ``export`` is its row as
+    studio.sealing locked it. The row takes the sealed bytes only if, read back from it, they open to the very same file:
+    the write and that check are one transaction, so the row holds the old bytes or the new ones, and both read. With
+    ``write`` False it only answers."""
+    content, sealed = _as_made(workspace_id, export)
+    if sealed:
+        return False
+    if not write:
+        return True
+    blob = seal_record(workspace_id, _record(export.pk), content)
+    with transaction.atomic():
+        # past the immutable manager, on purpose: the report stays the one it was, only how its row keeps it changes
+        db_models.QuerySet(Export).filter(pk=export.pk).update(content=blob)
+        if _as_made(workspace_id, Export.objects.get(pk=export.pk)) != (content, True):
+            raise OriginalCorrupted(REPORT_CHANGED)
+    return True
+
+
 def download(export) -> tuple:
-    """(bytes, content type, file name) of a stored export, exactly as stored."""
-    return bytes(export.content), CONTENT_TYPES.get(export.fmt, 'application/octet-stream'), export.filename
+    """(bytes, content type, file name) of a stored export, exactly as it was made (stored_bytes, and what it raises)."""
+    return (stored_bytes(export.encounter.workspace_id, export),
+            CONTENT_TYPES.get(export.fmt, 'application/octet-stream'), export.filename)

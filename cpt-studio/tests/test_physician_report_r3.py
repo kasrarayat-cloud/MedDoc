@@ -853,10 +853,10 @@ class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
     def stored_without_state(self, enc, state_=None):
         """A draft of the latest round stored as a build before D-X-84 stored it - its export.created row with no state -,
         or with ``state_`` as its state."""
-        round_ = state.latest_round(enc)
+        round_, content = state.latest_round(enc), b'%PDF-1.4 synthetic\n%%EOF'
         export = models.ExportArtifact.objects.create(
             encounter=enc, round=round_, kind=DRAFT, fmt=exports.PDF, filename='CPT-Studio-draft-earlier.pdf',
-            content=b'%PDF-1.4 synthetic\n%%EOF', sha256='0' * 64, created_by=self.reviewer)
+            content=content, sha256=hashlib.sha256(content).hexdigest(), created_by=self.reviewer)
         data = {} if state_ is None else {customer.MADE_FROM: state_}
         audit.record(self.ws, customer.EXPORT_MADE, encounter=enc, actor=self.reviewer, export=str(export.pk),
                      round=str(round_.pk), number=round_.number, kind=DRAFT, fmt=exports.PDF, **data)

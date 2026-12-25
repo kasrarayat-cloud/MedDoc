@@ -14,6 +14,7 @@ the state's 'quotes'). Release 4.6 (R46-6) words them plainly: the section is "P
 uncited quote reads "Quoted by the coding review, not matched to the file word for word" and a noted quote's short
 words say "not matched" (or "matched to hidden text", of a citation) - so a checked round's PDF says "not matched to
 the file word for word" once for each uncited quote. Synthetic rounds only."""
+import hashlib
 import io
 import itertools
 import json
@@ -311,7 +312,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
         round_ = state.latest_round(enc)
         export = models.ExportArtifact.objects.create(
             encounter=enc, round=round_, kind=DRAFT, fmt=exports.PDF, filename='CPT-Studio-draft-r44.pdf',
-            content=content, sha256='0' * 64, created_by=self.reviewer)
+            content=content, sha256=hashlib.sha256(content).hexdigest(), created_by=self.reviewer)
         made = customer.report_state(enc.pk)  # no round: what release 4.4's report_state recorded
         self.assertNotIn('pages', made)
         audit.record(self.ws, customer.EXPORT_MADE, encounter=enc, actor=self.reviewer, export=str(export.pk),
@@ -530,7 +531,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
         round_ = state.latest_round(enc)
         export = models.ExportArtifact.objects.create(
             encounter=enc, round=round_, kind=APPROVED, fmt=exports.XLSX, filename='CPT-Studio-approved-r44.xlsx',
-            content=b'PK synthetic', sha256='1' * 64, created_by=self.reviewer)
+            content=b'PK synthetic', sha256=hashlib.sha256(b'PK synthetic').hexdigest(), created_by=self.reviewer)
         made = customer.report_state(enc.pk)  # no round: what release 4.4's report_state recorded
         audit.record(self.ws, customer.EXPORT_MADE, encounter=enc, actor=self.reviewer, export=str(export.pk),
                      round=str(round_.pk), number=round_.number, kind=APPROVED, fmt=exports.XLSX,

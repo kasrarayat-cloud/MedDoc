@@ -120,6 +120,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `deploy/` | the image, its container roles (`entrypoint.sh`), gunicorn's settings (`gunicorn.conf.py`), the nginx vhosts |
 | `studio/models.py`, `studio/migrations/` | the data model (4); migrations 0001-0021 (release 2's 0019-0021 add indexes only, for the paged lists, a round's runs and the sweeps: R2-23) |
 | `studio/intake.py`, `studio/storage.py` | creating an encounter from an upload or a paste; the immutable original store (5.1) |
+| `studio/file_crypto.py`, `studio/sealing.py` | stored files sealed, off today (5.1): the keys and the sealed format; the act that seals what is stored already |
 | `studio/jobs.py`, `studio/management/commands/run_worker.py` | the job runner, the worker and the coding stage (5.2) |
 | `studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js` | the bulk upload: a batch's files, each one's date of service read before its round 1, the person's dates (5.13) |
 | `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the Word package and its conversion, `docx_package.py` (5.12) |
@@ -143,7 +144,8 @@ for Word files), run as three long-running roles - web, worker and converter - a
 
 Tenancy and accounts: `Category`, `Workspace` (`synthetic_only`), `User` (`actor_kind` human or agent), `Membership`
 (owner, reviewer or viewer; owners and reviewers may change things), `LoginAttempt` (the sign-in throttle),
-`OperatorGrant` / `OperatorRevocation` (append-only; the only way into `/ops/`).
+`OperatorGrant` / `OperatorRevocation` (append-only; the only way into `/ops/`), `FileKey` (a practice's own key for its
+stored files, wrapped; one from the first file sealed on, so none today: 5.1).
 
 The document: `Encounter` (title, `user_values` holding the practice's `service_date` and `insurance`, the derived
 `state`, the member's Stop, the upload's `client_key`), `SourceFile` (the original's name, media type, size, sha256 and
@@ -186,6 +188,36 @@ at most 15 MiB - from release 4.6 (R46-F; 5.12a) also an old Word, RTF or OpenDo
 (JPEG, PNG, HEIC/HEIF, TIFF, WebP), each taken only when its own bytes agree with its suffix
 (`studio/fable/formats.py`); a paste at most 400,000 characters. `storage.store_original` writes each original once under `ORIGINALS_DIR/<workspace>/` (random name, 0600,
 exclusive create) and verifies its sha256 on every read, so a changed file is refused rather than served.
+
+**Sealed files (F1, the owner's D16; built, wired everywhere, and off).** `FILES_ENCRYPTION` (`cptstudio/settings.py`) is
+`'off'`, and while it is, every file is stored and served as it always was. Once a release turns it on, each file is
+stored sealed (AES-256-GCM, `studio/file_crypto.py`) with its practice's own key and for its own name, so that it opens
+neither in another practice nor in another file's place: the originals and the converted PDFs here, the reports (5.8),
+and Dictation's signed files and recordings (5.14; a recording with a key of its own, itself sealed with the practice's).
+The practice's key is in the database, wrapped by one that is not: the installer makes that one once, as a protected file
+on the host, and mounts it into the web and the worker alone (`ops/INSTALL.md`, The key of the stored files). The
+database and the files volume together open nothing without it, and its loss is the loss of every sealed file.
+
+- *The stored bytes say what they are, never the switch.* A read compares the recorded sha256 first: bytes that match it
+  are the file, whatever they begin with. Then it knows the sealed format, opens it, and compares what it held. So plain
+  and sealed files stand side by side, and each reads with the switch on or off. The recorded sha256 and size, and the
+  upload's limit, are always the file's own, never the sealed bytes'.
+- *A key that cannot be had is no changed file.* It is an `OSError` (`storage.StoreKeyUnavailable`), as a disk that does
+  not answer is: nothing is stored, or the file cannot be read now. A changed byte, or another file's sealed bytes, is
+  `OriginalCorrupted`, as a changed plain file is.
+- *What was stored before* stays plain, and is read so, until a ruled act seals it (`studio/sealing.py`; the installer's
+  `seal-stored-files`): one file at a time, under the lock every deletion takes and that of the row it belongs to. The
+  key is committed before anything is sealed with it; the sealed copy is written beside the file, synced, read back,
+  opened and compared with the recorded sha256; then it takes the file's name in one rename. So the name holds the old
+  file or the new one at every moment, and both read: the act can be stopped or killed anywhere, and run again. A file
+  it cannot vouch for - missing, unreadable, or not the recorded bytes - is left and named, and nothing of a practice
+  under a legal hold is touched.
+- *A practice's disposal destroys its key last* (`studio/disposal.py`), once its rows are committed as deleted and none of
+  its files is left: the wrapped key is overwritten and its row says when. What a backup of the volume still holds of the
+  practice then opens only with a backup of the database from before. One document's disposal leaves the key.
+- *No way leads back* to a release that reads only plain files while an original or a report is stored sealed, and while
+  anything is, no pair is started without the key that opens it, nor one that seals with a file that holds no key: the
+  installer asks first.
 
 ### 5.2 Jobs and the worker
 
@@ -609,7 +641,7 @@ refused as changed, 409, before readiness is read). A draft lists every code wit
 the second check and quotes with pages, then the questions and documentation notes; the approved report lists only the
 lines whose current decision is an approval and whose status is ready or needs_review, with approver, kind and time.
 Units or modifiers not given read "not given". Each export is stored once as an `ExportArtifact`; a download serves the
-stored bytes; one made from an earlier round stays listed, marked earlier. The doctor's report is the PDF (owner
+file as it was made; one made from an earlier round stays listed, marked earlier. The doctor's report is the PDF (owner
 directions 2026-11-21), and the approved report is also made as an Excel file (owner direction D437, 2026-11-26):
 `studio/physician_xlsx.py` lays it out from the report object the approved PDF is drawn from, so the two carry the same
 lines and values, and refuses a shape it cannot carry exactly rather than cut or guess; a draft is never a spreadsheet
@@ -629,9 +661,14 @@ the first refusal of a window writes a `SecurityEvent`). A copy still current co
 `charge` only when that read finds none and the request sets out to render a new report, outside any transaction, so
 the counter is never held under the document's lock; the request has then been counted whatever answers it - the
 report made, the copy another request made meanwhile, a report that cannot be made (EXCEL-SPEC D-X-28) or a refusal
-(409) found under the lock. A refusal found by the first read (409) is never counted. Encrypting
-`ExportArtifact.content` (F1's reports half) is release 1b
-(D402): not built.
+(409) found under the lock. A refusal found by the first read (409) is never counted.
+
+`exports.stored_bytes` is the one reader of a stored report, for the download, the record bundle and a practice's
+export: each gives the file as it was made, compared with the sha256 its row records, as a stored file is. One that is
+not that file any more is refused (its download answers 409), and no request is answered with it: an older whole copy
+is, or the report is made again. Once stored files are sealed (5.1; off today) the bytes stand sealed in the row, for
+that report alone, and the sha256 stays the file's own: one that does not open is refused in the same way, and a report
+that cannot be sealed is not made (503, nothing stored).
 
 The physician PDF is made from the snapshot every customer export has been made from (`exports.snapshot`):
 `studio/physician_report.py` chooses its words from that snapshot (a draft: every line with its status, decision and
@@ -641,7 +678,7 @@ searchable US Letter document after the owner-approved first-page design, contin
 treatment, every dynamic string escaped before it reaches ReportLab's markup, no image and no remote resource. The fonts
 are the files in `studio/report_fonts/`, embedded as subsets; their licences and `PROVENANCE.md` (source and sha256 of
 each file) are beside them, and they are read from the code tree, not served as static files. The PDF is stored like
-the other two - one `ExportArtifact`, fmt `pdf` - and served as stored. Making it reads saved rows only: it writes no
+the other two - one `ExportArtifact`, fmt `pdf` - and served as it was made. Making it reads saved rows only: it writes no
 decision, round or state, calls no provider, and gives the same output for the same saved state, but for the Prepared
 line (when, and by whom, it was made) and the PDF's own date. A PDF that cannot be made is refused (`exports.NotMade`,
 503) before anything is stored.
