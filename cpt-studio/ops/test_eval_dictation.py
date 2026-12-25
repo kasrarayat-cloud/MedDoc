@@ -349,6 +349,8 @@ class ADryRunTests(Folder):
         self.assertIn('2 of 23 documents: 1 not passed, 1 passed', said)
         status, said = self.main('run', self.at / 'added', '--dry', '--planted', '--items', 'addendum-side.A')
         self.assertEqual((status, 'planted mistakes caught: 4 of 4' in said), (0, True), said)
+        self.assertTrue((self.at / 'added' / 'addendum-side.A.judge.txt').read_text().startswith(
+            judge.JUDGE + judge.ADDENDUM), 'the judge of a planted addendum is told so too')
 
     def test_a_dictation_that_is_heard(self):
         tone = array('h', (round(9000 * math.sin(at / 9)) for at in range(8000))).tobytes()
