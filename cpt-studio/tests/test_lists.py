@@ -1819,6 +1819,33 @@ class AddendaListTests(ListCase):
         longer_ago = self.now - week - timedelta(seconds=1)
         self.assertEqual(customer.addenda_since(longer_ago, self.now), (longer_ago, None))
 
+    def test_an_addendum_its_document_was_coded_with_is_not_told_of(self):
+        """A release after this one codes a document again together with addenda to its note, and links each to that
+        document as the note itself is linked. Of such a one nothing is said; one with no link, or with a link to another
+        document, as a release before addenda left it, is told of as ever."""
+        older, newer = (self.now - timedelta(days=days) for days in (3, 1))
+        apart = f.encounter(self.ws, self.reviewer, title='Synthetic addendum coded as a document of its own')
+        said, left = {str(apart.pk): None}, {}
+        for told, signed in ((None, {newer: 'with it'}), (older, {older: None}), (older, {older: 'apart'}),
+                             (newer, {older: 'with it', newer: None}), (older, {older: None, newer: 'with it'})):
+            enc, first = dictated_note(self.ws, self.reviewer)
+            said[str(enc.pk)], left[enc] = told and customer.signed_stamp(told), []
+            for moment, coded in signed.items():
+                added = addendum_to(first, moment)
+                if coded:
+                    home = apart if coded == 'apart' else enc
+                    again = revision(home, self.reviewer, 'paste')
+                    dictation_support.handed_over(added, again)
+                    coding_round(home, again, 'ready')
+                if coded != 'with it':
+                    left[enc].append({'id': str(added.pk), 'signed': customer.signed_stamp(moment)})
+        self.assertEqual({enc: customer.addenda(enc) for enc in left}, left)
+        self.assertEqual({row['id']: row.get('addendum_signed') for row in self.page()['encounters']}, said)
+        page = self.page('addenda')
+        self.assertEqual({row['id']: row['addendum_signed'] for row in page['encounters']},
+                         {pk: signed for pk, signed in said.items() if signed})
+        self.assertEqual((page['total'], page['encounters'][0]['addendum_signed']), (4, customer.signed_stamp(newer)))
+
     def test_the_list_is_one_page_of_fifty_the_newest_addendum_first_with_its_total(self):
         made = [self.document(f'Synthetic note added to {n:03d}', self.now - timedelta(hours=n + 1),
                               made=self.now - timedelta(days=60 - n)) for n in range(60)]  # the oldest document first

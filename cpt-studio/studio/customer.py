@@ -554,7 +554,7 @@ def list_rows_of(found) -> list:
     files = {item['encounter_id']: item for item in models.SourceFile.objects.filter(encounter_id__in=ids)
              .order_by('encounter_id', 'uploaded_at', 'pk').distinct('encounter_id')
              .values('encounter_id', 'media_type', 'size')}
-    added = dict(signed_addenda(**{f'{ADDED_TO}__in': dictated}).order_by().values_list(ADDED_TO)
+    added = dict(addenda_left_out(**{f'{ADDED_TO}__in': dictated}).order_by().values_list(ADDED_TO)
                  .annotate(Max('signed_at'))) if dictated else {}
     out = []
     for row in found:
@@ -628,9 +628,9 @@ def added_to_since(queryset, workspace_id, since):
     """``queryset`` of the encounters of the practice ``workspace_id`` limited to those to whose dictated note an addendum
     was signed after ``since`` (list=addenda), with ``added_at``, when the newest was. The practice's few addenda are read
     first and each one's document found from it: an addendum to a letter, which became no document, finds none."""
-    found = signed_addenda(workspace_id=workspace_id, signed_at__gt=since, adds_to__isnull=False,
-                           **{f'{ADDED_TO}__isnull': False})
-    newest = signed_addenda(**{ADDED_TO: OuterRef('pk')}).order_by().values(ADDED_TO).annotate(newest=Max('signed_at'))
+    found = addenda_left_out(workspace_id=workspace_id, signed_at__gt=since, adds_to__isnull=False,
+                             **{f'{ADDED_TO}__isnull': False})
+    newest = addenda_left_out(**{ADDED_TO: OuterRef('pk')}).order_by().values(ADDED_TO).annotate(newest=Max('signed_at'))
     return (queryset.filter(pk__in=found.order_by().values(ADDED_TO))
             .alias(added_at=Subquery(newest.values('newest'))))
 
@@ -980,9 +980,10 @@ def original_file(encounter):
 
 def signed_note(encounter):
     """The signature, with its dictation, a pasted document was made from (dictation.handoff's DictationLink), or None for
-    any other document."""
+    any other document: the one its first revision is linked to. A release after this one links an addendum too, to the
+    later revision it was coded with."""
     return (dictation_models.NoteSignature.objects.select_related('dictation')
-            .filter(link__revision__encounter_id=encounter.pk).first())
+            .filter(link__revision__encounter_id=encounter.pk, link__revision__number=1).first())
 
 
 ADDED_TO = 'adds_to__link__revision__encounter_id'  # an addendum's: the document its first document's text became
@@ -992,6 +993,12 @@ def signed_addenda(**to):
     """The signed addenda (Dictation.adds_to), oldest first, limited by ``to``: one begun and not signed is its doctor's
     alone, and nothing here ever tells of it."""
     return dictation_models.Dictation.objects.filter(signed_at__isnull=False, **to).order_by('signed_at')
+
+
+def addenda_left_out(**to):
+    """Those of signed_addenda their document's codes were made without: every one in this release. One a later release
+    coded together with its document is linked to that very document, and of it nothing is said."""
+    return signed_addenda(**to).exclude(link__revision__encounter_id=F(ADDED_TO))
 
 
 def signed_stamp(moment):
@@ -1007,7 +1014,7 @@ def addenda(encounter) -> list:
     """The signed addenda to the dictated note this document was made from, oldest first, which its codes were made
     without: each one's id (/signed/<id>/pdf) and when it was signed (signed_stamp)."""
     return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at)}
-            for one in signed_addenda(**{ADDED_TO: encounter.pk})]
+            for one in addenda_left_out(**{ADDED_TO: encounter.pk})]
 
 
 # why Dictation's store refuses a file that says nothing against it (dictation.audio_store.REASONS): an OSError, as for an
@@ -2465,7 +2472,7 @@ def with_changed_after(exports_, round_):
              # S8's repair of the anesthesia build (L3-A1): an anesthesia round's PDF content now - a constant of the
              # round's own loaded context (report_state's 'anesthesia_content'; None for every other round)
              'anesthesia_now': Value(anesthesia_mark(round_), output_field=CharField()),
-             'addenda_now': ArraySubquery(signed_addenda(**{ADDED_TO: round_.encounter_id}).values('pk'))}
+             'addenda_now': ArraySubquery(addenda_left_out(**{ADDED_TO: round_.encounter_id}).values('pk'))}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
         acts = action_model.objects.filter(found_answer__round__encounter_id=round_.encounter_id)
