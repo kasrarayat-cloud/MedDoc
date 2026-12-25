@@ -490,13 +490,13 @@ def document_kind(encounter, has_file=None) -> str:
 #   Processing or Could not finish. With no previous sign-in to read (a first sign-in, or a session whose own sign-in
 #   row names no reference) the list is empty: it claims nothing. The documents list's shape, order and cursor, 50 rows a
 #   page, its total on a first page.
-# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed since the
-#   member's newest sign-in at least ADDENDA_DAYS days old, or in the last ADDENDA_DAYS days where there is none
-#   (addenda_since): an approved document waits in no list, and an idle session soon ends, so an addendum is told of for
-#   that long from the member's first sign-in after it was signed. Whatever their coding rounds did since, for only a
-#   person has an addendum read. The one with the newest addendum first, however old the document; one page as recent
-#   is, of at most 50 rows, with its total and since_days, in how many days all of it was signed. Read from the addenda
-#   (added_to_since): order, total and the rows' ids in one statement, the rows then by those ids.
+# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed that their
+#   codes are made without (addenda_left_out), since the member's newest sign-in at least ADDENDA_DAYS days old, or in the
+#   last ADDENDA_DAYS days where there is none (addenda_since): an approved document waits in no list, and an idle session
+#   soon ends, so an addendum is told of for that long from the member's first sign-in after it was signed. The one with
+#   the newest addendum first, however old the document; one page as recent is, of at most 50 rows, with its total and
+#   since_days, in how many days all of it was signed. Read from the addenda (added_to_since): order, total and the rows'
+#   ids in one statement, the rows then by those ids.
 # - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
 #   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
 #   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
