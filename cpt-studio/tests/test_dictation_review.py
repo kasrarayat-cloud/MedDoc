@@ -32,7 +32,7 @@ NAME = 'Dr Signer Synthetic'
 PATIENT = 'ZZPATIENTZZ Synthetic'
 
 
-@override_settings(DICTATION='on', SYNTHETIC_ONLY=True, FILES_ENCRYPTION='off', FILES_KEK_FILE='', BILLING='off')
+@override_settings(DICTATION='on', SYNTHETIC_ONLY=True, BILLING='off')
 class ReviewCase(TestCase):
     maxDiff = None
 

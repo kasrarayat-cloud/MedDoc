@@ -31,10 +31,11 @@ from __future__ import annotations
 
 import itertools
 import json
+from types import SimpleNamespace
 
 from django.utils import timezone
 
-from studio import models
+from studio import exports, file_crypto, models, storage
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.storage import store_original
@@ -111,6 +112,29 @@ def upload(enc, by, data=PDF_BYTES, filename='synthetic-note.pdf', media_type='a
     source = models.SourceFile.objects.create(encounter=enc, original_name=filename, media_type=media_type,
                                               size=size, sha256=digest, storage_name=storage_name, uploaded_by=by)
     return _revision(enc, by, kind=models.SourceRevision.UPLOAD, source_file=source)
+
+
+def _as_it_came(file: bytes, held: bytes) -> bytes:
+    """``file``, once ``held``, what is kept of it, is found to be what this release keeps: the file sealed, no piece of
+    it plain - or, while files are not sealed (settings.FILES_ENCRYPTION), the file itself."""
+    if file_crypto.enabled():
+        assert file_crypto.is_sealed(held), 'what is kept is not sealed'
+        assert file and file[:24] not in held and file[-24:] not in held, 'a piece of the file is kept plain'
+    else:
+        assert held == file, 'what is kept is not the file'
+    return file
+
+
+def file_bytes(workspace_id, name, digest) -> bytes:
+    """The file the app stored under ``name``, as it came: read as the app reads one (storage.read_own_original)."""
+    file = storage.read_own_original(workspace_id, SimpleNamespace(storage_name=name, sha256=digest))
+    return _as_it_came(file, storage.stored_path(name).read_bytes())
+
+
+def report_bytes(report_id) -> bytes:
+    """The report the app stored as ``report_id``, as it was made: read as the app reads one (exports.stored_bytes)."""
+    report = models.ExportArtifact.objects.get(pk=report_id)
+    return _as_it_came(exports.stored_bytes(report.encounter.workspace_id, report), bytes(report.content))
 
 
 def text_block(text, citations=None):

@@ -401,7 +401,7 @@ class LiveCategoryParityTests(LiveCategoryCase):
         event = models.AuditEvent.objects.get(event=customer.EXPORT_MADE, data__export=str(made.pk))
         self.assertEqual(event.data['writer'], physician_xlsx.WRITER)
         self.assertEqual(physician_xlsx.WRITER, main.module('physician_xlsx').WRITER)
-        self.assertEqual(main.module('physician_xlsx').problems(bytes(made.content)), ())
+        self.assertEqual(main.module('physician_xlsx').problems(f.report_bytes(made.pk)), ())
         again = exports.create(enc, owner, APPROVED, exports.XLSX, round_number=round_.number)
         self.assertEqual((again.pk, again.reused), (made.pk, True))  # main's writer's stored file: answered again
 
@@ -448,7 +448,7 @@ class AnesthesiaRoundControlTests(LiveCategoryCase):
         made = exports.create(enc, owner, APPROVED, exports.XLSX, round_number=round_.number)
         event = models.AuditEvent.objects.get(event=customer.EXPORT_MADE, data__export=str(made.pk))
         self.assertEqual(event.data['writer'], physician_xlsx.ANESTHESIA_WRITER)
-        self.assertEqual(physician_xlsx.problems(bytes(made.content), writer=physician_xlsx.ANESTHESIA_WRITER), ())
+        self.assertEqual(physician_xlsx.problems(f.report_bytes(made.pk), writer=physician_xlsx.ANESTHESIA_WRITER), ())
         again = exports.create(enc, owner, APPROVED, exports.XLSX, round_number=round_.number)
         self.assertEqual((again.pk, again.reused), (made.pk, True))
 
@@ -604,7 +604,7 @@ class AnesthesiaReportStateTests(LiveCategoryCase):
                 ours = exports.create(enc, owner, kind, exports.PDF, round_number=round_.number)
                 self.assertNotEqual(ours.pk, theirs.pk)
                 self.assertFalse(ours.reused)
-                text = pdf_text(bytes(ours.content))
+                text = pdf_text(f.report_bytes(ours.pk))
                 self.assertIn('Anesthesia: ', text)
                 self.assertIn('export@5', text)
                 listed = {item['id']: item['current'] for item in

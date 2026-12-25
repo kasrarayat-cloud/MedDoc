@@ -3287,7 +3287,8 @@ def pin_requests(ws, user, data):
                               side_effect=lambda d, **kw: real(d, runner=laned_pin_pdf, **kw)):
         jobs.run_job(jobs.claim_next())
     round_ = models.CodingRound.objects.get(encounter=enc)
-    view = storage.stored_path(round_.view_pdf_storage_name).read_bytes() if round_.view_pdf_storage_name else b''
+    view = (f.file_bytes(ws.pk, round_.view_pdf_storage_name, round_.view_pdf_sha256) if round_.view_pdf_storage_name
+            else b'')
     package = view.split(b'% package ')[1][:64].decode() if b'% package ' in view else None
     return package, round_.state, tuple(
         (role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(), request.attempts)

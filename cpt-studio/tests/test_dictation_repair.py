@@ -66,7 +66,7 @@ class StartKeyTests(DictationCase):
 
 # --- FAIL-4, ACC-1, ACC-3, ACC-4: a held dictation is discarded and swept like any other ------------------------------
 
-@override_settings(DICTATION='on', FILES_ENCRYPTION='off', FILES_KEK_FILE='')
+@override_settings(DICTATION='on')
 class HeldDiscardTests(DictationCase):
     """Lane F2's own Discard behind lane A's route (not DictationCase's stand-in): a dictation whose own run set a vendor
     hold is discarded at once, in the doctor's own words, with one audit row, and the hold stands on a hold anchor."""

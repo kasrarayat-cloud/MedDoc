@@ -2149,7 +2149,7 @@ class Release3ThroughTheApiTests(XlsxCase):
                 {'kind': 'approved', 'fmt': fmt, 'round': round_.number}), content_type='application/json')
         made = post('xlsx')
         self.assertEqual(made.status_code, 201, made.content)
-        content = bytes(models.ExportArtifact.objects.get(pk=made.json()['id']).content)
+        content = f.report_bytes(made.json()['id'])
         self.assertEqual(xlsx.problems(content), ())
         cells = cells_of(content)
         self.assertEqual(rows_of(cells['Approved codes'])[5]['L'], ('text', 'A K63.5', 2))
@@ -2162,7 +2162,7 @@ class Release3ThroughTheApiTests(XlsxCase):
         # the control: the approved PDF of the same saved state prints the pointer and the diagnosis
         pdf_made = post('pdf')
         self.assertEqual(pdf_made.status_code, 201, pdf_made.content)
-        text = ' '.join(r.pdf_pages(bytes(models.ExportArtifact.objects.get(pk=pdf_made.json()['id']).content)))
+        text = ' '.join(r.pdf_pages(f.report_bytes(pdf_made.json()['id'])))
         self.assertIn('Diagnoses: A K63.5', words(text))
         self.assertIn('K63.5', words(text))
 
@@ -2186,8 +2186,8 @@ class Release3ThroughTheApiTests(XlsxCase):
             self.assertEqual(made[fmt].status_code, 201, made[fmt].content)
         self.assertEqual(models.CodeDecision.objects.filter(round=round_).count(),
                          len(round_.codes) + len(round_.diagnoses))  # no decision between the two files
-        content = bytes(models.ExportArtifact.objects.get(pk=made['xlsx'].json()['id']).content)
-        data = bytes(models.ExportArtifact.objects.get(pk=made['pdf'].json()['id']).content)
+        content = f.report_bytes(made['xlsx'].json()['id'])
+        data = f.report_bytes(made['pdf'].json()['id'])
         return content, r.pdf_words(data)
 
     def test_each_diagnosis_is_numbered_as_the_approved_pdf_numbers_its_row_and_its_evidence(self):
@@ -2421,7 +2421,7 @@ class PrintsNothingThroughTheApiTests(r.CustomerCase, TestCase):
                 {'kind': 'approved', 'fmt': fmt, 'round': round_.number}), content_type='application/json')
         self.assertEqual(made['xlsx'].status_code, 201, made['xlsx'].content)
         self.assertEqual(made['pdf'].status_code, 201, made['pdf'].content)
-        content = bytes(models.ExportArtifact.objects.get(pk=made['xlsx'].json()['id']).content)
+        content = f.report_bytes(made['xlsx'].json()['id'])
         self.assertEqual(xlsx.problems(content), ())
         cells = cells_of(content)
         about = {row['A'][1]: row.get('B') for row in rows_of(cells['About this file']).values()}
@@ -2430,7 +2430,7 @@ class PrintsNothingThroughTheApiTests(r.CustomerCase, TestCase):
         self.assertEqual({letter: diagnosis.get(letter) for letter in 'ABCE'},
                          {'A': ('number', '2', 3), 'B': ('text', 'A', 2), 'C': ('text', 'Not recorded', 2),
                           'E': ('text', 'D1', 2)})
-        data = bytes(models.ExportArtifact.objects.get(pk=made['pdf'].json()['id']).content)
+        data = f.report_bytes(made['pdf'].json()['id'])
         text = r.pdf_words(data)
         self.assertRegex(text, r'(?<!\S)02 A ICD-10-CM diagnosis')  # the PDF prints the letter and no code
         self.assertNotIn('Not recorded', text)  # nor the not-recorded words: the specialty prints nothing

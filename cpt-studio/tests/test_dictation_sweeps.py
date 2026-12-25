@@ -40,8 +40,8 @@ class SweepCase(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.state = Path(self.tmp.name) / 'state'
-        override = override_settings(STATE_DIR=self.state, FILES_ENCRYPTION='off', FILES_KEK_FILE='',
-                                     DICTATION_AUDIO_KEEP_DAYS=30, DICTATION_UNSIGNED_KEEP_DAYS=30)
+        override = override_settings(STATE_DIR=self.state, DICTATION_AUDIO_KEEP_DAYS=30,
+                                     DICTATION_UNSIGNED_KEEP_DAYS=30)
         override.enable()
         self.addCleanup(override.disable)
         self.ws = ds.practice()

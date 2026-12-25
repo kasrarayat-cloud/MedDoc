@@ -694,17 +694,19 @@ class AsBeforeTests(ScanCase):
             asked = exports.create(self.enc, self.user, exports.DRAFT, exports.PDF, round_number=round_.number)
             with self.subTest(case=name):
                 self.assertEqual((asked.pk == stored.pk, asked.reused), (current, current))
-                self.assertNotIn('Made-up Surgical Center', pdf_text(bytes(asked.content)))
+                text = pdf_text(exports.stored_bytes(self.enc.workspace_id, asked))
+                self.assertNotIn('Made-up Surgical Center', text)
                 again = exports.create(self.enc, self.user, exports.DRAFT, exports.PDF, round_number=round_.number)
                 self.assertEqual((again.pk, again.reused), (asked.pk, True))
         # and a diagnosis's citation left out, where no code's is
         found = [r.diagnosis_row('D1', 'K63.5', 'ready', evidence=[quote(Q2, 1)])]
         round_ = self.written([row([(Q1, 1)])], facts=SCANNED, citations={'D1': [cite(FAX, 2)]}, diagnoses=found)
         stored = main.module('exports').create(self.enc, self.user, exports.DRAFT, exports.PDF, round_number=round_.number)
-        self.assertIn('Made-up Surgical Center', pdf_text(bytes(stored.content)))
+        self.assertIn('Made-up Surgical Center', pdf_text(exports.stored_bytes(self.enc.workspace_id, stored)))
         asked = exports.create(self.enc, self.user, exports.DRAFT, exports.PDF, round_number=round_.number)
         self.assertEqual((asked.pk == stored.pk, asked.reused), (False, False))
-        self.assertNotIn('Made-up Surgical Center', pdf_text(bytes(asked.content)))
+        text = pdf_text(exports.stored_bytes(self.enc.workspace_id, asked))
+        self.assertNotIn('Made-up Surgical Center', text)
 
     def coding_passes(self, lines, cites, check, **upload):
         """{step: (every request and count, the done write)} of one document coded by today's step and the merge

@@ -30,7 +30,7 @@ from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, o
 from django.utils import timezone
 
 from dictation import models as dm  # Dictation Studio (DS-8): the widened model graph
-from studio import audit, disposal, intake, jobs, maintenance, models, storage
+from studio import audit, disposal, file_crypto, intake, jobs, maintenance, models, storage
 from studio.fable import document as fable_document
 from studio.management.commands import dispose as dispose_cmd
 from tests.support import coding as f
@@ -235,6 +235,7 @@ class PracticeCase(rounds.CustomerCase):
     decisions, answers, a second round and a report, a coded Word document with its converted PDF, one row of every
     table of the earlier system, an orphan file in its folder, sign-in rows and a live session. A's reviewer is also a
     member of B, so that account keeps its other access when A is destroyed."""
+    keys_that_day = ()
 
     def setUp(self):
         super().setUp()
@@ -282,6 +283,12 @@ class PracticeCase(rounds.CustomerCase):
         for user in (self.reviewer, self.viewer, self.agent):
             self.client_for(user)
         models.LoginAttempt.objects.create(username=self.viewer.username, client='192.0.2.21', succeeded=True)
+        self.keys_that_day = list(models.FileKey.objects.values_list('pk', 'wrapped_key'))
+
+    def restore_keys(self):
+        """The practices' own file keys as a backup of seed()'s day holds them: a destruction since overwrote one."""
+        for pk, wrapped in self.keys_that_day:
+            models.FileKey.objects.filter(pk=pk).update(wrapped_key=wrapped, destroyed_at=None)
 
     def command(self, *args):
         out = io.StringIO()
@@ -426,13 +433,17 @@ class PracticeDisposalTests(PracticeCase, TestCase):
         links = {(models.SessionAccountLink._meta.db_table, pk) for pk in models.SessionAccountLink.objects.filter(
             session_key__in=[key for _, key in sessions]).values_list('pk', flat=True)}
         self.assertTrue(logins and sessions and links)
+        own_key = {(models.FileKey._meta.db_table, pk) for pk in models.FileKey.objects.filter(
+            workspace_id=self.ws.pk, destroyed_at=None).values_list('pk', flat=True)}
+        self.assertEqual(len(own_key), int(file_crypto.enabled()))  # what opens its files, while files are sealed
         b_files, before, names = folder_digests(self.other_ws.pk), snapshot(), disposal.scope_files(scope)
         output = self.execute(plan)
         after = snapshot()
         completed = Event.objects.get(stage=Event.COMPLETED)
         committed = Event.objects.get(stage=disposal.COMMITTED)
-        expected = (in_scope | logins | sessions | links | {(models.DisposalEvent._meta.db_table, completed.pk),
-                                                            (models.DisposalEvent._meta.db_table, committed.pk)}
+        expected = (in_scope | logins | sessions | links | own_key
+                    | {(models.DisposalEvent._meta.db_table, completed.pk),
+                       (models.DisposalEvent._meta.db_table, committed.pk)}
                     | {(models.Encounter._meta.db_table, pk) for pk in scope.encounter_ids}
                     | {(models.Membership._meta.db_table, pk) for pk in models.Membership.objects.filter(
                         workspace=self.ws).values_list('pk', flat=True)}
@@ -682,7 +693,8 @@ class CommittedDisposalTests(TransactionTestCase):
         committed = Event.objects.get(stage=disposal.COMMITTED)
         self.assertEqual(completed.notes, f'plan={plan.pk}; committed={committed.pk}; vacuum=done')
         (tables,), _ = vacuum.call_args
-        self.assertEqual(set(tables), set(disposal.touched_tables(disposal.workspace_scope(self.ws.pk))))
+        self.assertEqual(set(tables), {*disposal.touched_tables(disposal.workspace_scope(self.ws.pk)),
+                                       *([models.FileKey._meta.db_table] if file_crypto.enabled() else [])})
         self.assertFalse(storage.workspace_folder(self.ws.pk).exists())
         self.assertEqual(folder_digests(self.other.pk), keep)
         self.assertEqual(models.SourceFile.objects.filter(encounter__workspace=self.other).count(), 1)
@@ -722,9 +734,11 @@ class LedgerTests(PracticeCase, TestCase):
 
     def restore_older_backup(self):
         """What a restore from a backup older than the disposal brings back, simulated on the test database: the
-        practice open again with a document's rows and file, its memberships on - and none of the ledger's rows."""
+        practice open again with a document's rows and file, its key and its memberships - and none of the ledger's
+        rows."""
         with connection.cursor() as cursor:
             cursor.execute('DELETE FROM studio_disposalevent')  # the backup predates every ledger row
+        self.restore_keys()
         models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=None)
         models.Membership.objects.filter(workspace=self.ws).update(active=True)
         models.Encounter.objects.filter(pk=self.a_note.pk).update(title='ZZ-TITLE-MARKER restored', destroyed_at=None,
@@ -839,7 +853,8 @@ class RepairCase(PracticeCase):
 
     def restore_document(self, enc, marker):
         """What a restore from a backup older than the disposal brings back for one document (the lens's simulation):
-        its row as it was, and an upload revision with its file - and none of the ledger's rows."""
+        its row as it was, an upload revision with its file and the practice's key - and none of the ledger's rows."""
+        self.restore_keys()
         models.Encounter.objects.filter(pk=enc.pk).update(title=f'ZZ-TITLE-MARKER restored {marker}', destroyed_at=None,
                                                           state='reviewed')
         return f.upload(models.Encounter.objects.get(pk=enc.pk), self.owner,

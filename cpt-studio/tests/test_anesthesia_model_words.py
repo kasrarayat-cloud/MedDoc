@@ -152,7 +152,7 @@ class AnesthesiaModelWordsTests(BaseUnitsMixin, CodingPathCase):
         answer = self.client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
             {'kind': kind, 'fmt': fmt, 'round': round_.number}), content_type='application/json')
         self.assertIn(answer.status_code, (200, 201), answer.content)
-        return bytes(models.ExportArtifact.objects.get(pk=answer.json()['id']).content)
+        return f.report_bytes(answer.json()['id'])
 
     def approve_l1(self, enc, round_):
         models.CodeDecision.objects.create(encounter=enc, round=round_, line='L1', code=round_.codes[0]['code'],

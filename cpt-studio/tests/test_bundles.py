@@ -117,7 +117,7 @@ class DocumentBundleTests(BundleCase, TestCase):
         self.assertEqual(files['NOTICE.txt'], NOTICE)
         self.assertEqual(files['NOTICE.txt'], f'{ama.AMA_LINE}\n'.encode('utf-8'))
         self.assertEqual(files['original/zz-file-marker-X.pdf'], f.PDF_BYTES + b'ZZ-TEXT-MARKER-X')
-        self.assertEqual(files[f'reports/{export.filename}'], bytes(export.content))
+        self.assertEqual(files[f'reports/{export.filename}'], f.report_bytes(export.pk))
         record = json.loads(files['record.json'])
         # the app's own payload, byte for byte as JSON - its code rows main 2a9ff087's (the lead's D1152: the three
         # anesthesia keys, null on this GI round's rows, set aside; an anesthesia round's keep them,
@@ -510,7 +510,7 @@ class ForeignFolderTests(BundleCase, TestCase):
         word, source = self.crafted()
         answer = self.get_bundle(word)
         self.assertEqual(answer.status_code, 409)
-        self.assertNotIn(storage.stored_path(source.storage_name).read_bytes(), answer.content)
+        self.assertNotIn(f.file_bytes(self.other_ws.pk, source.storage_name, source.sha256), answer.content)
         self.assertNotIn(b'ZZ-TEXT-MARKER-FAR', answer.content)
         self.assertFalse(Access.objects.filter(view=read_audit.MEMBER_BUNDLE_DOWNLOAD).exists())  # nothing was served, so nothing was recorded as served
         membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
