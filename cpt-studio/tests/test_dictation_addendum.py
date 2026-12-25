@@ -193,22 +193,22 @@ class AgentsTests(AddendumCase):
 
     def test_every_other_documents_requests_are_what_they_were_before_there_were_addenda(self):
         """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38), but for the one
-        line that says since whose word the name of the kind is."""
+        line that says since whose word the name of the kind is, and for what the doctor asked in writing, which the check
+        reads since also where the note stayed as it was."""
         def before(request, line):
             params = copy.deepcopy(request.params)
             [part] = params['messages'][0]['content']
             named, _line, rest = part['text'].partition(f'\n{line}\n')
             self.assertEqual(named, f'Document: {library.find(a.COLONOSCOPY).name}')
-            part['text'] = f'{named}\n{rest}'
+            part['text'] = f'{named}\n{rest}'.replace(f'\n- Asked in writing: {ask}', '')
             return hashlib.sha256(fable_client.canonical(params)).hexdigest()
 
         with a.answering({a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.FIX: [a.note(), a.note()],
                           a.CHECK: [{'findings': [a.WRONG_SIZE, a.DOUBT]}, *[a.NOTHING_WRONG] * 2]}) as sender:
             dictation = a.confirmed(self.membership, kind=None)
             a.loop()
-            left = self.review(dictation)['check']['findings'][0]['id']
-            self.act(dictation, {'op': 'finding', 'id': left, 'as': 'kept'},
-                     {'op': 'ask', 'text': 'Put the plan first.'})
+            left, ask = self.review(dictation)['check']['findings'][0]['id'], 'Put the plan first.'
+            self.act(dictation, {'op': 'finding', 'id': left, 'as': 'kept'}, {'op': 'ask', 'text': ask})
             a.loop()
         told = {a.WRITE: instructions.HEARD, a.CHECK: instructions.HEARD_CHECK, a.FIX: instructions.HEARD}
         self.assertEqual([(step, before(request, told[step]) if step in told else request.sha256)

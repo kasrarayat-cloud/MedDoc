@@ -72,7 +72,8 @@ THIS DOCUMENT IS AN ADDENDUM to a document the doctor signed earlier, which stay
 # a line under the kind of a document whose kind was heard, as the app's own agents read one (instructions.HEARD)
 HEARD = ('Another agent picked this kind from the dictation, the doctor did not choose it, so its name supports nothing: '
          'where the title or a line says more of the patient, the place or the service than the doctor did (new or '
-         'returning, a consultation, for Medicare, screening), that is "unsupported".')
+         'returning, a consultation, critical care, for Medicare, screening, or any other such thing), that is '
+         '"unsupported".')
 
 EAR = '''A doctor's words were spoken aloud, and a speech engine wrote them down. You get the words as they were spoken and the engine's transcript. Name every place where the transcript would tell a doctor something else than was said: another number, drug, side or date, a negative lost or added, another site, finding, diagnosis or name, a clinical statement left out.
 

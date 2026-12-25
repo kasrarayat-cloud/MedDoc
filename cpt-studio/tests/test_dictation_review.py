@@ -634,6 +634,14 @@ class AskedForInWordsTests(ReviewCase):
                                  {'asked': ask, 'title': False, 'lines': lines, 'gone': [], 'moved': moved})
                 self.assertIn(f'- Asked in writing: {ask}', sender.read_by(a.CHECK)[0])
 
+    def test_an_answer_in_writing_reaches_the_check_also_where_the_note_stays_as_it_is(self):
+        """The title says more than was dictated, and the doctor answers that it is right: without their answer the check
+        after it would say the same again."""
+        dictation, ask = self.in_review(), 'She is a new patient. Leave the title as it is.'
+        after, read = self.asked(dictation, ask, a.note())
+        self.assertEqual(after['changed'], {'asked': ask, 'title': False, 'lines': [], 'gone': [], 'moved': False})
+        self.assertIn(f'- Asked in writing: {ask}', read)
+
     def test_a_change_that_could_not_be_made_leaves_the_note_and_says_so(self):
         dictation = self.in_review()
         before = self.review(dictation)

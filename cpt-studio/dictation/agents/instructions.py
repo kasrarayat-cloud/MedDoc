@@ -150,14 +150,16 @@ def kinds(own) -> str:
 
 
 # A line under the name of a type that HEAR picked and the doctor did not choose. The name may say more than was said:
-# "New patient visit" is a type of the library, and a new and a returning patient are coded differently.
+# "New patient visit" is a type of the library, and a new and a returning patient are coded differently. The place is a
+# field of the header, which no agent is shown.
 _HEARD = 'Picked from the dictation by another agent, not chosen by the doctor, so its name is no source. '
-_SAYS = ('(new or returning, a consultation, in the hospital, after surgery, yearly, for Medicare, comprehensive, '
-         'screening)')
+_SAYS = ('(new or returning, a consultation, critical care, in the hospital, after surgery, yearly, for Medicare, '
+         'comprehensive, screening, or any other such thing)')
 HEARD = (f'{_HEARD}What it says of the patient, the place or the service {_SAYS} stands in the document only if the '
-         'doctor said so; what they did not say of it goes in "not_said".')
+         'doctor said it, in whatever words; what they did not say of it goes in "not_said", except the place, which is '
+         'typed in the header.')
 HEARD_CHECK = (f'{_HEARD}Where the title or a line says such a thing of the patient, the place or the service {_SAYS}, '
-               'find where the doctor said so; where they did not, it is "added".')
+               'find where the doctor said it, in whatever words; where they did not, it is "added".')
 
 
 def outline(kind, heard=False) -> str:

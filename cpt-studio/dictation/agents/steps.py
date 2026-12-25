@@ -397,8 +397,7 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
         found, decided = found + [dict(one, earlier=True) for one in before.wrong()], before.decided
         if before.asked:
             made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
-            if any(made['changed'][part] for part in ('title', 'lines', 'gone', 'moved')):
-                decided = [*decided, f'Asked in writing: {before.asked}']
+            decided = [*decided, f'Asked in writing: {before.asked}']  # also where the note stays: "she is new, leave it"
     with _ending(job) as locked:
         draft = compose.keep(locked, made, kind, run=run_, transcript=transcript, before=before, found=found, decided=decided)
         _queue(locked, Job.CHECK_NOTE, job, draft=draft.pk, checks=checks)

@@ -1214,7 +1214,7 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   more than the doctor did: "New patient visit" is a type, and a new and a returning patient are coded differently. So the
   other three are told under such a name that it is no source (`instructions.HEARD`, `HEARD_CHECK`; of a kind the doctor
   chose, nothing): what it says of the patient, the place or the service stands in the document only where the doctor
-  said it, and is named as not said where they did not.
+  said it, in whatever words, and is named as not said where they did not - but for the place, which the header has.
 - *The library* (`dictation/library.py`, `dictation/notetypes/*.json`): for each of 49 specialties the ten documents
   doctors make most, with ten general documents and ten schedules every practice shares - each an outline of what it
   usually holds, its tables' columns included, which the writer leaves out where nothing was said. Any doctor may
@@ -1227,10 +1227,10 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   code each put a statement behind the wrong line, so after any change the finding stays open without its correction
   and the page offers to hand all that is open to the correcting agent, which reads the document as it stands. The
   doctor answers a finding by the correction, by an edit opened from it or by keeping the line; any other edit of that
-  line leaves it open. What they decided is told to every later check, and a doubt only they can settle goes with each
-  new draft until they answer it. An act, a
-  signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of the
-  text, and the server signs only that.
+  line leaves it open. What they decided is told to every later check, what they wrote in the box for a change too, also
+  where the document stayed as it was, and a doubt only they can settle goes with each new draft until they answer it. An
+  act, a signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of
+  the text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
   stays the document until the new one is kept; only a note that was never written has failed. The page says why
