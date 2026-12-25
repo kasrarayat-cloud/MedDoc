@@ -33,6 +33,7 @@ class KeyCase(TestCase):
     def setUp(self):
         self.ws, self.other_ws = f.workspace(), f.workspace('Another synthetic practice')
         self.kek = kek_text()
+        self.enterContext(override_settings(FILES_KEK_FILE=''))  # this key, never the one the tests were started with
         patcher = mock.patch.dict(os.environ, {file_crypto.KEK_NAME: self.kek})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -135,6 +136,7 @@ class KeyHandlingTests(KeyCase):
 
 class KeySourceTests(TestCase):
     def setUp(self):
+        self.enterContext(override_settings(FILES_KEK_FILE=''))
         folder = tempfile.TemporaryDirectory(prefix='lane1_kek_')
         self.addCleanup(folder.cleanup)
         self.tmp = Path(folder.name)
@@ -188,8 +190,9 @@ class SystemCheckTests(TestCase):
     def test_off_needs_no_key_and_on_needs_a_usable_one(self):
         with mock.patch.dict(os.environ):
             os.environ.pop(file_crypto.KEK_NAME, None)
-            self.assertEqual(file_crypto.check_files_key(), [])  # today: off
-            with override_settings(FILES_ENCRYPTION='on'):
+            with override_settings(FILES_ENCRYPTION='off', FILES_KEK_FILE=''):
+                self.assertEqual(file_crypto.check_files_key(), [])
+            with override_settings(FILES_ENCRYPTION='on', FILES_KEK_FILE=''):
                 found = file_crypto.check_files_key()
                 self.assertEqual([error.id for error in found], ['studio.E101'])
                 self.assertTrue(found[0].is_serious())

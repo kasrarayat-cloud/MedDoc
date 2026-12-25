@@ -43,8 +43,12 @@ The coding model's decision is final apart from the human: no code holds, drops,
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+# the key your stored files are sealed with, made once: without it nothing you uploaded here opens again
+mkdir -p .runtime && [ -e .runtime/files-kek.env ] ||
+  (umask 077; echo "CPT_STUDIO_FILES_KEK=$(head -c 32 /dev/urandom | base64)" > .runtime/files-kek.env)
 export CPT_STUDIO_SECRET_KEY=dev-only CPT_STUDIO_DB_PASSWORD=... CPT_STUDIO_DB_PORT=55452 \
-       CPT_STUDIO_STATE_DIR=$PWD/.runtime CPT_STUDIO_TEST_DB_SUFFIX=$USER
+       CPT_STUDIO_STATE_DIR=$PWD/.runtime CPT_STUDIO_FILES_KEK_FILE=$PWD/.runtime/files-kek.env \
+       CPT_STUDIO_TEST_DB_SUFFIX=$USER
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py test tests --noinput     # the Django suite (it runs the page's node tests too)
 node tests/frontend/app.test.cjs                     # the page's logic on its own

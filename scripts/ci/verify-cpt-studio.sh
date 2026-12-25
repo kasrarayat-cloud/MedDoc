@@ -14,6 +14,11 @@ fi
 
 : "${CPT_STUDIO_SECRET_KEY:?Supply a synthetic CI secret}"
 : "${CPT_STUDIO_DB_PASSWORD:?Supply the isolated CI database password}"
+# The key stored files are sealed with (studio/file_crypto.py): 32 random bytes made here, for this run alone. They
+# open nothing anywhere, are never printed, and go with the run.
+unset CPT_STUDIO_FILES_KEK_FILE
+CPT_STUDIO_FILES_KEK=$(head -c 32 /dev/urandom | base64)
+export CPT_STUDIO_FILES_KEK
 # CPT_STUDIO_CODING_MODE is the one setting that sends anything (studio/fable/client.py).
 if [[ "${CPT_STUDIO_CODING_MODE:-disabled}" != disabled ]]; then
   echo 'The CPT Studio gates run with CPT_STUDIO_CODING_MODE=disabled only.' >&2

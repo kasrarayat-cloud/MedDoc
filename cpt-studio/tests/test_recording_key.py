@@ -79,7 +79,7 @@ class ErasedTests(SweepCase):
         key = mock.patch.dict(os.environ, {file_crypto.KEK_NAME: base64.b64encode(os.urandom(32)).decode()})
         key.start()
         self.addCleanup(key.stop)
-        on = self.settings(FILES_ENCRYPTION='on')
+        on = self.settings(FILES_ENCRYPTION='on', FILES_KEK_FILE='')
         on.enable()
         self.addCleanup(on.disable)
 
