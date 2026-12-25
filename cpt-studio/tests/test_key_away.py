@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import uuid
+from pathlib import Path
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.utils import timezone
 
@@ -22,14 +25,18 @@ from dictation import jobs as dictation_jobs
 from dictation import models as dm
 from dictation.speech import client as speech_client
 from dictation.speech import fake
-from studio import bulk, file_crypto, jobs, models, state
+from studio import bulk, file_crypto, jobs, models, sealing, state
 from studio.fable import document as fable_document
 from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
+from tests import test_r2_word as word
 from tests.support import coding as f
+from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_dictation_review import ReviewCase
+from tests.test_fable_document import private_tempdir
 from tests.test_frontend import PLAIN_STATIC
+from tests.test_operator_console import open_content
 from tests.test_sealed_files import Sealing, kek_text
 
 NOT_NOW = 'The stored document cannot be opened right now. Try again later.'
@@ -39,8 +46,11 @@ UNTRUE = ('unchanged', 'damaged', 'changed', 'gone', 'lost', 'record it again', 
 
 
 def sentence(answer) -> str:
-    """The one sentence of a refusal: the JSON's own, or the one the page of signed documents shows."""
-    return answer.json()['error'] if 'json' in answer['Content-Type'] else answer.context['problem']
+    """The one sentence of a refusal: the JSON's own, the operator's plain text, or the one the page of signed documents
+    shows."""
+    if 'json' in answer['Content-Type']:
+        return answer.json()['error']
+    return answer.content.decode('utf-8') if 'plain' in answer['Content-Type'] else answer.context['problem']
 
 
 @override_settings(STORAGES=PLAIN_STATIC)
@@ -141,6 +151,23 @@ class WebTests(KeyAwayCase):
         for root in (audio_store.root_path(), type(self)._override.options['ORIGINALS_DIR']):
             yield from (str(path.relative_to(root)) for path in root.rglob('*') if path.is_file())
 
+    def test_a_practice_that_has_no_key_yet_is_given_none_under_another_one(self):
+        """Its first files would be lost once the right key is back, and no install and no sealing would run again."""
+        f.upload(f.encounter(self.other_ws, self.outsider), self.outsider)  # the right key has made a third one's
+        to_sign, recording = self.in_review(), ds.dictation(self.membership, state=dm.Dictation.RECORDING)
+        shown, drawn = self.review(to_sign)['shown_sha256'], self.drawn(to_sign)
+
+        def first_files():
+            with self.captureOnCommitCallbacks(execute=True):
+                return [answer.status_code for answer in (
+                    self.upload(), self.segment(recording), self.sign(to_sign, shown, **drawn))]
+        self.kek(kek_text())
+        self.assertEqual(first_files(), [500, 503, 503])
+        self.assertEqual(list(models.FileKey.objects.values_list('workspace_id', flat=True)), [self.other_ws.pk])
+        self.kek(self.right)
+        self.assertEqual(first_files(), [201, 201, 200])
+        self.assertEqual(sealing.unopened_keys(), [])
+
 
 class WorkerTests(KeyAwayCase):
     def test_a_round_ends_with_that_sentence_sends_nothing_and_is_coded_once_tried_again(self):
@@ -157,6 +184,43 @@ class WorkerTests(KeyAwayCase):
         again = self.member.post(f'/api/encounters/{encounter.pk}/retry', '{}', content_type='application/json')
         self.assertEqual(again.status_code, 201, again.content)
         self.assertEqual(self.code_round(encounter).state, models.CodingRound.DONE)
+
+    def test_a_converted_document_is_coded_on_the_pages_that_were_kept_or_not_at_all(self):
+        """A Word file and an RTF stored before anything was sealed: they open without a key, and the PDF made of them
+        since does not - nor could one be kept for the page."""
+        private_tempdir(self)
+        for name, data, media_type in (('synthetic.docx', word.CLEAN_WORD, word.DOCX),
+                                       ('synthetic.rtf', b'{\\rtf1 A synthetic note.}', 'application/rtf')):
+            with self.subTest(name):
+                self.turn('off')
+                encounter = f.encounter(self.ws, self.reviewer, service_date='2026-11-02', insurance='medicare')
+                f.upload(encounter, self.reviewer, data=data, filename=name, media_type=media_type)
+                self.turn('on')
+                not_now = (models.CodingRound.FAILED, 'storage', NOT_NOW)
+                self.kek(None)
+                jobs.start_round(encounter, encounter.current_revision, models.CodingRound.UPLOAD, self.reviewer)
+                self.assertEqual(self.converted(encounter, word.STORED_PDF), (not_now, 1, 0))
+                self.kek(self.right)
+                jobs.retry(encounter, self.reviewer)
+                self.assertEqual(self.converted(encounter, word.STORED_PDF), ((models.CodingRound.DONE, '', ''), 1, 2))
+                kept = self.member.get(f'/api/encounters/{encounter.pk}/original?view=1')
+                self.assertEqual((kept.status_code, kept.content), (200, word.STORED_PDF))
+                self.kek(None)
+                jobs.start_round(encounter, encounter.current_revision, models.CodingRound.ANSWERS, self.reviewer)
+                self.assertEqual(self.converted(encounter, word.FRESH_PDF), (not_now, 0, 0))
+                self.kek(self.right)
+                jobs.retry(encounter, self.reviewer)
+                self.assertEqual(self.converted(encounter, word.FRESH_PDF), ((models.CodingRound.DONE, '', ''), 0, 2))
+
+    def converted(self, encounter, pdf) -> tuple:
+        """The queued round, run where a conversion would make ``pdf``: (how it ended, conversions, requests sent)."""
+        coder = self.use(f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)),
+                                     checker=f.succeeded(r.checker_message(r.CHECKER))))
+        with mock.patch.object(fable_document, 'convert_docx', return_value=pdf) as as_word, \
+                mock.patch.object(fable_document, 'convert_upload', return_value=pdf) as as_other:
+            self.run_next()
+        ended, conversions = state.latest_round(encounter), as_word.call_count + as_other.call_count
+        return (ended.state, ended.failure_kind, ended.error), conversions, len(coder.calls)
 
     def test_a_bulk_documents_date_can_be_read_again(self):
         self.assertEqual(self.upload(batch=str(uuid.uuid4()), workspace=str(self.ws.pk)).status_code, 201)
@@ -208,18 +272,40 @@ class WorkerTests(KeyAwayCase):
 
 class SentenceTests(KeyAwayCase):
     def test_only_the_missing_key_is_told_as_not_now(self):
-        """A file that is changed, missing or behind a disk that does not answer is told as before."""
+        """A file that is changed, missing or behind a disk that does not answer is told as before: to its practice, and
+        to the operator who opened the document in the console."""
         encounter = self.done()
         path = self.stored_file(encounter)
-        address = f'/api/encounters/{encounter.pk}/original'
+        operator = ops.admin_client(f.user('platform-operator'))
+        open_content(operator, encounter)
+
+        def told() -> list:
+            answers = (self.member.get(f'/api/encounters/{encounter.pk}/original'),
+                       operator.get(f'/ops/encounters/{encounter.pk}/original'))
+            return [(answer.status_code, '' if answer.status_code == 200 else sentence(answer)) for answer in answers]
         whole = path.read_bytes()
-        self.assertEqual(self.member.get(address).status_code, 200)
+        self.assertEqual(told(), [(200, '')] * 2)
         path.write_bytes(whole[:-1] + bytes([whole[-1] ^ 1]))
-        self.assertEqual(sentence(self.member.get(address)), fable_document.STORAGE_TEXT)
+        self.assertEqual(told(), [(409, fable_document.STORAGE_TEXT)] * 2)
         path.unlink()
-        self.assertEqual(sentence(self.member.get(address)), fable_document.STORAGE_TEXT)
+        self.assertEqual(told(), [(409, fable_document.STORAGE_TEXT)] * 2)
         path.write_bytes(whole)
-        self.assertEqual(self.member.get(address).status_code, 200)
+        self.kek(None)
+        self.assertEqual(told(), [(409, NOT_NOW)] * 2)
+        self.kek(self.right)
+        self.assertEqual(told(), [(200, '')] * 2)
+
+    def test_an_export_that_cannot_open_the_files_says_that_it_is_the_key(self):
+        self.done()
+        self.kek(None)
+        with tempfile.TemporaryDirectory() as folder:
+            reason, out = Path(folder, 'reason.txt'), Path(folder, 'export')
+            reason.write_text('Synthetic: the practice asked for its data.', encoding='utf-8')
+            with self.assertRaisesMessage(CommandError, 'The key of a stored file cannot be had (StoreKeyUnavailable); '
+                                                        'the export was abandoned and nothing was kept.'):
+                call_command('export_workspace', '--workspace', str(self.ws.pk), '--out', str(out), '--by',
+                             'Synthetic Operator', '--reason-file', str(reason))
+            self.assertFalse(out.exists())
 
     def stored_file(self, encounter):
         return type(self)._override.options['ORIGINALS_DIR'] / encounter.files.get().storage_name

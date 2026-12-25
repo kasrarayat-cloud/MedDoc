@@ -23,7 +23,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 
 from studio import disposal, models, record_bundle
-from studio.storage import OriginalCorrupted
+from studio.storage import OriginalCorrupted, StoreKeyUnavailable
 
 
 class Command(BaseCommand):
@@ -70,8 +70,9 @@ class Command(BaseCommand):
             if isinstance(exc, record_bundle.ExportKept):  # failed, and its folder could not be removed
                 raise CommandError(f'The export failed ({type(exc.__context__).__name__}), and {exc}')
             if isinstance(exc, (OriginalCorrupted, OSError)):  # the half-written folder is already gone (export_practice)
-                raise CommandError(f'A stored file could not be read back unchanged, or lies outside the practice\'s '
-                                   f'folder ({type(exc).__name__}); the export was abandoned and nothing was kept.')
+                unread = ('The key of a stored file cannot be had' if isinstance(exc, StoreKeyUnavailable) else
+                          'A stored file could not be read back unchanged, or lies outside the practice\'s folder')
+                raise CommandError(f'{unread} ({type(exc).__name__}); the export was abandoned and nothing was kept.')
             raise
         self.stdout.write(f'Exported practice {workspace.pk}: {summary["documents"]} document(s) '
                           f'({summary["destroyed"]} destroyed earlier, listed only), {summary["reports"]} report(s), '

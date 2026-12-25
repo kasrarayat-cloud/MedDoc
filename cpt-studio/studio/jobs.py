@@ -122,7 +122,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import audit, features, models, pagecheck, state
-from .storage import OriginalCorrupted, in_practice_folder, read_own_original, store_original
+from .storage import OriginalCorrupted, StoreKeyUnavailable, in_practice_folder, read_own_original, store_original
 from .fable import (BUSY, CEILING, CONVERT, DECLINED, DOCUMENT, FAILED, HOLD, STORAGE, TOO_LONG, UNAVAILABLE,
                     UNKNOWN, UNREADABLE)
 # The sender (studio.fable.client, and the Anthropic SDK it loads) is imported where a worker's send needs it - in
@@ -2129,8 +2129,9 @@ def _stored_conversion(round_):
     """For a Word document: a converter answering with the PDF a round of this revision already read and stored (the
     newest), so a resumed round, and every later round of the revision, reads - and the customer's viewer shows - the
     same pages; it converts afresh when that file can no longer be read back unchanged, or lies outside the document's
-    own practice's folder (storage.read_own_original: never read). None (convert) when no round of the revision stored
-    one.
+    own practice's folder (storage.read_own_original: never read). While only its key cannot be had it is still there,
+    so nothing is converted in its place and the round ends as one whose original cannot be opened. None (convert) when
+    no round of the revision stored one.
 
     Release 2, R2-28 step 7 (C8): before the stored PDF is read again, release 2's package check runs on the stored
     original's bytes (fable_document.needs_fresh_conversion, in this worker, with no converter call), so a conversion
@@ -2158,19 +2159,21 @@ def _stored_conversion(round_):
         return None
     workspace_id = round_.encounter.workspace_id
 
-    def reuse_other(data, media_type):
+    def kept():
+        """The stored conversion; None when another is to be made in its place."""
         try:
             return read_own_original(workspace_id, SimpleNamespace(storage_name=stored.view_pdf_storage_name,
                                                                    sha256=stored.view_pdf_sha256))
+        except StoreKeyUnavailable as exc:
+            raise fable_document.DocumentError(STORAGE, fable_document.storage_text(exc), type(exc).__name__) from None
         except (OriginalCorrupted, OSError):
             log.warning('round %s: the stored conversion of round %s could not be read back; converting again',
                         round_.pk, stored.pk)
-            return fable_document.convert_upload(data, media_type)
 
     def reuse(data):
         media_type = getattr(round_.revision.source_file, 'media_type', None)  # prepare read it: no statement
         if media_type in fable_document.OTHER_CONVERTED_TYPES:
-            return reuse_other(data, media_type)
+            return kept() or fable_document.convert_upload(data, media_type)
         # the check runs first: a file it refuses ends the round, resumed or not
         fresh = fable_document.needs_fresh_conversion(data)
         if fresh and stored.pk != round_.pk:
@@ -2185,13 +2188,7 @@ def _stored_conversion(round_):
                     if len(_OWN_VIEW_ACCEPTED) >= OWN_VIEW_ACCEPTED_LIMIT:
                         _OWN_VIEW_ACCEPTED.clear()
                     _OWN_VIEW_ACCEPTED.add(accepted)
-        try:
-            return read_own_original(workspace_id, SimpleNamespace(storage_name=stored.view_pdf_storage_name,
-                                                                   sha256=stored.view_pdf_sha256))
-        except (OriginalCorrupted, OSError):
-            log.warning('round %s: the stored conversion of round %s could not be read back; converting again',
-                        round_.pk, stored.pk)
-            return fable_document.convert_docx(data)
+        return kept() or fable_document.convert_docx(data)
     return reuse
 
 
@@ -2207,7 +2204,8 @@ def _keep_view(round_, document, encounter):
     where an earlier round stored a view): a conversion past the store's limit (settings.MAX_UPLOAD_BYTES; prepare keeps
     one up to MAX_PDF_BYTES) fails as a document too large to send does, DOCUMENT with the Word file's sentence, since
     every retry meets the same refusal (refutation round 2, rounds[4]); any other store failure fails 'storage', and a
-    retry codes it again."""
+    retry codes it again. While only the key of the stored files cannot be had the round fails so in either case: a
+    document is not coded without its page."""
     if document.kind not in fable_document.CONVERTED_KINDS or round_.view_pdf_sha256 == document.sha256:
         return
     earlier = (Round.objects.filter(revision_id=round_.revision_id, view_pdf_sha256=document.sha256,
@@ -2222,14 +2220,15 @@ def _keep_view(round_, document, encounter):
             name, _digest, _size = store_original(encounter.workspace_id, document.data, 'converted.pdf')
         except Exception as unkept:  # noqa: BLE001 - logged; the coding does not depend on the viewer's copy
             log.exception('round %s: the converted PDF could not be stored for the viewer', round_.pk)
+            if isinstance(unkept, StoreKeyUnavailable):
+                _fail(round_, STORAGE, text=fable_document.storage_text(unkept))
             shown = (Round.objects.filter(encounter_id=round_.encounter_id, view_pdf_storage_name__isnull=False)
                      .exclude(view_pdf_storage_name='').order_by('-number').first())
             if shown is not None and shown.pk != round_.pk:
                 # customer.converted_view would serve an earlier round's other conversion beside this round's codes; one
                 # past the store's limit is refused at every round, so it fails as one too large to send (rounds[4])
                 too_large = len(document.data) > settings.MAX_UPLOAD_BYTES
-                _fail(round_, DOCUMENT if too_large else STORAGE, document=document,
-                      text=None if too_large else fable_document.storage_text(unkept))
+                _fail(round_, DOCUMENT if too_large else STORAGE, document=document)
             return
     _update_round(round_, view_pdf_storage_name=name, view_pdf_sha256=document.sha256)
 

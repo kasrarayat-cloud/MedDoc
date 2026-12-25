@@ -117,6 +117,15 @@ class KeyHandlingTests(KeyCase):
             with self.assertRaises(file_crypto.KeyUnavailable):
                 file_crypto.seal(self.ws.pk, DATA, AAD)
 
+    def test_a_first_key_is_made_only_under_the_key_that_opens_the_keys_there_are(self):
+        file_crypto.seal(self.ws.pk, DATA, AAD)
+        with mock.patch.dict(os.environ, {file_crypto.KEK_NAME: kek_text()}):
+            with self.assertRaises(file_crypto.KeyUnavailable):
+                file_crypto.seal(self.other_ws.pk, DATA, AAD)
+        self.assertFalse(models.FileKey.objects.filter(workspace_id=self.other_ws.pk).exists())
+        sealed = file_crypto.seal(self.other_ws.pk, DATA, AAD)  # the right key back: as if nothing had been
+        self.assertEqual(file_crypto.open_sealed(self.other_ws.pk, sealed, AAD), DATA)
+
     def test_a_destroyed_key_seals_and_opens_nothing(self):
         sealed = file_crypto.seal(self.ws.pk, DATA, AAD)
         models.FileKey.objects.filter(workspace_id=self.ws.pk).update(wrapped_key=b'\x00' * 60,
@@ -125,6 +134,7 @@ class KeyHandlingTests(KeyCase):
                     lambda: file_crypto.seal(self.ws.pk, DATA, AAD)):
             with self.assertRaisesMessage(file_crypto.KeyUnavailable, 'destroyed'):
                 act()
+        file_crypto.seal(self.other_ws.pk, DATA, AAD)  # and holds up no other practice's first
 
     def test_a_data_key_is_bound_to_its_practice(self):
         file_crypto.seal(self.ws.pk, DATA, AAD)
