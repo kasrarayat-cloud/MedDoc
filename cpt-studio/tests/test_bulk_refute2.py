@@ -19,6 +19,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -553,6 +554,12 @@ class QueueTests(TestCase):
         """Run the threads until ``watched`` is claimed (its job, the minutes it waited since it was made), or until
         nothing is left. ``watched``: a job's id, or {'pk', 'at'} that ``then`` fills when it makes the job mid-run.
         ``then(job, at)``: called as each job ends (D566's pipeline: a settled date queues its round's code job)."""
+        # The rows above stand in this test's own transaction, where autovacuum sees none of them: called by what the
+        # tests before this one rolled back, it wrote "no rows" down for both tables, and PostgreSQL then planned every
+        # claim for a single job. The figures taken here are of these rows, and ANALYZE's lock, held until the
+        # transaction ends, keeps autovacuum off both tables.
+        with connection.cursor() as cursor:
+            cursor.execute('ANALYZE studio_job, studio_encounter')
         holder = watched if isinstance(watched, dict) else {'pk': watched, 'at': self.t0}
         clock = {'now': self.t0}
         fake = mock.Mock(now=lambda: clock['now'])
