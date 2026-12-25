@@ -174,10 +174,13 @@ test('V1, V6, V8: a page load asks for no session, fades in once and makes one w
     await page.click('[data-nav="queue"]');
     await listed(page);
     assert.equal(await page.evaluate(() => window.__fades), 1, 'a tab change fades nothing');
+    const reads = calls.filter(call => call.url === '/api/session');
+    await settled(reads);
+    assert.equal(reads.length, 1, 'a tab change reads the session once, for the tiles\' counts (CU-r2-0-0)');
     await openRow(page, READY);
     assert.equal(await page.evaluate(() => window.__fades), 1, 'nor an opening');
     assert.ok(page.workers().length <= 2, 'at most the document\'s own worker and the one made ready ahead');
-    assert.deepEqual(calls.filter(call => call.url === '/api/session').map(call => call.url), [], 'and no session read on an opening within the minute');
+    assert.equal(calls.filter(call => call.url === '/api/session').length, 1, 'and no session read on an opening within the minute');
     assert.deepEqual(errors, [], 'no policy violation and no error in the page');
   } finally {
     await context.close();
