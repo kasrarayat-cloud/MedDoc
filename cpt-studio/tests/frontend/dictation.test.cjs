@@ -5521,7 +5521,8 @@ test('one Save at a time: no box takes typing while it is out, and what came of 
     await settle(20);
   };
   enterIn(flow, 'phone', { repeat: true });
-  assert.deepEqual([shut(flow), saved()], [[false, false, false], []], 'a key held down is no second press');
+  enterIn(flow, 'phone', { isComposing: true });
+  assert.deepEqual([shut(flow), saved()], [[false, false, false], []], 'a key held down is no second press, nor one that ends a letter');
   await out();
   assert.deepEqual([shut(flow), asksToStay()], [[true, true, true], true]);
   press(flow, doing('save-practice'));
@@ -5536,27 +5537,35 @@ test('one Save at a time: no box takes typing while it is out, and what came of 
   assert.deepEqual([flow.said('practiceError'), shut(flow)], [D.SAVING_TEXT, [true, true, true]]);
   await answered(NOT_PRINTABLE);
   assert.deepEqual([flow.said('practiceError'), flow.said('addressError'), flow.one('#done').text, shut(flow), boxesOf(flow)[1]],
-    ['Nothing was saved.', NOT_PRINTABLE.body.details.fields.address, 'Not saved yet.', [false, false, false], '(555) 010-0166']);
+    ['Nothing was saved.', NOT_PRINTABLE.body.details.fields.address, '', [false, false, false], '(555) 010-0166']);
   await out('(555) 010-0155');
   await at('');
   await at('#practice');
   await answered(keeps(flow, { phone: '(555) 010-0155', fax: '(555) 010-0199' }));
   assert.deepEqual([flow.said('practiceError'), flow.one('#done').text, boxesOf(flow), headOf(flow.one('#prints .letterhead')).at(-1)],
     ['', 'Saved.', [DETAILS.address, '(555) 010-0155', '(555) 010-0199'], 'Fax: (555) 010-0199']);
-  // a read asked for before the Save was answered, and answered after it: what the Save answered is the later word
-  await out('(555) 010-0188');
-  await at('');
+  // a read asked for before the Save was answered, and answered after it: what came of the Save is the later word, also
+  // where its answer was lost; so the older number is one to save, not the one in force. The document they come from,
+  // which has a button of its own, says nothing of it
+  Object.assign(flow.detail, { state: 'signed', review: { signed: true, type: LETTER }, times: { signed: 'Signed 14 Jan 2027' } });
   const serve = respond;
-  const older = structuredClone(flow.kept);
-  respond = (url, init) => (url === '/api/dictation-practice-details' && init.method === 'GET' ? { hold: true } : serve(url, init));
-  hash.value = '#practice';
-  const going = D.route();
-  await settle(20);
-  await answered(keeps(flow, { phone: '(555) 010-0188' }));
-  heldOut(url => url === '/api/dictation-practice-details').release({ status: 200, body: older });
-  await going;
-  respond = serve;
-  assert.deepEqual([boxesOf(flow)[1], asksToStay()], ['(555) 010-0188', false]);
+  for (const [phone, comes, unsaved] of [['(555) 010-0188', answer => answer, false], ['(555) 010-0144', () => 'offline', true]]) {
+    const older = structuredClone(flow.kept);
+    await out(phone);
+    await at(`#d/${DICTATION_ID}`);
+    respond = (url, init) => (url === '/api/dictation-practice-details' && init.method === 'GET' ? { hold: true } : serve(url, init));
+    hash.value = '#practice';
+    const going = D.route();
+    await settle(20);
+    await answered(comes(keeps(flow, { phone })));
+    assert.equal(flow.one('#done').text, '');
+    heldOut(url => url === '/api/dictation-practice-details').release({ status: 200, body: older });
+    await going;
+    respond = serve;
+    assert.deepEqual([boxesOf(flow)[1], asksToStay()], [phone, unsaved]);
+    type(flow, 'phone', older.phone);
+    assert.equal(asksToStay(), true, phone);
+  }
   // elsewhere: a Save that was kept says nothing, one that was not says so; a session that ended says nothing of it
   for (const [answer, words] of [[keeps(flow, {}), ''], [NOT_PRINTABLE, D.NOT_SAVED_TEXT], ['offline', D.NOT_SAVED_TEXT]]) {
     await at('#practice');
@@ -5565,7 +5574,8 @@ test('one Save at a time: no box takes typing while it is out, and what came of 
     await answered(answer);
     assert.equal(flow.said('passkeysError'), words);
   }
-  for (const screen of ['#practice', '#passkeys']) {
+  const ends = [{ status: 401, body: { error: 'signed_out', reason: 'idle' } }, { status: 404, html: true }];
+  for (const [screen, end] of ['#practice', '#passkeys'].flatMap(one => ends.map(answer => [one, answer]))) {
     const ended = await atPractice();
     type(ended, 'fax', '7');
     ended.answer = () => ({ hold: true });
@@ -5573,8 +5583,9 @@ test('one Save at a time: no box takes typing while it is out, and what came of 
     await settle(20);
     await at(screen);
     ended.status.textContent = '';
-    await answered({ status: 401, body: { error: 'signed_out', reason: 'idle' } });
-    assert.deepEqual([ended.screen.main.innerHTML, D.page.notice, ended.status.textContent, asksToStay()], ['', '', '', false], screen);
+    await answered(end);
+    assert.deepEqual([ended.all('.field').length, D.page.notice, ended.status.textContent.includes(D.NOT_SAVED_TEXT), asksToStay()],
+      [0, '', false, false], `${screen} ${end.status}`);
   }
 });
 

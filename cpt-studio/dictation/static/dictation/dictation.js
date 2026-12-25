@@ -3805,10 +3805,10 @@ function readPractice(now) {
   }
 }
 
-// What an act on this screen did, in words beside its button.
+// What an act on this screen did, in words beside its button: nothing on a screen being left, which may have a button too.
 function done(words) {
   const at = $('#done');
-  if (at) at.textContent = words;
+  if (at && page.drawnNav === page.nav) at.textContent = words;
 }
 
 // What was typed here alone is sent: null for a box that holds what was last read, which stays as it is in force by now,
@@ -3832,8 +3832,11 @@ async function savePractice() {
     refused = error;
     const details = error.data?.details;
     if (details?.refusal === 'owners_only') page.details = {};  // nothing typed here can be saved any more
-    // its answer was lost, so what is in force by now is not known: whatever the box holds next counts as typed
-    if (!(error.status >= 400 && error.status < 500)) for (const name of Object.keys(page.details)) page.practice[name] = null;
+    // its answer was lost, so what is in force by now is not known: whatever the box holds next counts as typed, whatever
+    // a read says that was asked for before (showPractice)
+    if (!(error.status >= 400 && error.status < 500)) {
+      page.practice = { ...page.practice, ...Object.fromEntries(Object.keys(page.details).map(name => [name, null])) };
+    }
   } finally {
     page.out.delete(PRACTICE_PATH);
     hold();
@@ -3850,11 +3853,8 @@ async function savePractice() {
     if (box) box.value = page.details[name] ?? text(page.practice[name]);
     if (why) Object.assign(why, { textContent: text(problems[name]), hidden: !problems[name] });
   }
-  if (refused) say(refused.message);
-  else {
-    say('');
-    done(SAVED_TEXT);
-  }
+  say(refused ? refused.message : '');
+  done(refused ? '' : SAVED_TEXT);
 }
 
 // The signed text to the clipboard, exactly as it was signed. No page holds it: it is asked for now, where the practice

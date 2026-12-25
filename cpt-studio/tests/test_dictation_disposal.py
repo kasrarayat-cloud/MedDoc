@@ -339,6 +339,8 @@ class AddendumTests(DisposalCase):
         with self.assertRaisesMessage(disposal.Refused, f'An addendum to this document was coded as a document of its own '
                                                         f'({coded.pk}): dispose of that one first.'):
             self.dispose_document(encounter)
+        with self.assertRaisesMessage(disposal.Refused, f'({coded.pk}): dispose of that one first.'):
+            disposal.destroy(disposal.document_scope(encounter.pk), holds_only=True)  # and once more under its locks
         self.assertEqual(self.kept([first, added]), [(True, True)] * 2)
         for document, left in ((coded, [(True, True), (False, False)]), (encounter, [(False, False)] * 2)):
             _plan, event, _ = self.dispose_document(document)
@@ -359,10 +361,14 @@ class AddendumTests(DisposalCase):
             _plan, event, _ = self.dispose_document(encounter)
         self.assertEqual((event.stage, event.files['deleted'], event.files['remaining']), (models.DisposalEvent.COMPLETED, 0, 0),
                          disposal.certificate(event))
-        name = f'{"a" * 48}.wav'  # and what stands there and is no stored file is left, as ever
-        (self.folder(first) / name).mkdir(parents=True)
-        with self.assertRaises(disposal.storage.StoreRefused):
-            disposal._delete_disk_file(f'dictation/{self.ws.pk}/{first.pk}/{name}')
+        a_folder, a_link = (self.folder(first) / f'{letter * 48}.wav' for letter in 'ab')
+        a_folder.mkdir(parents=True)  # and what stands there and is no stored file is left, as ever
+        (self.state / 'elsewhere').write_text('kept')
+        a_link.symlink_to(self.state / 'elsewhere')
+        for left in (a_folder, a_link):
+            with self.assertRaises(disposal.storage.StoreRefused):
+                disposal._delete_disk_file(f'dictation/{self.ws.pk}/{first.pk}/{left.name}')
+        self.assertTrue(a_link.is_symlink())
 
     def test_a_practice_takes_an_addendum_an_earlier_release_coded_along(self):
         (first, _), (added, _) = self.signed(document=True), self.signed(document=True)
@@ -517,6 +523,7 @@ class ReplayTests(DisposalCase):
         self.assertFalse(dm.Dictation.objects.filter(pk__in=[one.pk for one in again]).exists())
         alone = [line for line in ledger if str(coded.pk) not in line]
         self.assertNotEqual(len(alone), len(ledger))
-        with self.assertRaises(disposal.Refused) as refused:
-            replayed(alone)
-        self.assertIn(f'({coded.pk}): dispose of that one first.', ' '.join(refused.exception.reasons))
+        for lines in (alone, ledger[::-1]):  # none of the addendum's, or only after the document's
+            with self.assertRaises(disposal.Refused) as refused:
+                replayed(lines)
+            self.assertIn(f'({coded.pk}): dispose of that one first.', ' '.join(refused.exception.reasons))
