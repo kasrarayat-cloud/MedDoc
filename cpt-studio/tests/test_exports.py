@@ -36,6 +36,7 @@ from django.utils import timezone
 from dictation import models as dictation_models
 from studio import ama, api, audit, customer, decisions, exports, models, physician_report, physician_xlsx, rate, state
 from tests import dictation_support
+from tests.support import coding
 from tests.support import rounds as r
 
 Export = models.ExportArtifact
@@ -1049,6 +1050,22 @@ class AddendumTests(ExportCase):
                 self.assertEqual(self.state_of(row)['addenda'], signed)
                 self.assertEqual(self.current(), [row['id']])
                 dictation_models.Dictation.objects.filter(pk=signed[0]).update(adds_to=None)  # none again, for the next
+
+    def test_a_report_says_nothing_of_an_addendum_its_document_was_coded_with(self):
+        """A release after this one codes a document again together with an addendum to its note, and links it to that
+        document as the note is linked: a report that said it was left out is earlier from then on."""
+        added = dictation_support.addendum_to(self.note, self.SIGNED[0])
+        stored = {pair: self.made(pair, 201) for pair in self.PAIRS}
+        self.assertEqual(self.current(), sorted(row['id'] for row in stored.values()))
+        dictation_support.handed_over(added, coding.paste(self.enc, self.reviewer))
+        self.assertEqual(self.current(), [])
+        for pair, earlier in stored.items():
+            with self.subTest(report=pair):
+                row = self.made(pair, 201)
+                self.assertNotEqual(row['id'], earlier['id'])
+                self.assertNotRegex(self.words(row), '(?i)addend')
+                self.assertNotIn('addenda', self.state_of(row))
+                self.assertEqual(self.made(pair, 200)['id'], row['id'])
 
     def test_a_report_that_lists_no_code_says_that_the_coding_review_was_made_without_it(self):
         self.enc = self.encounter(pdf=False)

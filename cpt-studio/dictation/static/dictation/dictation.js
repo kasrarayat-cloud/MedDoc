@@ -19,7 +19,7 @@
 // drawn; nothing builds code from a string.
 
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-27';
+const CLIENT_VERSION = 'customer-2026-12-28';
 const POLL_HEADER = 'X-CPT-Poll';
 const ACTIVITY_URL = '/session/activity';
 const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute
@@ -1477,6 +1477,9 @@ const firstOf = detail => (detail?.document && detail.document.id !== detail.id 
 const firstWords = ({ title, reference, signed }) => `This is an addendum to ${text(title)} (${text(reference)}), `
   + `signed ${text(signed)}. That document itself does not change.`;
 const leadTo = (id, words, row = '') => button('open', words, { look: 'link', data: { id, row } });  // `row`: the one it stands in
+// The addenda to the signed document `first` its doctor has begun and not signed: said where one more is begun.
+const begunLines = first => items(first?.begun).map(({ id, begun }) =>
+  `<p>You began an addendum on ${escapeHtml(text(begun))}. ${leadTo(id, 'Open it')}</p>`).join('');
 
 // The doctor's own list as lane A sends it (types.list_row): each row's title, `times.started` and `times.deletion`.
 function listView(data) {
@@ -1522,7 +1525,8 @@ function cuesView(type) {
   return cue('Such a document usually holds:', strings(type?.sections)) + cue('Often forgotten:', strings(type?.ask));
 }
 
-// `first`: the signed document an addendum adds to, whose header it has and whose kind it does not need.
+// `first`: the signed document an addendum adds to, whose header it has and whose kind it does not need. The address of
+// a new one stays while it is recorded: a page loaded again there says that one is begun.
 function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO,
   first = firstOf(resume) } = {}) {
   const head = resume
@@ -1530,7 +1534,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     : `<h1 id="dictateTitle" tabindex="-1">${first ? 'New addendum' : 'New dictation'}</h1>`;
   const signed = !first ? '' : `<p>${escapeHtml(firstWords(first))}</p><dl class="note-fields">`
     + items(first.fields).map(field => fieldRow(labelOf(field), escapeHtml(shownOf(field)) || NOT_GIVEN)).join('')
-    + '</dl>';
+    + `</dl>${begunLines(first)}`;
   const lines = first ? [ADDENDUM_LINE] : strings(shell?.lines);
   const typed = first ? '' : '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
@@ -2171,8 +2175,6 @@ function signedView(detail) {
   const wasCoded = UUID.test(text(detail.coded_document));
   const coded = wasCoded ? `/#doc/${detail.coded_document}` : '/#documents';
   const more = detail.document ? button('add', 'Add an addendum', { data: { id: detail.document.id } }) : '';
-  const begun = items(detail.document?.begun).map(({ id, begun: day }) =>
-    `<p>You began an addendum on ${escapeHtml(text(day))}. ${leadTo(id, 'Open it')}</p>`).join('');
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle" tabindex="-1">${escapeHtml(text(type?.name) || dictationTitle(detail))}</h1>`
     + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>${beside}`
     + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> `
@@ -2182,7 +2184,7 @@ function signedView(detail) {
       : detail.coding_waits ? `<p id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
       : `<p><a class="link" href="${escapeHtml(coded)}">Sent to CPT coding: open it in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
-    + `<p class="form-error" id="signedError" role="alert" hidden></p>${begun}`
+    + `<p class="form-error" id="signedError" role="alert" hidden></p>${begunLines(detail.document)}`
     + `<div class="actions">${button('list', 'Your dictations')}${more}</div></section>`;
 }
 

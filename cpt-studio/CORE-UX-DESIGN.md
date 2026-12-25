@@ -10,7 +10,7 @@ so the numbering is kept; sections that described the removed pipeline say so in
 1. Synthetic data only: every upload carries the synthetic attestation; banners say so; exports say SYNTHETIC at both
    ends.
 2. Plain English for a physician's office.
-3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-27`) and
+3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-28`) and
    asks the member to reload when the server is newer.
 4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
    page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a
@@ -383,23 +383,30 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose
   decision has no id offers no Undo. What a dialog's act names - the document, the round, the line, its code - is fixed
-  when the dialog opens, and leaving the document closes it. When the server answers 409 (the coding review or the
-  decision changed), the dialog closes, the page says nothing was recorded and reads the document again - nothing is
-  sent twice. A download refused the same way (409 with no blockers) closes the export dialog and reads the document
+  when the dialog opens, and leaving the document closes it. Two lines can be decided at once: an answer closes, frees
+  and writes into the dialog only while it is still its own, and a refusal whose dialog is gone is said by the toast.
+  When the server answers 409 (the coding review or the decision changed), the dialog closes, the page says nothing was
+  recorded and reads the document again - nothing is sent twice. A download refused the same way (409 with no blockers)
+  closes the export dialog and reads the document
   again; a refusal with blockers stays in the dialog. The export dialog opened again while that read runs says "This
   coding review has changed. The page is loading the latest; the downloads are offered again once it has." and offers
   nothing; once the read has ended it is drawn as opened on the read the page then has, so its download names the latest
   round. The refused download's own guard is released first, so no other choice waits on that read.
 - An addendum signed to the dictated note a document was made of (ruling DA-18) is read by no coding review, so the page
-  says it wherever the document's codes are met, and refuses nothing for it. The heading's notice (`p#addendaNotice`, with
-  the addenda's files) and, first in `#reviewPages`, the review dialog: "An addendum to this document was signed on {day}.
-  The codes on this page are made without it." After an act on a page drawn before one was signed, the word that the act
-  was recorded says it too, and stands 12 s. A document's row, in every list: "Addendum signed {day}", drawn by the
-  stylesheet from `data-addendum` as the upload time is from `data-uploaded`, so no search reads it. The Overview's
-  `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the shell has `#signedNav`: how many
-  documents have an addendum signed since the member's previous sign-in, the newest five and when each was signed; nothing
-  when there is none. The line of an earlier download of such a document: "made before a later decision, coding review or
-  addendum".
+  says it wherever the document's codes are met, and refuses nothing for it. {when} is Dictation Studio's own stamp, a date
+  and a time with its zone. The heading's notice (`p#addendaNotice`, with the addenda's files) and, first in `#reviewPages`,
+  which describes it, the review dialog: "An addendum to this document was signed on {when}. The codes on this page are made
+  without it." Where there is no code: "The coding review is made without it.", and no second sentence where the coding
+  failed or was stopped. The word that an act was recorded names besides, for 12 s, each addendum the act's own dialog did
+  not name when it was opened - or, of an act without a dialog, the page it was pressed on. A document's row, in every
+  list: "Addendum signed {when}", drawn by the stylesheet from `data-addendum` as the upload time is from `data-uploaded`,
+  so no search reads it. The Overview's `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the
+  shell has `#signedNav`: how many documents have an addendum signed in the last 7 days, or since the member's previous
+  sign-in where that is longer ago, the newest five and when each was signed; nothing when there is none. Both notices open
+  the others they were given ("and 4 more") in a `<details>` beside their `role="status"`, never in it, or all would be
+  spoken at once; what is beyond those is a number, for the addenda with a link to `/signed/`. The export dialog of a
+  dictated note reads the document again as it opens, so a report made before an addendum is not handed out as the current
+  one. The line of an earlier download of such a document: "made before a later decision, coding review or addendum".
 - Downloads: while the server makes the file, every option of the export dialog waits (disabled), the chosen one says
   so ("Preparing PDF…" on a PDF button, with `aria-busy`) and `#exportStatus` says the file is being prepared. Only the
   server's 201 makes the page say the file is ready ("Your PDF is ready. Downloading <filename>.") and start the

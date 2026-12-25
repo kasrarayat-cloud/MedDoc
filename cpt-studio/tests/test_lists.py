@@ -9,7 +9,7 @@ import json
 import uuid
 from datetime import timedelta
 
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -1461,6 +1461,32 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                         for table in ('studio_codinground', 'studio_sourcefile') + (() if keyed else ('studio_encounter',)):
                             self.assertNotIn(f'Seq Scan on {table}', plan, plan[:2000])
 
+    def test_the_addenda_of_18000_dictated_documents_are_listed_with_statistics_or_without(self):
+        """Ruling DA-18, the list of the newest addenda. A database restored from a dump has no statistics until its first
+        ANALYZE, and PostgreSQL cannot tell there how few of a practice's documents were added to: asked for those, it
+        looked for the addenda of every document in turn, for ten seconds and more. One in five has one here; a statement
+        still at it after three is stopped, and in either state the whole page takes far under one."""
+        tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision',
+                  'dictation_dictation', 'dictation_dictationlink')
+        with connection.cursor() as cursor:
+            for table in tables:
+                cursor.execute(f'ALTER TABLE {table} SET (autovacuum_enabled = false)')
+        self.addCleanup(self.autovacuum_back, tables)
+        self.fresh_files(tables)
+        ws, now = f.workspace('Synthetic dictating practice of 18,000'), timezone.now()
+        user = f.member(ws)
+        bulk_notes(bulk_practice(ws, user, 18000, queue_every=1), user, now - timedelta(hours=1), every=5)
+        membership = membership_of(user)
+        for state in ('no statistics', 'after ANALYZE'):
+            with self.subTest(state=state), transaction.atomic(), connection.cursor() as cursor:
+                if state == 'after ANALYZE':
+                    cursor.execute(f'ANALYZE {", ".join(tables)}')
+                else:  # those an ANALYZE of a test before this one left
+                    cursor.execute('DELETE FROM pg_statistic WHERE starelid = ANY(%s::regclass[])', [list(tables)])
+                cursor.execute("SET LOCAL statement_timeout = '3s'")
+                page = customer.list_page(membership, 'addenda', since=now - timedelta(days=365))
+                self.assertEqual((page['total'], len(page['encounters'])), (3600, 50))
+
 
 class SearchOutdatedPageTests(SearchCase):
     def test_release_1s_page_is_told_to_reload_on_the_search_before_any_read(self):
@@ -1818,6 +1844,33 @@ class AddendaListTests(ListCase):
             self.assertEqual(customer.addenda_since(previous, self.now), (self.now - week, 7), previous)
         longer_ago = self.now - week - timedelta(seconds=1)
         self.assertEqual(customer.addenda_since(longer_ago, self.now), (longer_ago, None))
+
+    def test_an_addendum_its_document_was_coded_with_is_not_told_of(self):
+        """A release after this one codes a document again together with addenda to its note, and links each to that
+        document as the note itself is linked. Of such a one nothing is said; one with no link, or with a link to another
+        document, as a release before addenda left it, is told of as ever."""
+        older, newer = (self.now - timedelta(days=days) for days in (3, 1))
+        apart = f.encounter(self.ws, self.reviewer, title='Synthetic addendum coded as a document of its own')
+        said, left = {str(apart.pk): None}, {}
+        for told, signed in ((None, {newer: 'with it'}), (older, {older: None}), (older, {older: 'apart'}),
+                             (newer, {older: 'with it', newer: None}), (older, {older: None, newer: 'with it'})):
+            enc, first = dictated_note(self.ws, self.reviewer)
+            said[str(enc.pk)], left[enc] = told and customer.signed_stamp(told), []
+            for moment, coded in signed.items():
+                added = addendum_to(first, moment)
+                if coded:
+                    home = apart if coded == 'apart' else enc
+                    again = revision(home, self.reviewer, 'paste')
+                    dictation_support.handed_over(added, again)
+                    coding_round(home, again, 'ready')
+                if coded != 'with it':
+                    left[enc].append({'id': str(added.pk), 'signed': customer.signed_stamp(moment)})
+        self.assertEqual({enc: customer.addenda(enc) for enc in left}, left)
+        self.assertEqual({row['id']: row.get('addendum_signed') for row in self.page()['encounters']}, said)
+        page = self.page('addenda')
+        self.assertEqual({row['id']: row['addendum_signed'] for row in page['encounters']},
+                         {pk: signed for pk, signed in said.items() if signed})
+        self.assertEqual((page['total'], page['encounters'][0]['addendum_signed']), (4, customer.signed_stamp(newer)))
 
     def test_the_list_is_one_page_of_fifty_the_newest_addendum_first_with_its_total(self):
         made = [self.document(f'Synthetic note added to {n:03d}', self.now - timedelta(hours=n + 1),
@@ -2260,8 +2313,8 @@ class NewListPlanTests(TestCase):
     reads the practice by an index, and none scans studio_encounter, studio_codinground or studio_sourcefile - the
     sorted pages included, which read the whole practice and sort it. A later page of the oldest-first sort reads the
     index from its cursor, whatever its depth (lane SV's refutation round 1, SV-r1-0-1). Every document with a round was
-    dictated, one in five with a signed addendum: the read of a page's addenda and the list of the newest are held too,
-    and scan neither the dictations nor the documents' revisions."""
+    dictated, one in five with a signed addendum: the read of a page's addenda is held too, and the list of the newest
+    ones, which scan neither the dictations nor the documents' revisions."""
 
     @classmethod
     def setUpTestData(cls):
@@ -2293,15 +2346,13 @@ class NewListPlanTests(TestCase):
 
     def test_every_statement_of_a_new_page_reads_an_index(self):
         since = timezone.now() - timedelta(days=1)
-        for which, asked in (('finished', {'since': since}), ('addenda', {'since': since}),
-                             ('documents', {'state': 'ready'}),
+        for which, asked in (('finished', {'since': since}), ('documents', {'state': 'ready'}),
                              ('documents', {'state': 'earlier'}), ('documents', {'sort': 'uploaded'}),
                              ('documents', {'sort': 'title'}), ('documents', {'sort': '-state'}),
                              ('documents', {'sort': 'service_date'})):
             first, _ = self.plans(which, **asked)
-            self.assertEqual(first['next'] is None, which == 'addenda', (which, asked))
-            self.assertEqual(len(first['encounters']), 50)
-            for before in (None, first['next']) if first['next'] else (None,):  # list=addenda is one page
+            self.assertIsNotNone(first['next'], (which, asked))
+            for before in (None, first['next']):
                 with self.subTest(list=which, asked=asked, later=before is not None):
                     _page, found = self.plans(which, before, **asked)
                     self.assertEqual(any('MAX("dictation_dictation"."signed_at")' in sql for sql, _plan in found),
@@ -2315,16 +2366,24 @@ class NewListPlanTests(TestCase):
                     rows_sql, rows_plan = found[1 if before is not None and asked.get('sort') in (
                         'title', 'service_date') else 0]
                     self.assertIn('LIMIT 51', rows_sql)
-                    if which == 'addenda':  # found among the practice's own addenda, never among everybody's
-                        self.assertRegex(rows_sql, r'FROM "dictation_dictation" (U\d+) .*\b\1\."workspace_id" = ')
-                        (counted,) = [sql for sql, _plan in found if 'COUNT(' in sql]
-                        self.assertNotIn('MAX(', counted)  # the total puts nothing in order
                     # the practice's rows by an index of studio_encounter - for today's order or its reverse, along
                     # studio_enc_ws_time; a filter or a key the planner may read by the practice's own index and sort
                     self.assertRegex(rows_plan, r'(?:Index|Index Only|Bitmap Index) Scan(?: Backward)? (?:using|on) '
                                                 r'studio_enc')
                     if which == 'finished' or asked.get('sort') == 'uploaded':
                         self.assertTrue('studio_enc_ws_time' in rows_plan, rows_plan[:1500])
+
+    def test_the_list_of_addenda_reads_them_once_and_its_rows_by_their_ids(self):
+        page, found = self.plans('addenda', since=timezone.now() - timedelta(days=1))
+        self.assertEqual((len(page['encounters']), page['total'], page['next']), (50, 134, None))
+        (added, _plan), (rows, rows_plan) = found[:2]  # the order, the total and the rows' ids are the first one's
+        self.assertRegex(added, r'FROM "dictation_dictation" .*"dictation_dictation"\."workspace_id" = .* GROUP BY ')
+        self.assertEqual((added.count('SELECT'), rows.count('SELECT')), (1, 1))
+        self.assertIn('studio_encounter_pkey', rows_plan)
+        for sql, plan in found:
+            self.assertNotIn('COUNT(', sql)
+            for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'dictation_dictation'):
+                self.assertNotRegex(plan, rf'Seq Scan on {table}\b', (sql[:160], plan[:1500]))
 
     def test_a_later_page_of_the_oldest_first_sort_reads_the_index_from_its_cursor_at_every_depth(self):
         """Lane SV's refutation round 1, SV-r1-0-1: a later page of sort=uploaded read studio_enc_ws_time from the

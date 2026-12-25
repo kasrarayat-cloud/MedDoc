@@ -665,10 +665,13 @@ report made, the copy another request made meanwhile, a report that cannot be ma
 
 An addendum signed to the dictated note a document was made of (ruling DA-18; 5.14) is read by no coding round until a
 person has the note coded again with it, and the reports say which it is. One made while it is not carries one sentence
-above its codes, with when it was signed, and the state it was made from names the addenda (`customer.MADE_FROM`). A
-report stored before is then no longer current: it stays listed, marked earlier, and the next request makes it again.
-One of a round that read the note with its addenda says that (`customer.addenda_coded`); those are the round's own, so no
-state names them. A report of any other document, its state and the statements that make it are what they were.
+above its codes, with when it was signed, and the state it was made from names the addenda (`customer.MADE_FROM`), which
+are read once the document's lock is held. A report stored before is then no longer current: it stays listed, marked
+earlier, and the next request makes it again. One of a round that read the note with its addenda says that
+(`customer.addenda_coded`); those are the round's own, so no state names them. The document's record bundle, and its
+folder in a practice's export, hold the files of each beside those of the note, under `addenda/`
+(`record_bundle.document_files`). A report of any other document, its state and the statements that make it are what they
+were.
 
 `exports.stored_bytes` is the one reader of a stored report, for the download, the record bundle and a practice's
 export: each gives the file as it was made, compared with the sha256 its row records, as a stored file is. One that is
@@ -1279,12 +1282,15 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   other document's requests are byte for byte what they were. An addendum is never coded by itself: the page of the
   coded document says when one was signed and that the codes are made without it (`customer.addenda`), at its head and in
   the review dialog. So does whatever leads the person who bills to that document or away from it: its row in every
-  list, the Overview for those signed since their previous sign-in (`customer.added_to_since`), and each report made
-  from then on (5.8). None of it changes a code or refuses an act: the practice decides. Dictation Studio and `/signed/`
+  list, the Overview for those signed in the last seven days, or since their previous sign-in where that is longer ago
+  (`customer.addenda_since`, `added_to_since`: one read of the addenda, and the rows by the ids it gives), and each report
+  made from then on (5.8). None of it changes a code or refuses an act: the practice decides. Of one the codes were made
+  with, by the act below, none of that is said any more (`customer.addenda_left_out`). Dictation Studio and `/signed/`
   lead from either to the other, and the page of a signed document names to its doctor alone the addenda they have begun
-  and not signed. A disposal of the document takes every addendum to it, signed or not, under the locks
-  of their rows, for one may be worked on still (`disposal.dictation_ids`, `destroy`); one that a release before addenda
-  coded as a document of its own is disposed of first. A leaving practice's export holds each in its document's folder.
+  and not signed, as the form of a new one does. A disposal of the document takes every addendum to it, signed or not,
+  under the locks of their rows, for one may be worked on still (`disposal.dictation_ids`, `destroy`); one that a release
+  before addenda coded as a document of its own is disposed of first. A leaving practice's export holds each in its
+  document's folder.
 - *A note coded again with its addenda* (`handoff.code_with_addenda`, `POST /api/encounters/<id>/addenda`; ruling
   DA-18): a person who may start a coding presses for it, never the app. The document gets its next revision, a paste of
   the signed texts as they stand, the note's first and then the addenda's, oldest first, each held to its signature's
@@ -1398,7 +1404,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-27` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-28` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).
