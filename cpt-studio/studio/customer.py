@@ -494,7 +494,8 @@ def document_kind(encounter, has_file=None) -> str:
 #   document waits in no list, and an idle session soon ends, so since the sign-in alone it would be told of once.
 #   Whatever their coding rounds did since, for no round reads an addendum. The one with the newest addendum first,
 #   however old the document; one page as recent is, of at most 50 rows, with its total and since_days, how many days
-#   it looks back: null for since the previous sign-in.
+#   it looks back: null for since the previous sign-in. Read from the addenda (added_to_since): order, total and the
+#   rows' ids in one statement, the rows then by those ids.
 # - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
 #   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
 #   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
@@ -624,15 +625,27 @@ def addenda_since(previous, now) -> tuple:
     return (previous, None) if previous is not None and previous < days else (days, ADDENDA_DAYS)
 
 
-def added_to_since(queryset, workspace_id, since):
-    """``queryset`` of the encounters of the practice ``workspace_id`` limited to those to whose dictated note an addendum
-    was signed after ``since`` (list=addenda), with ``added_at``, when the newest was. The practice's few addenda are read
-    first and each one's document found from it: an addendum to a letter, which became no document, finds none."""
-    found = addenda_left_out(workspace_id=workspace_id, signed_at__gt=since, adds_to__isnull=False,
-                             **{f'{ADDED_TO}__isnull': False})
-    newest = addenda_left_out(**{ADDED_TO: OuterRef('pk')}).order_by().values(ADDED_TO).annotate(newest=Max('signed_at'))
-    return (queryset.filter(pk__in=found.order_by().values(ADDED_TO))
-            .alias(added_at=Subquery(newest.values('newest'))))
+def added_to_since(workspace_id, since) -> list:
+    """The ids of the live documents of the practice ``workspace_id`` to whose dictated note an addendum was signed after
+    ``since``, the one with the newest addendum first (list=addenda). One read of the practice's addenda, each one's
+    document found from it: an addendum to a letter, which became no document, finds none. Asked for the documents that
+    have one instead, PostgreSQL looks for the addenda of every document of the practice in turn, and for minutes, where
+    it has no statistics yet to tell it how few there are: in a database just restored."""
+    document = ADDED_TO.removesuffix('_id')
+    return list(addenda_left_out(workspace_id=workspace_id, signed_at__gt=since,
+                                 **{f'{ADDED_TO}__isnull': False, f'{document}__destroyed_at__isnull': True})
+                .order_by().values(ADDED_TO).annotate(newest=Max('signed_at'))
+                .order_by('-newest', f'-{document}__created_at', f'-{ADDED_TO}').values_list(ADDED_TO, flat=True))
+
+
+def addenda_page(workspace_id, since, days) -> dict:
+    """list=addenda's one page: the rows of the first LIST_PAGE_ROWS documents of added_to_since, read by their ids, with
+    the number of all of them and ``days`` (addenda_since)."""
+    added = added_to_since(workspace_id, since)
+    rows = {row['pk']: row for row in live(models.Encounter.objects.filter(
+        workspace_id=workspace_id, pk__in=added[:LIST_PAGE_ROWS])).order_by().values(*LIST_FIELDS)}
+    return {'encounters': list_rows_of([rows[pk] for pk in added if pk in rows]), 'next': None, 'total': len(added),
+            'since_days': days}
 
 
 def with_state(queryset, name):
@@ -763,7 +776,7 @@ def list_page(membership, which, before=None, *, since=None, now=None, state=Non
     """One page of GET /api/encounters (see above) of ``membership``'s practice: ``which`` one of LIST_NAMES, ``before``
     the cursor the page starts after (None: the first page; never for LISTS_OF_ONE_PAGE) - both read by the API before
     this, which refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or
-    None}, and for list=addenda 'since_days' (addenda_since).
+    None}; for list=addenda, addenda_page's.
     Release 4 (lane SV): ``since``, the member's previous sign-in, bounds LISTS_SINCE (None: an empty list=finished, and
     list=addenda's days alone, which end ``now``); for the documents list, ``state`` (None, or one of FILTER_STATES)
     filters it and ``sort`` (one of LIST_SORTS) orders it; a later sorted page starts after ``position``,
@@ -776,21 +789,20 @@ def list_page(membership, which, before=None, *, since=None, now=None, state=Non
     if before is not None and (which in LISTS_OF_ONE_PAGE or (paging.parse(before) is None if sort == DEFAULT_SORT
                                                               else read_sorted_cursor(sort, before) is None)):
         raise ValueError('list_page is given a cursor the API has read.')
+    if which == LIST_ADDENDA:
+        return addenda_page(membership.workspace_id, *addenda_since(since, now or timezone.now()))
     listed = live(models.Encounter.objects.filter(workspace_id=membership.workspace_id))
     if which == LIST_QUEUE:
         listed = in_queue(listed)
     if which == LIST_FINISHED:
         listed = finished_since(listed, since)
-    answer, order = {}, ('-created_at', '-pk')
-    if which == LIST_ADDENDA:
-        since, answer['since_days'] = addenda_since(since, now or timezone.now())
-        listed, order = added_to_since(listed, membership.workspace_id, since), ('-added_at', *order)
     if state is not None:
         listed = with_state(listed, state)
     size = LIST_RECENT_ROWS if which == LIST_RECENT else LIST_PAGE_ROWS
     if sort == DEFAULT_SORT:
         page, _cursor = paging.older_than(listed, before)
-        found = list(page.order_by(*order).values(*LIST_FIELDS)[:size if which == LIST_RECENT else size + 1])
+        found = list(page.order_by('-created_at', '-pk').values(*LIST_FIELDS)[:size if which == LIST_RECENT
+                                                                               else size + 1])
     else:
         page, order = with_sort_key(listed, sort, selected=sort.lstrip('-') == 'state')
         if before is not None:
@@ -805,13 +817,13 @@ def list_page(membership, which, before=None, *, since=None, now=None, state=Non
     total = None
     if which != LIST_RECENT and before is None:
         total = listed.count() if more else len(shown)
-    if not more or which in LISTS_OF_ONE_PAGE:
+    if not more:
         following = None
     elif sort == DEFAULT_SORT:
         following = paging.cursor_of(shown[-1]['created_at'], shown[-1]['pk'])
     else:
         following = sorted_cursor_of(sort, shown[-1])
-    return {'encounters': list_rows_of(shown), 'next': following, 'total': total, **answer}
+    return {'encounters': list_rows_of(shown), 'next': following, 'total': total}
 
 
 # --- the search (release 2, R2-20) -------------------------------------------------------------------------------------
