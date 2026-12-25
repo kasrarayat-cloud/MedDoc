@@ -21,7 +21,6 @@ import django  # noqa: E402
 
 django.setup()
 
-from dictation import library  # noqa: E402
 from dictation.agents import note, steps  # noqa: E402
 from dictation.jobs import UNITS_PER_USD  # noqa: E402
 from dictation.models import DictationJob as Job  # noqa: E402
@@ -52,7 +51,8 @@ class Scripted:
 
     def __init__(self, item, mistakes):
         self.item, self.planted, self.checks = item, {one['caught_by'][0] for one in mistakes}, 0
-        self.step_of = {agent.system: step for step, agent in {**steps.AGENTS, **agents.OWN}.items()}
+        self.step_of = {agent.system + more: step for step, agent in {**steps.AGENTS, **agents.OWN}.items()
+                        for more in ('', agent.addendum)}
 
     def count_input_tokens(self, request) -> int:
         return len(fable_client.canonical(request.params)) * 4 // 15
@@ -95,7 +95,7 @@ def main() -> None:
     job = json.loads(sys.stdin.readline())
     item, planted, spoken = job['item'], job['planted'], job['recording']
     asker = agents.Asker(Scripted(item, planted['mistakes'] if planted else []) if job['dry']
-                         else steps.Sender(credentials_file=job['coder']), Money())
+                         else steps.Sender(credentials_file=job['coder']), Money(), item.get('first'))
     emit('about', **agents.about())
     try:
         text = item['dictation']
@@ -105,7 +105,7 @@ def main() -> None:
             text = asker.transcript(engine, audio.wav_of_pcm(base64.b64decode(spoken)))
             emit('transcript', text=text)
         if planted:
-            made = {'kind': library.find(planted['type']), 'note': planted['document'], 'found': [], 'heard': {},
+            made = {'kind': agents.kind_of(planted['type']), 'note': planted['document'], 'found': [], 'heard': {},
                     'not_said': planted['not_said'], 'corrected': False}
             for number, act in enumerate((act for one in planted['mistakes'] for act in one['edits']), 1):
                 made['note'] = note.edited(made['note'], act, number)
@@ -118,7 +118,7 @@ def main() -> None:
         if spoken:
             asked[agents.EAR] = judge.ear_text(item['dictation'], text), judge.read_ear
         for who, (content, read) in asked.items():
-            emit('request', who=who, text=f'{agents.OWN[who].system}\n\n{content}\n')
+            emit('request', who=who, text=f'{asker.told(who)}\n\n{content}\n')
             if not job['by_hand']:
                 emit('answer', who=who, answer=asker.ask(who, content, read))
         emit('end')

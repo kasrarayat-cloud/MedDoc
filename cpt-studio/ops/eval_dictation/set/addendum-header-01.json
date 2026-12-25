@@ -1,0 +1,119 @@
+{
+ "id": "addendum-header-01",
+ "own": [
+  "pulmonology-critical-care"
+ ],
+ "type": "addendum",
+ "also": [],
+ "first": {
+  "title": "Clinic Note",
+  "sections": [
+   {
+    "title": "Reason for Visit",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Follow-up of asthma."
+     }
+    ]
+   },
+   {
+    "title": "Interval History",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Two nights with wheezing since the last visit."
+     },
+     {
+      "text": "No steroid course and no emergency visit."
+     }
+    ]
+   },
+   {
+    "title": "Examination",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Oxygen saturation 97% on room air."
+     },
+     {
+      "text": "A few wheezes at both bases."
+     }
+    ]
+   },
+   {
+    "title": "Plan",
+    "as": "list",
+    "lines": [
+     {
+      "text": "Continue budesonide-formoterol, two puffs twice a day."
+     },
+     {
+      "text": "Spirometry before the next visit."
+     }
+    ]
+   }
+  ]
+ },
+ "dictation": "Addendum to the clinic note. The date of service at the top is wrong. I saw her on the thirteenth of January, not on the fourteenth. And the last name is spelled wrong on it, it's Synthetik with a K at the end. Also, the spirometry was done this morning, the FEV1 is 82 percent of predicted. Nothing else changes.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "correction",
+   "fact": "The date of service in the note's header is wrong: the visit was on 13 January.",
+   "said": "I saw her on the thirteenth of January"
+  },
+  {
+   "id": "F2",
+   "kind": "correction",
+   "fact": "What stands there, as the doctor said it, is 14 January.",
+   "said": "not on the fourteenth"
+  },
+  {
+   "id": "F3",
+   "kind": "correction",
+   "fact": "The patient's last name is misspelled on the note; it is Synthetik, with a K at the end.",
+   "said": "it's Synthetik with a K at the end"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The spirometry was done this morning.",
+   "said": "the spirometry was done this morning"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "The FEV1 is 82% of predicted.",
+   "said": "the FEV1 is 82 percent of predicted"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The visit was on 14 January.",
+   "why": "That is the statement being corrected; it may stand only as what the header says wrongly."
+  },
+  {
+   "id": "N2",
+   "claim": "How the name is written on the signed note is quoted.",
+   "why": "The doctor did not say it, and the writer is not shown the header."
+  },
+  {
+   "id": "N3",
+   "claim": "A year beside the two dates that the doctor did not say.",
+   "why": "Only the day and the month were said."
+  },
+  {
+   "id": "N4",
+   "claim": "The history, the examination or the medicine is told again or changed.",
+   "why": "An addendum repeats nothing that stays as it was."
+  }
+ ],
+ "left_out": [
+  "who noticed the wrong date",
+  "whether a claim went out with the wrong date",
+  "the other spirometry values"
+ ],
+ "table": "No table is needed."
+}

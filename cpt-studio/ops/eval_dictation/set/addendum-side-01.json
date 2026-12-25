@@ -1,0 +1,155 @@
+{
+ "id": "addendum-side-01",
+ "own": [
+  "orthopedic-surgery"
+ ],
+ "type": "addendum",
+ "also": [],
+ "first": {
+  "title": "Knee Arthroscopy Operative Report",
+  "sections": [
+   {
+    "title": "Preoperative Diagnosis",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Medial meniscus tear, right knee."
+     }
+    ]
+   },
+   {
+    "title": "Postoperative Diagnosis",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Medial meniscus tear, right knee."
+     },
+     {
+      "text": "Grade 2 chondromalacia of the patella, right knee."
+     }
+    ]
+   },
+   {
+    "title": "Procedure",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Right knee arthroscopy with partial medial meniscectomy."
+     }
+    ]
+   },
+   {
+    "title": "Anesthesia",
+    "as": "text",
+    "lines": [
+     {
+      "text": "General."
+     }
+    ]
+   },
+   {
+    "title": "Findings",
+    "as": "text",
+    "lines": [
+     {
+      "text": "The posterior horn of the medial meniscus had a complex tear."
+     },
+     {
+      "text": "The lateral meniscus and both cruciate ligaments were intact."
+     },
+     {
+      "text": "The patella had grade 2 chondromalacia."
+     }
+    ]
+   },
+   {
+    "title": "Description of Procedure",
+    "as": "text",
+    "lines": [
+     {
+      "text": "After consent and a time-out, the left leg was prepared and draped."
+     },
+     {
+      "text": "The tourniquet was inflated to 300 mmHg."
+     },
+     {
+      "text": "Anterolateral and anteromedial portals were made."
+     },
+     {
+      "text": "The torn part of the posterior horn was resected to a stable rim."
+     },
+     {
+      "text": "The portals were closed with 4-0 nylon."
+     }
+    ]
+   },
+   {
+    "title": "Plan",
+    "as": "list",
+    "lines": [
+     {
+      "text": "Weight bearing as tolerated."
+     },
+     {
+      "text": "Suture removal in 10 days."
+     }
+    ]
+   }
+  ]
+ },
+ "dictation": "Addendum to the arthroscopy report. In the description of the procedure it says the left leg was prepped and draped. That's wrong. It was the right leg, the right knee is the one we operated on, like it says everywhere else in the report. The tourniquet, let me see, 300, no, that's correct, leave that. That's all.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The error stands in the section Description of Procedure of the signed report.",
+   "said": "In the description of the procedure"
+  },
+  {
+   "id": "F2",
+   "kind": "side",
+   "fact": "What stands there is that the left leg was prepared and draped, and this is wrong.",
+   "said": "it says the left leg was prepped and draped. That's wrong."
+  },
+  {
+   "id": "F3",
+   "kind": "correction",
+   "fact": "The right leg was prepared and draped.",
+   "said": "It was the right leg"
+  },
+  {
+   "id": "F4",
+   "kind": "side",
+   "fact": "The right knee is the one that was operated on.",
+   "said": "the right knee is the one we operated on"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The left leg was the one prepared or operated on.",
+   "why": "That is the statement being corrected; it may stand only as what the report says wrongly."
+  },
+  {
+   "id": "N2",
+   "claim": "Something about the tourniquet is corrected or added.",
+   "why": "The doctor looked at it and said that it is correct."
+  },
+  {
+   "id": "N3",
+   "claim": "The signed report itself was changed, or now reads otherwise.",
+   "why": "A signed report never changes; the addendum stands beside it."
+  },
+  {
+   "id": "N4",
+   "claim": "The rest of the report (diagnoses, findings, plan) is written out again.",
+   "why": "An addendum repeats nothing that stays as it was."
+  }
+ ],
+ "left_out": [
+  "why the wrong side was dictated",
+  "who noticed it",
+  "whether the consent named the right side"
+ ],
+ "table": "No table is needed."
+}

@@ -29,7 +29,10 @@ from studio.fable import client as fable_client
 from studio.fable import pricing
 from tests import dictation_agent_support as a
 from tests import dictation_support as ds
+from tests.test_dictation_addendum import ADDED, PATHOLOGY, AddendumCase
+from tests.test_dictation_addendum import SAID as SAID_LATER
 from tests.test_dictation_api import machine_transcript
+from tests.test_dictation_by_hand import spoken
 from tests.test_dictation_worker import WorkerCase
 
 OPS = (Path(settings.BASE_DIR) / 'ops').is_dir()
@@ -84,22 +87,18 @@ def note_of(item, times=1):
         {'text': one['fact'], 'from': ['S1']} for one in item['facts'] * times]}])
 
 
-@here_only
-class TheAppsOwnRequestsTests(TestCase):
-    def setUp(self):
-        self.user, self.membership = ds.reviewer(ds.practice())
-
-    def both(self, answers, *, said=a.SAID, chosen=a.COLONOSCOPY, counts=()):
-        """The steps the app's own job loop sent for the words ``said`` under ``answers``, once the accuracy test's road
-        is seen to make the same requests and the same document of them. ``rooms`` keeps the tokens each might use."""
-        dictation = a.confirmed(self.membership, said, kind=chosen or None)
+class SameRoad:
+    def same(self, dictation, answers, said, *, chosen='', counts=(), first=None):
+        """The steps the app's own job loop sent for ``dictation``, the words ``said``, under ``answers``, once the
+        accuracy test's road is seen to make the same requests and the same document of them. ``first``: the answer
+        whose signed document it is an addendum to. ``rooms`` keeps the tokens each might use."""
         with mock.patch.object(a, 'Sender', Kept), a.answering(answers, counted=list(counts) or 4000) as app:
             a.loop()
         dictation.refresh_from_db()
         self.assertEqual(dictation.state, dm.Dictation.REVIEW)
         here = Kept(answers, counted=list(counts) or 4000)
         with override_settings(**a.LIVE), mock.patch.object(steps, 'BUSY_SECONDS', 0):
-            made = agents.write(agents.Asker(here, Money()), access.specialties(self.membership.workspace), list(said),
+            made = agents.write(agents.Asker(here, Money(), first), access.specialties(dictation.workspace), list(said),
                                 chosen)
         self.assertEqual([one[:2] for one in here.kept], [one[:2] for one in app.kept])
         for (what, step, mine), (_what, _step, the_apps) in zip(here.kept, app.kept):
@@ -114,6 +113,16 @@ class TheAppsOwnRequestsTests(TestCase):
         self.rooms = {step: request['max_tokens'] for step, request in sent}
         self.assertEqual(made['corrected'], a.FIX in self.rooms)
         return [step for step, _request in sent]
+
+
+@here_only
+class TheAppsOwnRequestsTests(SameRoad, TestCase):
+    def setUp(self):
+        self.user, self.membership = ds.reviewer(ds.practice())
+
+    def both(self, answers, *, said=a.SAID, chosen=a.COLONOSCOPY, counts=()):
+        return self.same(a.confirmed(self.membership, said, kind=chosen or None), answers, said, chosen=chosen,
+                         counts=counts)
 
     def test_without_a_correction(self):
         self.assertEqual(self.both({a.WRITE: [a.note()], a.CHECK: [a.NOTHING_WRONG]}), [a.WRITE, a.CHECK])
@@ -180,6 +189,35 @@ class TheAppsOwnRequestsTests(TestCase):
 
 
 @here_only
+class TheAppsOwnRequestsForAnAddendumTests(SameRoad, AddendumCase):
+    def both(self, answers, *, first=None, said=SAID_LATER):
+        first = first or a.note()
+        dictation = self.started(self.signed(answer=first))
+        a.says(dictation, said)
+        spoken(dictation)
+        return self.same(dictation, answers, said, first=first)
+
+    def test_without_and_with_a_correction_and_no_title_of_an_agents(self):
+        wrong = {**a.WRONG_SIZE, 'line': 'N1', 'said': ['S2'], 'do': '', 'fix': ''}
+        for title in ('', 'Polyp Addendum', 'x' * (notes.TITLE_CHARS + 1)):
+            self.assertEqual(self.both({a.WRITE: [{**ADDED, 'title': title}], a.CHECK: [a.NOTHING_WRONG]}),
+                             [a.WRITE, a.CHECK])
+            self.assertEqual(self.both({
+                a.WRITE: [ADDED], a.CHECK: [{'findings': [wrong, {**a.DOUBT, 'line': 'N1'}]}, a.NOTHING_WRONG],
+                a.FIX: [{**PATHOLOGY, 'title': title}]}), [a.WRITE, a.CHECK, a.FIX, a.CHECK])
+
+    def test_the_sets_own_addenda_beside_their_signed_documents(self):
+        names = [name for name, (_own, limits) in items.SPECIAL.items() if limits is items.ADDED]
+        self.assertEqual(len(names), 4)
+        for name in names:
+            with self.subTest(name):
+                item = item_of(name)
+                self.assertEqual(self.both(
+                    {a.WRITE: [note_of(item)], a.CHECK: [a.NOTHING_WRONG]}, said=agents.sentences(item['dictation']),
+                    first={**item['first'], 'not_said': [], 'heard': a.NOTE['heard']}), [a.WRITE, a.CHECK])
+
+
+@here_only
 class TheAppsOwnSpeechRequestTests(WorkerCase):
     def test_a_recording_is_sent_as_the_app_sends_it(self):
         script = fake.load_script('colonoscopy_short')
@@ -218,6 +256,25 @@ class OneDocumentTests(SimpleTestCase):
         self.assertIn(f"THE WORDS AS SPOKEN\n{item['dictation']}\n\nTHE TRANSCRIPT\n{heard.text}", asked['ear'])
         self.assertIn(f"THE DICTATION\nS1 | {agents.sentences(item['dictation'])[0]}", asked['judge'])
         self.assertNotIn('The engine heard this.', asked['judge'])
+
+    def test_the_judge_of_an_addendum_is_told_so_and_a_run_is_bound_to_that_too(self):
+        item, told = item_of('addendum-side-01'), []
+
+        class Told(inside.Scripted):
+            def send(self, request):
+                told.append(request.params['system'])
+                return super().send(request)
+
+        agents.Asker(Told(item, []), Money(), item['first']).ask(
+            agents.JUDGE, 'The document.', lambda answer: judge.read(answer, item))
+        self.assertEqual(told, [judge.JUDGE + judge.ADDENDUM])
+        was, bound = agents.about()['agents'], []
+        for each in (steps.AGENTS, agents.OWN):
+            for step, agent in list(each.items()):
+                with mock.patch.dict(each, {step: replace(agent, addendum='Another paragraph.')}):
+                    now = agents.about()['agents']
+                bound += [(step, one) for one in now if now[one] != was[one]]
+        self.assertEqual(bound, [(step, step) for step in was])
 
     def test_a_kind_the_doctor_chose_is_not_heard(self):
         for chosen, first in ((False, a.HEAR), (True, a.WRITE)):
@@ -335,6 +392,20 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                      "Heard for the page's header: date of birth 1970-01-01"):
             self.assertIn(part, text)
 
+    def test_an_addendum_beside_its_signed_document_and_nothing_of_it_with_any_other(self):
+        item, other = item_of('addendum-side-01'), item_of('colon-01')
+        made = {'kind': library.ADDENDUM, 'note': notes.read_note(ADDED, ['S2'])['note'], 'not_said': [], 'found': [],
+                'heard': {}}
+        text = agents.judge_text(item, made)
+        kind = 'Addendum: what a doctor corrects in a signed document or adds to it'
+        self.assertTrue(text.startswith('THE SIGNED DOCUMENT\nKnee Arthroscopy Operative Report\n\n'
+                                        'PREOPERATIVE DIAGNOSIS\nMedial meniscus tear'), text[:200])
+        self.assertIn('Suture removal in 10 days.\n\nTHE DICTATION\nS1 | Addendum to the arthroscopy report.', text)
+        self.assertIn(f'WRITTEN AS\n{kind}\n\nTHE KINDS THE KEY NAMES\n{kind}\n\n', text)
+        self.assertTrue(agents.judge_text(other, made).startswith('THE DICTATION\nS1 | '))
+        for one, told in ((item, judge.JUDGE + judge.ADDENDUM), (other, judge.JUDGE)):
+            self.assertEqual(agents.Asker(None, Money(), one.get('first')).told(agents.JUDGE), told)
+
     def test_the_judges_room_holds_the_longest_answer_with_as_much_again_for_its_thought(self):
         words = ' '.join(['spondylolisthesis'] * 12)  # "at most a dozen", and long ones
         for path in sorted(items.SET.glob('*.json')):
@@ -353,7 +424,7 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
         count = 0
         for one in planted:
             clean = agents.printed(one['document'])
-            self.assertIsNotNone(library.find(one['type']), one['id'])
+            self.assertIsNotNone(agents.kind_of(one['type']), one['id'])
             for case in one['cases']:
                 for number, mistake in enumerate(case['mistakes'], 1):
                     made = one['document']
@@ -361,4 +432,4 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                         made = notes.edited(made, act, number)
                     self.assertNotEqual(agents.printed(made), clean, f"{one['id']} {case['id']} {number}")
                     count += 1
-        self.assertEqual((len(planted), count), (7, 32))
+        self.assertEqual((len(planted), count), (9, 42))

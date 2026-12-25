@@ -49,7 +49,10 @@ NAMED_TESTS = (
     'PG2-2: Finish never names a dictation address without its id; a start failing inside its post-roll is sent again',
     'Finish waits for a piece on its way; one refused is said, and the same press finishes nothing without it',
     'a piece refused once its screen was left is said on the screen the doctor is on, and once',
+    'a piece refused in the midst of a take is said, its microphone let go, and Finish then finishes what is stored',
+    'Finish pressed while a piece is on its way is sent wherever the doctor is by then, never once that piece was let go',
     'a recorder that a refused Discard let go counts nothing of what is stored, however late it ends',
+    'a Discard carried out ends its dictation on a screen opened of it meanwhile, its microphone and its take too',
     # the session's timer, and the box it opens over the page
     "the page timer speaks the doctors' protocol on its channel",
     'a held take sends at most one activity ping a minute; one that is over sends none, though the key is held on',

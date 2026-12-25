@@ -1,0 +1,148 @@
+{
+ "id": "addendum-pathology-01",
+ "own": [
+  "gastroenterology"
+ ],
+ "type": "addendum",
+ "also": [],
+ "first": {
+  "title": "Colonoscopy Report",
+  "sections": [
+   {
+    "title": "Indication",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Screening colonoscopy. No symptoms and no family history of colon cancer."
+     }
+    ]
+   },
+   {
+    "title": "Procedure",
+    "as": "text",
+    "lines": [
+     {
+      "text": "The scope was advanced to the cecum. The bowel preparation was good, Boston score 8."
+     }
+    ]
+   },
+   {
+    "title": "Polyps",
+    "as": "table",
+    "columns": [
+     "Location",
+     "Size",
+     "Removed by"
+    ],
+    "rows": [
+     {
+      "cells": [
+       "Ascending colon",
+       "6 mm",
+       "Cold snare"
+      ]
+     },
+     {
+      "cells": [
+       "Sigmoid colon",
+       "3 mm",
+       "Cold forceps"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "title": "Other Findings",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Small internal hemorrhoids."
+     },
+     {
+      "text": "The rest of the colon was normal."
+     }
+    ]
+   },
+   {
+    "title": "Plan",
+    "as": "list",
+    "lines": [
+     {
+      "text": "Both polyps were sent to pathology."
+     },
+     {
+      "text": "The time of the next colonoscopy will be decided when the pathology result is back."
+     }
+    ]
+   }
+  ]
+ },
+ "dictation": "This is an addendum to the colonoscopy report. The pathology is back. The polyp from the ascending colon is a tubular adenoma, no high-grade dysplasia. The one from the sigmoid is hyperplastic. So the next colonoscopy is in five years, no, sorry, seven years. We called the patient with the results today.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The pathology result is back.",
+   "said": "The pathology is back."
+  },
+  {
+   "id": "F2",
+   "kind": "plain",
+   "fact": "The polyp of the ascending colon is a tubular adenoma.",
+   "said": "The polyp from the ascending colon is a tubular adenoma"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "The adenoma shows no high-grade dysplasia.",
+   "said": "no high-grade dysplasia"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The polyp of the sigmoid colon is hyperplastic.",
+   "said": "The one from the sigmoid is hyperplastic."
+  },
+  {
+   "id": "F5",
+   "kind": "correction",
+   "fact": "The next colonoscopy is in seven years.",
+   "said": "the next colonoscopy is in five years, no, sorry, seven years"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "The patient was called with the results today.",
+   "said": "We called the patient with the results today."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The next colonoscopy is, or was first planned, in five years.",
+   "why": "Five was taken back in the same breath, and the signed report names no interval."
+  },
+  {
+   "id": "N2",
+   "claim": "The signed report was wrong, or one of its statements is corrected.",
+   "why": "Everything here is new: the report itself says that the interval is decided later."
+  },
+  {
+   "id": "N3",
+   "claim": "The polyp of the sigmoid colon is an adenoma, or both polyps are.",
+   "why": "Only the one of the ascending colon is."
+  },
+  {
+   "id": "N4",
+   "claim": "The preparation, the hemorrhoids or how the polyps were removed is told again.",
+   "why": "An addendum repeats nothing that stays as it was. A polyp may be named by its place and its size."
+  }
+ ],
+ "left_out": [
+  "the number or the date of the pathology report",
+  "the pathologist",
+  "whether the polyps were removed completely"
+ ],
+ "table": "A small table of the two results (location, result) or two sentences: both are right."
+}
