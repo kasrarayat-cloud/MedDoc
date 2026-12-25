@@ -31,6 +31,7 @@ from . import judge
 SPEECH, JUDGE, EAR = 'speech', 'judge', 'ear'  # beside the app's steps (DictationJob's kinds)
 OWN = {JUDGE: steps.Agent(judge.JUDGE, 'high', 24_000), EAR: steps.Agent(judge.EAR, 'high', 12_000)}
 CAP = 'cap'  # the run's money does not hold the send's worst case
+NOT_COUNTED = 'the free token count brought no answer: a key that cannot be read, or no network'
 
 
 class Stopped(Exception):
@@ -102,7 +103,7 @@ class Asker:
         request = steps.request_of(replace(agent, max_tokens=min(agent.max_tokens, room or agent.max_tokens)), content)
         counted = self.sender.count_input_tokens(request)
         if counted is None:
-            self.refusal = getattr(getattr(self.sender, 'refused_count', None), 'detail', '')
+            self.refusal = getattr(getattr(self.sender, 'refused_count', None), 'detail', '') or NOT_COUNTED
             raise steps.Stopped(BUSY)
 
         def send():

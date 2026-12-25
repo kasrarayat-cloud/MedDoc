@@ -302,6 +302,8 @@ class MoneyTests(SimpleTestCase):
                                create=True):
             self.ask(counted=None)
         self.assertEqual((self.stopped, self.said, self.sender.sent), ('busy', words, []))
+        self.ask(counted=None)
+        self.assertEqual((self.stopped, self.said, self.sender.sent), ('busy', agents.NOT_COUNTED, []))
         self.ask(replace(a.refused(500, 'api_error'), error='api_error (HTTP 500)'))
         self.assertEqual((self.stopped, self.said), ('failed', 'api_error (HTTP 500)'))
         self.ask(replace(BUSY, error='overloaded_error (HTTP 529)'), 'No object.')
