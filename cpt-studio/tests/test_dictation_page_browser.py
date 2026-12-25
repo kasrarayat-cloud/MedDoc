@@ -12,6 +12,8 @@ from tests import dictation_support as ds
 from tests import test_dictation_walk as walk
 
 BUSY = 'The server could not do this just now. Try again in a moment.'
+LOST = ('micError: The microphone stopped: unplugged, muted or taken by a call. What you said before that is kept. '
+        'Say your last sentence again when the button is on.')
 SIGNING = 'This document is being signed. Wait for the signature to finish.'
 COVERED = 'noteError: The sign-out warning cancelled your {}, so nothing was {}. Press {} again.'
 WARNED = override_settings(SESSION_IDLE_MEMBER_SECONDS=200, SESSION_IDLE_WARNING_SECONDS=135)  # the warning after 65 s
@@ -30,8 +32,8 @@ class PageBrowserTests(walk.LiveDictation):
         self.assertEqual(result['form'], {'button': 'Hold to talk', 'small': [], 'wide': []})
         self.assertEqual(result['document'], {'small': [], 'wide': []})
         self.assertRegex(result['clock'], '^0:0[34] of 15:00$')
-        self.assertEqual(len(result['said']), 1, result['said'])
-        self.assertIn('The microphone stopped', result['said'][0])
+        self.assertEqual(result['said'], [LOST])
+        self.assertEqual(result['then'], [], 'the next take is recorded, and nothing more is said')
         dictation = dm.Dictation.objects.get()
         self.assertEqual(dictation.state, dm.Dictation.TRANSCRIBING)
         seconds = sum(dictation.segments.values_list('size', flat=True)) / 32000

@@ -161,6 +161,7 @@ const SCENARIOS = {
     await phone.waitForFunction(() => window.given.length === 2);
     await phone.waitForSelector('#talk:not([disabled])');
     await fingerHold(phone, 2000);
+    const then = await saidIn(phone);
     await phone.waitForTimeout(800);
     await Promise.all([phone.waitForResponse(response => response.url().endsWith('/finish') && response.status() === 200), phone.tap('#finishButton')]);
     await phone.waitForSelector('#listTitle');
@@ -169,7 +170,7 @@ const SCENARIOS = {
     await phone.waitForSelector('#edit0');
     const document = { small: await smallBoxes(phone), wide: await tooWide(phone) };
     if (INPUT.shots) await phone.screenshot({ path: path.join(INPUT.shots, 'phone_document.png') });
-    return { form, clock, said, document, posts: review.posts.length };
+    return { form, clock, said, then, document, posts: review.posts.length };
   },
 
   // --- the document -----------------------------------------------------------------------------------------------------------

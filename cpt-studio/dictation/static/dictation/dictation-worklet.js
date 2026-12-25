@@ -23,6 +23,7 @@
   const HALF_WIDTH = 16;  // taps on each side of an output sample, in input samples
   const FULL_SCALE = 32767;
   const BATCH_SAMPLES = 320;  // 20 ms of output sent to the page at once while nothing else happens
+  const START_ZEROS = 2 * OUTPUT_RATE;  // two seconds: longer zeros are what the microphone gives
 
   function toSample(value) {
     const scaled = Math.round(value * FULL_SCALE);
@@ -132,6 +133,7 @@
       this.ringFill = 0;
       this.ringSince = 'arm';  // what the ring has held audio since: 'arm' (the microphone armed) or 'take' (a take ended)
       this.ringFull = false;
+      this.zeros = 0;  // zeros before the first sound
       this.state = this.offset >= this.cap ? 'stopped' : 'idle';  // 'idle' | 'pressed' | 'postroll' | 'stopped'
       this.take = null;
       this.finishing = false;
@@ -150,6 +152,11 @@
       for (let i = 0; i < samples.length; i++) {
         const sample = samples[i];
         if (this.state === 'idle') {
+          // a device that starts late may give zeros first: up to START_ZEROS of them are no sound yet
+          if (sample === 0 && !this.ringFull && !this.ringFill && this.zeros < START_ZEROS) {
+            this.zeros += 1;
+            continue;
+          }
           if (this.ring.length) {
             this.ring[this.ringAt] = sample;
             this.ringAt = (this.ringAt + 1) % this.ring.length;

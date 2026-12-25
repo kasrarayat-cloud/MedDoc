@@ -126,4 +126,7 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   that goes while the doctor speaks ends the take where it was. What was said is kept and sent, the page says it at once and asks for the
   microphone again; one that is gone again within seconds, or that the browser does not give, waits for the doctor's press. A press on a
   muted microphone records nothing and says why. The button opens only once the first sound has come: until then a microphone that starts
-  slowly would lose what is said into it. One that gives no sound is said to be silent. Nobody dictates into nothing.
+  slowly would lose what is said into it. One that gives no sound is said to be silent. Nobody dictates into nothing. Another window in
+  front of the page ends the take in the same way, and is said. What is said of the microphone has a place of its own: it covers no other
+  message, and nothing is called kept that was not. A second finger on the screen ends no take. What the server has of a recording is what
+  the next take goes on after, whatever ended the last.

@@ -263,7 +263,7 @@ function reset() {
   Object.assign(D.page, { shell: { ...SHELL }, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
     leaving: false, outdated: false, poll: 0, startKey: '', starting: null,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
-    late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0,
+    late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0, fingers: new Set(),
     givenBack: new Set(), finishingKeys: new Set(), statusSaid: null, heldPress: 0, boxes: 0,
     editing: null, rewriting: '', typed: {}, typedName: undefined, said: '', out: new Map(), aside: new Map(), asking: null, toSign: '', passkeys: '' });
   Object.assign(D.env, { credentials: () => undefined, clipboard: () => undefined });
@@ -1110,7 +1110,7 @@ test('the button opens with the first sound, and a microphone that gives none is
     reset();
     const screen = formDocument('');
     doc = screen.doc;
-    const [talk, box, again] = ['#talk', '#dictateError', '#micButton'].map(id => screen.els[id]);
+    const [talk, box, again] = ['#talk', '#micError', '#micButton'].map(id => screen.els[id]);
     dictateScreen({ detail: { ...RECORDING } });
     D.env.AudioContext = () => Context;
     try {
@@ -1140,28 +1140,46 @@ test('the button opens with the first sound, and a microphone that gives none is
   }
 });
 
-test('a held take of zeros alone is said after three seconds and goes on; the first sound takes the words away', async () => {
-  reset();
-  const screen = formDocument('');
-  doc = screen.doc;
-  dictateScreen({ detail: { ...RECORDING } });
-  await D.maybeArm();
-  const [recorder, node, box] = [D.page.recorder, FakeNode.made[0], screen.els['#dictateError']];
-  soundComes(node);
-  D.talkDown();
-  const none = seconds => { for (let i = 0; i < seconds * 50; i++) node.feedOutput(new Int16Array(320)); };
-  none(2.9);
-  assert.equal(box.textContent || '', '');
-  none(0.2);
-  assert.deepEqual([box.textContent, box.hidden, recorder.held], [D.MIC_SILENT_TEXT, false, true]);
-  node.feedOutput(new Int16Array(320).fill(1));
-  assert.deepEqual([box.hidden, recorder.held], [true, true]);
-  // what else the box says by then stays
-  none(4);
-  D.tellLoss('Another sentence.');
-  node.feedOutput(new Int16Array(320).fill(1));
-  assert.deepEqual([box.textContent, box.hidden], ['Another sentence.', false]);
+test('a held take that hears nothing is told after three seconds and goes on; the first sound takes the words away', async () => {
+  const { node, said, other } = await heardScreen();
+  const { recorder } = D.page;
+  const gives = { zeros: () => { node.recorder.push(new Int16Array(1600)); node.post(); }, 'nothing at all': () => {} };
+  for (const [what, give] of Object.entries(gives)) {
+    const pass = ms => { for (let i = 0; i < ms; i += 100) { give(); timers.advance(100); } };
+    D.talkDown();
+    pass(2900);
+    assert.equal(said(), '', what);
+    pass(200);
+    assert.deepEqual([said(), recorder.held], [D.MIC_SILENT_TEXT, true], what);
+    D.tellLoss('Another sentence.');
+    node.feedOutput(new Int16Array(320).fill(1));
+    assert.deepEqual([said(), other(), recorder.held], ['', 'Another sentence.', true], what);
+    // let go of in silence it stays said, until the next press
+    pass(3500);
+    D.talkUp();
+    assert.equal(said(), D.MIC_SILENT_TEXT, what);
+    D.talkDown();
+    assert.equal(said(), '', what);
+    node.feedOutput(new Int16Array(320).fill(1));
+    D.talkUp();
+    soundComes(node);
+  }
   D.endAll('test');
+});
+
+test('the worklet waits for the first sound: zeros before it open no button, for two seconds at most', () => {
+  const made = () => new W.TakeRecorder({ prerollSamples: 100, postrollSamples: 50, capSamples: 100000 });
+  const opens = (recorder, samples) => {
+    recorder.push(samples);
+    return Boolean(recorder.drain(0)?.events.some(event => event.type === 'ring-full'));
+  };
+  const late = made();
+  assert.equal(opens(late, new Int16Array(31000)), false);
+  assert.equal(opens(late, Int16Array.of(5, ...new Array(98).fill(0))), false, 'from its first sound on, a whole ring');
+  assert.equal(opens(late, Int16Array.of(0)), true);
+  const silent = made();
+  assert.equal(opens(silent, new Int16Array(32099)), false);
+  assert.equal(opens(silent, new Int16Array(1)), true);
 });
 
 test('the worklet\'s recorder refuses a bad setting and stops at the cap inside a pre-roll', () => {
@@ -1585,7 +1603,8 @@ function formDocument(patient = '', extra = {}) {
     '#main': element({ tagName: 'MAIN' }), '#attest': element({ id: 'attest', type: 'checkbox', checked: false }),
     '#template': element({ id: 'template', tagName: 'SELECT', value: '' }), '#talk': element({ tagName: 'BUTTON' }),
     '#clock': element({ tagName: 'SPAN' }), '#finishButton': element({ tagName: 'BUTTON' }),
-    '#dictateError': element({ tagName: 'P', hidden: true }), '#micButton': element({ tagName: 'BUTTON', hidden: true }),
+    '#dictateError': element({ tagName: 'P', hidden: true }), '#micError': element({ tagName: 'P', hidden: true }),
+    '#micButton': element({ tagName: 'BUTTON', hidden: true }),
     '#status': element({ tagName: 'DIV' }),
     '#discardDialog': dialogElement(), '#discardText': element({ tagName: 'P' }),
     ...Object.fromEntries(D.TYPED_FIELDS.map(([key]) => [`[data-typed="${key}"]`, element({ value: key === 'patient' ? patient : '' })])),
@@ -1892,6 +1911,24 @@ test('FAIL-2: a segment that cannot be sent stops the recording, says so, asks b
 
 const RECORDING = { id: DICTATION_ID, client_key: START_KEY, state: 'recording', template: { id: 'gi.colonoscopy', version: 1, name: 'Colonoscopy' }, segments: [] };
 
+// The Dictate screen of a recording under way, its microphone given and heard, and what its two boxes say: the
+// microphone's own, and the other.
+async function heardScreen() {
+  reset();
+  const screen = formDocument('');
+  doc = screen.doc;
+  dictateScreen({ detail: { ...RECORDING } });
+  await D.maybeArm();
+  const node = FakeNode.made[0];
+  node.feed(tone(48000, 0.6));
+  const says = id => (screen.els[id].hidden ? '' : screen.els[id].textContent);
+  return { screen, node, again: screen.els['#micButton'], talk: screen.els['#talk'],
+    said: () => says('#micError'), other: () => says('#dictateError') };
+}
+const inMidSentence = words => `${words} ${D.CUT_TEXT}`;
+const finishes = () => requests.filter(request => request.url.endsWith('/finish')).map(request => JSON.parse(request.body));
+const REFUSED = { status: 409, body: { error: 'Refused.' } };
+
 test('a microphone that goes while the doctor speaks ends the take there, keeps it, says so and is asked for again', async () => {
   const gone = {
     unplugged: () => media.tracks[0].lose('ended'),
@@ -1902,19 +1939,15 @@ test('a microphone that goes while the doctor speaks ends the take there, keeps 
     },
   };
   for (const [how, lose] of Object.entries(gone)) {
-    reset();
-    const screen = formDocument('');
-    doc = screen.doc;
-    dictateScreen({ detail: { ...RECORDING } });
-    await D.maybeArm();
-    const recorder = D.page.recorder;
-    const node = FakeNode.made[0];
-    node.feed(tone(48000, 0.6));
+    const { screen, node, said, other, talk } = await heardScreen();
+    const { recorder } = D.page;
+    timers.advance(4000);
     D.talkDown();
     node.feed(tone(48000, 3));
     lose();
-    assert.equal(screen.els['#dictateError'].textContent, D.MIC_LOST_TEXT, `${how}: told at once`);
-    assert.equal(screen.els['#talk'].disabled, true, `${how}: nothing to hold meanwhile`);
+    assert.equal(said(), inMidSentence(D.MIC_LOST_TEXT), `${how}: told at once`);
+    assert.equal(screen.els['#status'].textContent, said(), `${how}: and announced`);
+    assert.equal(talk.disabled, true, `${how}: nothing to hold meanwhile`);
     await settle();
     timers.advance(3000);  // an audio thread that stopped answers nothing: the page waits no longer than this
     await settle(20);
@@ -1922,19 +1955,27 @@ test('a microphone that goes while the doctor speaks ends the take there, keeps 
     near(uploads()[0].body.length / 2, PREROLL + 3 * 16000, `${how}: whole`);
     assert.ok(D.page.recorder && D.page.recorder !== recorder && D.page.recorder.armed, `${how}: the microphone is asked for again`);
     assert.equal(D.page.recorder.offset, uploads()[0].body.length / 2, `${how}: the next take goes on after it`);
-    assert.equal(screen.els['#dictateError'].textContent, D.MIC_LOST_TEXT, `${how}: still said`);
+    assert.deepEqual([said(), other()], [inMidSentence(D.MIC_LOST_TEXT), ''], `${how}: still said`);
     assert.deepEqual([media.tracks[0].readyState, FakeContext.made[0].state], ['ended', 'closed'], `${how}: the old one is let go`);
+    soundComes(FakeNode.made.at(-1));
+    D.talkDown();
+    assert.deepEqual([D.page.recorder.held, said()], [true, ''], `${how}: until the next take`);
     D.endAll('test');
   }
 });
 
+test('a microphone that goes while nothing is said cut nothing: that it went is said until the next one is given', async () => {
+  const { said, again } = await heardScreen();
+  timers.advance(4000);
+  media.tracks[0].lose('mute');
+  assert.equal(said(), D.MIC_LOST_TEXT);
+  await settle(20);
+  assert.deepEqual([D.page.recorder.armed, said(), again.hidden], [true, '', true]);
+  D.endAll('test');
+});
+
 test('a microphone lost as soon as it was given is not asked for in a circle: the doctor presses for it', async () => {
-  reset();
-  const screen = formDocument('');
-  doc = screen.doc;
-  dictateScreen({ detail: { ...RECORDING } });
-  const again = () => D.onClick({ target: { closest: () => ({ dataset: { action: 'mic' } }) } });
-  await D.maybeArm();
+  const { said, again } = await heardScreen();
   for (const given of [1, 2]) {
     timers.advance(1000);
     media.tracks[given - 1].lose('ended');
@@ -1943,13 +1984,132 @@ test('a microphone lost as soon as it was given is not asked for in a circle: th
     await settle(20);
     await D.maybeArm();  // whatever else asks meanwhile
     assert.equal(media.tracks.length, given, 'not asked for again by itself');
-    assert.deepEqual([screen.els['#dictateError'].textContent, screen.els['#micButton'].hidden], [D.MIC_LOST_TEXT, false]);
-    again();
+    assert.deepEqual([said(), again.hidden], [D.MIC_LOST_TEXT, false]);
+    click({ action: 'mic' });
     await settle();
     assert.equal(media.tracks.length, given + 1);
-    assert.deepEqual([screen.els['#dictateError'].hidden, screen.els['#micButton'].hidden, D.page.recorder.armed], [true, true, true]);
+    assert.deepEqual([said(), again.hidden, D.page.recorder.armed], ['', true, true]);
   }
   D.endAll('test');
+});
+
+test('a Finish ends the take itself: a call that stops the sound meanwhile loses nothing, and no press goes on with it', async () => {
+  const { node, said, other, talk } = await heardScreen();
+  D.talkDown();
+  node.feed(tone(48000, 3));
+  let done = false;
+  D.finishDictation().then(() => { done = true; });
+  D.onKeyDown({ ...SPACE });
+  assert.deepEqual([talk.disabled, D.page.recorder.held], [true, false]);
+  timers.advance(100);
+  node.port.postMessage = () => {};
+  FakeContext.made[0].become('interrupted');
+  for (let i = 0; i < 100 && !done; i++) {
+    timers.advance(50);
+    await settle(3);
+  }
+  assert.deepEqual([done, said(), other()], [true, '', '']);
+  assert.deepEqual(finishes(), [{ segment_count: 1, byte_total: uploads()[0].body.length }]);
+  D.endAll('test');
+});
+
+test('what is said of the microphone stands beside any other sentence, and calls nothing kept that was not', async () => {
+  const { node, said, other, again } = await heardScreen();
+  respond = url => (url.endsWith('/finish') ? REFUSED : { status: 200, body: {} });
+  D.talkDown();
+  node.feed(tone(48000, 1));
+  media.tracks[0].lose('ended');
+  await settle(20);
+  await D.finishDictation();
+  assert.deepEqual([said(), again.hidden, other()], [inMidSentence(D.MIC_LOST_TEXT), false, 'Refused.']);
+  D.endAll('test');
+  // the piece refused, or the start of a dictation made just now
+  for (const start of [false, true]) {
+    const flow = await heardScreen();
+    if (start) {
+      D.page.recorder.end('test');
+      Object.assign(D.page, { recorder: null, chosen: 'auto' });
+      dictateScreen();
+      Object.assign(D.page, { dictation: null, dictationId: '' });
+      flow.screen.els['#attest'].checked = true;
+      await D.maybeArm();
+      FakeNode.made.at(-1).feed(tone(48000, 0.6));
+    }
+    respond = () => ({ hold: true });
+    D.talkDown();
+    FakeNode.made.at(-1).feed(tone(48000, 1));
+    media.tracks.at(-1).lose('mute');
+    await settle();
+    assert.equal(flow.said(), inMidSentence(D.MIC_LOST_TEXT));
+    for (const waiting of held.splice(0)) waiting.release(REFUSED);
+    await settle(20);
+    assert.deepEqual([flow.said(), flow.other()], start ? [D.MIC_LOST_TEXT, `Refused. ${D.NOT_KEPT_TEXT}`] : ['', 'Refused.']);
+    D.endAll('test');
+  }
+});
+
+test('the only microphone unplugged in mid-sentence stays said; the button asks again, and a refusal then says why', async () => {
+  const { node, said, again } = await heardScreen();
+  timers.advance(4000);
+  D.talkDown();
+  node.feed(tone(48000, 5));
+  media.refused = true;
+  media.tracks[0].lose('ended');
+  await settle(20);
+  assert.deepEqual([said(), again.hidden], [inMidSentence(D.MIC_LOST_TEXT), false]);
+  click({ action: 'mic' });
+  await settle();
+  assert.deepEqual([said(), again.hidden], [`${inMidSentence(D.MIC_LOST_TEXT)} ${D.MIC_REFUSED_TEXT}`, false]);
+  media.refused = false;
+  click({ action: 'mic' });
+  await settle();
+  assert.deepEqual([said(), again.hidden], [inMidSentence(D.MIC_LOST_TEXT), true]);
+  D.endAll('test');
+});
+
+test('a page put away in mid-sentence says so when the doctor is back', async () => {
+  const { screen, node, said } = await heardScreen();
+  D.wire({ ...screen.doc, addEventListener() {} });
+  const blur = listeners.find(([type]) => type === 'blur')[1];
+  blur();
+  assert.equal(said(), '', 'nothing was being said');
+  D.talkDown();
+  node.feed(tone(48000, 2));
+  blur();  // another window in front of it
+  assert.deepEqual([D.page.recorder.held, said()], [false, inMidSentence(D.AWAY_TEXT)]);
+  node.feed(tone(48000, 1));
+  D.talkDown();
+  assert.equal(said(), '');
+  node.feed(tone(48000, 2));
+  screen.doc.hidden = true;  // a call: the page hidden first, then its microphone taken
+  D.onVisibility();
+  media.tracks[0].lose('mute');
+  await settle(20);
+  screen.doc.hidden = false;
+  D.onVisibility();
+  await settle(20);
+  assert.deepEqual([D.page.recorder.armed, said()], [true, inMidSentence(D.AWAY_TEXT)]);
+  D.endAll('test');
+});
+
+test('a recording opened again shows what is stored of it and can be finished with no microphone; a full one asks for none', async () => {
+  const opened = [[[{ index: 1, size: 64000 }], '0:02 of 15:00', D.MIC_REFUSED_TEXT, ''],
+    [[{ index: 1, size: 28800000 }], '15:00 of 15:00', '', D.CAP_TEXT],
+    [Array.from({ length: 60 }, (_, at) => ({ index: at + 1, size: 3200 })), '0:06 of 15:00', '', D.FULL_TEXT]];
+  for (const [segments, clockWords, mic, other] of opened) {
+    reset();
+    const { els, doc: drawn } = formDocument('');
+    doc = drawn;
+    Object.assign(media, { refused: true, asked: null });
+    respond = url => ({ status: 200, body: url.endsWith('/finish') ? {} : { ...RECORDING, segments } });
+    await D.openDictation(DICTATION_ID);
+    await settle();
+    assert.deepEqual([els['#clock'].textContent, els['#finishButton'].disabled, els['#micError'].textContent || '',
+      els['#dictateError'].textContent || '', Boolean(media.asked)], [clockWords, false, mic, other, Boolean(mic)]);
+    await D.finishDictation();
+    assert.deepEqual(finishes(), [{ segment_count: segments.length, byte_total: segments.reduce((sum, row) => sum + row.size, 0) }]);
+    D.endAll('test');
+  }
 });
 
 test('the button is pressed wherever it is touched, its words too, and a finger held on it opens no menu', async () => {
@@ -1978,6 +2138,36 @@ test('the button is pressed wherever it is touched, its words too, and a finger 
   D.endAll('test');
 });
 
+test('the take goes on until the last finger on the button lets go; any other finger or click ends nothing', async () => {
+  const { screen } = await heardScreen();
+  const heard = {};
+  D.wire({ ...screen.doc, addEventListener: (type, handler) => { heard[type] = handler; } });
+  const target = { closest: selector => (selector === '#talk' ? { setPointerCapture() {} } : null) };
+  const press = (pointerId, isPrimary) => heard.pointerdown({ target, pointerId, isPrimary });
+  const ends = ['pointerup', 'pointercancel', 'lostpointercapture'];
+  const { recorder } = D.page;
+  press(7, true);
+  press(8, false);
+  for (const type of ends) heard[type]({ pointerId: 9 });
+  heard.pointerup({ pointerId: 7 });
+  assert.equal(recorder.held, true);
+  heard.pointerup({ pointerId: 8 });
+  assert.equal(recorder.held, false);
+  for (const type of ends) {
+    press(7, true);  // a finger whose release never came is forgotten at the next first finger
+    press(9, true);
+    assert.equal(recorder.held, true);
+    heard[type]({ pointerId: 9 });
+    assert.equal(recorder.held, false, type);
+  }
+  press(7, true);
+  listeners.find(([type]) => type === 'blur')[1]();
+  D.onKeyDown({ ...SPACE });
+  for (const pointerId of [7, 1]) heard.pointerup({ pointerId });  // of a take that is over, and a click elsewhere, while Space is held
+  assert.equal(recorder.held, true);
+  D.endAll('test');
+});
+
 test('the page\'s own end of a recording is no lost microphone', async () => {
   for (const end of [recorder => recorder.finish(), recorder => recorder.pause('hidden'), recorder => recorder.end('discarded')]) {
     reset();
@@ -1994,36 +2184,38 @@ test('the page\'s own end of a recording is no lost microphone', async () => {
 });
 
 test('a microphone that is not given says so beside a button that asks again; given, both go', async () => {
-  reset();
-  const screen = formDocument('');
-  doc = screen.doc;
-  dictateScreen({ detail: { ...RECORDING } });
-  media.refused = true;
-  await D.maybeArm();
-  const [box, again] = [screen.els['#dictateError'], screen.els['#micButton']];
-  assert.deepEqual([box.hidden, again.hidden, D.page.recorder], [false, false, null]);
-  assert.match(box.textContent, /^The microphone could not be used\./);
-  media.refused = false;
-  D.onClick({ target: { closest: () => ({ dataset: { action: 'mic' } }) } });
-  await settle();
-  assert.deepEqual([box.hidden, again.hidden, D.page.recorder.armed], [true, true, true]);
-  D.endAll('test');
+  for (const heardOf of [false, true]) {  // refused, or given and of no use: then it is let go
+    reset();
+    const screen = formDocument('');
+    doc = screen.doc;
+    dictateScreen({ detail: { ...RECORDING } });
+    const { createGain } = FakeContext.prototype;
+    media.refused = !heardOf;
+    FakeContext.prototype.createGain = () => { throw new Error('browser words'); };
+    try {
+      await D.maybeArm();
+    } finally {
+      FakeContext.prototype.createGain = createGain;
+    }
+    const [box, again] = [screen.els['#micError'], screen.els['#micButton']];
+    assert.deepEqual([box.textContent, box.hidden, again.hidden, D.page.recorder], [D.MIC_REFUSED_TEXT, false, false, null]);
+    assert.ok(media.tracks.every(track => track.readyState === 'ended') && FakeContext.made.every(context => context.state === 'closed'));
+    media.refused = false;
+    click({ action: 'mic' });
+    await settle();
+    assert.deepEqual([box.hidden, again.hidden, D.page.recorder.armed], [true, true, true]);
+    D.endAll('test');
+  }
 });
 
-test('a press on a muted microphone records nothing and says why; unmuted, the next press records', async () => {
-  reset();
-  const screen = formDocument('');
-  doc = screen.doc;
-  dictateScreen({ detail: { ...RECORDING } });
-  await D.maybeArm();
-  FakeNode.made[0].feed(tone(48000, 0.6));
+test('a press on a muted microphone records nothing and says why; unmuted, the next press records and nothing is said', async () => {
+  const { said } = await heardScreen();
   media.tracks[0].muted = true;  // muted already when it was given: the browser tells of no change
   D.talkDown();
-  assert.equal(D.page.recorder.held, false);
-  assert.equal(screen.els['#dictateError'].textContent, D.MIC_MUTED_TEXT);
+  assert.deepEqual([D.page.recorder.held, said()], [false, D.MIC_MUTED_TEXT]);
   media.tracks[0].muted = false;
   D.talkDown();
-  assert.equal(D.page.recorder.held, true);
+  assert.deepEqual([D.page.recorder.held, said()], [true, '']);
   D.endAll('test');
 });
 
@@ -3151,7 +3343,7 @@ test('DR2AP-3b: the loss said on the list is still said after the list draws its
 // --- repair 3: round 3's page findings (SIGN3-1, R3PG-1 to R3PG-5), each ported from its verified reproduction ---------
 // A document whose screens' boxes exist only while their screen is drawn, each drawn anew hidden and empty (the real
 // DOM), and whose status line follows the drawn markup (the status screen's own "same step" reading).
-const R3_BOXES = ['dictateError', 'statusError', 'listError', 'messageError', 'noteError', 'wordsError', 'signedError', 'failedError'];
+const R3_BOXES = ['dictateError', 'micError', 'statusError', 'listError', 'messageError', 'noteError', 'wordsError', 'signedError', 'failedError'];
 function r3Screen(patient = '') {
   const screen = formDocument(patient);
   const els = screen.els;
@@ -3233,6 +3425,144 @@ test('R3PG-1: a Discard the server refuses never leaves "The recording reached t
   assert.ok(!screen.shown().some(line => line.includes(D.SENT_AGAIN_TEXT)), '"reached the server" is not said of it');
   assert.ok(screen.shown().some(line => line.includes('What you recorded since it last reached the server was not kept.')),
     'the refused Discard says what it let go');
+  D.endAll('test');
+});
+
+// A recording whose Discard the server refused while a second piece of it was on its way, the first stored.
+async function refusedDiscard() {
+  reset();
+  useModel();
+  const row = modelRow(DICTATION_ID, START_KEY);
+  model.rows.set(DICTATION_ID, row);
+  const screen = r3Screen('');
+  doc = screen.doc;
+  hash.value = `#d/${DICTATION_ID}`;
+  await D.route();
+  await settle(20);
+  const awayAndBack = async () => {
+    for (const hidden of [true, false]) {
+      doc.hidden = hidden;
+      D.onVisibility();
+      await settle(20);
+    }
+  };
+  await takeOn(FakeNode.made.at(-1), 2);
+  await awayAndBack();  // the page's own count of what is stored: one piece
+  model.hold = url => (url.endsWith('/segments') ? 'before' : false);
+  await takeOn(FakeNode.made.at(-1), 3);
+  await awayAndBack();  // the second is on its way
+  assert.deepEqual([row.segments.size, held.length], [1, 1]);
+  const serve = respond;
+  respond = (url, init) => (url.endsWith('/discard') ? BUSY_503 : serve(url, init));
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  model.hold = (url, init) => ((init.method || 'GET') === 'GET' ? 'before' : false);  // the next read of it is slow
+  return { row, screen, awayAndBack };
+}
+
+test('a Discard the server refused leaves a recording that goes on after what the server has, nothing of the old said later', async () => {
+  for (const answer of ['answer', 'lost']) {  // the piece on its way is stored, its answer come or lost
+    const { row, screen, awayAndBack } = await refusedDiscard();
+    const gone = [D.page.recorder, screen.els['#talk'].disabled, screen.els['#finishButton'].disabled];
+    assert.deepEqual(gone, [null, true, true], 'no microphone while a piece may still be stored');
+    letGo(answer);
+    await settle(20);
+    model.hold = () => false;
+    letGo();
+    await settle(20);
+    const [node, { recorder }] = [FakeNode.made.at(-1), D.page];
+    const stored = [...row.segments.values()].reduce((sum, piece) => sum + piece.size, 0);
+    assert.deepEqual([row.segments.size, recorder.segmenter.nextIndex, recorder.offset], [2, 3, stored / 2], answer);
+    assert.equal(screen.els['#clock'].textContent, '0:06 of 15:00');
+    await takeOn(node, 1);
+    await awayAndBack();
+    assert.deepEqual([row.segments.size, screen.shown()], [3, [`dictateError: ${BUSY_503.body.error} ${D.DISCARD_LOST_TEXT}`]]);
+    D.endAll('test');
+  }
+});
+
+test('a screen left while a refused Discard waits for the last piece is not drawn over', async () => {
+  await refusedDiscard();
+  model.hold = () => false;
+  hash.value = '';
+  await D.route();
+  letGo();
+  await settle(20);
+  assert.deepEqual([D.page.screen, D.page.recorder], ['list', null]);
+  D.endAll('test');
+});
+
+test('a microphone refused after its screen was left is not said on another dictation\'s; its own, opened again just then, says it', async () => {
+  reset();
+  useModel();
+  const screen = r3Screen('');
+  doc = screen.doc;
+  const open = async (id, key) => {
+    model.rows.set(id, modelRow(id, key));
+    hash.value = `#d/${id}`;
+    D.route();
+    await settle(20);
+  };
+  media.holdNext = 1;
+  await open(DICTATION_ID, START_KEY);
+  await open(SECOND_ID, KEY_B);
+  for (const refuse of media.waiting.splice(0)) refuse(Promise.reject(new Error('browser words')));
+  await settle(20);
+  const now = () => [screen.shown(), screen.els['#micButton'].hidden, Boolean(D.page.recorder?.armed)];
+  assert.deepEqual(now(), [[], true, true]);
+  media.refused = true;
+  await open(DICTATION_ID, START_KEY);
+  click({ action: 'mic' });
+  await open(DICTATION_ID, START_KEY);
+  assert.deepEqual(now(), [[`micError: ${D.MIC_REFUSED_TEXT}`], false, false]);
+  D.endAll('test');
+});
+
+test('a page put away at whatever moment its start answers sends what was said, whole, and Finish counts it', async () => {
+  for (let turns = 0; turns < 40; turns += 1) {
+    reset();
+    useModel();
+    model.ids = [DICTATION_ID];
+    const screen = formDocument('ZZPATIENTZZ Alpha');
+    doc = screen.doc;
+    hash.value = '#new';
+    await D.route();
+    await chooseAndTick(screen.els);
+    FakeNode.made.at(-1).feed(tone(48000, 0.6));
+    D.talkDown();
+    FakeNode.made.at(-1).feed(tone(48000, 1));
+    for (let turn = 0; turn < turns; turn += 1) await null;
+    doc.hidden = true;
+    D.onVisibility();
+    await settle(20);
+    assert.equal(model.rows.get(DICTATION_ID).segments.size, 1, `after ${turns} turns`);
+    near(uploads()[0].body.length / 2, PREROLL + 16000, `after ${turns} turns`);
+    assert.ok(uploads()[0].body.some(byte => byte !== 0));
+    await D.finishDictation();
+    assert.equal(model.rows.get(DICTATION_ID).finished?.count, 1, `after ${turns} turns`);
+    D.endAll('test');
+  }
+});
+
+test('a recorder that stopped is never started over: after a Finish that failed the next goes on after what it stored', async () => {
+  reset();
+  useModel();
+  model.ids = [DICTATION_ID];
+  const { screen, node } = await newDictationTake(2);
+  const serve = respond;
+  respond = (url, init) => (url.endsWith('/finish') ? BUSY_503 : serve(url, init));
+  await D.finishDictation();
+  assert.equal(D.page.recorder.stopped, 'finished');
+  screen.els['#printName'] = element({ value: 'Dr Other Name' });
+  await D.saveName();  // whatever asks for the microphone next
+  await settle(20);
+  const [{ recorder }, row] = [D.page, model.rows.get(DICTATION_ID)];
+  assert.deepEqual([recorder.segmenter.nextIndex, recorder.offset * 2], [2, row.segments.get(1).size]);
+  respond = serve;
+  await takeOn(FakeNode.made.at(-1), 1);
+  await D.finishDictation();
+  assert.deepEqual([FakeNode.made.at(-1) === node, row.state, row.finished?.count], [false, 'transcribing', 2]);
   D.endAll('test');
 });
 
