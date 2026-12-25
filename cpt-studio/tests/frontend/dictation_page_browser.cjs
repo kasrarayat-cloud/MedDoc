@@ -8,7 +8,9 @@
  * dictation_review_driver.cjs, and the trouble a scenario needs (a store that answers 503, a slow Sign) is made here too.
  */
 const path = require('node:path');
-const { base, INPUT, DESK, PHONE, step, browse, textsOf, saidIn, tooWide, hold, fillForm } = require('./dictation_walk_browser.cjs');
+const { PLAYWRIGHT } = require('../../ops/walk.cjs');
+const { base, INPUT, WAIT_MS, ENGINE, DESK, PHONE, step, watch, prepared, browse, textsOf, saidIn, tooWide, hold,
+  fillForm } = require('./dictation_walk_browser.cjs');
 const { ID, signable, letter, crowded } = require('./dictation_review_driver.cjs');
 
 const BUSY = { status: 503, json: { error: 'The server could not do this just now. Try again in a moment.' } };
@@ -57,6 +59,41 @@ async function newTake(tab) {
   await hold(tab, 3000);
 }
 
+// The same person on a phone: its screen, its touch, and the microphone's stream kept where the scenario can take it away.
+async function onPhone(tab, seen) {
+  const here = tab.context();
+  const model = require(PLAYWRIGHT).devices[ENGINE === 'webkit' ? 'iPhone 15' : 'Pixel 7'];
+  const context = await prepared(await here.browser().newContext({ ...model, storageState: await here.storageState() }));
+  await context.addInitScript(() => {
+    window.given = [];
+    const { getUserMedia } = MediaDevices.prototype;
+    MediaDevices.prototype.getUserMedia = async function given(...asked) {
+      const stream = await getUserMedia.apply(this, asked);
+      window.given.push(stream);
+      return stream;
+    };
+  });
+  const phone = await context.newPage();
+  phone.setDefaultTimeout(WAIT_MS);
+  watch(phone, seen);
+  return phone;
+}
+
+// A finger held on the button's own words, which are what lies under it (only Chromium can be told to hold one).
+async function fingerHold(phone, ms) {
+  if (ENGINE !== 'chromium') return hold(phone, ms);
+  await phone.locator('#talk').scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await phone.locator('#talk').boundingBox();
+  const finger = await phone.context().newCDPSession(phone);
+  await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+  await phone.waitForTimeout(ms);
+  return finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+// The boxes an iPhone would zoom into: any under 16 px.
+const smallBoxes = phone => phone.$$eval('input:not([type="checkbox"]), select, textarea', boxes => boxes
+  .filter(box => box.offsetParent && parseFloat(getComputedStyle(box).fontSize) < 16).map(box => box.id));
+
 async function openRecording(tab) {
   await tab.goto(`${base}/dictation/#d/${INPUT.id}`);
   await tab.waitForSelector('#talk:not([disabled])');
@@ -98,6 +135,45 @@ async function afterwards(tab, { site, box, still_open }, act) {
 const closedByItself = tab => tab.waitForSelector('#idleDialog:not([open])', { state: 'attached', timeout: 10000 }).then(() => true, () => false);
 
 const SCENARIOS = {
+  // --- a phone ----------------------------------------------------------------------------------------------------------------
+  // A finger holds the button; the device takes the microphone back while it does; the next take goes on after it, and the
+  // document is read and changed on the same screen
+  async phone(tab, seen) {
+    const phone = await onPhone(tab, seen);
+    await phone.goto(`${base}/dictation/#new`);
+    await phone.waitForSelector('#template');
+    await fillForm(phone);
+    const form = { button: (await phone.innerText('#talk')).trim(), small: await smallBoxes(phone), wide: await tooWide(phone) };
+    // (one screen, never the whole page: Chromium forgets the finger after a picture of that)
+    if (INPUT.shots) await phone.screenshot({ path: path.join(INPUT.shots, 'phone_form.png') });
+    await phone.waitForTimeout(1000);
+    await fingerHold(phone, 3000);
+    await phone.waitForTimeout(800);
+    const clock = await phone.innerText('#clock');
+    const held = fingerHold(phone, 4000);
+    await phone.waitForTimeout(2000);
+    await phone.evaluate(() => {
+      const [track] = window.given[0].getTracks();
+      track.stop();
+      track.dispatchEvent(new Event('ended'));
+    });
+    const said = await saidIn(phone);
+    await held;
+    await phone.waitForFunction(() => window.given.length === 2);
+    await phone.waitForSelector('#talk:not([disabled])');
+    await phone.waitForTimeout(1000);
+    await fingerHold(phone, 2000);
+    await phone.waitForTimeout(800);
+    await Promise.all([phone.waitForResponse(response => response.url().endsWith('/finish') && response.status() === 200), phone.tap('#finishButton')]);
+    await phone.waitForSelector('#listTitle');
+    const review = await standIn(phone, crowded());
+    await phone.tap('.paper .line');
+    await phone.waitForSelector('#edit0');
+    const document = { small: await smallBoxes(phone), wide: await tooWide(phone) };
+    if (INPUT.shots) await phone.screenshot({ path: path.join(INPUT.shots, 'phone_document.png') });
+    return { form, clock, said, document, posts: review.posts.length };
+  },
+
   // --- the document -----------------------------------------------------------------------------------------------------------
   // Sign, then the list and the same document opened again while the Sign is still out
   async sign_still_out(tab) {

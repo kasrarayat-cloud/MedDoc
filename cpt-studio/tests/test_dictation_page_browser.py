@@ -24,6 +24,19 @@ class PageBrowserTests(walk.LiveDictation):
     def scenario(self, name, **given) -> dict:
         return self.drive('dictation_page_browser.cjs', self.user, seconds=240, scenario=name, **given)['result']
 
+    # --- a phone ------------------------------------------------------------------------------------------------------
+    def test_on_a_phone_a_finger_records_a_lost_microphone_is_said_and_the_next_take_goes_on_after_it(self):
+        result = self.scenario('phone')
+        self.assertEqual(result['form'], {'button': 'Hold to talk', 'small': [], 'wide': []})
+        self.assertEqual(result['document'], {'small': [], 'wide': []})
+        self.assertRegex(result['clock'], '^0:0[34] of 15:00$')
+        self.assertEqual(len(result['said']), 1, result['said'])
+        self.assertIn('The microphone stopped', result['said'][0])
+        dictation = dm.Dictation.objects.get()
+        self.assertEqual(dictation.state, dm.Dictation.TRANSCRIBING)
+        seconds = sum(dictation.segments.values_list('size', flat=True)) / 32000
+        self.assertTrue(7 < seconds < 11, f'3 s, 2 s until the microphone went, 2 s after it: {seconds}')
+
     # --- the document -------------------------------------------------------------------------------------------------
     def test_a_document_opened_again_while_its_sign_is_out_says_so_sends_nothing_then_shows_the_signature(self):
         result = self.scenario('sign_still_out')

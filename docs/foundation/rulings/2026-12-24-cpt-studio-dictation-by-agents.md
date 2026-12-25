@@ -116,3 +116,13 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   keeps what it printed. The doctor sees the letterhead above the document they sign, and one that changed since is shown again before
   anything is signed. The signed text, which is the text that is coded, holds none of it. "Copy text" puts a signed document's text on the
   clipboard exactly as it was signed; it is asked for at the press and recorded as a read, like the document's files.
+
+**Added 2026-12-25, with the pull request that opens Dictation to phones and to every current browser.**
+
+- *DA-20. A doctor dictates in any current browser, on a phone or a tablet too.* It replaces the design's V1-D-16, desktop Chrome and Edge
+  alone, which the page said and nothing held anyone to. The whole way, from the first press to the signed file, is walked in Chromium, in
+  Firefox and in WebKit, the engine of Safari, and the recording with a finger on a phone's screen. What no trial on this server shows is
+  said where it is announced: a real phone's call or lock in mid-sentence, and an iPhone's own microphone and passkey sheet. A microphone
+  that goes while the doctor speaks ends the take where it was. What was said is kept and sent, the page says it at once and asks for the
+  microphone again; one that is gone again within seconds, or that the browser does not give, waits for the doctor's press. A press on a
+  muted microphone records nothing and says why. Nobody dictates into nothing.

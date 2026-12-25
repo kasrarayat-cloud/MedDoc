@@ -1,10 +1,10 @@
 'use strict';
 // QuillMD Dictation Studio: the recorder on the audio thread (SPEC 3.2 "Capture"; revision 5's V1-D-24).
 //
-// The microphone's samples arrive at the device's own rate (44.1 or 48 kHz). Resampler turns them into one continuous
-// stream of 16 kHz mono signed 16-bit samples: a windowed-sinc low-pass at 0.9 of the output's Nyquist, evaluated at each
-// output sample's exact position, its taps normalised so silence stays silence. TakeRecorder then keeps only what push to
-// talk keeps:
+// The microphone's samples arrive at the device's own rate (44.1 or 48 kHz; 16 or 24 from many a Bluetooth headset).
+// Resampler turns them into one continuous stream of 16 kHz mono signed 16-bit samples: a windowed-sinc low-pass at 0.9 of
+// the output's Nyquist, evaluated at each output sample's exact position, its taps normalised so silence stays silence.
+// TakeRecorder then keeps only what push to talk keeps:
 // - while the button is up, the last DICTATION_PREROLL_MS of audio in a memory ring, and nothing else;
 // - a press starts a take with that ring as its pre-roll; a release ends the take DICTATION_POSTROLL_MS later; a press
 //   inside that post-roll continues the same take and sends nothing;

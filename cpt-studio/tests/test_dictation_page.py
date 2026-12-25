@@ -1,4 +1,4 @@
-"""Dictation Studio's page, GET /dictation/ (DS-28; revision 5's V1-D-3, V1-D-16; the build plan's D-DB-7).
+"""Dictation Studio's page, GET /dictation/ (DS-28; revision 5's V1-D-3; the build plan's D-DB-7).
 
 - behind the gate (dictation.access.dictation_view, outermost), the page answers only a doctor who may dictate in a
   practice that is on; a viewer, an automated agent, another practice, a practice that is off, the switch off and a

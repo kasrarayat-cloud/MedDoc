@@ -60,7 +60,6 @@ const INSURANCE_CHOICES = [['medicare', 'Medicare'], ['medicaid', 'Medicaid'], [
 const TYPED_CHARS = 200;
 
 const PRESS_TEXT = 'Press, then speak; let go after your last word. It also records a moment before you press and after you let go.';
-const BROWSER_TEXT = 'Dictation Studio works in desktop Chrome and Edge only.';
 const SYNTHETIC_TEXT = 'This dictation is synthetic. It contains no real patient information.';
 // the type picker's first choice on the Dictate screen; never a type's id (each of those holds a dot)
 const AUTO = 'auto';
@@ -89,8 +88,12 @@ const DISCARD_COVERED_TEXT = 'The sign-out warning cancelled your Discard, so no
 // a click this soon after the warning closed - a double click's second press, or one aimed at the warning as it closed by
 // itself - acts on nothing it now lands on (onClick)
 const CLICK_THROUGH_MS = 700;
-const CANNOT_RECORD_TEXT = 'This browser cannot record here. Use desktop Chrome or Edge.';
+// a microphone lost this soon after it was given is not asked for again by itself: the doctor presses for it
+const MIC_BRIEF_MS = 3000;
+const CANNOT_RECORD_TEXT = 'This browser cannot record here. Use a current Chrome, Edge, Firefox or Safari.';
 const MIC_REFUSED_TEXT = 'The microphone could not be used. Allow it for this site in the browser, then try again.';
+const MIC_LOST_TEXT = 'The microphone stopped: unplugged, muted or taken by a call. What you said before that is kept. Say your last sentence again.';
+const MIC_MUTED_TEXT = 'Your microphone is muted. Turn it on, then press again.';
 const OFFLINE_TEXT = 'The server could not be reached. Check the connection and try again.';
 const OUTDATED_TEXT = 'Dictation Studio was updated. Reload this page to continue.';
 const SIGNED_OUT_TEXT = 'Your session has ended. Sign in again.';
@@ -912,6 +915,8 @@ class Recorder {
     this.wiped = false;
     this.ended = false;
     this.behind = false;  // FAIL-2: a segment could not be sent, or a second one was sealed before the first was stored
+    this.lost = false;  // the device took the microphone back: unplugged, muted, a call
+    this.brief = false;  // ... as soon as it was given (MIC_BRIEF_MS)
   }
 
   get offset() {
@@ -969,11 +974,30 @@ class Recorder {
     this.sink = sink;
     if (context.state === 'suspended' && typeof context.resume === 'function') await context.resume();
     this.armed = true;
+    this.watch(context);
     // a dictation that already holds audio waits for a full ring before its first press, so a short pre-roll there is
     // always a seam (storedTakes)
     this.ready = this.segmenter.offset === 0;
     this.onChange();
     return true;
+  }
+
+  // The microphone gone while this recorder listens is noticed at once: nobody dictates into nothing.
+  watch(context) {
+    const since = env.now();
+    const lost = () => {
+      if (this.context !== context || this.lost || this.stopped) return;  // its own end is no loss
+      this.lost = true;
+      this.brief = env.now() - since < MIC_BRIEF_MS;
+      this.onChange();
+    };
+    for (const track of this.tracks) for (const type of ['ended', 'mute']) track.addEventListener?.(type, lost);
+    context.addEventListener?.('statechange', () => { if (context.state !== 'running') lost(); });
+    if (this.tracks.some(track => track.readyState === 'ended')) lost();
+  }
+
+  get muted() {
+    return this.tracks.some(track => track.muted === true);
   }
 
   receive(message) {
@@ -1213,10 +1237,15 @@ class Player {
     this.wiped = false;
   }
 
+  // The sound is made and started in the press itself: Safari starts none later. A load that failed is tried again at the next.
   load() {
+    const Context = env.AudioContext();
+    if (!this.context && !this.wiped && this.parts && typeof Context === 'function') this.context = new Context();
+    if (this.context && !['running', 'closed'].includes(this.context.state)) this.context.resume?.()?.catch?.(() => {});
     if (this.loading) return this.loading;
     this.loading = (async () => {
       if (!this.parts) throw new ApiError('The recording cannot be played.');
+      if (!this.context) throw new ApiError(CANNOT_RECORD_TEXT);
       const pieces = [];
       try {
         for (let part = 0; part < this.parts; part++) pieces.push(await apiBytes(`${API}/${this.dictationId}/audio?part=${part}`));
@@ -1228,9 +1257,6 @@ class Player {
           joined.set(piece, at);
           at += piece.length;
         }
-        const Context = env.AudioContext();
-        if (typeof Context !== 'function') throw new ApiError(CANNOT_RECORD_TEXT);
-        this.context = new Context();
         const copy = joined.buffer.slice(0);
         joined.fill(0);
         this.buffer = await this.context.decodeAudioData(copy);
@@ -1240,6 +1266,7 @@ class Player {
         for (const piece of pieces) piece.fill(0);
       }
     })();
+    this.loading.catch(() => { this.loading = null; });
     return this.loading;
   }
 
@@ -1487,11 +1514,11 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     + `<label class="check"><input type="checkbox" id="attest"> ${escapeHtml(SYNTHETIC_TEXT)}</label>`;
   return `<section class="screen dictate" aria-labelledby="dictateTitle">${head}${signed}${form}`
     + `<div id="cues" class="cues">${cuesView(typeOf(shell, resume ? text(resume.template?.id) : chosen))}</div>`
-    + '<div class="talk-row"><button type="button" id="talk" class="talk" aria-pressed="false" disabled>Hold to talk, or hold Space</button>'
+    + '<div class="talk-row"><button type="button" id="talk" class="talk" aria-pressed="false" disabled>Hold to talk<span class="keys">, or hold Space</span></button>'
     + '<span id="clock" class="clock" aria-live="off">0:00 of 15:00</span></div>'
     + `<p class="press-line">${escapeHtml(PRESS_TEXT)}</p>`
-    + `<p class="browser-line">${escapeHtml(BROWSER_TEXT)}</p>`
     + '<p class="form-error" id="dictateError" role="alert" hidden></p>'
+    + '<button type="button" class="button" data-action="mic" id="micButton" hidden>Try the microphone again</button>'
     + `<div class="actions">${discardOrBack(resume || shell)}`
     + '<button type="button" class="button primary" data-action="finish" id="finishButton" disabled>Finish</button></div></section>';
 }
@@ -1627,7 +1654,7 @@ const NOT_SET_UP_TEXT = 'Your browser did not finish, so no passkey was set up. 
 const UNANSWERED_TEXT = 'The server did not answer. If your new passkey is in the list, it is set up. If not, set it up again.';
 const NOT_USED_TEXT = 'Your passkey was not used, so nothing was signed. Press Sign to try again. If this computer has none of your passkeys, open “Your passkeys” below.';
 const HAS_ONE_TEXT = 'This device already holds a passkey of yours.';
-const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in desktop Chrome or Edge.';
+const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in a current Chrome, Edge, Firefox or Safari.';
 const DEVICE_CHARS = 60;
 const PRACTICE_BOXES = [['address', 'Address (at most three lines)'], ['phone', 'Phone'], ['fax', 'Fax']];
 const PRACTICE_TEXT = 'The address, the phone and the fax print under your practice\'s name on every document signed '
@@ -2156,7 +2183,7 @@ const page = {
 
 function newForm(detail = null, first = null) {
   return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', first,
-    starting: null, startBody: null, discarded: false, recorders: new Set() };
+    starting: null, startBody: null, discarded: false, noMic: false, recorders: new Set() };
 }
 
 function readShell(dataset) {
@@ -2640,7 +2667,13 @@ function recorderChanged(recorder) {
   setTalk(recorder.armed && recorder.ready && !recorder.stopped && !recorder.behind);
   drawClock(recorder);
   if (recorder.failed) showError('dictateError', recorder.failed.message);
-  else if (recorder.behind) {
+  else if (recorder.lost) {
+    // what was said before is kept and sent; the pause's end asks for the microphone again
+    showError('dictateError', MIC_LOST_TEXT);
+    announce(MIC_LOST_TEXT);
+    if (recorder.form) recorder.form.noMic = recorder.brief;
+    if (!recorder.pausing && !recorder.ended) pauseRecording('lost');
+  } else if (recorder.behind) {
     // a segment could not be sent (or the connection cannot keep up): the recording stops now and what was recorded
     // is sent when the connection is back; the doctor is told, and the page asks before it is left (FAIL-2)
     recorder.told = true;
@@ -2698,6 +2731,10 @@ async function maybeArm() {
   // a Finish in flight arms nothing either (DR2AP-1: a take recorded then was refused as the dictation finished)
   if (!form || form.discarded || form.refused || form.finishing || finishingOf(form) || refusalOf(form)) return;
   if (page.recorder && (page.recorder.armed || page.recorder.arming)) return;
+  if (form.noMic) {
+    micRefused(MIC_LOST_TEXT);
+    return;
+  }
   if (pauseInFlight(form)) return;  // its pause arms the next one when it has sent
   const detail = page.dictation;
   const resumed = resumeOf(form.dictationId);
@@ -2717,10 +2754,10 @@ async function maybeArm() {
   page.recorder = recorder;
   recorder.arming = true;
   try {
-    await recorder.arm();
+    if (await recorder.arm() && page.form === form) micRefused('');
   } catch (error) {
     if (page.recorder === recorder) page.recorder = null;
-    if (page.form === form) showError('dictateError', error.message);
+    if (page.form === form) micRefused(error.message);
   } finally {
     recorder.arming = false;
   }
@@ -2733,6 +2770,19 @@ async function maybeArm() {
     if (page.recorder === recorder) quietRecorder('left-screen');
     else if (!recorder.pausing) recorder.end('left-screen');
   }
+}
+
+// The microphone not given: said, with a button that asks for it again; both gone once it is.
+function micRefused(words) {
+  const [again, box] = [$('#micButton'), $('#dictateError')];
+  if (words) showError('dictateError', words);
+  else if (box && again && !again.hidden) box.hidden = true;
+  if (again) again.hidden = !words;
+}
+
+function micAgain() {
+  if (page.form) page.form.noMic = false;
+  maybeArm();
 }
 
 function typedValues() {
@@ -2942,6 +2992,11 @@ function talkDown() {
     return;
   }
   if (!recorder.dictationId && !page.form.dictationId && !page.dictation && !startable()) return;
+  if (recorder.muted) {
+    showError('dictateError', MIC_MUTED_TEXT);
+    announce(MIC_MUTED_TEXT);
+    return;
+  }
   if (!recorder.press()) return;
   $('#talk')?.setAttribute('aria-pressed', 'true');
   announce('Recording');
@@ -4046,6 +4101,7 @@ function onClick(event) {
   else if (action === 'save-practice') savePractice();
   else if (action === 'copy-text' && (event.detail || 0) < 2) copyText();  // a double click is one read, recorded once
   else if (action === 'finish') finishDictation();
+  else if (action === 'mic') micAgain();
   else if (action === 'discard') askDiscard();
   else if (action === 'discard-go') {
     if ((event.detail || 0) < 2) discardGo();  // the second click of a double click on Discard may land on this one
@@ -4179,7 +4235,14 @@ function wire(doc) {
   doc.addEventListener('keydown', onKeyDown);
   doc.addEventListener('keyup', onKeyUp);
   doc.addEventListener('visibilitychange', onVisibility);
-  doc.addEventListener('pointerdown', event => { if (event.target?.id === 'talk') { event.target.setPointerCapture?.(event.pointerId); talkDown(); } });
+  doc.addEventListener('pointerdown', event => {
+    const talk = event.target?.closest?.('#talk');  // its words are pressed as it is
+    if (!talk) return;
+    talk.setPointerCapture?.(event.pointerId);
+    talkDown();
+  });
+  // a finger held on it marks no text and opens no menu
+  doc.addEventListener('touchstart', event => { if (event.target?.closest?.('#talk')) event.preventDefault(); }, { passive: false });
   // a release anywhere ends a held take: the talk button may have been redrawn away under the pointer (PAGE-3)
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) doc.addEventListener(type, () => talkUp());
   env.listen('blur', talkUp);
@@ -4205,7 +4268,7 @@ function boot() {
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     CLIENT_HEADER, CLIENT_VERSION, POLL_HEADER, ACTIVITY_URL, ACTIVITY_EVERY_MS, ACTIVITY_INPUTS, SESSION_CHANNEL,
-    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, BROWSER_TEXT,
+    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, MIC_LOST_TEXT, MIC_MUTED_TEXT,
     SYNTHETIC_TEXT, CAP_TEXT, env, idle, page, escapeHtml, pageSession, armFromPage, shareSession,
     receiveSession, openSessionChannel, adoptDeadline, applySessionAnswer, sendActivity, checkSession, noteInput, holdPings,
     scheduleIdle, showIdleWarning, hideIdleWarning, leaveSignedOut, sessionEnded, signOutIdle, goToLogin, goToAccount,
