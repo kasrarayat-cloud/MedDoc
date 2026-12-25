@@ -533,13 +533,18 @@ class AnAnswerForTheRecordTests(CodedAgainCase):
         house.Membership.objects.filter(pk=self.membership.pk).update(role=house.Membership.VIEWER)
         self.assertIsNone(self.own(document))
 
-    def test_a_document_no_dictation_made_is_asked_nothing_more(self):
+    def test_any_other_document_is_asked_nothing_more(self):
+        """Neither for its note nor for the addenda it was coded with: an upload and a paste with a question, and a
+        dictated note with neither."""
+        documents = [coded(self.membership)[0]]
         for made in (f.paste, f.upload):
-            encounter = f.encounter(self.practice, self.user)
-            made(encounter, self.user)
-            r.write_round(encounter, codes=[], questions=[QUESTION])
-            with mock.patch.object(customer, 'signed_note', side_effect=AssertionError('asked')):
-                self.assertIsNone(self.own(encounter))
+            documents.append(f.encounter(self.practice, self.user))
+            made(documents[-1], self.user)
+            r.write_round(documents[-1], codes=[], questions=[QUESTION])
+        for document in documents:
+            with mock.patch.multiple(customer, signed_note=mock.DEFAULT, addenda_coded=mock.DEFAULT) as asked:
+                self.assertIsNone(self.own(document))
+            self.assertEqual([name for name, one in asked.items() if one.called], [])
 
 
 class SaidInTheReportTests(SimpleTestCase):
