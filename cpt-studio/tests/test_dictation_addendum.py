@@ -8,6 +8,7 @@ import copy
 import hashlib
 import json
 import uuid
+from datetime import datetime, timezone
 from unittest import mock
 
 from django.db import connection
@@ -417,7 +418,8 @@ class SignedAddendumTests(AddendumCase):
 class WhereTheyNameEachOtherTests(AddendumCase):
     def setUp(self):
         super().setUp()
-        self.colleague = ds.doctor_client(ds.viewer(self.practice)[0])
+        self.member = ds.viewer(self.practice)[0]
+        self.colleague = ds.doctor_client(self.member)
 
     def test_in_dictation_studio(self):
         first = self.signed()
@@ -428,7 +430,9 @@ class WhereTheyNameEachOtherTests(AddendumCase):
                     'fields': [{key: field[key] for key in ('name', 'label', 'value', 'shown')}
                                for field in self.review(dictation)['fields']], 'addenda': []}
         self.assertEqual({field['name']: field['value'] for field in document['fields']}, ds.TYPED)
-        self.assertEqual((self.detail(first)['document'], self.detail(dictation)['document']), (document,) * 2)
+        begun = [{'id': str(dictation.pk), 'begun': printzone.stamp(dictation.created_at)}]
+        self.assertEqual((self.detail(first)['document'], self.detail(dictation)['document']),
+                         ({**document, 'begun': begun}, document))
         self.assertIsNone(self.detail(self.in_review())['document'], 'nothing is added to one that is not signed')
 
         def rows():
@@ -441,6 +445,43 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         self.assertEqual(rows()[str(first.pk)][1:], (None, addenda))
         for one in (first, *signed):
             self.assertEqual(self.detail(one)['document'], {**document, 'addenda': addenda})
+
+    def test_the_page_of_a_signed_document_names_the_addenda_begun_and_not_signed(self):
+        """Until each is signed or discarded, on the page of the document and of a signed addendum alike, by no
+        statement more - and to nobody but their doctor."""
+        first, other = self.signed(), self.signed()
+
+        def begun(one):
+            with CaptureQueriesContext(connection) as asked:
+                document = self.detail(one)['document']
+            self.assertEqual(sum('"adds_to_id" = ' in item['sql'] for item in asked.captured_queries), 1,
+                             'one read finds those signed and those begun')
+            return [row['id'] for row in document.get('begun', ())], len(asked)
+        self.detail(first)  # the first read is recorded, the ones after it within the minute are not
+        nothing, asked = begun(first)
+        self.assertEqual((nothing, 'begun' in self.detail(first)['document']), ([], False))
+        reviewed, recording = self.addendum(first), self.started(first)
+        for one, minute in ((reviewed, 0), (recording, 30)):  # one evening's in the practice, told apart by their times
+            Dictation.objects.filter(pk=one.pk).update(created_at=datetime(2027, 1, 15, 7, minute, tzinfo=timezone.utc))
+        self.assertEqual(self.detail(first)['document']['begun'], [
+            {'id': str(reviewed.pk), 'begun': '14 Jan 2027, 11:00 PM PST'},
+            {'id': str(recording.pk), 'begun': '14 Jan 2027, 11:30 PM PST'}])
+        self.assertEqual(begun(first), ([str(reviewed.pk), str(recording.pk)], asked))
+        self.assertNotIn('begun', self.detail(reviewed)['document'], 'its own page offers no other')
+        self.assertEqual((self.detail(first)['document']['addenda'], begun(other)[0]), ([], []))
+        self.signed(reviewed)
+        for one in (first, reviewed):
+            self.assertEqual(begun(one)[0], [str(recording.pk)])
+        # nobody else is told: neither the list of the practice's signed documents nor the coded document's page
+        encounter = dm.DictationLink.objects.get(dictation=first).revision.encounter_id
+        for address in ('/signed/', f'/api/encounters/{encounter}', '/api/encounters'):
+            self.assertNotIn(str(recording.pk), self.colleague.get(address).content.decode(), address)
+        Dictation.objects.filter(pk=recording.pk).update(author=self.member)  # as no act of the app leaves one
+        self.assertNotIn('begun', self.detail(first)['document'], 'and one of somebody else is not named here')
+        Dictation.objects.filter(pk=recording.pk).update(author=self.user)
+        self.assertEqual(self.client.post(f'/api/dictations/{recording.pk}/discard', '{}',
+                                          content_type='application/json').status_code, 200)
+        self.assertNotIn('begun', self.detail(first)['document'])
 
     def test_every_answer_that_names_one_is_the_contracts(self):
         """ops/verification/dictation-contract.json, and customer-contract.json for the coded document's page."""
@@ -506,8 +547,11 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         self.assertEqual(addenda(), [None, None], 'not signed: nobody else is told of it')
         self.assertEqual(self.colleague.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
         self.signed(dictation)
-        named = [{'id': str(dictation.pk), 'signed': printzone.day(dictation.signed_at)}]
+        named = [{'id': str(dictation.pk), 'signed': printzone.stamp(dictation.signed_at)}]
         self.assertEqual(addenda(), [named, None])
+        rows = self.colleague.get('/api/encounters').json()['encounters']  # and their rows in the lists say the same
+        self.assertEqual({row['id']: row.get('addendum_signed') for row in rows}, {
+            str(first.link.revision.encounter_id): named[0]['signed'], str(other.link.revision.encounter_id): None})
         with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
             self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': None}], None])
         row = dm.NoteFile.objects.get(signature__dictation=dictation, fmt='pdf')

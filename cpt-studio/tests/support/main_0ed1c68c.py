@@ -19,6 +19,7 @@ studio.customer as it runs too, for its display filter and a list's stored state
 from __future__ import annotations
 
 import hashlib
+import importlib
 import sys
 import types
 from pathlib import Path
@@ -33,6 +34,9 @@ BLOBS = {'customer': '61368f389c52578f0400123967b237ac2cded476',
          'quotecheck': 'e65a4e9399c09cfba570b421dbf731ba10dced4c',
          'fable_quotecheck': 'cd78daaa1f5dc5cb4b9d3da1ccd60ab3f2d7e009'}
 READERS = ('exports', 'physician_report', 'physician_xlsx', 'record_bundle')
+# what a reader asks of the oracle's customer that main 0ed1c68c's had no name for yet, answered by today's: the signed
+# addenda to a dictated note (ruling DA-18), which no document of these comparisons has
+LATER = {'customer': ('ADDED_TO', 'signed_addenda', 'addenda')}
 _FABLE = ('from .fable import quotecheck as fable_quotecheck\n', ('fable_quotecheck',), '')
 # each module's import lines naming another of the eight: (that line, the names of the eight it binds, the line without
 # them, answered by today's package)
@@ -90,5 +94,9 @@ def module(name: str) -> types.ModuleType:
         loaded.__dict__.update({oracle: module(oracle) for oracle in names})
     sys.modules[module_name] = loaded  # a dataclass or a named tuple reads its module's namespace through sys.modules
     exec(compile(text, f'main-0ed1c68c {package}.{own}', 'exec'), loaded.__dict__)  # noqa: S102 - the oracle
+    for later in LATER.get(name, ()):
+        if hasattr(loaded, later):
+            raise AssertionError(f'main 0ed1c68c\'s {name} has {later} itself')
+        setattr(loaded, later, getattr(importlib.import_module(f'{package}.{own}'), later))
     _LOADED[name] = loaded
     return loaded

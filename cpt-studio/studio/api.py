@@ -1,4 +1,4 @@
-"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-27). Session auth; CSRF enforced on every POST by
+"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-28). Session auth; CSRF enforced on every POST by
 the middleware; every response no-store (access.SecurityHeadersMiddleware).
 
 Every handler resolves the caller's ACTIVE membership first and scopes every row through it, so another workspace's
@@ -8,11 +8,11 @@ the member reads is one of this module's own sentences (api_view: never an excep
 record - runs, models, usage, hashes, the coding review's whole answers - is a platform operator's, under /ops/.
 
     GET  /api/session                               customer.session_json
-    GET  /api/encounters[?list=documents|queue|recent|finished][&state=<state>][&sort=<sort>][&before=<cursor>]
+    GET  /api/encounters[?list=documents|queue|recent|finished|addenda][&state=<state>][&sort=<sort>][&before=<cursor>]
                                                     customer.list_page: one page of a list (release 2, R2-19), with the
                                                     next page's cursor and, on a first page, the list's total; release
                                                     4 (lane SV, CONTRACT J7): the finished list, and the documents
-                                                    list's state filter and sort
+                                                    list's state filter and sort; ruling DA-18: the addenda list
     POST /api/encounters/search                     {text, before}: customer.search_page, one page of the practice's
                                                     documents whose row holds the words (R2-20)
     POST /api/encounters                            an upload or a paste (multipart); starts coding round 1 - or, with
@@ -302,6 +302,8 @@ def session(request):
 # when unknown, empty, given twice or given with another list; recorded as the fixed words they are (filters.state,
 # filters.sort), and only when asked, so a page asked as release 3 asks it is recorded as release 3 records it. A later
 # page by title or date reads its cursor's row first (customer.sorted_position), before the member's limit is counted.
+# Ruling DA-18: list=addenda (documents added to of late: customer.addenda_since) is asked and recorded as list=finished
+# is, and has no later page, as the recent five have none.
 
 LIST_UNKNOWN = 'That list is not available.'
 LIST_CURSOR_UNREADABLE = 'That part of the list could not be read. Open the list again.'
@@ -316,10 +318,10 @@ def _cursor_read(raw):
 def _list_asked(request):
     """(the list a GET /api/encounters asks for, its cursor or None, its state filter or None, its sort or None);
     ApiError 400 for anything else - a list not served, a parameter given twice, a cursor that is no cursor of this
-    API, or a cursor on the recent five. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.FILTER_STATES) and
-    ``sort`` (one of customer.LIST_SORTS) are the documents list's alone - an unknown or empty one, or either on another
-    list, answers LIST_UNKNOWN - and a sorted list's cursor is one its sort writes (customer.read_sorted_cursor's form:
-    the row it names is read by the view, sorted_position)."""
+    API, or a cursor on a list of one page. Release 4 (lane SV; CONTRACT J7): ``state`` (one of customer.FILTER_STATES)
+    and ``sort`` (one of customer.LIST_SORTS) are the documents list's alone - an unknown or empty one, or either on
+    another list, answers LIST_UNKNOWN - and a sorted list's cursor is one its sort writes
+    (customer.read_sorted_cursor's form: the row it names is read by the view, sorted_position)."""
     names, cursors = request.GET.getlist('list'), request.GET.getlist('before')
     states, sorts = request.GET.getlist('state'), request.GET.getlist('sort')
     if len(names) > 1 or (names and names[0] not in customer.LIST_NAMES):
@@ -331,7 +333,7 @@ def _list_asked(request):
     state, sort = (states[0] if states else None), (sorts[0] if sorts else None)
     if not cursors:
         return which, None, state, sort
-    if len(cursors) > 1 or which == customer.LIST_RECENT:
+    if len(cursors) > 1 or which in customer.LISTS_OF_ONE_PAGE:
         raise ApiError(400, LIST_CURSOR_UNREADABLE)
     if (sort or customer.DEFAULT_SORT) == customer.DEFAULT_SORT:
         readable = _cursor_read(cursors[0]) is not None
@@ -386,11 +388,11 @@ def encounters(request):
                 raise ApiError(400, LIST_CURSOR_UNREADABLE)
         if before is not None:
             _later_page_counted(request, membership)
-        # release 4 (lane SV; CONTRACT J7): the finished list is bounded by the member's previous sign-in
+        # release 4 (lane SV; CONTRACT J7): the finished list's bound - and the addenda's, where it is the earlier one
         since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request))
-                 if which == customer.LIST_FINISHED else None)
+                 if which in customer.LISTS_SINCE else None)
         as_of = timezone.now()
-        page = customer.list_page(membership, which, before, since=since, state=state,
+        page = customer.list_page(membership, which, before, since=since, now=as_of, state=state,
                                   sort=sort or customer.DEFAULT_SORT, position=position)
         shown = [row['id'] for row in page['encounters']]
         filters = {'list': which, 'before': before}

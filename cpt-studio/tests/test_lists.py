@@ -9,7 +9,7 @@ import json
 import uuid
 from datetime import timedelta
 
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -658,7 +658,8 @@ AWKWARD_INSURANCE = ['medicare', 'medicaid', 'commercial', 'unknown', None, 'MED
 
 def awkward_practice(ws, by, count, seed=20261126):
     """``count`` live documents of every awkward shape (and a few tombstones), made one after another; one pasted text in
-    two is a note signed in Dictation, with its round and its link, as the hand-over writes them."""
+    two is a note signed in Dictation, with its round and its link, as the hand-over writes them, and one such note in
+    two has a signed addendum."""
     from dictation import models as dictation_models
     from tests import dictation_support
     chance, pastes = random.Random(seed), 0
@@ -682,8 +683,9 @@ def awkward_practice(ws, by, count, seed=20261126):
             coding_round(enc, rev, chance.choice(states))
         if dictated:
             signed = dictation_support.dictation(membership_of(by), state=dictation_models.Dictation.SIGNED)
-            dictation_models.DictationLink.objects.create(dictation=signed, signature=signed.signature, revision=rev,
-                                                          text_sha256=signed.signature.text_sha256)
+            dictation_support.handed_over(signed, rev)
+            if pastes % 4 == 0:
+                dictation_support.addendum_to(signed, timezone.now())
         if index % 21 == 20:
             models.Encounter.objects.filter(pk=enc.pk).update(destroyed_at=timezone.now(), state='destroyed')
 
@@ -832,6 +834,7 @@ class SearchPropertyTests(SearchCase):
         awkward_practice(self.ws, self.reviewer, 300)
         rows, _pages = self.walk()
         self.assertEqual(len(rows), 300)
+        self.assertGreater(sum('addendum_signed' in row for row in rows), 10)  # said on the row, never in its text
         chance = random.Random(1450)
         page_texts = node_rows(rows, [])['texts']
         for kind, words in (('dictated', 'Dictated note'), ('paste', 'Pasted text'), ('upload', 'Uploaded file')):
@@ -1458,6 +1461,32 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                         for table in ('studio_codinground', 'studio_sourcefile') + (() if keyed else ('studio_encounter',)):
                             self.assertNotIn(f'Seq Scan on {table}', plan, plan[:2000])
 
+    def test_the_addenda_of_18000_dictated_documents_are_listed_with_statistics_or_without(self):
+        """Ruling DA-18, the list of the newest addenda. A database restored from a dump has no statistics until its first
+        ANALYZE, and PostgreSQL cannot tell there how few of a practice's documents were added to: asked for those, it
+        looked for the addenda of every document in turn, for ten seconds and more. One in five has one here; a statement
+        still at it after three is stopped, and in either state the whole page takes far under one."""
+        tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision',
+                  'dictation_dictation', 'dictation_dictationlink')
+        with connection.cursor() as cursor:
+            for table in tables:
+                cursor.execute(f'ALTER TABLE {table} SET (autovacuum_enabled = false)')
+        self.addCleanup(self.autovacuum_back, tables)
+        self.fresh_files(tables)
+        ws, now = f.workspace('Synthetic dictating practice of 18,000'), timezone.now()
+        user = f.member(ws)
+        bulk_notes(bulk_practice(ws, user, 18000, queue_every=1), user, now - timedelta(hours=1), every=5)
+        membership = membership_of(user)
+        for state in ('no statistics', 'after ANALYZE'):
+            with self.subTest(state=state), transaction.atomic(), connection.cursor() as cursor:
+                if state == 'after ANALYZE':
+                    cursor.execute(f'ANALYZE {", ".join(tables)}')
+                else:  # those an ANALYZE of a test before this one left
+                    cursor.execute('DELETE FROM pg_statistic WHERE starelid = ANY(%s::regclass[])', [list(tables)])
+                cursor.execute("SET LOCAL statement_timeout = '3s'")
+                page = customer.list_page(membership, 'addenda', since=now - timedelta(days=365))
+                self.assertEqual((page['total'], len(page['encounters'])), (3600, 50))
+
 
 class SearchOutdatedPageTests(SearchCase):
     def test_release_1s_page_is_told_to_reload_on_the_search_before_any_read(self):
@@ -1640,6 +1669,225 @@ class FinishedListTests(ListCase):
     def test_the_finished_list_takes_no_state_and_no_sort(self):
         before = Record.objects.count()
         for query in ('list=finished&state=ready', 'list=finished&sort=title', 'list=finished&sort=-uploaded'):
+            with self.subTest(query=query):
+                answer = self.member.get(f'{LIST}?{query}')
+                self.assertEqual((answer.status_code, answer.json()),
+                                 (400, {'error': 'That list is not available.', 'details': {}}))
+        self.assertEqual(Record.objects.count(), before)
+
+
+# --- an addendum signed to a dictated note (ruling DA-18): its document's row, and the list of the newest ---------------
+
+from datetime import datetime, timezone as dt_timezone  # noqa: E402 - this section's own imports
+
+from dictation import models as dm  # noqa: E402
+from tests import dictation_support  # noqa: E402
+from tests.dictation_support import addendum_to  # noqa: E402
+from tests.support import rounds  # noqa: E402
+
+
+def dictated_note(ws, by, title='Synthetic dictated note', *, made=None):
+    """(the document of ``ws`` made of a note ``by`` signed in Dictation, that dictation): with its round and its link, as
+    the hand-over writes them; the document made at ``made`` (default: now)."""
+    enc = f.encounter(ws, by, title=title)
+    rev = revision(enc, by, 'paste')
+    coding_round(enc, rev, 'ready')
+    if made is not None:
+        models.Encounter.objects.filter(pk=enc.pk).update(created_at=made)
+    signed = dictation_support.dictation(membership_of(by), state=dm.Dictation.SIGNED)
+    dictation_support.handed_over(signed, rev)
+    return enc, signed
+
+
+def bulk_notes(encounters, by, signed_at, *, every):
+    """Each of ``encounters`` (bulk_practice's, with a round) made of a note ``by`` signed in Dictation, and an addendum to
+    one note in ``every`` signed at ``signed_at``: the rows the lists read, for the statement counts and the plans."""
+    one = dictation_support.dictation(membership_of(by), state=dm.Dictation.SIGNED)  # its draft and its name serve all
+    marks = {'text_sha256': '0' * 64, 'shown_sha256': '0' * 64, 'signed_by': by, 'signed_at': signed_at}
+
+    def noted(**more):
+        return dm.Dictation(workspace_id=one.workspace_id, author=by, attested_by=by, client_key=uuid.uuid4(),
+                            attested_at=signed_at, template_id=one.template_id, template_version=one.template_version,
+                            template_sha256=one.template_sha256, state=dm.Dictation.SIGNED, signed_at=signed_at, **more)
+    notes = dm.Dictation.objects.bulk_create([noted() for _ in encounters], batch_size=2000)
+    signatures = dm.NoteSignature.objects.bulk_create(
+        [dm.NoteSignature(dictation=note, draft=one.signature.draft, print_name=one.signature.print_name, **marks)
+         for note in notes], batch_size=2000)
+    dm.DictationLink.objects.bulk_create(
+        [dm.DictationLink(dictation=note, signature=signature, revision_id=enc.current_revision_id, text_sha256='0' * 64)
+         for enc, note, signature in zip(encounters, notes, signatures)], batch_size=2000)
+    dm.Dictation.objects.bulk_create([noted(adds_to=note) for note in notes[::every]], batch_size=2000)
+
+
+class AddendumRowTests(ListCase):
+    """The row of a document made of a dictated note to which an addendum was signed carries when the newest one was
+    signed (addendum_signed), in every list and in the search, by one read for the page's dictated documents. No other row
+    carries the key, and a page with no dictated document asks what it asked."""
+    FIRST, LATER = (datetime(2027, 1, day, 7, 0, tzinfo=dt_timezone.utc) for day in (15, 17))  # the evening before, there
+
+    def test_a_row_says_when_the_newest_addendum_to_its_note_was_signed(self):
+        once, first = dictated_note(self.ws, self.reviewer, 'Synthetic note added to once')
+        addendum_to(first, self.FIRST)
+        twice, second = dictated_note(self.ws, self.reviewer, 'Synthetic note added to twice')
+        addendum_to(second, self.LATER)
+        addendum_to(second, self.FIRST)
+        _begun, third = dictated_note(self.ws, self.reviewer, 'Synthetic note with one begun')
+        addendum_to(third)  # not signed: nobody but its doctor is told of it
+        dictated_note(self.ws, self.reviewer)
+        revision(f.encounter(self.ws, self.reviewer, title='Synthetic pasted note'), self.reviewer, 'paste')
+        said = {str(once.pk): '14 Jan 2027, 11:00 PM PST', str(twice.pk): '16 Jan 2027, 11:00 PM PST'}
+        customers = rounds.scan_customer()
+
+        def marked(page):
+            return {row['id']: row['addendum_signed'] for row in page['encounters'] if 'addendum_signed' in row}
+        pages = {which: self.page(which) for which in ('documents', 'queue', 'recent')}
+        pages['search'] = self.member.post(SEARCH, data=json.dumps({'text': 'note', 'before': None}),
+                                           content_type='application/json').json()
+        for name, page in pages.items():
+            with self.subTest(list=name):
+                self.assertEqual(len(page['encounters']), 4 if name == 'queue' else 5)
+                self.assertEqual(marked(page), said)
+                self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
+        with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):  # no time can be told
+            self.assertEqual(marked(self.page()), dict.fromkeys(said))
+            self.assertEqual(customers.shape_problems(self.page(), customers.CONTRACT['list']), [])
+
+    def test_one_read_more_and_only_for_a_page_with_a_dictated_document(self):
+        membership = membership_of(self.reviewer)
+
+        def asked():
+            return len(sql_of(lambda: customer.list_page(membership, 'documents'))[0])
+        mixed_practice(self.ws, self.reviewer, 10)
+        self.assertEqual(asked(), 3)
+        notes = [dictated_note(self.ws, self.reviewer)[1] for _ in range(3)]
+        self.assertEqual(asked(), 4)
+        for first in notes:
+            addendum_to(first, self.FIRST)
+        self.assertEqual(asked(), 4)
+
+
+class AddendaListTests(ListCase):
+    """GET /api/encounters?list=addenda - the practice's live documents to whose dictated note an addendum was signed in
+    the last seven days, or since the member's previous sign-in where that is longer ago (customer.addenda_since) - in the
+    list's shape, the one with the newest addendum first, on one page of at most 50 with its total and how far it looks
+    back (since_days), recorded as member.list with filters.list 'addenda' as list=finished is (FinishedListTests)."""
+
+    def setUp(self):
+        super().setUp()
+        self.now = timezone.now()
+        self.before_visit = self.now - timedelta(days=10)  # the previous sign-in, longer ago than the seven days
+        signed_in(self.reviewer, self.before_visit - timedelta(days=5))  # an older one
+        signed_in(self.reviewer, self.before_visit)
+        signed_in(self.reviewer, self.now - timedelta(hours=1), ref=session_ref(self.member))  # this session's own
+
+    def document(self, title, *signed, made=None, ws=None, by=None):
+        """A document made of a dictated note, with an addendum signed at each of ``signed`` (None: begun alone)."""
+        enc, first = dictated_note(ws or self.ws, by or self.reviewer, title, made=made)
+        for moment in signed:
+            addendum_to(first, moment)
+        return enc
+
+    def test_the_list_is_the_documents_whose_note_was_added_to_since_the_previous_sign_in(self):
+        since, day = self.before_visit, timedelta(days=1)
+        made = iter(self.now - timedelta(minutes=minutes) for minutes in range(100, 0, -5))
+        listed = [self.document('Synthetic note added to just since', since + timedelta(seconds=1), made=next(made)),
+                  self.document('Synthetic note added to again since', since - day, since + 3 * day, since + 2 * day,
+                                made=next(made)),  # once, however many, and by its newest
+                  self.document('Synthetic note added to since', since + day, made=next(made))]
+        for signed in ((since - day,),  # added to before the previous sign-in
+                       (since,),  # at it, not after it
+                       (None,),  # begun and not signed: its doctor's alone
+                       ()):
+            self.document('Synthetic not listed', *signed, made=next(made))
+        letter = dictation_support.dictation(membership_of(self.reviewer), state=dm.Dictation.SIGNED)
+        addendum_to(letter, since + day)  # a letter, never coded: no document of these lists
+        gone = self.document('Synthetic destroyed note', since + day, made=next(made))
+        models.Encounter.objects.filter(pk=gone.pk).update(destroyed_at=self.now, title='')
+        self.document('Synthetic note of another practice', since + day, ws=self.other_ws, by=self.outsider)
+        before = Record.objects.count()
+        page = self.page('addenda')
+        expected = [str(listed[place].pk) for place in (1, 2, 0)]  # the newest addendum first, not the newest document
+        self.assertEqual([row['id'] for row in page['encounters']], expected)
+        self.assertEqual((page['next'], page['total'], page['workspace'], page['since_days']),
+                         (None, 3, str(self.ws.pk), None))
+        customers = rounds.scan_customer()
+        self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
+        record = Record.objects.filter(filters__list='addenda').get()
+        self.assertEqual(Record.objects.count(), before + 1)
+        self.assertEqual((record.view, record.filters, record.encounter_ids, record.count),
+                         (read_audit.MEMBER_LIST, {'list': 'addenda', 'before': None}, expected, 3))
+        documents = {row['id']: row for row in self.walk()[0]}
+        self.assertEqual(page['encounters'], [documents[pk] for pk in expected])  # the documents list's rows
+        self.assertTrue(all('addendum_signed' in row for row in page['encounters']))
+        finished = self.page('finished')  # and no list but its own names them for it, or says how far it looks back
+        self.assertEqual((finished['encounters'], 'since_days' in finished), ([], False))
+
+    def test_it_tells_of_seven_days_or_of_all_since_the_previous_sign_in_where_that_is_longer_ago(self):
+        """A session ends after minutes without use, so the sign-in before this one may be of the same morning."""
+        week, customers = timedelta(days=7), rounds.scan_customer()
+        recent, older = (self.document(f'Synthetic note added to {days} days ago', self.now - timedelta(days=days))
+                         for days in (6, 8))
+
+        def told(client=None):
+            page = self.page('addenda', client=client)
+            self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
+            return [row['id'] for row in page['encounters']], page['total'], page['since_days']
+        self.assertEqual(told(), ([str(recent.pk), str(older.pk)], 2, None))
+        signed_in(self.reviewer, self.now - timedelta(hours=2))  # the sign-in before this one: this morning's
+        self.assertEqual(told(), ([str(recent.pk)], 1, 7))
+        models.LoginAttempt.objects.exclude(sign_in_ref=session_ref(self.member)).delete()  # a first sign-in
+        self.assertEqual(told(), ([str(recent.pk)], 1, 7))
+        bare = Client(HTTP_HOST='testserver')  # signed in with no sign-in reference: no sign-in row names it
+        bare.force_login(self.reviewer)
+        self.assertEqual(told(bare), ([str(recent.pk)], 1, 7))
+        for previous in (None, self.now - timedelta(hours=1), self.now - week):
+            self.assertEqual(customer.addenda_since(previous, self.now), (self.now - week, 7), previous)
+        longer_ago = self.now - week - timedelta(seconds=1)
+        self.assertEqual(customer.addenda_since(longer_ago, self.now), (longer_ago, None))
+
+    def test_an_addendum_its_document_was_coded_with_is_not_told_of(self):
+        """A release after this one codes a document again together with addenda to its note, and links each to that
+        document as the note itself is linked. Of such a one nothing is said; one with no link, or with a link to another
+        document, as a release before addenda left it, is told of as ever."""
+        older, newer = (self.now - timedelta(days=days) for days in (3, 1))
+        apart = f.encounter(self.ws, self.reviewer, title='Synthetic addendum coded as a document of its own')
+        said, left = {str(apart.pk): None}, {}
+        for told, signed in ((None, {newer: 'with it'}), (older, {older: None}), (older, {older: 'apart'}),
+                             (newer, {older: 'with it', newer: None}), (older, {older: None, newer: 'with it'})):
+            enc, first = dictated_note(self.ws, self.reviewer)
+            said[str(enc.pk)], left[enc] = told and customer.signed_stamp(told), []
+            for moment, coded in signed.items():
+                added = addendum_to(first, moment)
+                if coded:
+                    home = apart if coded == 'apart' else enc
+                    again = revision(home, self.reviewer, 'paste')
+                    dictation_support.handed_over(added, again)
+                    coding_round(home, again, 'ready')
+                if coded != 'with it':
+                    left[enc].append({'id': str(added.pk), 'signed': customer.signed_stamp(moment)})
+        self.assertEqual({enc: customer.addenda(enc) for enc in left}, left)
+        self.assertEqual({row['id']: row.get('addendum_signed') for row in self.page()['encounters']}, said)
+        page = self.page('addenda')
+        self.assertEqual({row['id']: row['addendum_signed'] for row in page['encounters']},
+                         {pk: signed for pk, signed in said.items() if signed})
+        self.assertEqual((page['total'], page['encounters'][0]['addendum_signed']), (4, customer.signed_stamp(newer)))
+
+    def test_the_list_is_one_page_of_fifty_the_newest_addendum_first_with_its_total(self):
+        made = [self.document(f'Synthetic note added to {n:03d}', self.now - timedelta(hours=n + 1),
+                              made=self.now - timedelta(days=60 - n)) for n in range(60)]  # the oldest document first
+        page = self.page('addenda')
+        self.assertEqual([row['id'] for row in page['encounters']], [str(enc.pk) for enc in made[:50]])
+        self.assertEqual((page['next'], page['total']), (None, 60))
+        before, cursor = Record.objects.count(), self.page('documents')['next']
+        self.assertEqual(self.page('addenda', before=cursor, status=400), {
+            'error': 'That part of the list could not be read. Open the list again.', 'details': {}})
+        self.assertEqual(Record.objects.count(), before + 1)  # the documents page's own: nothing was read for the other
+        with self.assertRaises(ValueError):
+            customer.list_page(membership_of(self.reviewer), 'addenda', cursor)
+
+    def test_the_list_takes_no_state_and_no_sort(self):
+        before = Record.objects.count()
+        for query in ('list=addenda&state=ready', 'list=addenda&sort=title', 'list=addenda&sort=-uploaded'):
             with self.subTest(query=query):
                 answer = self.member.get(f'{LIST}?{query}')
                 self.assertEqual((answer.status_code, answer.json()),
@@ -2019,22 +2267,67 @@ class NewListStatementTests(TestCase):
         # but its cursor's row read again
 
 
+@override_settings(STORAGES=PLAIN_STATIC)
+class DictatedListStatementTests(TestCase):
+    """A practice whose every document was dictated, each note with a signed addendum: every list page is the same number
+    of statements at 51 documents as at 5,000, and one more than an undictated page's - the read of the page's addenda;
+    the addenda list's request, of its one page, one more again, for the previous sign-in."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.signed = timezone.now() - timedelta(hours=1)
+        cls.users = {}
+        for name, count in (('small', 51), ('large', 5000)):
+            ws = f.workspace(f'Synthetic {name} dictating practice')
+            cls.users[name] = user = f.member(ws)
+            bulk_notes(bulk_practice(ws, user, count, queue_every=1), user, cls.signed, every=1)
+            signed_in(user, cls.signed - timedelta(days=1))
+
+    def test_each_page_is_the_same_number_of_statements_at_51_and_5000_documents(self):
+        counted = {}
+        for name, user in self.users.items():
+            client, membership, seen = member_client(user), membership_of(user), {}
+            signed_in(user, timezone.now() - timedelta(minutes=5), ref=session_ref(client))
+            for which, pages in (('documents', ('first', 'later')), ('queue', ('first', 'later')), ('addenda', ('first',))):
+                since, before = self.signed - timedelta(days=1), None
+                for page in pages:
+                    address = f'{LIST}?list={which}' + (f'&before={before}' if before else '')
+                    asked, answer = sql_of(lambda: client.get(address))
+                    built, made = sql_of(lambda: customer.list_page(membership, which, before, since=since))
+                    self.assertEqual((answer.status_code, answer.json()['encounters']), (200, made['encounters']))
+                    self.assertEqual([len(made['encounters']), sum('addendum_signed' in row for row in
+                                                                   made['encounters'])], [50, 50] if not before else
+                                     [min(50, membership.workspace.encounters.count() - 50)] * 2)
+                    seen[which, page], before = (len(asked), len(built)), made['next']
+            counted[name] = seen
+        self.assertEqual(counted['small'], counted['large'])
+        built = {key: value[1] for key, value in counted['large'].items()}
+        self.assertEqual(built, {(which, page): 5 if page == 'first' else 4 for which, page in built})
+        for key, (asked, _built) in counted['large'].items():
+            with self.subTest(statements=key):
+                self.assertLessEqual(asked, 15 if key[0] == 'addenda' else 14)
+
+
 class NewListPlanTests(TestCase):
     """At 20,000 documents (one practice of 2,000 among them), each statement of a finished, filtered or sorted page
     reads the practice by an index, and none scans studio_encounter, studio_codinground or studio_sourcefile - the
     sorted pages included, which read the whole practice and sort it. A later page of the oldest-first sort reads the
-    index from its cursor, whatever its depth (lane SV's refutation round 1, SV-r1-0-1)."""
+    index from its cursor, whatever its depth (lane SV's refutation round 1, SV-r1-0-1). Every document with a round was
+    dictated, one in five with a signed addendum: the read of a page's addenda is held too, and the list of the newest
+    ones, which scan neither the dictations nor the documents' revisions."""
 
     @classmethod
     def setUpTestData(cls):
         cls.ws = f.workspace('Synthetic planned practice')
         cls.user = f.member(cls.ws)
-        bulk_practice(cls.ws, cls.user, 2000)
         others = f.workspace('Synthetic other practices')
-        bulk_practice(others, f.member(others), 18000)
-        Round.objects.update(finished_at=timezone.now() - timedelta(hours=1))
+        hour_ago = timezone.now() - timedelta(hours=1)
+        for ws, user, count in ((cls.ws, cls.user, 2000), (others, f.member(others), 18000)):
+            bulk_notes(bulk_practice(ws, user, count)[::3], user, hour_ago, every=5)  # those with a round
+        Round.objects.update(finished_at=hour_ago)
         with connection.cursor() as cursor:
-            for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision'):
+            for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision',
+                          'dictation_dictation', 'dictation_dictationlink'):
                 cursor.execute(f'ANALYZE {table}')
 
     def plans(self, which, before=None, **asked):
@@ -2062,9 +2355,14 @@ class NewListPlanTests(TestCase):
             for before in (None, first['next']):
                 with self.subTest(list=which, asked=asked, later=before is not None):
                     _page, found = self.plans(which, before, **asked)
+                    self.assertEqual(any('MAX("dictation_dictation"."signed_at")' in sql for sql, _plan in found),
+                                     asked.get('state') != 'earlier')  # with no round, none of those was dictated
                     for sql, plan in found:
-                        for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile'):
-                            self.assertNotIn(f'Seq Scan on {table}', plan, (sql[:160], plan[:1500]))
+                        added = ('dictation_dictation', 'studio_sourcerevision') if '"dictation_dictation"' in sql else ()
+                        # (not the links, one narrow row a note: hashed whole where a probe for each of the page's costs
+                        # more, as the read of the page's rounds has them)
+                        for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', *added):
+                            self.assertNotRegex(plan, rf'Seq Scan on {table}\b', (sql[:160], plan[:1500]))
                     rows_sql, rows_plan = found[1 if before is not None and asked.get('sort') in (
                         'title', 'service_date') else 0]
                     self.assertIn('LIMIT 51', rows_sql)
@@ -2074,6 +2372,23 @@ class NewListPlanTests(TestCase):
                                                 r'studio_enc')
                     if which == 'finished' or asked.get('sort') == 'uploaded':
                         self.assertTrue('studio_enc_ws_time' in rows_plan, rows_plan[:1500])
+
+    def test_the_list_of_addenda_reads_them_once_and_its_rows_by_their_ids(self):
+        page, found = self.plans('addenda', since=timezone.now() - timedelta(days=1))
+        self.assertEqual((len(page['encounters']), page['total'], page['next']), (50, 134, None))
+        (added, _plan), (rows, _plan) = found[:2]  # the order, the total and the rows' ids are the first one's
+        self.assertRegex(added, r'FROM "dictation_dictation" .*"dictation_dictation"\."workspace_id" = .* GROUP BY ')
+        self.assertEqual((added.count('SELECT'), rows.count('SELECT')), (1, 1))
+        # the page's own and no other, in no order of theirs; which index finds them is the planner's, and near a tie
+        self.assertRegex(rows, r'"studio_encounter"\."id" IN \(\'')
+        asked = rows.split('"studio_encounter"."id" IN (')[1].split(')')[0]
+        self.assertEqual(sorted(re.findall(r"'([0-9a-f]{32})'", asked)),
+                         sorted(uuid.UUID(row['id']).hex for row in page['encounters']))
+        self.assertNotIn('ORDER BY', rows)
+        for sql, plan in found:
+            self.assertNotIn('COUNT(', sql)
+            for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'dictation_dictation'):
+                self.assertNotRegex(plan, rf'Seq Scan on {table}\b', (sql[:160], plan[:1500]))
 
     def test_a_later_page_of_the_oldest_first_sort_reads_the_index_from_its_cursor_at_every_depth(self):
         """Lane SV's refutation round 1, SV-r1-0-1: a later page of sort=uploaded read studio_enc_ws_time from the

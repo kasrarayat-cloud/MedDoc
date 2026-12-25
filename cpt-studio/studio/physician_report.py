@@ -54,6 +54,10 @@ All of it is an anesthesia round's alone (the lead's D1152): no line of any othe
 base units (studio.customer.code_json) and none's reason opens with CPT Studio's (its snapshot part has no
 'studio_reasons', exports.release_3_snapshot), so a report of a live category is main 2a9ff087's byte for byte, its
 label included (tests/test_live_category_parity.py).
+
+Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, with when, and that
+its codes - or, where it lists none, its coding review - were made without it (the snapshot's 'addenda'; exports.create).
+Any other report is as before.
 """
 from __future__ import annotations
 
@@ -389,7 +393,8 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         left_out = max(all_lines - len(items), 0)
         metrics = ((f'{len(items):02d}', _plural(len(items), 'Approved code', 'Approved codes')),
                    (f'{left_out:02d}', 'Not approved, not listed'),
-                   (_day(latest.astimezone(timezone.utc)) if latest else '—', 'Latest approval'))
+                   (_day(latest.astimezone(timezone.utc)) if latest else '—',  # its zone, beside an addendum's time
+                    'Latest approval (UTC)' if snap.get('addenda') else 'Latest approval'))
         approved_dx = f' · {len(dx)} {_plural(len(dx), "diagnosis", "diagnoses")} approved' if dx else ''
         record = [pdf.LabelledValue('Approved by', _reviewers(decided)),
                   pdf.LabelledValue('Approval record', f'{len(items)} {_plural(len(items), "code", "codes")} approved'
@@ -489,7 +494,21 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         scope=scope, closing_title=closing_title,
         closing_text=closing_text + agent_closing,
         document_title=f'CPT Studio {"approved codes" if kind == APPROVED else "draft codes"} {ref} r{number}',
-        notes_title='Documentation notes', notes=notes, as_of=as_of, **release_3, **_page_check_fields(checked))
+        notes_title='Documentation notes', notes=notes, as_of=as_of, **release_3, **_page_check_fields(checked),
+        **_addenda_fields(snap.get('addenda'), codes=bool(rows or dx_rows)))
+
+
+def _addenda_fields(addenda, *, codes) -> dict:
+    """What a report says of the signed addenda to its dictated note (PhysicianReport's addenda_note; ruling DA-18): when
+    each was signed (customer.signed_stamp; no time named while one cannot be told), and what was made without them: its
+    ``codes``, or the coding review that found none. {} when there is none, so the report is drawn as before."""
+    if not addenda:
+        return {}
+    stamps = list(dict.fromkeys(one['signed'] for one in addenda))
+    on = '' if None in stamps else ' ' + ' and '.join(f'on {stamp}' for stamp in stamps)
+    head, them = ('An addendum to this note was', 'it') if len(addenda) == 1 else ('Addenda to this note were', 'them')
+    made = 'codes in this report were' if codes else 'coding review was'
+    return {'addenda_note': f'{head} signed{on}. The {made} made without {them}.'}
 
 
 def _page_check_fields(checked) -> dict:
