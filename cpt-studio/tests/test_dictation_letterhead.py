@@ -48,12 +48,14 @@ class TheSettingTests(LetterheadCase):
     def test_an_owner_sets_it_and_whoever_dictates_reads_what_prints(self):
         self.assertEqual(self.now(), {'letterhead': {'practice': PRACTICE, 'lines': []}, **NONE, 'may_change': False})
         answer = self.set(**FULL)
-        self.assertEqual((answer.status_code, answer.json()), (200, {'changed': True}))
+        now = {'letterhead': {'practice': PRACTICE, 'lines': LINES}, **FULL}
+        self.assertEqual((answer.status_code, answer.json()), (200, {**now, 'may_change': True, 'changed': True}),
+                         'what is in force now, as a read answers it')
         self.assertEqual(answer_problems(answer.json(), 'practice_details_set'), [])
         for client, may_change in ((self.client, False), (self.office, True)):
-            self.assertEqual(self.now(client), {'letterhead': {'practice': PRACTICE, 'lines': LINES}, **FULL,
-                                                'may_change': may_change})
-        self.assertEqual(self.set(**FULL).json(), {'changed': False}, 'in force already: nothing is written')
+            self.assertEqual(self.now(client), {**now, 'may_change': may_change})
+        self.assertEqual(self.set(**FULL).json(), {**now, 'may_change': True, 'changed': False},
+                         'in force already: nothing is written')
         row = dm.PracticeDetails.objects.get()
         event = house.AuditEvent.objects.get(event='dictation.practice_details_set')
         self.assertEqual((row.membership, event.workspace, event.actor, event.data),
@@ -62,7 +64,7 @@ class TheSettingTests(LetterheadCase):
     def test_what_is_empty_prints_nothing(self):
         for typed, lines in (({'address': 'One Street'}, ['One Street']), ({'phone': '555 0100'}, ['Phone: 555 0100']),
                              ({'fax': '555 0101'}, ['Fax: 555 0101']), ({}, [])):
-            self.assertEqual(self.set(**typed).json(), {'changed': True})
+            self.assertTrue(self.set(**typed).json()['changed'])
             self.assertEqual(self.now()['letterhead']['lines'], lines)
 
     def test_a_save_changes_only_what_was_typed_whatever_another_window_set_meanwhile(self):
@@ -71,11 +73,12 @@ class TheSettingTests(LetterheadCase):
         for typed, now in (({'phone': '555 0177'}, {**FULL, 'phone': '555 0177'}),
                            ({'address': '900 New Street'}, {**FULL, 'phone': '555 0177', 'address': '900 New Street'}),
                            ({'fax': ''}, {'phone': '555 0177', 'address': '900 New Street', 'fax': ''})):
-            self.assertEqual(self.set(**{**dict.fromkeys(FULL), **typed}).json(), {'changed': True})
+            answer = self.set(**{**dict.fromkeys(FULL), **typed}).json()
             shown = self.now()
+            self.assertEqual(answer, {**self.now(self.office), 'changed': True}, 'the other window\'s part too')
             self.assertEqual({name: shown[name] for name in FULL}, now)
-        self.assertEqual(self.set(**dict.fromkeys(FULL)).json(), {'changed': False}, 'nothing typed, nothing written')
-        self.assertEqual(self.set(**{**dict.fromkeys(FULL), 'fax': ''}).json(), {'changed': False})
+        self.assertFalse(self.set(**dict.fromkeys(FULL)).json()['changed'], 'nothing typed, nothing written')
+        self.assertFalse(self.set(**{**dict.fromkeys(FULL), 'fax': ''}).json()['changed'])
         self.assertEqual(dm.PracticeDetails.objects.count(), 4)
 
     def test_two_owners_set_it_one_after_the_other(self):
@@ -91,7 +94,7 @@ class TheSettingTests(LetterheadCase):
         self.assertEqual(answer.json()['error'], letterhead.OWNERS_ONLY)
         self.assertEqual(self.set(ds.doctor_client(ds.viewer(self.practice)[0]), **FULL).status_code, 404)
         elsewhere = ds.doctor_client(ds.owner(ds.practice('Another synthetic practice'))[0])
-        self.assertEqual(self.set(elsewhere, **FULL).json(), {'changed': True})
+        self.assertTrue(self.set(elsewhere, **FULL).json()['changed'])
         self.assertEqual((self.now(elsewhere)['letterhead']['lines'], self.now()['letterhead']['lines']), (LINES, []))
 
     def test_what_cannot_print_is_said_at_its_field_and_nothing_is_kept(self):
@@ -157,7 +160,7 @@ class TheSignedDocumentTests(LetterheadCase):
         letter = self.in_review(kind=a.LETTER)
         for typed in (FULL, {**FULL, 'fax': ''}, {}):  # the first ever set, one line of it changed, all of it taken out
             shown = self.review(letter)['shown_sha256']
-            self.assertEqual(self.set(**typed).json(), {'changed': True})
+            self.assertTrue(self.set(**typed).json()['changed'])
             answer = self.sign(letter, shown)
             self.assert_refused(answer, 'changed')
             self.assertEqual(answer.json()['error'], views_note.CHANGED)

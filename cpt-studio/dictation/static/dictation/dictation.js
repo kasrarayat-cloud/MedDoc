@@ -1626,7 +1626,8 @@ function practiceView(answer, typed = {}) {
     + '<p class="form-error" id="practiceError" role="alert" hidden></p>'
     + `<p>${PRACTICE_TEXT}</p><div class="paper" id="prints">${letterheadView(answer.letterhead)}</div>`
     + (answer.may_change ? PRACTICE_BOXES.map(field).join('') + '<div class="actions">'
-      + `${button('save-practice', 'Save', { look: 'button primary' })}<span id="done" role="status"></span></div>`
+      + `${button('save-practice', 'Save', { look: 'button primary' })}<span id="done" role="status">`
+      + `${Object.keys(typed).length ? UNSAVED_TEXT : ''}</span></div>`
       : `<p>${PRACTICE_OWNER_TEXT}</p>`) + '</section>';
 }
 
@@ -1671,6 +1672,7 @@ const PRACTICE_TEXT = 'The address, the phone and the fax print under your pract
   + 'from now on. What is empty prints nothing. A document that is already signed stays as it is.';
 const PRACTICE_OWNER_TEXT = 'Only an owner of your practice\'s account can change this.';
 const NOT_SAVED_TEXT = 'Your changes to Practice details may not be saved. Open it to check.';
+const UNSAVED_TEXT = 'Not saved yet.';
 const SAVED_TEXT = 'Saved.';
 const COPIED_TEXT = 'Copied.';
 const NOT_COPIED_TEXT = 'Your browser did not allow the copy. Open the PDF or the Word file and copy the text from '
@@ -2187,7 +2189,8 @@ const page = {
   asking: null,  // the browser's question about a passkey while it is open, so that whatever ends its screen ends it too
   passkeys: '',  // the passkeys on the screen, as the server answered them
   toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
-  practice: {}, details: {},  // the practice's details as last read, and what is typed over them and not saved, by box
+  // the practice's details as last read, null where a lost answer left it open; what is typed over them and not saved, by box
+  practice: {}, details: {},
   copies: 0,  // the presses of Copy text: the last one alone reaches the clipboard
 };
 
@@ -2931,12 +2934,15 @@ function startRefused(form, error) {
 
 // A loss of a screen the doctor left (DR2AP-3): said in the box of the screen drawn now, and announced, never dropped.
 // The list draws itself again every few seconds while a dictation transcribes, and a screen not yet drawn has no box:
-// there it is kept as the notice the list says at each drawing, until the doctor leaves it.
+// there it is kept as the notice the list says at each drawing, until the doctor leaves it. It is said behind what the box
+// says by then, never in its place: another loss, or that the recording is not reaching the server.
 function tellLoss(message) {
+  const behind = words => (words.includes(message) ? words : `${words} ${message}`.trim());
+  const at = ERROR_BOXES[page.screen];
+  const box = $(`#${at}`);
   announce(message);
-  page.notice = message;  // R3PG-3: kept for every screen, which says it again at each drawing
-  const box = ERROR_BOXES[page.screen];
-  if (box) showError(box, message);
+  page.notice = behind(page.notice);  // R3PG-3: kept for every screen, which says it again at each drawing
+  if (box) showError(at, behind(box.hidden ? '' : text(box.textContent)));
 }
 
 // The started dictation's id given to every live recorder of its form, whose waiting segments then go.
@@ -3465,7 +3471,7 @@ function unsent({ editing, typed }) {
 }
 
 const nameUnsaved = () => Boolean(text(page.typedName).trim()) && page.typedName !== page.printName;
-const detailsUnsaved = () => Object.entries(page.details).some(([name, words]) => words !== text(page.practice[name]));
+const detailsUnsaved = () => Object.keys(page.details).length > 0;
 
 // What the document now holds where an editor stands, one text for each box; null once that place is gone.
 function wordsAt(review, { what, id, section, cells }) {
@@ -3568,7 +3574,7 @@ function sayBox() {
 // control is switched off, for that would lose the doctor's focus.
 function hold() {
   const left = page.drawnNav !== page.nav;
-  const out = !left && Boolean(outOf(page.dictationId));
+  const out = !left && Boolean(outOf(page.screen === 'practice' ? PRACTICE_PATH : page.dictationId));
   $('#main')?.classList?.toggle('waiting', out);
   for (const box of $$('#main input, #main textarea')) box.readOnly = left || out || Boolean(page.editing?.saved);
 }
@@ -3855,48 +3861,74 @@ async function showSettings(screen, title, url, drawn) {
   }
 }
 const showPasskeys = () => showSettings('passkeys', 'Your passkeys', PASSKEYS_URL, mine => drawPasskeys(mine));
-const showPractice = () => showSettings('practice', 'Practice details', PRACTICE_URL, now => {
-  page.practice = now;
-  draw(practiceView(now, page.details));
-});
-
-// What an act on this screen did, in words beside its button.
-function done(words) {
-  const at = $('#done');
-  if (at) at.textContent = words;
+function showPractice() {
+  const { practice } = page;
+  return showSettings('practice', 'Practice details', PRACTICE_URL, now => {
+    readPractice(page.practice === practice ? now : page.practice);  // a Save answered meanwhile is the later word
+    draw(practiceView(page.practice, page.details));
+    waits(PRACTICE_PATH);  // opened again while a Save is out: said, and no box takes typing until it is answered (hold)
+  });
 }
 
-// What was typed here alone is sent: null for a box nobody touched, which stays as it is in force by now, whatever another
-// window set since this one read it.
+// The practice's details as the server holds them (`now`). What is typed and no different from them is typed no more, nor
+// is what this account may no longer change: no box shows it.
+function readPractice(now) {
+  page.practice = now;
+  for (const [name, words] of Object.entries(page.details)) {
+    if (!now.may_change || words === now[name]) delete page.details[name];
+  }
+}
+
+// What an act on this screen did, in words beside its button: nothing on a screen being left, which may have a button too.
+function done(words) {
+  const at = $('#done');
+  if (at && page.drawnNav === page.nav) at.textContent = words;
+}
+
+// What was typed here alone is sent: null for a box that holds what was last read, which stays as it is in force by now,
+// whatever another window set since. One Save at a time, and no box takes typing while it is out (hold). What came of it is
+// said where the doctor is by then: on this screen, opened again or not, over what is in force; elsewhere only that it
+// failed.
 async function savePractice() {
-  const { nav } = page;
-  const typed = Object.fromEntries(PRACTICE_BOXES.map(([name]) => [name, page.details[name] ?? null]));
-  let refused = {};
+  if (waits(PRACTICE_PATH)) return;
+  let refused = null;
   say('');
   done('');
+  page.out.set(PRACTICE_PATH, SAVING_TEXT);
+  hold();
   try {
-    await api(PRACTICE_URL, { method: 'POST', json: typed });
-    for (const [name, words] of Object.entries(typed)) if (page.details[name] === words) delete page.details[name];
-    const now = await api(PRACTICE_URL);
-    if (page.nav !== nav) return;
-    page.practice = now;
-    const prints = $('#prints');
-    if (prints) prints.innerHTML = letterheadView(now.letterhead);
-    for (const [name] of PRACTICE_BOXES) if (page.details[name] === undefined) $(`#${name}`).value = text(now[name]);
-    if (!detailsUnsaved()) done(SAVED_TEXT);  // typed on meanwhile: that is not saved
+    const typed = Object.fromEntries(PRACTICE_BOXES.map(([name]) => [name, page.details[name] ?? null]));
+    const now = await api(PRACTICE_URL, { method: 'POST', json: typed, answer: true });
+    page.details = {};
+    readPractice(now);
   } catch (error) {
     if (error.status === 401 || error.status === 404) return;
-    if (page.nav !== nav) {
-      tellLoss(NOT_SAVED_TEXT);
-      return;
+    refused = error;
+    const details = error.data?.details;
+    if (details?.refusal === 'owners_only') page.details = {};  // nothing typed here can be saved any more
+    // its answer was lost, so what is in force by now is not known: whatever the box holds next counts as typed, whatever
+    // a read says that was asked for before (showPractice)
+    if (!(error.status >= 400 && error.status < 500)) {
+      page.practice = { ...page.practice, ...Object.fromEntries(Object.keys(page.details).map(name => [name, null])) };
     }
-    refused = error.data?.details?.fields || {};
-    say(error.message);
+  } finally {
+    page.out.delete(PRACTICE_PATH);
+    hold();
   }
+  if (page.screen !== 'practice') {
+    if (refused) tellLoss(NOT_SAVED_TEXT);
+    return;
+  }
+  const prints = $('#prints');
+  const problems = refused?.data?.details?.fields || {};
+  if (prints) prints.innerHTML = letterheadView(page.practice.letterhead);
   for (const [name] of PRACTICE_BOXES) {
-    const box = $(`#${name}Error`);
-    if (box) Object.assign(box, { textContent: text(refused[name]), hidden: !refused[name] });
+    const [box, why] = [$(`#${name}`), $(`#${name}Error`)];
+    if (box) box.value = page.details[name] ?? text(page.practice[name]);
+    if (why) Object.assign(why, { textContent: text(problems[name]), hidden: !problems[name] });
   }
+  say(refused ? refused.message : '');
+  done(refused ? '' : SAVED_TEXT);
 }
 
 // The signed text to the clipboard, exactly as it was signed. No page holds it: it is asked for now, where the practice
@@ -4173,6 +4205,7 @@ function onInput(event) {
   else if (id === 'printName') page.typedName = value;
   else if (PRACTICE_BOXES.some(([name]) => name === id)) {
     page.details[id] = value;
+    readPractice(page.practice);  // typed back to what is in force: nothing is typed
     done('');  // what was saved is no longer what the boxes hold
   }
   else if (KEPT_BOXES.has(id)) page.typed[id] = value;
