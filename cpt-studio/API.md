@@ -176,8 +176,10 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
   running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
 - `addenda` (an addendum to a signed document, ruling DA-18): the documents to whose dictated note an addendum was signed
-  after that same previous sign-in, whatever their coding rounds did since. Shape, order, pages, total and the empty
-  list as `finished`'s. The Overview asks for it where the practice has signed documents.
+  in the last seven days, or since that same previous sign-in where that is longer ago, whatever their coding rounds did
+  since: the one with the newest addendum first, one page of at most 50 rows, its total always given. The answer has one
+  key more, `since_days`: 7, or null where it goes back to the previous sign-in. The Overview asks for it where the
+  practice has signed documents.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
   whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
   or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.
@@ -195,14 +197,16 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 - The page's read record names `filters.state` and `filters.sort` as asked (fixed words), and only when asked.
 - `documents` and `queue` hold 50 rows a page, `recent` 5. `next` is the cursor of the next page - a UTC time to the
   microsecond and an id, `<YYYYMMDDTHHMMSS.ffffffZ>~<id>`, a position only - or `null` when nothing follows (always
-  for `recent`). Ask for the next page with `?before=<next>` (and the same `list`); there is no page size to choose.
+  for `recent` and `addenda`). Ask for the next page with `?before=<next>` (and the same `list`); there is no page size
+  to choose.
 - `total` is the list's exact number on a first page: the rows themselves when the whole list is on the page, else
   counted. It is `null` for `recent` and for a later page.
 - `kind` is `dictated` for a document made from a note signed in Dictation Studio ("Dictated note" on the page, and to
   the search); its own page's `document.kind` stays `paste`, with that name.
 - `addendum_signed` (ruling DA-18) is on the row of a document to whose dictated note an addendum was signed, in every
-  list and in the search's answers: the day the newest one was signed as Dictation Studio prints it, null while no day
-  can be told. Every other row is without the key. The page shows it outside the row's text, so no search reads it.
+  list and in the search's answers: when the newest one was signed as Dictation Studio prints it, with the time and its
+  zone ("14 Jan 2027, 9:30 PM PST"), null while no time can be told. Every other row is without the key. The page shows
+  it outside the row's text, so no search reads it.
 - `opens_pdf` (R2-16) is true when the document's first stored file is a PDF of at most 1 MiB, so the page may ask for
   its view at the click. A Word document's converted view is not hinted.
 - `workspace` is the id of the practice the page was read in: the caller's active practice at that request (for a
@@ -210,9 +214,10 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   member's access changes, a later page or a search may be another practice's: the page keeps its first page's
   `workspace` and never draws a page or a search naming another, but reads the session and the list afresh
   (integrated refutation round 1, exact-0).
-- An unknown `list`, a parameter given twice, or a cursor this API did not write (or any cursor on `recent`) answers
-  `400 {"error": "That list is not available."}` or `400 {"error": "That part of the list could not be read. Open the
-  list again."}`, with nothing read or recorded. Another practice's cursor shows only the caller's own documents.
+- An unknown `list`, a parameter given twice, or a cursor this API did not write (or any cursor on `recent` or
+  `addenda`) answers `400 {"error": "That list is not available."}` or `400 {"error": "That part of the list could not be
+  read. Open the list again."}`, with nothing read or recorded. Another practice's cursor shows only the caller's own
+  documents.
 - Each page is recorded before it leaves, naming its documents (above); a later page counts toward the member's limit.
 
 ### `POST /api/encounters/search` (any member)
@@ -841,12 +846,13 @@ round).
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the
   exact size of the view (the review page checks its frame of the view against it).
 - `document.addenda` (an addendum to a signed document, ruling DA-18): the signed addenda to the dictated note this
-  document was made from, oldest first; a document with none is served without the key. The codes are made without
-  them, and the page says so: under its heading, in the review dialog, and after an act recorded on a page drawn before
-  one was signed, which no act is refused for. `id` is the addendum's address in the practice's signed documents
-  (`/signed/<id>/pdf`, `/signed/<id>/docx`, for every member, each opening recorded); `signed` is the day it was signed
-  as Dictation Studio prints it, null while no day can be told. One that is not signed is its doctor's alone and is not
-  among them.
+  document was made from, oldest first; a document with none is served without the key. The codes, or a coding review
+  that found none, are made without them, and the page says so: under its heading, in the review dialog, and after an act
+  recorded on a page drawn before one was signed, which no act is refused for. `id` is the addendum's address in the
+  practice's signed documents (`/signed/<id>/pdf`, `/signed/<id>/docx`, for every member, each opening recorded);
+  `signed` is when it was signed as Dictation Studio prints it (`addendum_signed` above), null while no time can be told.
+  One that is not signed is its doctor's alone and is not among them; nor is one this very document was coded with, which
+  this release makes of none.
 - `document.view_conversion` (integrated refutation rounds 1 and 2, viewer-0 and viewer-1) names the stored conversion
   a Word document's view serves: a UUID derived with the site's key from the document and the stored file's name -
   never the file's bytes, a hash of them or any words. It is that of the newest round that stored one, none once a
@@ -1035,8 +1041,9 @@ the latest round offers of the answers found only with the answer step on for th
   coding review wrote passes the same filter as the page. Two PDFs of the same saved state read the same but for their
   Prepared line (when, and by whom, each was made) and the PDF's own date.
 - Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, on the first
-  page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027. The codes in this report were
-  made without it." Several are said in one sentence, each day once; no day is named while one of them cannot be told.
+  page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027, 9:30 PM PST. The codes in this
+  report were made without it." - or, where it lists no code, "The coding review was made without it." Several are said in
+  one sentence, each time once; no time is named while one of them cannot be told.
 - Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
   order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
   evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked

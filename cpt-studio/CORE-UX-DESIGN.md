@@ -391,15 +391,20 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   nothing; once the read has ended it is drawn as opened on the read the page then has, so its download names the latest
   round. The refused download's own guard is released first, so no other choice waits on that read.
 - An addendum signed to the dictated note a document was made of (ruling DA-18) is read by no coding review, so the page
-  says it wherever the document's codes are met, and refuses nothing for it. The heading's notice (`p#addendaNotice`, with
-  the addenda's files) and, first in `#reviewPages`, the review dialog: "An addendum to this document was signed on {day}.
-  The codes on this page are made without it." After an act on a page drawn before one was signed, the word that the act
-  was recorded says it too, and stands 12 s. A document's row, in every list: "Addendum signed {day}", drawn by the
-  stylesheet from `data-addendum` as the upload time is from `data-uploaded`, so no search reads it. The Overview's
-  `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the shell has `#signedNav`: how many
-  documents have an addendum signed since the member's previous sign-in, the newest five and when each was signed; nothing
-  when there is none. The line of an earlier download of such a document: "made before a later decision, coding review or
-  addendum".
+  says it wherever the document's codes are met, and refuses nothing for it. {when} is Dictation Studio's own stamp, a date
+  and a time with its zone. The heading's notice (`p#addendaNotice`, with the addenda's files) and, first in `#reviewPages`,
+  which describes it, the review dialog: "An addendum to this document was signed on {when}. The codes on this page are made
+  without it." Where there is no code: "The coding review is made without it.", and no second sentence where the coding
+  failed or was stopped. The word that an act was recorded names besides, for 12 s, each addendum the act's own dialog did
+  not name when it was opened - or, of an act without a dialog, the page it was pressed on. A document's row, in every
+  list: "Addendum signed {when}", drawn by the stylesheet from `data-addendum` as the upload time is from `data-uploaded`,
+  so no search reads it. The Overview's `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the
+  shell has `#signedNav`: how many documents have an addendum signed in the last 7 days, or since the member's previous
+  sign-in where that is longer ago, the newest five and when each was signed; nothing when there is none. Both notices open
+  the others they were given ("and 4 more") in a `<details>` beside their `role="status"`, never in it, or all would be
+  spoken at once; what is beyond those is a number, for the addenda with a link to `/signed/`. The export dialog of a
+  dictated note reads the document again as it opens, so a report made before an addendum is not handed out as the current
+  one. The line of an earlier download of such a document: "made before a later decision, coding review or addendum".
 - Downloads: while the server makes the file, every option of the export dialog waits (disabled), the chosen one says
   so ("Preparing PDF…" on a PDF button, with `aria-busy`) and `#exportStatus` says the file is being prepared. Only the
   server's 201 makes the page say the file is ready ("Your PDF is ready. Downloading <filename>.") and start the
