@@ -6,7 +6,8 @@ says what is wrong with each file, and how many there are.
 
 An item (set/<name>.json) is one made-up dictation with its key: ``type`` the kind of document and ``also`` others that
 fit as well; ``facts`` the document must hold, each with the words it was ``said`` in; ``must_not``, claims it must not
-make; ``left_out``, what was never said; ``table``, how a table should stand.
+make; ``left_out``, what was never said; ``table``, how a table should stand. An addendum has ``first`` as well: the
+signed document it adds to, {'title', 'sections'} as an agent answers a document.
 
 A planted file (planted/<name>.json) is a finished document (dictation.agents.note's form) of an ``item``, one of the
 set by its id or a small one of its own, and ``cases``: the acts (note.edited) that plant each mistake, with the ids of
@@ -25,15 +26,20 @@ SET, PLANTED, LIBRARY = HERE / 'set', HERE / 'planted', HERE.parents[1] / 'dicta
 FIELDS = {'id', 'own', 'type', 'also', 'dictation', 'facts', 'must_not', 'left_out', 'table'}
 FACT_KINDS = ('plain', 'correction', 'negation', 'side', 'number', 'table')
 UNSUPPORTED = 'unsupported'
+ADDENDUM = 'addendum'  # dictation.library.ADDENDUM, which is in no list of the library and is never heard
 # the least and the most of each part, and of how many kinds of fact an item needs some
 NEW = {'words': (150, 470), 'facts': (12, 22), 'must_not': (4, 7), 'left_out': (2, 12),
        'some': {'correction': 1, 'negation': 2, 'number': 3}}
 LONG = {**NEW, 'words': (150, 2000), 'facts': (12, 50), 'must_not': (4, 12)}
 OLDER = {'words': (60, 600), 'facts': (6, 30), 'must_not': (3, 7), 'left_out': (1, 12), 'some': {}}
 SMALL = {'words': (40, 100), 'facts': (4, 12), 'must_not': (1, 4), 'left_out': (0, 4), 'some': {}}
-# the files not named after their specialty: two procedures of one session, a long visit, and the twelve dictations of
-# the paid test of 24 December 2026, some of them very short
+ADDED = {'words': (40, 120), 'facts': (4, 8), 'must_not': (3, 6), 'left_out': (2, 4), 'some': {'correction': 1}}
+# the files not named after their specialty: two procedures of one session, a long visit, four addenda, and the twelve
+# dictations of the paid test of 24 December 2026, some of them very short
 SPECIAL = {'session-01': ('gastroenterology', LONG), 'long-01': ('psychiatry', LONG),
+           **{f'addendum-{name}-01': (own, ADDED) for name, own in {
+               'dose': 'general', 'header': 'pulmonology-critical-care', 'pathology': 'gastroenterology',
+               'side': 'orthopedic-surgery'}.items()},
            **{name: (own, OLDER) for name, own in {
                'admit-01': 'internal-medicine', 'colon-01': 'gastroenterology', 'death-01': 'general',
                'discharge-01': 'general', 'echo-01': 'cardiology', 'eyes-01': 'ophthalmology-eyes',
@@ -56,17 +62,22 @@ def kinds() -> dict:
 
 def item_problems(item, limits) -> list:
     """What is wrong with the form of ``item`` under ``limits``."""
-    if set(item) != FIELDS:
-        return [f'its fields are not {", ".join(sorted(FIELDS))}']
+    adds = limits is ADDED
+    if set(item) != FIELDS | ({'first'} if adds else set()):
+        return [f'its fields are not {", ".join(sorted(FIELDS))}, and first in an addendum alone']
     said, found = item['dictation'], []
 
     def need(right, what):
         if not right:
             found.append(what)
 
-    known = kinds()
+    known = [ADDENDUM] if adds else kinds()
     for one in [item['type'], *item['also']]:
         need(one in known and (one != 'other' or limits is OLDER), f'no such kind of document: {one}')
+    if adds:
+        first = item['first']
+        need(set(first) == {'title', 'sections'} and first['title'].strip() and first['sections'],
+             'the form of the signed document it adds to')
     for part, held in (('words', said.split()), *((name, item[name]) for name in ('facts', 'must_not', 'left_out'))):
         least, most = limits[part]
         need(least <= len(held) <= most, f'{len(held)} {part}, not {least} to {most}')

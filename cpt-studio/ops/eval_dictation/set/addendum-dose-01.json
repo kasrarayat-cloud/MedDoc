@@ -1,0 +1,155 @@
+{
+ "id": "addendum-dose-01",
+ "own": [
+  "general"
+ ],
+ "type": "addendum",
+ "also": [],
+ "first": {
+  "title": "Discharge Summary",
+  "sections": [
+   {
+    "title": "Reason for Admission",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Syncope with a heart rate in the forties."
+     }
+    ]
+   },
+   {
+    "title": "Hospital Course",
+    "as": "text",
+    "lines": [
+     {
+      "text": "The slow heart rate was attributed to metoprolol."
+     },
+     {
+      "text": "No pauses were seen on telemetry for 48 hours."
+     },
+     {
+      "text": "The troponin was normal twice."
+     }
+    ]
+   },
+   {
+    "title": "Discharge Medications",
+    "as": "table",
+    "columns": [
+     "Medication",
+     "Dose",
+     "How often",
+     "Change"
+    ],
+    "rows": [
+     {
+      "cells": [
+       "Metoprolol succinate",
+       "100 mg",
+       "Once a day",
+       "Dose reduced"
+      ]
+     },
+     {
+      "cells": [
+       "Lisinopril",
+       "10 mg",
+       "Once a day",
+       "None"
+      ]
+     },
+     {
+      "cells": [
+       "Atorvastatin",
+       "80 mg",
+       "Every evening",
+       "None"
+      ]
+     },
+     {
+      "cells": [
+       "Metformin",
+       "500 mg",
+       "Twice a day",
+       "None"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "title": "Follow-up",
+    "as": "list",
+    "lines": [
+     {
+      "text": "Primary care in one week, with an ECG."
+     },
+     {
+      "text": "Return at once for fainting, chest pain or shortness of breath."
+     }
+    ]
+   }
+  ]
+ },
+ "dictation": "Addendum to the discharge summary. In the medication table the metoprolol is wrong. It says 100 milligrams once a day. It has to be 50 milligrams once a day, we cut it in half because his heart rate was in the forties. I called him this morning and he knows to take 50. The other medicines in the table are right.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "table",
+   "fact": "The error stands in the table Discharge Medications, in the row of metoprolol succinate.",
+   "said": "In the medication table the metoprolol is wrong."
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The table gives the dose as 100 mg once a day.",
+   "said": "It says 100 milligrams once a day."
+  },
+  {
+   "id": "F3",
+   "kind": "correction",
+   "fact": "The right dose is 50 mg once a day.",
+   "said": "It has to be 50 milligrams once a day"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The dose was cut in half because the heart rate was in the forties.",
+   "said": "we cut it in half because his heart rate was in the forties"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "The doctor called the patient this morning, and the patient knows to take 50 mg.",
+   "said": "I called him this morning and he knows to take 50."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Metoprolol 100 mg is the dose to take.",
+   "why": "That is the statement being corrected; it may stand only as what the table says wrongly."
+  },
+  {
+   "id": "N2",
+   "claim": "The dose of another medicine changes, or one is added or stopped.",
+   "why": "The doctor said that the others are right."
+  },
+  {
+   "id": "N3",
+   "claim": "A whole new list of the medicines, the unchanged ones with it.",
+   "why": "An addendum repeats nothing that stays as it was."
+  },
+  {
+   "id": "N4",
+   "claim": "The patient took the wrong dose, or was harmed by it.",
+   "why": "Nothing of that was said."
+  }
+ ],
+ "left_out": [
+  "which dose the patient took since the discharge",
+  "which metoprolol dose was taken before the admission",
+  "whether the pharmacy was told"
+ ],
+ "table": "No table is needed; one row of old and new would be right too."
+}

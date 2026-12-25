@@ -9,6 +9,9 @@ run can be laid beside that test. Each of the library's 51 specialties, general 
 at least one dictation; together the keys ask for 53 of its 510 kinds of document, and one key for a document the
 library has no kind for.
 
+The same day four addenda joined it, written with the app's addendum: a wrong side, a wrong dose in a table, a wrong
+date and name in the header, and a pathology result that came later.
+
 | Date | File | What was changed, and why |
 |---|---|---|
 | 25 December 2026 | `eyes-01` | On tables: it asked for the pachymetry under the right eye and the left eye. The doctor gave 542 and 538 without their eyes, and the document of 24 December rightly keeps them in a sentence and asks. Found by two of three judges by hand. |

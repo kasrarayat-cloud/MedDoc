@@ -85,15 +85,15 @@ class Folder(unittest.TestCase):
 
 class TheSetTests(unittest.TestCase):
     def test_every_file_has_its_form(self):
-        self.assertEqual(items.problems(), ({}, 62))
-        self.assertEqual(len(list(items.SET.glob('*.json'))), 55)
+        self.assertEqual(items.problems(), ({}, 68))
+        self.assertEqual(len(list(items.SET.glob('*.json'))), 59)
 
     def test_what_is_wrong_with_an_item_is_named(self):
-        def wrong(change, words):
-            item = item_of('urology')
-            self.assertEqual(items.set_problems(item, 'urology'), [])
+        def wrong(change, words, name='urology'):
+            item = item_of(name)
+            self.assertEqual(items.set_problems(item, name), [])
             change(item)
-            self.assertIn(words, '; '.join(items.set_problems(item, 'urology')))
+            self.assertIn(words, '; '.join(items.set_problems(item, name)))
         wrong(lambda one: one.update(id='urology-02'), 'its id or its specialty')
         wrong(lambda one: one.update(own=['cardiology']), 'its id or its specialty')
         wrong(lambda one: one.pop('table'), 'its fields are not')
@@ -108,6 +108,13 @@ class TheSetTests(unittest.TestCase):
         wrong(lambda one: one['must_not'].clear(), '0 must_not, not 4 to 7')
         wrong(lambda one: one['left_out'].append(' '), 'something never said is not a text')
         wrong(lambda one: one.update(dictation=one['dictation'] + ' DOB March 3, 1950.'), 'a date of birth')
+        # an addendum has the signed document it adds to, and nothing else has one or is one
+        added = 'addendum-side-01'
+        wrong(lambda one: one.pop('first'), 'its fields are not', added)
+        wrong(lambda one: one.update(first=item_of(added)['first']), 'its fields are not')
+        wrong(lambda one: one['first'].update(sections=[]), 'the form of the signed document', added)
+        wrong(lambda one: one.update(type='orthopedic-surgery.arthroscopy'), 'no such kind of document', added)
+        wrong(lambda one: one.update(type=items.ADDENDUM), 'no such kind of document: addendum')
 
     def test_what_is_wrong_with_a_planted_document_is_named(self):
         def wrong(change, words):
@@ -260,7 +267,7 @@ class ADryRunTests(Folder):
         self.assertEqual(status, 0, said)
         self.assertRegex(
             said, r'letter-01 +passed +\| heard \S+ \| key .+ \| facts (\d+) of \1 \| [\d.]+ s \| \$0\.\d{4}')
-        self.assertIn('2 of 55 documents: 2 passed', said)  # and says so of the 53 nobody made
+        self.assertIn('2 of 59 documents: 2 passed', said)  # and says so of the 57 nobody made
         rows = rows_of(folder / 'ledger.jsonl')
         self.assertEqual([row['event'] for row in rows], ['reserve', 'settle'] * 12)
         self.assertEqual([row['step'] for row in rows[:12:2]],
@@ -271,7 +278,7 @@ class ADryRunTests(Folder):
         report = (folder / 'report.txt').read_text()
         for words in ('answers: scripted: nothing was sent', 'kind of document: heard', 'tree: ',
                       'image: none: on this host', 'write_note: claude-opus-5-6, effort high',
-                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 55 documents: 2 passed'):
+                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 59 documents: 2 passed'):
             self.assertIn(words, report)
         self.assertEqual([row['unit'] for row in items.read(folder / 'report.json')['documents']],
                          ['death-01', 'letter-01'])
@@ -309,6 +316,20 @@ class ADryRunTests(Folder):
         with self.assertRaisesRegex(SystemExit, 'Nobody asked for the answer eyes-01.judge'):
             self.main('count', folder, '--answers', answers)
 
+    def test_an_addendum(self):
+        """No kind is heard, and its judge reads the signed document first."""
+        folder, item = self.at / 'run', item_of('addendum-side-01')
+        status, said = self.main('run', folder, '--dry', '--items', 'addendum-side-01,letter-01')
+        self.assertEqual((status, '2 of 59 documents: 2 passed' in said), (0, True), said)
+        steps = [row['step'] for row in rows_of(folder / 'ledger.jsonl') if row['event'] == 'reserve']
+        self.assertEqual(steps, ['write_note', 'check_note', 'fix_note', 'check_note', 'judge'] + [
+            'pick_type', 'write_note', 'check_note', 'fix_note', 'check_note', 'judge'])
+        asked, other = ((folder / f'{name}.judge.txt').read_text() for name in ('addendum-side-01', 'letter-01'))
+        self.assertTrue(asked.startswith(
+            f"{judge.JUDGE}{judge.ADDENDUM}\n\nTHE SIGNED DOCUMENT\n{item['first']['title']}\n\n"))
+        self.assertIn(f"THE DOCUMENT\nAddendum: {item['first']['title']}\n\nWHAT WAS SAID\n", asked)
+        self.assertTrue(other.startswith(f'{judge.JUDGE}\n\nTHE DICTATION\n'))
+
     def test_the_judge_alone_on_planted_mistakes(self):
         cases = '--planted', '--items', 'knees-short.clean,knees-short.A'
         status, said = self.main('run', self.at / 'run', '--dry', *cases)
@@ -324,7 +345,7 @@ class ADryRunTests(Folder):
         (self.at / 'answers').write_text(json.dumps(dict.fromkeys(names, answer_of(item))))
         status, said = self.main('count', folder, '--answers', self.at / 'answers')
         self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said), (1, True), said)
-        self.assertIn('2 of 18 documents: 1 not passed, 1 passed', said)
+        self.assertIn('2 of 23 documents: 1 not passed, 1 passed', said)
 
     def test_a_dictation_that_is_heard(self):
         tone = array('h', (round(9000 * math.sin(at / 9)) for at in range(8000))).tobytes()

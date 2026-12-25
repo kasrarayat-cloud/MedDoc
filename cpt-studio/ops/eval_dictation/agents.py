@@ -29,7 +29,8 @@ from studio.fable.document import canonical_text
 from . import judge
 
 SPEECH, JUDGE, EAR = 'speech', 'judge', 'ear'  # beside the app's steps (DictationJob's kinds)
-OWN = {JUDGE: steps.Agent(judge.JUDGE, 'high', 24_000), EAR: steps.Agent(judge.EAR, 'high', 12_000)}
+OWN = {JUDGE: steps.Agent(judge.JUDGE, 'high', 24_000, addendum=judge.ADDENDUM),
+       EAR: steps.Agent(judge.EAR, 'high', 12_000)}
 CAP = 'cap'  # the run's money does not hold the send's worst case
 NOT_COUNTED = 'the free token count brought no answer: a key that cannot be read, or no network'
 
@@ -46,7 +47,7 @@ class Stopped(Exception):
 def about() -> dict:
     """What a run's figures hold for: each agent's model, effort, room and instruction, and the engine that listens."""
     return {'agents': {step: {'model': one.model, 'effort': one.effort, 'max_tokens': one.max_tokens,
-                              'instruction': hashlib.sha256(one.system.encode()).hexdigest()[:16]}
+                              'instruction': hashlib.sha256((one.system + one.addendum).encode()).hexdigest()[:16]}
                        for step, one in {**steps.AGENTS, **OWN}.items()},
             'versions': [steps.VERSION, judge.VERSION, f'{library.SCHEMA} release {library.RELEASE}'],
             'speech': [elevenlabs.MODEL, elevenlabs.ADAPTER_VERSION]}
@@ -57,12 +58,25 @@ def sentences(text) -> list:
     return [one['text'] for one in views.doctor_transcript(canonical_text(text), SimpleNamespace(words=[]))['segments']]
 
 
-class Asker:
-    """Asks the agents and the speech engine. ``units`` is what the dictation has cost as the app counts it, for its own
-    limit (settings.DICTATION_CEILING_USD): the judge and the ear are the test's and count to the run's money alone."""
+def signed_text(first) -> str:
+    """The signed document ``first`` (items.py) as the agents of an addendum to it are given it: as it prints, without
+    its header (note_text.without_header)."""
+    return '\n'.join(printed(note.read_note(first, ())['note']))
 
-    def __init__(self, sender, money):
+
+class Asker:
+    """Asks the agents and the speech engine for one dictation; ``first`` is the signed document it adds to, where it is
+    an addendum. ``units`` is what it has cost as the app counts it, for the app's own limit
+    (settings.DICTATION_CEILING_USD): the judge and the ear are the test's and count to the run's money alone."""
+
+    def __init__(self, sender, money, first=None):
         self.sender, self.money, self.units, self.refusal = sender, money, 0, ''
+        self.signed = [signed_text(first)] if first else []  # what an addendum is read beside (steps._signed)
+
+    def told(self, step) -> str:
+        """What ``step``'s agent is told: of an addendum one paragraph more (steps._ask)."""
+        agent = OWN.get(step) or steps.AGENTS[step]
+        return agent.system + agent.addendum if self.signed else agent.system
 
     def _paid(self, step, model, worst, send):
         """What ``send`` brings back - (its raw answer, a dictation.jobs.Outcome) - once its worst case is reserved."""
@@ -100,7 +114,8 @@ class Asker:
     def _answer(self, step, content, room) -> dict:
         """The JSON object that ends the answer of ``step``'s agent (steps._ask)."""
         agent = OWN.get(step) or steps.AGENTS[step]
-        request = steps.request_of(replace(agent, max_tokens=min(agent.max_tokens, room or agent.max_tokens)), content)
+        request = steps.request_of(replace(agent, max_tokens=min(agent.max_tokens, room or agent.max_tokens),
+                                           system=self.told(step)), content)
         counted = self.sender.count_input_tokens(request)
         if counted is None:
             self.refusal = getattr(getattr(self.sender, 'refused_count', None), 'detail', '') or NOT_COUNTED
@@ -167,21 +182,26 @@ def _heard(answer):
 def write(asker, own, texts, chosen='') -> dict:
     """The finished document of the dictation ``texts`` in a practice of the specialties ``own``, written as the type
     ``chosen`` where the doctor chose one: {'kind', 'note', 'not_said', 'heard', 'found', 'corrected'}, ``found`` being
-    what the doctor is asked and told beside it."""
-    labels, room = steps._labels(texts), steps._room(*texts)
-    kind = library.find(chosen) or asker.ask(Job.PICK_TYPE, instructions.hear_text(own, texts), _heard)
+    what the doctor is asked and told beside it. An addendum's kind is not heard and its title is the page's."""
+    labels, room, signed = steps._labels(texts), steps._room(*texts), asker.signed
+    own_title = f"{library.ADDENDUM.name}: {signed[0].splitlines()[0]}" if signed else ''  # compose.own_title
+    kind = library.ADDENDUM if signed else library.find(chosen) or asker.ask(
+        Job.PICK_TYPE, instructions.hear_text(own, texts), _heard)
+
+    def as_note(answer, before):  # steps._note_of
+        return note.read_note({**answer, 'title': ''} if signed else answer, labels, before)
 
     def noted(step, content, title, before=None, room=room):
-        made = asker.ask(step, content, lambda answer: note.read_note(answer, labels, before), room)
-        made['note']['title'] = made['note']['title'] or title
+        made = asker.ask(step, content, lambda answer: as_note(answer, before), room)
+        made['note']['title'] = own_title or made['note']['title'] or title
         return made
 
     def checked(made, doubts=(), last=0):
         return note.with_doubts(asker.ask(Job.CHECK_NOTE, instructions.check_text(
-            kind, texts, made['note'], made['not_said'], [], [one['note'] for one in doubts]),
+            kind, texts, made['note'], made['not_said'], [], [one['note'] for one in doubts], signed),
             lambda answer: note.read_findings(answer, made['note'], labels)), doubts, last + 1)
 
-    made = noted(Job.WRITE_NOTE, instructions.write_text(kind, texts), kind.name)
+    made = noted(Job.WRITE_NOTE, instructions.write_text(kind, texts, signed), kind.name)
     found = checked(made)
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
     corrected = bool(wrong or compose.problems(made['note']))
@@ -189,7 +209,7 @@ def write(asker, own, texts, chosen='') -> dict:
         before = made['note']
         written = [note.said(section, item) for section, item in note.lines(before)]
         made = noted(Job.FIX_NOTE, instructions.fix_text(
-            kind, texts, before, wrong + compose.print_findings(before), '', []), before['title'], before,
+            kind, texts, before, wrong + compose.print_findings(before), '', [], signed), before['title'], before,
             max(room, steps._room(*written, '')))
         doubts = note.carried([one for one in found if one['kind'] == note.UNCLEAR], before, made['note'])
         found = checked(made, doubts, max((int(one['id'][1:]) for one in found), default=0))
@@ -213,16 +233,23 @@ def beside(not_said, found=(), heard=None) -> list:
             *([f"Heard for the page's header: {header}"] if header else [])]
 
 
+def kind_of(type_id):
+    """The library's kind of document ``type_id``, or the addendum, which is in no list of it; None for any other."""
+    return library.ADDENDUM if type_id == library.ADDENDUM.id else library.find(type_id)
+
+
 def in_words(type_id, kind=None) -> str:
     """The kind of document ``type_id`` for the judge: its name and when it is used; ``kind`` where it is at hand."""
-    kind = kind or library.find(type_id)
+    kind = kind or kind_of(type_id)
     if kind is None or kind.id == library.OTHER:
         return 'a document the library has no kind for' + (f', called: {kind.name}' if kind else '')
-    return f'{kind.name}: {kind.when}'
+    when = 'what a doctor corrects in a signed document or adds to it' if kind.id == library.ADDENDUM.id else kind.when
+    return f'{kind.name}: {when}'
 
 
 def judge_text(item, made) -> str:
     """What the judge reads of the document ``made`` (write's, or a planted one) of ``item``."""
     return judge.judge_text(item, sentences(item['dictation']), in_words(made['kind'].id, made['kind']),
                             [in_words(one) for one in (item['type'], *item['also'])], printed(made['note']),
-                            beside(made['not_said'], made['found'], made['heard']))
+                            beside(made['not_said'], made['found'], made['heard']),
+                            signed_text(item['first']) if 'first' in item else '')

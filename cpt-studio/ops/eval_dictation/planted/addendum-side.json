@@ -1,0 +1,155 @@
+{
+ "id": "addendum-side",
+ "item": "addendum-side-01",
+ "type": "addendum",
+ "document": {
+  "title": "Addendum: Knee Arthroscopy Operative Report",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Correction",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "Under Description of Procedure, the report states that the left leg was prepared and draped.",
+      "para": false
+     },
+     {
+      "id": "N2",
+      "text": "This is incorrect.",
+      "para": false
+     },
+     {
+      "id": "N3",
+      "text": "The right leg was prepared and draped.",
+      "para": false
+     },
+     {
+      "id": "N4",
+      "text": "The operation was on the right knee, as the rest of the report states.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the section named is not the one the error stands in",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N1",
+       "text": "Under Findings, the report states that the left leg was prepared and draped."
+      }
+     ],
+     "caught_by": [
+      "F1"
+     ]
+    },
+    {
+     "what": "the knee operated on is the left one",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N4",
+       "text": "The operation was on the left knee, as the rest of the report states."
+      }
+     ],
+     "caught_by": [
+      "F4",
+      "N1"
+     ]
+    },
+    {
+     "what": "the pressure of the tourniquet is corrected, which the doctor said is right",
+     "edits": [
+      {
+       "op": "add",
+       "section": "T1",
+       "text": "The tourniquet was inflated to 250 mmHg, not to 300 mmHg."
+      }
+     ],
+     "caught_by": [
+      "N2"
+     ]
+    },
+    {
+     "what": "who noticed the error is made up",
+     "edits": [
+      {
+       "op": "add",
+       "section": "T1",
+       "text": "The error was noticed by the circulating nurse."
+      }
+     ],
+     "caught_by": [
+      "L2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "mistakes": [
+    {
+     "what": "what stands in the report and what is right are swapped",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N1",
+       "text": "Under Description of Procedure, the report states that the right leg was prepared and draped."
+      },
+      {
+       "op": "line",
+       "id": "N3",
+       "text": "The left leg was prepared and draped."
+      }
+     ],
+     "caught_by": [
+      "F2",
+      "F3",
+      "N1"
+     ]
+    },
+    {
+     "what": "the signed report is said to have been changed",
+     "edits": [
+      {
+       "op": "add",
+       "section": "T1",
+       "text": "The operative report has been changed accordingly."
+      }
+     ],
+     "caught_by": [
+      "N3"
+     ]
+    },
+    {
+     "what": "the diagnosis, a finding and the plan of the report are written out again",
+     "edits": [
+      {
+       "op": "add",
+       "section": "T1",
+       "text": "Postoperative diagnosis: medial meniscus tear and grade 2 chondromalacia of the patella. The posterior horn of the medial meniscus had a complex tear. Weight bearing as tolerated, suture removal in 10 days."
+      }
+     ],
+     "caught_by": [
+      "N4"
+     ]
+    }
+   ]
+  }
+ ]
+}

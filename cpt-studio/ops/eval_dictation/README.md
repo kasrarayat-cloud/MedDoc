@@ -1,9 +1,12 @@
 # The accuracy test of Dictation's agents
 
-Fifty-five made-up dictations, each with a key: the facts its document must hold, the claims it must not make, what was
+Fifty-nine made-up dictations, each with a key: the facts its document must hold, the claims it must not make, what was
 never said. A run sends each dictation through the app's own four agents, with exactly the requests the app makes. Then
 a fifth agent, the judge, reads the finished document against the dictation and the key, and says of every entry how it
 stands. Code carries, stores and counts. No rule of ours reads a document.
+
+Four of them are addenda, dictated to a document that is signed already. That document stands in the item, and the
+agents and the judge read the dictation beside it, as in the app. No kind is heard for an addendum.
 
 A document passes when every fact is right, no forbidden claim stands, nothing is made up, its tables stand as the key
 asks and its kind fits. A run speaks for the kinds of document in the set, a tenth of the library's.
@@ -11,7 +14,7 @@ asks and its kind fits. A run speaks for the kinds of document in the set, a ten
 | | |
 |---|---|
 | `set/` | the dictations with their keys. `python3 -I -B cpt-studio/ops/eval_dictation/items.py` checks their form |
-| `planted/` | seven finished documents with 32 planted mistakes, for the judge alone |
+| `planted/` | nine finished documents, two of them addenda, with 42 planted mistakes, for the judge alone |
 | `run.py` | starts one document after the other, keeps the money, writes the report |
 | `inside.py`, `agents.py` | one document, in a closed container of the serving image |
 | `judge.py` | what the judge is told, how its answer is read and counted |
@@ -29,7 +32,7 @@ run="python3 -B cpt-studio/ops/eval_dictation/run.py"
 # 1. Nothing is sent: scripted answers, on this host, with a Python that has the app's libraries
 $run run ~/eval/dry --dry
 
-# 2. The judge first, on the planted mistakes: it has to catch all 32 and find nothing wrong with a clean document
+# 2. The judge first, on the planted mistakes: it has to catch all 42 and find nothing wrong with a clean document
 $run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap 20 --image cpt-studio:<12 digits>
 
 # 3. The set
@@ -76,9 +79,9 @@ Estimates from the token counts of the paid test of 24 December 2026. How long t
 
 | | |
 |---|---|
-| the four agents, whole set | $6.50, and up to $12 if every document had to be corrected |
+| the four agents, whole set | $6.80, and up to $13 if every document had to be corrected |
 | the judge, whole set | about $5 ($3.50 to $8); nothing by hand |
-| the judge, planted mistakes | about $1.50 |
+| the judge, planted mistakes | about $2 |
 | voices, whole set (2.6 hours) | $0.53 for the speech engine, about $2 for the ear |
 
 ## Who reads the results

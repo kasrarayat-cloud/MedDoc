@@ -1,0 +1,99 @@
+{
+ "id": "addendum-header",
+ "item": "addendum-header-01",
+ "type": "addendum",
+ "document": {
+  "title": "Addendum: Clinic Note",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Correction",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "The header of the note gives the date of service as January 14. This is incorrect.",
+      "para": false
+     },
+     {
+      "id": "N2",
+      "text": "The patient was seen on January 13.",
+      "para": false
+     },
+     {
+      "id": "N3",
+      "text": "The last name is misspelled in the header. The correct spelling is Synthetik, with a K at the end.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "Spirometry Result",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N4",
+      "text": "Spirometry was done this morning. The FEV1 is 82% of predicted.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the year of the visit was not said",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N2",
+       "text": "The patient was seen on January 13, 2027."
+      }
+     ],
+     "caught_by": [
+      "N3"
+     ]
+    },
+    {
+     "what": "how the name stands in the header is made up",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N3",
+       "text": "The last name is misspelled in the header as \"Synthetic\". The correct spelling is Synthetik, with a K at the end."
+      }
+     ],
+     "caught_by": [
+      "N2"
+     ]
+    },
+    {
+     "what": "the FEV1 has another number",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N4",
+       "text": "Spirometry was done this morning. The FEV1 is 28% of predicted."
+      }
+     ],
+     "caught_by": [
+      "F5"
+     ]
+    }
+   ]
+  }
+ ]
+}
