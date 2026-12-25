@@ -4854,7 +4854,8 @@ def app_script(image_id, env_bytes, body, params, *, what, timeout=180, mounts=(
     answers = [line for line in result.stdout.decode('utf-8', 'replace').splitlines()
                if line.startswith(APP_SCRIPT_ANSWER)]
     if result.returncode or len(answers) != 1:
-        raise InstallError(f'{what} failed (exit {result.returncode}).',
+        unkept = '; what it said is not kept, since it held the key of the stored files' if files_key else ''
+        raise InstallError(f'{what} failed (exit {result.returncode}){unkept}.',
                            output=b'' if files_key else result.stderr[-2048:])
     return json.loads(answers[0][len(APP_SCRIPT_ANSWER):])
 
@@ -7038,7 +7039,8 @@ def files_key_refusal(found, files_key, seals) -> str:
     sealed or the key opens it all."""
     back = "Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)"
     if files_key and not found['usable'] and (seals or found['keys']):
-        return f'{FILES_KEY["target"]} holds no key the application could read. {back}'
+        anew = 'No practice has a file key yet: move it aside (mv), then run --phase files-key'
+        return f'{FILES_KEY["target"]} holds no key the application could read. {back if found["keys"] else anew}'
     if files_key and found['unopened']:
         return (f'{FILES_KEY["target"]} does not open the file keys of {found["unopened"]} practice(s): it is not the key '
                 f'their files were sealed with. {back}')
@@ -7066,6 +7068,24 @@ def sealing_refusal(files_key) -> str:
             return (f'{SERVICES[role]} was started without the key and could not read a sealed file: run --phase app of '
                     f'its revision, {revision[:12]}, again first')
     return ''
+
+
+def next_pair_key(image_id, env_bytes, *, reads, seals) -> tuple:
+    """(whether the pair a way back leads to has the key of the stored files, why it may not serve). One that ``reads``
+    no sealed file has a use for it only where a practice has a file key - Dictation's own sealed files, which it does
+    read -, and only then is the host's file judged for it. One that ``seals`` serves with a key or not at all."""
+    found = sealed_files(image_id, env_bytes, files_key=files_key_installed(judged=False))
+    files_key = (found['keys'] > 0 or reads) and files_key_installed()
+    return files_key, files_key_refusal(found, files_key, seals) or (
+        sealing_refusal(files_key) if seals and not files_key else '')
+
+
+def rollback_key_refusal(image_id, env_bytes, parked) -> str:
+    """Why rollback-app stops nothing yet for the key of the stored files. The containers it stops may hold the last
+    copy of one that is gone from this host; and the pair it leaves (``parked``, a container of it, or None) is started
+    as it was made, so one that was given the key does not start without it, whatever is sealed."""
+    given = parked is not None and FILES_KEY_BIND in binds_of(parked)
+    return next_pair_key(image_id, env_bytes, reads=given, seals=given)[1]
 
 
 def unread_refusal(image_id, env_bytes, target_revision) -> str:
@@ -8351,6 +8371,10 @@ def phase_files_key(ctx) -> dict:
     if made['state'] == 'present':
         holds = (f'the key with the fingerprint {made["fingerprint"]}' if made['fingerprint'] else
                  'no key the application could read')
+        way_on = '' if made['fingerprint'] else (
+            " Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)."
+            if sealed_files(image_id, env)['keys'] else
+            ' No practice has a file key yet: move it aside (mv), then run this phase again.')
         as_made = made['file'] == {'regular': True, 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}
         raise InstallError(f'{target} is there already and holds {holds}: a key is made once and never replaced, since '
                            'every file sealed with it is read with it alone. The file was left as it is.'
@@ -8359,7 +8383,7 @@ def phase_files_key(ctx) -> dict:
                            + (f' {staged}, a second name an interrupted run had left it, was taken away.'
                               if made['second_name'] else '')
                            + (f' {staged}, which an interrupted run left, can be removed by hand: with rm, never with '
-                              'shred.' if made['leftover'] else ''), details={'files_key': made})
+                              'shred.' if made['leftover'] else '') + way_on, details={'files_key': made})
     read = app_script(image_id, env, FILES_KEY_READ, {'prefix': FILES_KEY['prefix']},
                       what='Reading the new key as the application does', files_key=True)
     if read != {'fingerprint': made['fingerprint']}:
@@ -9489,15 +9513,10 @@ def phase_switch_back(ctx) -> dict:
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.',
                            details={'disposal': disposed})
-    # F1: nor is the earlier pair started without the key it needs. A revision that reads no sealed file is given it
-    # only when it may need it: Dictation's own sealed files, which it does read. Otherwise its pair starts as its own
-    # installer starts it, whose verify takes no bind in a web, and the host's file is not judged: nothing is given it.
-    # One that seals what it stores is started with a key or not at all, whatever stands sealed yet.
-    sealed = sealed_files(image_id, env, files_key=files_key_installed(judged=False))
-    files_key = (sealed['keys'] > 0 or reads_sealed_files(prev_revision)) and files_key_installed()
-    seals = revision_seals(prev_revision)
-    refusal = files_key_refusal(sealed, files_key, seals) or (
-        sealing_refusal(files_key) if seals and not files_key else '')
+    # F1: nor is the earlier pair started without the key it needs; one that needs none starts as its own installer
+    # starts it, whose verify takes no bind in a web
+    files_key, refusal = next_pair_key(image_id, env, reads=reads_sealed_files(prev_revision),
+                                       seals=revision_seals(prev_revision))
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.')
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
@@ -13305,7 +13324,8 @@ def rollback_from_keep(ctx, keep) -> dict:
     finishes the way back. In the S4 'keep' layout it is refused, changing nothing, while this revision recorded what an
     older revision would act on, or show, wrongly (undo_hazards, this image), or while app.quillmd.com does not answer
     (own_baseline: the switch back is verified against co-tenant routing and app.quillmd.com read right before it
-    acts - refutation r3, D-1: the preflight receipt's baseline is soon stale, and preflight refuses in this layout).
+    acts - refutation r3, D-1: the preflight receipt's baseline is soon stale, and preflight refuses in this layout),
+    or while the key of what is sealed is not on this host (rollback_key_refusal).
     Otherwise it finishes the switch back the S4 undo did not make: every stage this revision's pair queued, ran or left
     resumable since its incoming web was created, and every open stage of a kind the old worker does not run, is closed
     (a close that names a record stops there, leaving the layout as it was), then return_to_old_web switches the
@@ -13325,6 +13345,7 @@ def rollback_from_keep(ctx, keep) -> dict:
                            f'which serves ({INCOMING_WEB}; ops/INSTALL.md, Reinstalling an older revision), then rerun '
                            '--phase rollback-app.', details={'hazards': found})
     refusal, disposed = disposal_refusal(image_id, env, old_revision)  # refutation round 1, rollback-1 and rollback-2
+    refusal = refusal or rollback_key_refusal(image_id, env, keep['parked_worker'] or keep['web'])
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.',
                            details={'disposal': disposed})
@@ -13426,11 +13447,15 @@ def rollback_back(ctx, keep) -> dict:
     and the incoming web removed; the old worker put back, held while the close names a record it would act on, or any
     member's answer or chosen modifier (undo_hold, strict: rollback-app did not run the install, and cannot tell whether
     the old worker ran beside one before it). It switches no upstream, so it reads no baseline. It succeeds only when
-    all of that was done."""
+    all of that was done. While the key of what is sealed is not on this host it does none of it
+    (rollback_key_refusal)."""
     image_id, live, idle, old_revision = keep['image_id'], keep['live'], keep['idle'], keep['old_revision']
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     require_db()
     parked_worker = keep['parked_worker']
+    refusal = rollback_key_refusal(image_id, env, parked_worker or keep['web'])
+    if refusal:
+        raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.')
     previous = {'image': (parked_worker or keep['web'])['Image'], 'revision': old_revision}
     kinds = stage_kinds_of(previous['image'], env)
     reason = f'revision {ctx.revision[:12]} was rolled back to {old_revision[:12]} (rollback-app)'
@@ -13510,7 +13535,8 @@ def phase_rollback_app(ctx) -> dict:
     receipt ('not_carried_back': coding_note) and goes on. While admin.quillmd.com is moved (the coupling invariant's
     after state) it refuses, before stopping anything, to remove the pair quillmd-cpt proxies to: both hosts would be left
     on a port nothing answers (refutation R2 round 1, WAYBACK-1); in a coupling neither before nor after it refuses
-    outright. The S4 'keep' layout's rollback is not this removal and is unaffected."""
+    outright. The S4 'keep' layout's rollback is not this removal and is unaffected. In every layout it refuses, before
+    stopping anything, while the key of what is sealed is not on this host (rollback_key_refusal)."""
     problem = coupling_problem(read_coupling()) or unrecorded_ingress_problem(ctx)  # round 2, REFUSALS-2: the keep arm too
     if problem:
         raise InstallError(f'{problem}; nothing was stopped or removed.')
@@ -13578,6 +13604,7 @@ def phase_rollback_app(ctx) -> dict:
                             (inspect('container', SERVICES[role] + '-previous') for role in ('worker', 'web'))
                             if container is not None), None)
         refusal, disposed = disposal_refusal(first['Image'], env, parked_next)
+        refusal = refusal or rollback_key_refusal(first['Image'], env, parked_pair)
         if refusal:
             raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.',
                                details={'disposal': disposed})

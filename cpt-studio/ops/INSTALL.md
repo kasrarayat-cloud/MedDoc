@@ -1796,10 +1796,12 @@ converted PDF or report is stored sealed - told by the stored bytes themselves,
 in this revision's image - `switch-back` and `rollback-app` refuse such a
 revision, starting and stopping nothing, as they do one without disposal: its
 members could open none of those files, and nothing could be coded from them.
-The way on is a fix forward. A `switch-back` is refused too, as `app` is, while
-something is sealed and the host does not have the key that opens it; and, sealed
-or not, to a revision that seals what it stores while the host has no key: its
-web could take no upload, and its worker would not start. The earlier pair is
+The way on is a fix forward. A `switch-back` and a `rollback-app` are refused too,
+as `app` is, while something is sealed and the host does not have the key that
+opens it (the containers they stop may hold the last copy of it); and, sealed or
+not, to a revision that seals what it stores while the host has no key
+(`rollback-app`: to a parked pair that was started with one): its web could take
+no upload, and its worker would not start. The earlier pair is
 given the host's key when its revision reads sealed files, or when any practice
 has a file key: an earlier revision with Dictation reads Dictation's own sealed
 files. Only then is the host's file judged, its owner and mode as by `app`:
@@ -2662,13 +2664,27 @@ copy of the key: from its first upload on, files stand sealed that nothing but
 that key opens.
 
 **What is lost without the key:** everything that was sealed, for good. With
-its file gone and no safe copy, no sealed original, converted PDF, report,
-recording or signed file opens again - not from the database, not from any
-backup, not by anybody. Nor is any install or any way back possible from then on
-while a practice has a file key: `app`, `switch-back` and `files-key` all refuse.
-What was never sealed is served by the pair that runs, and by no other; a way on
-is a later release's, made for it. That is why the safe copy comes before the
-sealing.
+its file gone, no safe copy and no container left that was started with it, no
+sealed original, converted PDF, report, recording or signed file opens again -
+not from the database, not from any backup, not by anybody. Nor is any install or
+any way back possible from then on while a practice has a file key: `app`,
+`switch-back`, `rollback-app` and `files-key` all refuse. What was never sealed
+is served by the pair that runs, and by no other; a way on is a later release's,
+made for it. That is why the safe copy comes before the sealing.
+
+**Its file is gone and no safe copy is at hand:** do not stop, restart or
+replace the web or the worker, and do not restart the server. Both still have the
+key they were started with, and lose it when they stop. The owner, as root in a
+terminal of their own, takes it back from the web without showing it (`docker cp`
+does not find it there):
+
+```bash
+(umask 077; docker exec cpt-studio-web cat /run/cpt-studio/files-kek.env > copy.env)
+```
+
+Then `copy.env` is checked, put in its place and removed as a safe copy is (**A
+restored database, or another server**, below), and the safe copy that was
+missing is taken (step 2).
 
 The steps, in this order:
 
@@ -2681,9 +2697,11 @@ The steps, in this order:
    this host: `cat /etc/cpt-studio/files-kek.env`. The one line it shows,
    `CPT_STUDIO_FILES_KEK=` and 44 characters, goes whole into two places that
    are neither on this server nor with its backups: a password manager, say,
-   and a printed sheet in a safe. Then clear the screen. The line never goes
-   through an agent, a chat, an e-mail, a ticket or a log: with it and a
-   backup, anybody can read every file.
+   and a printed sheet in a safe. The fingerprint of step 1 is kept beside each:
+   on another server it alone tells the right copy from a wrong one before the
+   database is there. Then clear the screen. The line never goes through an
+   agent, a chat, an e-mail, a ticket or a log: with it and a backup, anybody can
+   read every file.
 3. **The owner checks the safe copy** against the fingerprint, on a computer of
    their own and without showing it: the copied line in a file `copy.env`, then
 
@@ -2748,8 +2766,13 @@ neither does a directory or a symbolic link: it is moved aside first (`mv`, neve
 `shred`), and then the host has none. Never make a new key for files that are
 sealed already. `files-key` refuses to while the database holds a practice's key
 and the host has none, but it cannot know of a database that is restored after
-it; `app` and `switch-back` refuse a key that does not open every practice's own,
-starting and stopping nothing.
+it; `app`, `switch-back` and `rollback-app` refuse a key that does not open every
+practice's own, starting and stopping nothing.
+
+**A pair reads the key it was started with**, whatever has come into its place
+since. After a safe copy was put back, `app` of the pair's own revision is run
+again, `preflight` first, with the arguments of its last run; a stopped pair is
+started. Nothing is uploaded until then.
 
 **Who holds it.** The web and the worker, read-only, from the `app` that
 follows the making; and the one-shots that open stored files, those of
@@ -2913,8 +2936,13 @@ them (the one taken before an install), `legal-hold` and the replay apply them
 themselves, while no pair runs - `app` would start one with them. One sequence
 serves both kinds of host (refutation round 3, installer-0):
 
-1. Stop the pair, never remove it, before the restore, so nothing runs on the
-   restored copy: as root, first `docker stop cpt-studio-worker`, then
+1. Where files are sealed, see that this host has their key before a pair is
+   stopped that may hold the last copy of it: the command of step 3 of **The key
+   of the stored files**, run as root on `/etc/cpt-studio/files-kek.env`, prints
+   the fingerprint kept beside the safe copy. If it does not, put the key back
+   first (the same section). Then stop the pair, never remove it, before the
+   restore, so nothing runs on the restored copy: as root, first
+   `docker stop cpt-studio-worker`, then
    `docker stop cpt-studio-web` - each waits its own stop timeout, the one the
    installer starts the container with (**What gets installed**; the worker
    finishes the stage it is in and claims nothing new). After an install or a
