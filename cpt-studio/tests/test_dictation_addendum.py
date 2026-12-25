@@ -217,7 +217,7 @@ class TheTitleAndTheHeaderTests(AddendumCase):
         self.assertEqual(shown['note']['title'], self.TITLE)
         self.assertEqual([(one['line'], one['do'], one['fix']) for one in shown['check']['findings']],
                          [('title', '', '')])
-        self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F2', 'as': 'used'}), 'gone')
+        self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F2', 'as': 'used'}), 'unknown')
         with a.answering({a.FIX: [{**ADDED, 'title': 'Polyp Addendum'}], a.CHECK: [a.NOTHING_WRONG]}):
             self.act(dictation, {'op': 'finding', 'id': 'F2', 'as': 'kept'},
                      {'op': 'ask', 'text': 'Name it Polyp Addendum.'})
@@ -302,6 +302,38 @@ class SignedAddendumTests(AddendumCase):
                          (None, False, False))
         self.assertEqual(handoff.hand_off_waiting(timezone.now())['handed_off'], 0)
         self.assertEqual(house.Encounter.objects.filter(workspace=self.practice).count(), 1, 'the first document alone')
+
+    def test_one_a_release_before_addenda_went_on_with_opens_here_and_is_never_coded(self):
+        """That release lets the doctor change its title, its header and its kind, and its agents write it as a document
+        no type fits, which is coded."""
+        from django.utils import timezone
+
+        from dictation import handoff
+        first = self.signed()
+        made, again = self.addendum(first), self.addendum(first)
+        for dictation in (made, again):
+            draft = dm.NoteDraft.objects.get(dictation=dictation)
+            dm.NoteDraft.objects.filter(pk=draft.pk).update(template_id=library.OTHER, answer={**draft.answer, 'type': {
+                'id': library.OTHER, 'name': 'Document', 'kind': 'report', 'coded': True, 'specialty': ''}})
+            Dictation.objects.filter(pk=dictation.pk).update(template_id=a.COLONOSCOPY)
+            for op in ({'op': 'title', 'text': 'Polyp Addendum'},
+                       {'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Clinic'}):
+                dm.NoteEdit.objects.create(draft=draft, op=op, created_by=self.user)
+        shown = self.review(made)
+        self.assertEqual((shown['type']['id'], shown['type']['coded'], shown['note']['title']),
+                         (library.ADDENDUM.id, False, 'Polyp Addendum'))
+        self.signed(made)
+        self.assertEqual((self.detail(made)['coded_document'], self.detail(made)['coding_waits']), (None, False))
+        self.assertEqual(handoff.hand_off_waiting(timezone.now()),
+                         {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0})
+        signature = dm.NoteSignature.objects.get(dictation=made)
+        self.assertEqual((compose.signed(signature).fields['place_of_service'], signature.text.split('\n')[:3]),
+                         ('Synthetic Clinic', ['Polyp Addendum', 'Date of service: 14 Jan 2027',
+                                               'Place of service: Synthetic Clinic']), 'as the doctor left it there')
+        with a.answering({a.WRITE: [ADDED], a.CHECK: [a.NOTHING_WRONG]}):
+            self.assertEqual(self.again(again, library.ADDENDUM.id).status_code, 200)
+            a.loop()
+        self.assertEqual(self.review(again)['note']['title'], 'Addendum: Colonoscopy Report')
 
     def test_it_is_signed_only_beside_its_document(self):
         """What the start made sure of is asked again under the lock."""

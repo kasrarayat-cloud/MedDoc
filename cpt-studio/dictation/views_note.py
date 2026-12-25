@@ -185,6 +185,8 @@ def note_edit(request, dictation_id):
         _waits(dictation)
         current = _drawn(dictation, data['draft'], data['revision'])
         try:
+            if compose.changes_given(current, op):
+                raise notes.Refused('unknown')
             compose.apply(current, op)
         except notes.Refused as refused:
             raise _refused(REFUSED[str(refused)], str(refused)) from None
@@ -241,7 +243,7 @@ def _made_anew(request, dictation_id, data, ready, *states):
     if transcript is None:
         raise _refused(NO_TRANSCRIPT, 'transcript')
     current = _drawn(dictation, data['draft'], data['revision'])
-    same = data['template'] == dictation.template_id
+    same = data['template'] == (library.ADDENDUM.id if dictation.adds_to_id else dictation.template_id)
     kind = compose.kind_of(dictation) if same and dictation.template_id else library.find(data['template'])
     if kind is None or dictation.adds_to_id and not same:  # an addendum stays one
         raise _refused(NO_TEMPLATE, 'template')

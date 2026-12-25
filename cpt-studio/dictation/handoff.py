@@ -45,7 +45,8 @@ lane N composed them (coding_context); intake writes its billable row as for any
 
 A LETTER AND A SCHEDULE ARE NEVER CODED (D562, D1304), ON EVERY PATH TO THE HAND-OFF. Whether a note is coded is what its
 signed draft says it was written as (its answer's `type`: signed_type), stored when it was written and never changed, so
-the page, the sign view, the waiting pass and the departed doctor's pass read one fact. hand_off itself refuses a note
+the page, the sign view, the waiting pass and the departed doctor's pass read one fact. An addendum (DA-18) never is,
+whatever its draft says: a release before addenda writes one as any document. hand_off itself refuses a note
 that is not coded (HandOffRefused 'not_coded', writing nothing), and a draft that does not say is not coded: no note is
 handed off on a guess. The waiting pass selects by the same fact in SQL (_coded_signed).
 
@@ -238,9 +239,9 @@ def signed_type(draft_id) -> dict:
 
 
 def coded(draft_id) -> bool:
-    """Whether a note signed on the draft ``draft_id`` goes on to coding: never a letter or a schedule, and never one that
-    does not say."""
-    return signed_type(draft_id).get('coded') is True
+    """Whether a note signed on the draft ``draft_id`` goes on to coding: never a letter, a schedule or an addendum, and
+    never one that does not say."""
+    return NoteDraft.objects.filter(pk=draft_id, answer__type__coded=True, dictation__adds_to__isnull=True).exists()
 
 
 def _hand_off(dictation, signature, text, membership, user, service_date, insurance, departed=False):
@@ -322,7 +323,7 @@ def _coded_signed():
     """The signed notes with no DictationLink in an open practice that are coded (coded(), as a condition of the query
     itself: each evaluation applies it to the notes as they are then)."""
     return Dictation.objects.filter(signature__draft__answer__type__coded=True, state=Dictation.SIGNED,
-                                    link__isnull=True, workspace__closed_at__isnull=True)
+                                    adds_to__isnull=True, link__isnull=True, workspace__closed_at__isnull=True)
 
 
 def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:

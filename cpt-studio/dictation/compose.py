@@ -74,7 +74,7 @@ class Current:
 
     @property
     def coded(self) -> bool:
-        return self.draft.answer['type']['coded'] is True
+        return self.adds_to is None and self.draft.answer['type']['coded'] is True
 
     def waiting(self) -> list:
         """The findings the doctor has not answered, as another row of checks keeps them."""
@@ -185,8 +185,6 @@ def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decid
 def apply(current, op) -> None:
     """``op`` made on ``current``; agents.note.Refused, nothing changed, when it cannot be."""
     act, number = op.get('op'), current.revision + 1
-    if current.adds_to is not None and act in ('title', 'field'):  # both are the signed document's
-        raise notes.Refused('unknown')
     if act not in ('check', 'ask'):
         current.asked = ''  # the doctor went on without it
     if act == 'check':
@@ -198,7 +196,7 @@ def apply(current, op) -> None:
         found = next((one for one in current.findings if one['id'] == op.get('id') and not one['answered']), None)
         if found is None or op.get('as') not in ('used', 'kept'):
             raise notes.Refused('gone')
-        note = _corrected(current, found, number) if op['as'] == 'used' else current.note
+        note = notes.corrected(current.note, found, number) if op['as'] == 'used' else current.note
         if note is None:
             raise notes.Refused('gone')
         found['answered'] = op['as']
@@ -225,12 +223,12 @@ def apply(current, op) -> None:
     current.revision = number
 
 
-def _corrected(current, one, number=0):
-    """The note with the correction of the finding ``one`` made (agents.note.corrected); None where it cannot be, or is
-    one of an addendum's title, which the page gives (own_title)."""
-    if current.adds_to is not None and one['line'] == notes.TITLE:
-        return None
-    return notes.corrected(current.note, one, number)
+def changes_given(current, op) -> bool:
+    """Whether ``op`` would change an addendum's title or its header, which its signed document gives: no such act is
+    taken. One that a release before addenda took is replayed as it stands."""
+    titles = [one['id'] for one in current.findings if one['line'] == notes.TITLE]
+    return current.adds_to is not None and (
+        op['op'] in ('title', 'field') or op.get('as') == 'used' and op.get('id') in titles)
 
 
 def _deleted(section, item) -> str:
@@ -494,7 +492,8 @@ def _heard(current, name) -> dict:
 
 def _finding(current, one, remark) -> dict:
     """A finding as the page draws it: its correction only while it can be made and changes the note."""
-    fits = not one['answered'] and _corrected(current, one) is not None
+    fits = not (one['answered'] or changes_given(current, {'op': 'finding', 'id': one['id'], 'as': 'used'})
+                ) and notes.corrected(current.note, one) is not None
     return {**one, 'note': remark(one['note']), 'earlier': one.get('earlier') is True,
             **({} if fits else {'do': '', 'fix': '', 'after': ''})}
 
@@ -516,7 +515,7 @@ def review_payload(dictation) -> dict | None:
     name = row.name if row is not None else ''
     asks = passkeys.asked(membership.user) if membership is not None else ''
     still = open_items(current, name, membership.user.get_username() if membership is not None else '', asks)
-    kind, heard = draft.answer['type'], heard_type(dictation)
+    kind, heard = draft.answer['type'] if current.adds_to is None else vars(current.kind), heard_type(dictation)
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
     remark = _remark(current)
     return {
