@@ -175,6 +175,19 @@ class TheDoctorsOwnWordsTests(ReviewCase):
         self.assertEqual((review['type']['id'], review['type']['auto'], review['type']['sure'], review['note']['title']),
                          (a.LETTER, False, True, library.find(a.LETTER).name))
 
+    def test_of_a_kind_that_was_heard_the_title_says_no_more_than_what_sort_of_document_it_is(self):
+        """The doctor who writes it types what else is true: nobody holds "New patient visit" against what they said."""
+        for heard, title in ((a.heard('neurology.new_patient_visit'), 'Visit note'), (a.heard(), 'Procedure note'),
+                             (a.heard('other', name='Second opinion letter', kind='letter'), 'Letter')):
+            dictation = a.confirmed(self.membership, kind=None)
+            spoken(dictation)
+            with a.answering({a.HEAR: [heard], a.WRITE: [a.outcome('', stop='refusal')]}):
+                a.loop()
+            self.assertEqual(self.by_hand(dictation, heard['type']).status_code, 200)
+            self.assertEqual(self.review(dictation)['note']['title'], title)
+            self.assertEqual(self.by_hand(dictation, a.LETTER).status_code, 200)  # theirs to choose, and then its name
+            self.assertEqual(self.review(dictation)['note']['title'], library.find(a.LETTER).name)
+
     def test_over_a_note_there_is(self):
         """The older note is kept, replaced; the header's edits go along, and a doubt only the doctor can settle still waits."""
         dictation = self.in_review(checks=({'findings': [a.DOUBT]},))

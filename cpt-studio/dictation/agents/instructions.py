@@ -149,9 +149,20 @@ def kinds(own) -> str:
                       'EVERY OTHER KIND (id | name)', *far))
 
 
-def outline(kind) -> str:
-    """A type (dictation.library.NoteType) as the writer reads it."""
-    head = [f'Document: {kind.name}', f'Kind: {kind.kind}']
+# A line under the name of a type that HEAR picked and the doctor did not choose. The name may say more than was said:
+# "New patient visit" is a type of the library, and a new and a returning patient are coded differently.
+_HEARD = 'Picked from the dictation by another agent, not chosen by the doctor, so its name is no source. '
+_SAYS = ('(new or returning, a consultation, in the hospital, after surgery, yearly, for Medicare, comprehensive, '
+         'screening)')
+HEARD = (f'{_HEARD}What it says of the patient, the place or the service {_SAYS} stands in the document only if the '
+         'doctor said so; what they did not say of it goes in "not_said".')
+HEARD_CHECK = (f'{_HEARD}Where the title or a line says such a thing of the patient, the place or the service {_SAYS}, '
+               'find where the doctor said so; where they did not, it is "added".')
+
+
+def outline(kind, heard=False) -> str:
+    """A type (dictation.library.NoteType) as the writer reads it; ``heard``: HEAR picked it, not the doctor."""
+    head = [f'Document: {kind.name}', *([HEARD] if heard else []), f'Kind: {kind.kind}']
     if kind.when:
         head.append(f'Used: {kind.when}')
     if kind.id == OTHER or not kind.sections:
@@ -223,20 +234,21 @@ def hear_text(own, texts) -> str:
     return f'{kinds(own)}\n\nTHE DICTATION\n{transcript(texts)}'
 
 
-def write_text(kind, texts, signed=()) -> str:
-    return f'{outline(kind)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}'
+def write_text(kind, texts, signed=(), heard=False) -> str:
+    return f'{outline(kind, heard)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}'
 
 
-def check_text(kind, texts, note, not_said, decided, waiting, signed=()) -> str:
+def check_text(kind, texts, note, not_said, decided, waiting, signed=(), heard=False) -> str:
     """``waiting``: the doubts the doctor has not answered yet, in words."""
-    return (f'Document: {kind.name}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
+    named = f'Document: {kind.name}' + (f'\n{HEARD_CHECK}' if heard else '')
+    return (f'{named}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
             f'THE DOCUMENT\n{printed(note)}\n\n'
             f"NAMED AS NOT SAID: {'; '.join(not_said) or 'nothing'}{_decided(decided)}"
             + _listed("ALREADY WAITING FOR THE DOCTOR'S ANSWER", waiting))
 
 
-def fix_text(kind, texts, note, found, asked, decided, signed=()) -> str:
-    return (f'{outline(kind)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
+def fix_text(kind, texts, note, found, asked, decided, signed=(), heard=False) -> str:
+    return (f'{outline(kind, heard)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
             f'THE DOCUMENT AS IT STANDS\n{printed(note)}'
             + _decided(decided) + (f"\n\nTHE SECOND READER'S FINDINGS\n{findings(found)}" if found else '')
             + (f'\n\nTHE DOCTOR ASKS\n{asked}' if asked else ''))

@@ -1210,7 +1210,11 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against the confirmed words, FIX what
   the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
   table (`steps.AGENTS`). No code reads what was said: an answer is taken as a note only in its form
-  (`dictation/agents/note.py`), and one of another form is asked for once more.
+  (`dictation/agents/note.py`), and one of another form is asked for once more. The name of a kind that was heard may say
+  more than the doctor did: "New patient visit" is a type, and a new and a returning patient are coded differently. So the
+  other three are told under such a name that it is no source (`instructions.HEARD`, `HEARD_CHECK`; of a kind the doctor
+  chose, nothing): what it says of the patient, the place or the service stands in the document only where the doctor
+  said it, and is named as not said where they did not.
 - *The library* (`dictation/library.py`, `dictation/notetypes/*.json`): for each of 49 specialties the ten documents
   doctors make most, with ten general documents and ten schedules every practice shares - each an outline of what it
   usually holds, its tables' columns included, which the writer leaves out where nothing was said. Any doctor may
@@ -1234,8 +1238,9 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   whose outcome is not known waits for an operator: until they settle it the page offers nothing that would send
   (`processing.waits`), and after it what it always does.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
-  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
-  is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
+  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Its title
+  is the name of the kind they chose; of one that was heard, only what sort of document it is ("Visit note"). Nothing is
+  sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
 - *A signature is the doctor's own act* (V1-D-11; `dictation/passkeys.py`): once real patients are allowed, every Sign
   asks for a passkey (WebAuthn) that checks the person: a fingerprint, a face or a PIN. Before that it asks from the day
   the doctor has set one up, and once that one was removed the next is set up first. The question is bound to the

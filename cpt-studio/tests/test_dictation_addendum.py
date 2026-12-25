@@ -20,6 +20,7 @@ from dictation.agents import instructions, steps
 from dictation.render import note_document
 from studio import models as house
 from studio import read_audit, record_bundle
+from studio.fable import client as fable_client
 from tests import dictation_agent_support as a
 from tests import dictation_support as ds
 from tests import test_dictation_review as review
@@ -168,6 +169,7 @@ class AgentsTests(AddendumCase):
         for step, request in requests:
             content, agent = request.params['messages'][0]['content'][0]['text'], steps.AGENTS[step]
             self.assertTrue(content.startswith('Document: Addendum\n'), step)
+            self.assertNotIn('not chosen by the doctor', content)
             self.assertEqual(content.count(beside), 1, step)
             self.assertEqual((request.params['system'], bool(agent.addendum)), (agent.system + agent.addendum, True))
             for words in ('ZZPATIENTZZ', '1970', '2027', NAME, 'Dr Referring', 'Endoscopy Center', 'DS-', 'signed by'):
@@ -190,7 +192,16 @@ class AgentsTests(AddendumCase):
             self.assertEqual([one['note'] for one in shown['check']['findings']], [note])
 
     def test_every_other_documents_requests_are_what_they_were_before_there_were_addenda(self):
-        """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38)."""
+        """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38), but for the one
+        line that says since whose word the name of the kind is."""
+        def before(request, line):
+            params = copy.deepcopy(request.params)
+            [part] = params['messages'][0]['content']
+            named, _line, rest = part['text'].partition(f'\n{line}\n')
+            self.assertEqual(named, f'Document: {library.find(a.COLONOSCOPY).name}')
+            part['text'] = f'{named}\n{rest}'
+            return hashlib.sha256(fable_client.canonical(params)).hexdigest()
+
         with a.answering({a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.FIX: [a.note(), a.note()],
                           a.CHECK: [{'findings': [a.WRONG_SIZE, a.DOUBT]}, *[a.NOTHING_WRONG] * 2]}) as sender:
             dictation = a.confirmed(self.membership, kind=None)
@@ -199,7 +210,9 @@ class AgentsTests(AddendumCase):
             self.act(dictation, {'op': 'finding', 'id': left, 'as': 'kept'},
                      {'op': 'ask', 'text': 'Put the plan first.'})
             a.loop()
-        self.assertEqual([(step, request.sha256) for step, request in sender.requests], [
+        told = {a.WRITE: instructions.HEARD, a.CHECK: instructions.HEARD_CHECK, a.FIX: instructions.HEARD}
+        self.assertEqual([(step, before(request, told[step]) if step in told else request.sha256)
+                          for step, request in sender.requests], [
             (a.HEAR, 'c0e47bd83301757f028cb8169f5ac63f79dfbcaeaa5f38052c96f992ac383be4'),
             (a.WRITE, 'a9aa2844f35915ca5aeda184439c0d92e30cb7dcd8c3d3a189e1e9693b759315'),
             (a.CHECK, '56e65f959a965f081d673c95445312a629827e9fca9d7e06b1d9b2f6e69a4c2a'),
