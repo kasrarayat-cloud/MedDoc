@@ -4912,8 +4912,10 @@ function submitReview(event) {
     showError('reviewError', 'Confirm the statement above to approve this code.');
     return undefined;
   }
-  // two lines can be decided at once: an answer touches the dialog only while it is still its own
-  const own = () => state.review === review && $('#reviewDialog').open;
+  // two lines can be decided at once: an answer touches the dialog only while it names this very decision, opened again
+  // meanwhile or not
+  const own = () => $('#reviewDialog').open
+    && ['encounter', 'round', 'line', 'code', 'action'].every(part => state.review?.[part] === review[part]);
   return guarded(`review:${review.encounter}:${review.line}`, async () => {
     const button = $('#saveReview');
     setBusy(button, true);
@@ -4929,9 +4931,12 @@ function submitReview(event) {
         if (own()) closeDialog('reviewDialog');
         await afterConflict();
       } else if (own()) showError('reviewError', error.message);
-      else toast(error.message);
+      else toast(`${review.code}: ${error.message}`);
     } finally {
-      if (own()) setBusy(button, approve && !$('#reviewAckBox').checked);
+      if (own()) {
+        setBusy(button, false);
+        button.disabled = approve && !$('#reviewAckBox').checked;
+      }
     }
   });
 }

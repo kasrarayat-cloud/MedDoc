@@ -1085,6 +1085,28 @@ class AddendumTests(ExportCase):
                               'without it.', words)
                 self.assertEqual('codes in this report' in words, bool(diagnoses))
 
+    def test_beside_the_time_of_an_addendum_the_day_of_the_latest_approval_names_its_zone(self):
+        """That day is one in UTC: an approval of 5:10 PM in the practice's zone is of the next one there, and an addendum
+        signed at 9:00 PM of the same evening reads as if it had come before it."""
+        evening = datetime(2026, 12, 15, 1, 10, tzinfo=dt_timezone.utc)
+        with mock.patch.object(timezone, 'now', return_value=evening):
+            self.enc, self.round = self.document(pdf=False)
+        self.note = self.dictated(self.enc)
+        figure = {('approved', 'pdf'): '15 Dec 2026 Approved code Not approved, not listed Latest approval',
+                  ('approved', 'xlsx'): 'Latest approval 15 Dec 2026'}
+        dictation_support.addendum_to(self.note)  # begun and not signed: no report says it
+        for pair, shown in figure.items():
+            with self.subTest(report=pair, signed=False):
+                words = self.words(self.made(pair, 201))
+                self.assertIn(shown, words)
+                self.assertNotIn('Latest approval (UTC)', words)
+        dictation_support.addendum_to(self.note, evening + timedelta(hours=3, minutes=50))
+        for pair, shown in figure.items():
+            with self.subTest(report=pair, signed=True):
+                words = self.words(self.made(pair, 201))
+                self.assertIn('An addendum to this note was signed on 14 Dec 2026, 9:00 PM PST.', words)
+                self.assertIn(shown.replace('approval', 'approval (UTC)'), words)
+
     def test_the_sentence_names_each_time_once_and_none_while_one_cannot_be_told(self):
         first, second, third = (f'{day} Jan 2027, 11:00 PM PST' for day in (14, 15, 16))
         for stamps, said in (

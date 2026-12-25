@@ -1043,7 +1043,8 @@ the latest round offers of the answers found only with the answer step on for th
 - Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, on the first
   page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027, 9:30 PM PST. The codes in this
   report were made without it." - or, where it lists no code, "The coding review was made without it." Several are said in
-  one sentence, each time once; no time is named while one of them cannot be told.
+  one sentence, each time once; no time is named while one of them cannot be told. The day of the latest approval, one in
+  UTC, then reads "Latest approval (UTC)", so an approval of that evening is not read as one of the day after.
 - Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
   order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
   evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked

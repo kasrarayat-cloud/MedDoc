@@ -393,7 +393,8 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         left_out = max(all_lines - len(items), 0)
         metrics = ((f'{len(items):02d}', _plural(len(items), 'Approved code', 'Approved codes')),
                    (f'{left_out:02d}', 'Not approved, not listed'),
-                   (_day(latest.astimezone(timezone.utc)) if latest else '—', 'Latest approval'))
+                   (_day(latest.astimezone(timezone.utc)) if latest else '—',  # its zone, beside an addendum's time
+                    'Latest approval (UTC)' if snap.get('addenda') else 'Latest approval'))
         approved_dx = f' · {len(dx)} {_plural(len(dx), "diagnosis", "diagnoses")} approved' if dx else ''
         record = [pdf.LabelledValue('Approved by', _reviewers(decided)),
                   pdf.LabelledValue('Approval record', f'{len(items)} {_plural(len(items), "code", "codes")} approved'
