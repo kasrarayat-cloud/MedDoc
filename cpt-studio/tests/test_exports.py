@@ -1034,7 +1034,9 @@ class AddendumTests(ExportCase):
                  'Addenda to this note were signed on 14 Jan 2027, 15 Jan 2027 and 16 Jan 2027. The codes in this report '
                  'were made without them.'),
                 ([None], 'An addendum to this note was signed. The codes in this report were made without it.'),
-                ([None] * 2, 'Addenda to this note were signed. The codes in this report were made without them.')):
+                ([None] * 2, 'Addenda to this note were signed. The codes in this report were made without them.'),
+                (['14 Jan 2027', None],
+                 'Addenda to this note were signed. The codes in this report were made without them.')):
             with self.subTest(days=days):
                 self.assertEqual(physician_report._addenda_fields([{'id': 'x', 'signed': day} for day in days]),
                                  {'addenda_note': said})

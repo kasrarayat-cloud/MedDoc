@@ -178,8 +178,8 @@ def _strings(value):
 
 @override_settings(STORAGES=PLAIN_STATIC)
 class ShellTemplateTests(SimpleTestCase):
-    def render_index(self, specialty='Gastroenterology'):
-        return render_to_string('studio/index.html', {'release': 'test-release', 'specialty': specialty},
+    def render_index(self, specialty='Gastroenterology', **more):
+        return render_to_string('studio/index.html', {'release': 'test-release', 'specialty': specialty, **more},
                                 request=RequestFactory().get('/'))
 
     def test_index_renders_static_paths_and_a_csrf_token_from_the_request_alone(self):
@@ -304,7 +304,9 @@ class ShellTemplateTests(SimpleTestCase):
         for selector in re.findall(r"\$\$?\('([^']*)'", script):
             looked_up.update(re.findall(r'#([A-Za-z][\w-]*)', selector))
         missing = sorted(looked_up - index_ids - rendered_ids)
-        self.assertEqual(missing, [])
+        # ruling DA-18: the script asks whether the shell has the menu entry a practice with signed documents alone gets
+        self.assertEqual(missing, ['signedNav'])
+        self.assertIn('signedNav', _audit(self.render_index(signed_documents=True)).ids)
         # the coding review page (2026-11-20): the review dialog's statement is the label #reviewAcknowledgement, its
         # checkbox #reviewAckBox; the addendum dialog and the modifier choice are gone with the old page
         # the fix pass (2026-11-21): the review dialog states the line it decides - its units and modifiers - as #reviewLine

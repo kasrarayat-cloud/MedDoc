@@ -454,6 +454,8 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         def begun(one):
             with CaptureQueriesContext(connection) as asked:
                 document = self.detail(one)['document']
+            self.assertEqual(sum('"adds_to_id" = ' in item['sql'] for item in asked.captured_queries), 1,
+                             'one read finds those signed and those begun')
             return [row['id'] for row in document.get('begun', ())], len(asked)
         self.detail(first)  # the first read is recorded, the ones after it within the minute are not
         nothing, asked = begun(first)

@@ -2293,6 +2293,8 @@ class NewListPlanTests(TestCase):
                     rows_sql, rows_plan = found[1 if before is not None and asked.get('sort') in (
                         'title', 'service_date') else 0]
                     self.assertIn('LIMIT 51', rows_sql)
+                    if which == 'addenda':  # found among the practice's own addenda, never among everybody's
+                        self.assertRegex(rows_sql, r'FROM "dictation_dictation" (U\d+) .*\b\1\."workspace_id" = ')
                     # the practice's rows by an index of studio_encounter - for today's order or its reverse, along
                     # studio_enc_ws_time; a filter or a key the planner may read by the practice's own index and sort
                     self.assertRegex(rows_plan, r'(?:Index|Index Only|Bitmap Index) Scan(?: Backward)? (?:using|on) '
