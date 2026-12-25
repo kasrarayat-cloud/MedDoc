@@ -7815,6 +7815,8 @@ test('the page of a signed document names the addenda its doctor has begun and n
   const [bare, none] = [undefined, []].map(begun => D.signedView(pageWith(FIRST_ID, COLONOSCOPY, begun)));
   assert.equal(none, bare);
   assert.doesNotMatch(bare, /You began/);
+  const hostile = D.signedView(pageWith(FIRST_ID, COLONOSCOPY, [{ id: SECOND_ID, begun: '<img src=x>' }]));
+  assert.ok(hostile.includes('You began an addendum on &lt;img src=x&gt;. '), 'the time is printed as text');
   D.endAll('test');
 });
 
