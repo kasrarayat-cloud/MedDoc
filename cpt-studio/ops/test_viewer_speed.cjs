@@ -922,6 +922,7 @@ test('V16, I2-1: a Word document opened again while a later round stores its own
       await openRow(page, WORD);  // round 1's conversion drawn, its copy kept under its tag
       const firstTag = await page.evaluate(view => state.keptViews.get(view)?.tag || '', viewOf(WORD));
       assert.match(firstTag, /^[0-9a-f-]{36}$/, `${order}: a copy kept`);
+      const firstConversion = await page.evaluate(() => state.viewer.conversion);
       await back(page);
       await previewControl('reconvert');  // another member's answers began round 2, which converts the file again
       const detailUrl = `${kit.base}/api/encounters/${WORD}`;
@@ -956,16 +957,19 @@ test('V16, I2-1: a Word document opened again while a later round stores its own
       }
       calls.length = 0;
       await page.click(`a.document-row[href="#doc/${WORD}"]`);
-      await page.waitForFunction(line => [...document.querySelectorAll('#documentViewer .pdf-text')].some(layer => layer.textContent.includes(line)),
-        RECONVERTED_LINE, { timeout: 30000 });
+      // in the frame that first shows the new conversion's words, the page's detail names that conversion
+      const drawnAs = await (await page.waitForFunction(line => [...document.querySelectorAll('#documentViewer .pdf-text')].some(layer => layer.textContent.includes(line))
+        && { viewer: state.viewer?.conversion, detail: state.doc?.document?.view_conversion }, RECONVERTED_LINE, { timeout: 30000 })).jsonValue();
+      assert.ok(drawnAs.viewer && drawnAs.viewer === drawnAs.detail && drawnAs.viewer !== firstConversion, `${order}: drawn as the conversion the detail names`);
       const views = calls.filter(call => call.url === viewOf(WORD));
       await settled(views);
       console.log(`V16 ${order} ${JSON.stringify(views.map(call => [call.condition, call.status, call.body > 0]))}`);
-      const first = views[0];
-      assert.deepEqual([first.condition, first.status], order === 'the view first' ? [`"${firstTag}"`, 304] : [`"${firstTag}"`, 200],
-        `${order}: the click's view, with the kept tag`);
       // a viewer redrawn for a newer conversion lets go of a download it has read to its end, which the browser may still
-      // count as cancelled: what counts is the document that stands there once the page has come to rest
+      // count as cancelled - the click's own among them, where the detail came before it: what counts is the document that
+      // stands there once the page has come to rest
+      const first = views[0];
+      assert.equal(first.condition, `"${firstTag}"`, `${order}: the click's view, with the kept tag`);
+      assert.ok(order === 'the view first' ? first.status === 304 : first.cancelled || first.status === 200, `${order}: the click's view, ${first.status}`);
       assert.ok(views.slice(1).every(call => call.cancelled || (call.status === 200 && call.body > 0)), `${order}: asked again, the new bytes`);
       await page.waitForFunction(line => state.viewer?.mode === 'pdf' && state.viewer.conversion === state.doc?.document?.view_conversion
         && [...document.querySelectorAll('#documentViewer .pdf-text')].some(layer => layer.textContent.includes(line)), RECONVERTED_LINE, { timeout: 15000 });
