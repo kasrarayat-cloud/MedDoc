@@ -1087,7 +1087,8 @@ Download the original file instead: it can contain links and embedded content." 
 downloads as itself, as a PDF does, and its view is the PDF made of it. With `view=1`: what the
 in-page viewer shows (the PDF or text, the pasted text, or a Word document's converted PDF), `Content-Disposition:
 inline`, `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors 'self'`. A stored file that no longer
-matches its sha256 answers `409`. Release 2 (R2-15): a PDF view of a stored file carries `ETag: "<uuid>"`, derived with
+matches its sha256 answers `409`; so does a sealed one whose key cannot be had at that moment, with a sentence that says
+only to try again later. Release 2 (R2-15): a PDF view of a stored file carries `ETag: "<uuid>"`, derived with
 the site's key from the sign-in, the document and the stored file's recorded hash - never a hash itself; a text or a
 pasted view carries none. A request naming it in `If-None-Match` (the page sends it only for a copy it holds in its
 memory; the weak form `W/"..."` matches, `*` never does) is recorded first, as shown from the page's memory, and answered

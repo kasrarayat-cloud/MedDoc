@@ -2220,7 +2220,7 @@ def _keep_view(round_, document, encounter):
     else:
         try:
             name, _digest, _size = store_original(encounter.workspace_id, document.data, 'converted.pdf')
-        except Exception:  # noqa: BLE001 - logged; the coding does not depend on the viewer's copy
+        except Exception as unkept:  # noqa: BLE001 - logged; the coding does not depend on the viewer's copy
             log.exception('round %s: the converted PDF could not be stored for the viewer', round_.pk)
             shown = (Round.objects.filter(encounter_id=round_.encounter_id, view_pdf_storage_name__isnull=False)
                      .exclude(view_pdf_storage_name='').order_by('-number').first())
@@ -2228,7 +2228,8 @@ def _keep_view(round_, document, encounter):
                 # customer.converted_view would serve an earlier round's other conversion beside this round's codes; one
                 # past the store's limit is refused at every round, so it fails as one too large to send (rounds[4])
                 too_large = len(document.data) > settings.MAX_UPLOAD_BYTES
-                _fail(round_, DOCUMENT if too_large else STORAGE, document=document)
+                _fail(round_, DOCUMENT if too_large else STORAGE, document=document,
+                      text=None if too_large else fable_document.storage_text(unkept))
             return
     _update_round(round_, view_pdf_storage_name=name, view_pdf_sha256=document.sha256)
 

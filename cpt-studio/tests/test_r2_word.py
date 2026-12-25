@@ -2461,17 +2461,21 @@ class StoredConversionTests(r.CustomerCase, TestCase):
     def test_a_fresh_conversion_that_cannot_be_stored_beside_an_earlier_view_fails_the_round_storage(self):
         # refutation round 1, view[2]: C8 converts afresh where an earlier round stored a view; when this round's own
         # conversion cannot be stored, the viewer would show that earlier, other conversion beside this round's codes -
-        # so the round fails 'storage' before anything is sent, and a retry codes it again
-        enc, rev, name, digest = self.stored(SHELLED_WORD)
-        coder = f.FakeCoder()  # it fails the test if anything is sent
-        unwritable = OSError('synthetic: the folder cannot be written')
-        with mock.patch.object(jobs, 'store_original', side_effect=unwritable), self.assertLogs('studio.jobs', 'ERROR'):
-            round_, convert, _ = self.next_round(enc, rev, Round.ANSWERS, coder, converted=FRESH_PDF)
-        convert.assert_called_once_with(SHELLED_WORD)
-        self.assertEqual((round_.state, round_.failure_kind), (Round.FAILED, jobs.STORAGE))
-        self.assertEqual((coder.counts, coder.calls), ([], []))
-        self.assertIsNone(round_.view_pdf_storage_name)
-        self.assertEqual(self.client_for(self.reviewer).get(f'/api/encounters/{enc.pk}').json()['codes'], [])
+        # so the round fails 'storage' before anything is sent, and a retry codes it again. While only the key it would
+        # be sealed with cannot be had, nothing is said against the document
+        for unwritable, said in ((OSError('synthetic: the folder cannot be written'), fable_document.STORAGE_TEXT),
+                                 (storage.StoreKeyUnavailable('synthetic: no key'), fable_document.NOT_NOW_TEXT)):
+            with self.subTest(said):
+                enc, rev, name, digest = self.stored(SHELLED_WORD)
+                coder = f.FakeCoder()  # it fails the test if anything is sent
+                with mock.patch.object(jobs, 'store_original', side_effect=unwritable), \
+                        self.assertLogs('studio.jobs', 'ERROR'):
+                    round_, convert, _ = self.next_round(enc, rev, Round.ANSWERS, coder, converted=FRESH_PDF)
+                convert.assert_called_once_with(SHELLED_WORD)
+                self.assertEqual((round_.state, round_.failure_kind, round_.error), (Round.FAILED, jobs.STORAGE, said))
+                self.assertEqual((coder.counts, coder.calls), ([], []))
+                self.assertIsNone(round_.view_pdf_storage_name)
+                self.assertEqual(self.client_for(self.reviewer).get(f'/api/encounters/{enc.pk}').json()['codes'], [])
 
     def test_a_fresh_conversion_past_the_stores_limit_beside_an_earlier_view_fails_as_one_too_large(self):
         # refutation round 2, rounds[4]: store_original refuses a conversion over MAX_UPLOAD_BYTES at every round while

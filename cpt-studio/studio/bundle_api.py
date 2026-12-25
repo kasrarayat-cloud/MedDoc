@@ -31,7 +31,7 @@ from django.views.decorators.http import require_GET
 
 from . import db_unavailable, models, rate, read_audit, record_bundle, security_events
 from .access import active_membership
-from .fable.document import STORAGE_TEXT
+from .fable.document import storage_text
 from .storage import OriginalCorrupted
 
 RATE_SCOPE = 'bundle.member'
@@ -94,8 +94,8 @@ def encounter_bundle(request, encounter_id):
         data = record_bundle.bundle(encounter, membership, now=now)
     except record_bundle.TooLarge:
         return JsonResponse({'error': record_bundle.TOO_LARGE, 'details': {}}, status=413)
-    except (OriginalCorrupted, OSError):
-        return JsonResponse({'error': STORAGE_TEXT, 'details': {}}, status=409)
+    except (OriginalCorrupted, OSError) as unread:
+        return JsonResponse({'error': storage_text(unread), 'details': {}}, status=409)
     try:
         read_audit.record(request, view=read_audit.MEMBER_BUNDLE_DOWNLOAD, workspace_id=encounter.workspace_id,
                           encounter_ids=[encounter.pk])

@@ -1014,8 +1014,8 @@ def discard(request, dictation_id):
 
 # A failed transcription a new run may cure (SPEC 3.4: busy "is offered to the doctor as 'Try again', which is a new
 # run"; lane W's sentences say "Try again" for these), and one whose stored audio could not be read back: it may have
-# been the key or the disk, and nothing was sent. Never one the vendor refused the audio for, too long, unreadable or at
-# the ceiling.
+# been the disk, and nothing was sent. Never one the vendor refused the audio for, too long, unreadable or at the
+# ceiling.
 TRANSCRIBE_AGAIN_KINDS = ('busy', 'failed', 'unknown', 'reconcile', 'hold', 'unavailable', 'storage')
 
 

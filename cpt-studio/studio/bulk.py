@@ -74,7 +74,7 @@ from django.utils import timezone
 
 from . import audit, billing, dates, jobs, models, rate, state
 from .fable import BUSY, DECLINED, DOCUMENT, FAILED, HOLD, STORAGE, TOO_LONG, UNAVAILABLE, UNKNOWN
-from .storage import OriginalCorrupted, read_own_original
+from .storage import OriginalCorrupted, StoreKeyUnavailable, read_own_original
 
 log = logging.getLogger(__name__)
 
@@ -486,6 +486,8 @@ def stage_date(job):
         return _needs(encounter, 'stopped')
     try:
         data = read_own_original(encounter.workspace_id, revision.source_file)
+    except StoreKeyUnavailable:  # not now: nothing is wrong with the file, so its date can be read again
+        return _needs(encounter, 'unavailable')
     except (OriginalCorrupted, OSError, AttributeError):
         return _needs(encounter, 'storage')
     # one clock for every guard and the window: the upload's day, never the day the read runs - a batch's queue may put
