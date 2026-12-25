@@ -3196,8 +3196,8 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     # what a send that starts the next round is offered for, but for the date's own ICD-10
     restarts = (can_review and round_ is not None and not running
                 and value not in (state.OTHER_SPECIALTY, state.NOT_CODED))  # D572: Code it first
-    # coding the note again with the addenda its codes were made without: to who opens the page, in no record
-    if restarts and 'addenda' in document and user is not None and not agent_on_real_documents(user):
+    # coding the note again with the addenda its codes were made without: a page's offer, which a record leaves out
+    if restarts and 'addenda' in document and not agent_on_real_documents(user):
         document['can_code_addenda'] = True
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),
