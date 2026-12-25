@@ -98,6 +98,8 @@ const MIC_LOST_TEXT = 'The microphone stopped: unplugged, muted or taken by a ca
 const AWAY_TEXT = 'The recording stopped when something else came in front of this page.';
 // behind either, of a take it ended in mid-sentence
 const CUT_TEXT = 'What you said before that is kept. Say your last sentence again when the button is on.';
+// in place of both, of a take that ended while nothing was heard: a headset's silence, or a microphone that failed
+const UNHEARD_TEXT = 'No sound came from your microphone at the end of that recording. If you were speaking then, check it and say that part again.';
 const MIC_MUTED_TEXT = 'Your microphone is muted. Turn it on, then press again.';
 const MIC_SILENT_TEXT = 'No sound comes from your microphone. Check it and the sound settings, then try again.';
 const OFFLINE_TEXT = 'The server could not be reached. Check the connection and try again.';
@@ -381,6 +383,7 @@ function holdPings(held) {
   if (!held || idle.gone) return;
   noteInput();
   const tick = () => {
+    if (!heldTakes().length) return;  // it ended under the hand, at 15:00 or refused: the doctor may be gone
     noteInput();
     idle.held = env.setTimeout(tick, ACTIVITY_EVERY_MS);
   };
@@ -2227,8 +2230,7 @@ function newForm(detail = null, first = null) {
 function sayMic(form, changes) {
   if (!form) return;
   const { words, cut, again } = Object.assign(form.mic, changes);
-  if (page.form !== form || page.screen !== 'dictate') return;
-  const said = [...new Set([cut, cut && CUT_TEXT, words])].filter(Boolean).join(' ');
+  const said = [...new Set([cut, cut && cut !== UNHEARD_TEXT && CUT_TEXT, words])].filter(Boolean).join(' ');
   const [box, button] = [$('#micError'), $('#micButton')];
   if (button) button.hidden = !again;
   if (!box || (box.textContent || '') === said) return;
@@ -2394,8 +2396,10 @@ function pauseRecording(reason) {
     recorder.wipe();  // a segment the server refused is lost, and said; nothing is kept in memory
     page.pauses.delete(recorder);
     form?.recorders.delete(recorder);
+    const here = page.screen === 'dictate' && (page.form === form || (page.form && samePause(page.form, recorder)));
+    if (recorder.failed && !over && !here) tellLoss(`${recorder.failed.message} ${LEFT_LOST_TEXT}`);  // wherever they are now
     if (page.screen !== 'dictate') return;
-    if (!over && (page.form === form || (page.form && samePause(page.form, recorder)))) {
+    if (!over && here) {
       drawClock(recorder);
       if (recorder.failed) {
         // PG2-1: a piece refused while paused is said on its screen, and no recorder is armed over it
@@ -2636,6 +2640,19 @@ function resumeOf(id) {
   return id && page.resume instanceof Map ? page.resume.get(id) || null : null;
 }
 
+// What is stored of a dictation: this page's own count of it, or the server's where that has more, as another device went
+// on with it; how the takes were captured is known here alone.
+function storedNow(id, detail) {
+  const [mine, its] = [resumeOf(id), detail ? storedOf(detail) : null];
+  return mine && its?.next > mine.next ? { ...its, capture: mine.capture } : mine || its;
+}
+
+// The clock and Finish of what is stored, with no microphone too.
+function drawStored() {
+  const stored = storedNow(page.form.dictationId, page.dictation);
+  if (stored) drawClock({ offset: stored.offset, stored, form: page.form });
+}
+
 // A pause of the same start (its key) whose answer has not come - or was lost - learns its dictation from a reopened
 // screen of it, and sends (PA-2): the dictation the server answers a repeat of that start with is this one.
 function adoptPaused(form) {
@@ -2647,7 +2664,7 @@ function adoptPaused(form) {
 }
 
 function showDictate(detail, first = firstOf(detail)) {
-  if (page.recorder && page.recorder.form !== page.form) quietRecorder('left-screen');
+  quietRecorder('left-screen');  // no recorder outlives its form
   page.screen = 'dictate';
   page.dictation = detail;
   page.dictationId = detail ? detail.id : '';
@@ -2658,8 +2675,7 @@ function showDictate(detail, first = firstOf(detail)) {
   draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName,
     editingName: page.typedName !== undefined, chosen: page.chosen, first }));
   lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
-  const stored = detail && (resumeOf(detail.id) || storedOf(detail));
-  if (stored) drawClock({ offset: stored.offset, stored, form: page.form });  // it can be finished with no microphone too
+  drawStored();
   sayPauses(page.form);
   maybeArm();
 }
@@ -2718,7 +2734,8 @@ function recorderChanged(recorder) {
   if (recorder.failed) showError('dictateError', recorder.failed.message);
   else if (recorder.lost && !out) {
     // what was said before is kept and sent; the pause's end asks for the microphone again
-    sayMic(recorder.form, { words: recorder.lost, again: recorder.brief, ...(recorder.cut ? { cut: recorder.lost } : {}) });
+    const cut = recorder.silent ? UNHEARD_TEXT : recorder.lost;
+    sayMic(recorder.form, { words: recorder.lost, again: recorder.brief, ...(recorder.cut ? { cut } : {}) });
     if (!recorder.pausing && !recorder.ended) pauseRecording('lost');
   } else if (recorder.behind) {
     // a segment could not be sent (or the connection cannot keep up): the recording stops now and what was recorded
@@ -2783,28 +2800,26 @@ async function maybeArm() {
   // a Finish in flight arms nothing either (DR2AP-1: a take recorded then was refused as the dictation finished)
   if (!form || form.discarded || form.refused || form.finishing || finishingOf(form) || refusalOf(form)) return;
   if (page.recorder && (page.recorder.armed || page.recorder.arming)) return;
-  if (page.recorder?.stopped) {  // at 15:00, or a Finish that failed: what it stored is counted before another goes on after it
+  if (page.recorder) {  // at 15:00, or a Finish that failed: what it stored is counted before another goes on after it
     pauseRecording('stopped');
     return;
   }
   if (form.mic.again || pauseInFlight(form)) return;  // the doctor's press asks for it, or its pause when it has sent
-  const detail = page.dictation;
-  const resumed = resumeOf(form.dictationId);
-  const stored = resumed || (detail ? storedOf(detail) : null);
+  const stored = storedNow(form.dictationId, page.dictation);
   const full = !stored ? '' : stored.offset >= CAP_SAMPLES ? CAP_TEXT : stored.next > MAX_SEGMENTS ? FULL_TEXT : '';
-  if (full) return addError('dictateError', full);  // it holds no more: no microphone, and Finish is what is left
-  let recorder = page.recorder && !page.recorder.stopped && page.recorder.form === form ? page.recorder : null;
-  if (!recorder) {
-    // bound to this screen's dictation only (form.dictationId, '' until its own start answers), never to an id the
-    // page last held for another screen (PAGE-1)
-    recorder = new Recorder({
-      dictationId: form.dictationId, startOffset: stored ? stored.offset : 0, nextIndex: stored ? stored.next : 1,
-      prerollMs: page.shell.prerollMs, postrollMs: page.shell.postrollMs, workletUrl: page.shell.workletUrl,
-      onChange: () => recorderChanged(recorder), startKey: form.key, form,
-    });
-    if (resumed) recorder.capture = { ...resumed.capture };
-    form.recorders.add(recorder);
+  if (full) {  // it holds no more: no microphone, no sentence to say again, and Finish is what is left
+    sayMic(form, { cut: '' });
+    return addError('dictateError', full);
   }
+  // bound to this screen's dictation only (form.dictationId, '' until its own start answers), never to an id the
+  // page last held for another screen (PAGE-1)
+  const recorder = new Recorder({
+    dictationId: form.dictationId, startOffset: stored ? stored.offset : 0, nextIndex: stored ? stored.next : 1,
+    prerollMs: page.shell.prerollMs, postrollMs: page.shell.postrollMs, workletUrl: page.shell.workletUrl,
+    onChange: () => recorderChanged(recorder), startKey: form.key, form,
+  });
+  if (stored) recorder.capture = { ...stored.capture };
+  form.recorders.add(recorder);
   page.recorder = recorder;
   recorder.arming = true;
   try {
@@ -2812,9 +2827,12 @@ async function maybeArm() {
   } catch (error) {
     recorder.end('refused');  // whatever of it was given is let go
     form.recorders.delete(recorder);
-    if (page.recorder === recorder) page.recorder = null;
-    // right after a loss that sentence says why; else the reason, never the browser's own words
-    sayMic(form, { words: form.mic.words || (error instanceof ApiError ? error.message : MIC_REFUSED_TEXT), again: true });
+    if (page.recorder === recorder) {  // or another was given in its place
+      page.recorder = null;
+      // right after a loss that sentence says why; else the reason, never the browser's own words
+      const why = error instanceof ApiError ? error.message : MIC_REFUSED_TEXT;
+      sayMic(form, { words: form.mic.words === MIC_LOST_TEXT ? MIC_LOST_TEXT : why, again: true });
+    }
   } finally {
     recorder.arming = false;
   }
@@ -2830,6 +2848,7 @@ async function maybeArm() {
 }
 
 function micAgain() {
+  if (!canArm()) return;  // near the session's end none is given: the button stays
   sayMic(page.form, { words: '', again: false });
   maybeArm();
 }
@@ -3059,18 +3078,23 @@ function talkDown() {
   ensureStarted(recorder).catch(() => {});
 }
 
+const heldTakes = () => [page.recorder, ...page.pauses].filter(recorder => recorder?.held);
+
 // A release always counts, whatever screen is drawn now: a take never goes on after the doctor let go (PAGE-3).
 function talkUp() {
   page.fingers.clear();
   env.clearTimeout(page.heldPress);  // MERGE-LENS-3: released inside the window, it starts nothing
   page.heldPress = 0;
   holdPings(false);
-  const held = [page.recorder, ...page.pauses].filter(recorder => recorder && recorder.held);
+  const held = heldTakes();
   if (!held.length) {
     $('#talk')?.setAttribute('aria-pressed', 'false');  // PG2-5: a take ended under the hand is not drawn as held
     return;
   }
-  for (const recorder of held) recorder.release();
+  for (const recorder of held) {
+    recorder.release();
+    if (recorder.silent) sayMic(recorder.form, { words: '', cut: UNHEARD_TEXT });  // until the next take, whatever microphone comes
+  }
   $('#talk')?.setAttribute('aria-pressed', 'false');
   if (page.screen === 'dictate') announce('Not recording');
 }
@@ -3101,7 +3125,9 @@ async function finishDictation() {
   // a Finish that did not finish, its takes ended under it (a start refused for good: PG2-5) or nothing to send: the
   // microphone is armed again as it would have been, now that Finish is no longer out - on its screen, or on a screen of
   // the same dictation opened meanwhile (R3AP-5)
-  if (!finished && ((page.nav === nav && page.form === form) || same) && !page.recorder) maybeArm();
+  if (finished || !((page.nav === nav && page.form === form) || same) || page.recorder) return;
+  drawStored();  // its Finish can be pressed again, with no microphone too
+  maybeArm();
 }
 
 async function finishing(recorder, form, nav) {
@@ -3114,10 +3140,10 @@ async function finishing(recorder, form, nav) {
       setTalk(false);
       announce(SENDING_TEXT);
       await pausing.pausing;
-      if (page.nav !== nav) return;
+      if (page.nav !== nav || pausing.failed) return;  // a piece of it refused, and said: not finished without it by the same press
     }
     // nothing armed now: Finish sends what is stored, as this page paused it or as lane A's detail lists it
-    const stored = resumeOf(form.dictationId) || (page.dictation ? storedOf(page.dictation) : null);
+    const stored = storedNow(form.dictationId, page.dictation);
     if (!stored || !form.dictationId) {
       if (finish && page.nav === nav) finish.disabled = false;
       return;
@@ -3140,7 +3166,8 @@ async function finishing(recorder, form, nav) {
   try {
     await recorder.finish();
     if (!recorder.dictationId) await ensureStarted(recorder);
-    if (recorder.ended || recorder.wiped || !UUID.test(recorder.dictationId)) throw form.refusal || new ApiError(NOT_KEPT_TEXT);
+    // (a page hidden meanwhile, as by a call, has let it go once all of it was stored: that loses nothing)
+    if (recorder.ended || !UUID.test(recorder.dictationId)) throw form.refusal || new ApiError(NOT_KEPT_TEXT);
     await recorder.sent();
     await sendFinish(recorder.dictationId, recorder.stored, recorder.capture, recorder.startKey);
     if (page.recorder === recorder) page.recorder = null;
@@ -3183,7 +3210,7 @@ function somethingToDiscard() {
 // dialog's own Discard sends it. With nothing to delete it goes back to the list at once.
 function askDiscard() {
   talkUp();  // DR2AP-8: a take held on Space (a foot switch) ends before the dialog opens, never recording behind it
-  if (page.out.has(page.dictationId) && waits(page.dictationId)) return undefined;  // its Sign or another act is out
+  if (waits(page.dictationId)) return undefined;  // its Sign, another act or its Discard is out
   const dialog = $('#discardDialog');
   if (!somethingToDiscard()) return discardDictation();
   const words = $('#discardText');
@@ -3221,7 +3248,6 @@ async function discardDictation() {
     page.recorder.end('discard');
     page.recorder = null;
   }
-  if (page.resume instanceof Map) page.resume.delete(id);  // refused, what is stored of it is the server's to say
   if (form) {
     for (const recorder of form.recorders) {
       recorder.end('discard');
@@ -3365,7 +3391,7 @@ async function discardDictation() {
     // its microphone went with that Discard, and its form records no more: opened anew once no piece is on its way, the
     // recording goes on after what the server has
     await Promise.allSettled(letGo.map(recorder => recorder.sending));
-    if (page.nav !== nav) return undefined;
+    if (page.form !== form) return undefined;  // left, or opened anew by another Discard's answer
     page.notice = behind(page.notice, said);  // said again by the drawing
     openDictation(id);
   }
@@ -4292,9 +4318,8 @@ function onKeyUp(event) {
   // D640R-2 (D644): a Space released anywhere - a box included - ends a press A5-1's window deferred (MERGE-LENS-3)
   env.clearTimeout(page.heldPress);
   page.heldPress = 0;
-  const held = [page.recorder, ...page.pauses].some(recorder => recorder && recorder.held);
   // nothing held: Space is the talk key's only where its press was (an armed microphone, not a box's or dialog's own)
-  if (!held && (page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target))) return;
+  if (!heldTakes().length && (page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target))) return;
   event.preventDefault?.();
   talkUp();
 }
@@ -4310,9 +4335,10 @@ function onBeforeUnload(event) {
 
 // Another window, a call or a phone's lock in front of the page ends a take, and the doctor may go on speaking: it is said.
 function putAway() {
-  const cut = page.recorder?.held;
+  const recorder = page.recorder;
+  const cut = recorder?.held && !recorder.silent;
   talkUp();
-  if (cut) sayMic(page.recorder.form, { cut: AWAY_TEXT });
+  if (cut) sayMic(recorder.form, { cut: AWAY_TEXT });
 }
 
 function onVisibility() {
@@ -4377,7 +4403,7 @@ function boot() {
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     CLIENT_HEADER, CLIENT_VERSION, POLL_HEADER, ACTIVITY_URL, ACTIVITY_EVERY_MS, ACTIVITY_INPUTS, SESSION_CHANNEL,
-    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, MIC_LOST_TEXT, MIC_MUTED_TEXT, MIC_SILENT_TEXT,
+    OUTPUT_RATE, SAMPLES_PER_MS, SEGMENT_SAMPLES, CAP_BYTES, CAP_SAMPLES, MAX_SEGMENTS, EDGE_MS, PRESS_TEXT, MIC_LOST_TEXT, MIC_MUTED_TEXT, MIC_SILENT_TEXT, UNHEARD_TEXT,
     AWAY_TEXT, CUT_TEXT, MIC_REFUSED_TEXT,
     SYNTHETIC_TEXT, CAP_TEXT, env, idle, page, escapeHtml, pageSession, armFromPage, shareSession,
     receiveSession, openSessionChannel, adoptDeadline, applySessionAnswer, sendActivity, checkSession, noteInput, holdPings,

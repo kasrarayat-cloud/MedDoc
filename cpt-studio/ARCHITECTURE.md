@@ -1199,10 +1199,13 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   second: what is said before it is in no take. The take lasts until the last finger on the button lets go. A microphone
   that goes meanwhile (unplugged, muted, taken by a call), or another window in front of the page, ends the take where it
   was: what was said is kept, the page says so and asks for the microphone again. One that gives no sound in ten seconds,
-  or zeros or nothing for three while the button is held, is said to be silent. All that is said of the microphone stands
-  in a box of its own (`sayMic`), beside whatever else the page says. A recorder that stopped is never started over: the
-  next goes on after what the server has, also after a Discard it refused, and a recording with no microphone can still be
-  finished. The sound of a recording played back is made in the press that asks for it, for Safari starts none later.
+  or zeros or nothing for three while the button is held, is said to be silent, and nothing at the end of such a take is
+  called kept. All that is said of the microphone stands in a box of its own (`sayMic`), beside whatever else the page
+  says. A recorder that stopped is never started over: the next goes on after what is stored, by this page's own count or
+  the server's where that has more (`storedNow`), also after a Discard the server refused, and a recording with no
+  microphone can still be finished. Finish waits for a piece on its way and does not go on without one that was refused;
+  a piece refused after its screen was left is said on the screen the doctor is on by then. The sound of a recording
+  played back is made in the press that asks for it, for Safari starts none later.
 - *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against the confirmed words, FIX what
   the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
