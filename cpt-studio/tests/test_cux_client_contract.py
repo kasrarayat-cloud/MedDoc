@@ -94,16 +94,15 @@ files of VERSION_COPIES, this module and tests/test_bulk_refute17b.py (its NEW_B
 a check or a correction was not made from the failure the server now keeps with a note in review: a page of release 6.0
 (the build of 2026-12-24, then the installed one) left open across the install would have read it as a note that could
 not be written again, so it was told to reload; release 4.8's build joined the builds named nowhere but here.
-The passkey at signing (V1-D-11) made it the build of 2026-12-26, every copy in one commit - the 22 files of VERSION_COPIES,
-this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - since each Sign now says which passkey approved it, or
-that none was asked for: a page of release 6.1 (the build of 2026-12-25, the installed one, now RELEASE_1_BUILD) left
+The passkey at signing (V1-D-11) made it the build of 2026-12-26, every copy in one commit - the 22 files of
+VERSION_COPIES, this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - since each Sign now says which passkey
+approved it, or that none was asked for: a page of release 6.1 (the build of 2026-12-25, then the installed one) left
 open across the install says neither, so it is told to reload; release 6.0's build joined the builds named nowhere but
-here.
-An addendum to a signed document (ruling DA-18) makes it customer-2026-12-27, every copy in one commit - the 22 files of
-VERSION_COPIES, this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - since an older page would draw an addendum
-without the line that names the document it adds to, which is signed with it. The build of 2026-12-26 is main's and was
-not installed when this was written, so the build a switch-back returns to stays release 6.1's, and that of 2026-12-26
-joins the builds named nowhere but here (PASSKEY_BUILD)."""
+here. An addendum to a signed document (ruling DA-18) makes it customer-2026-12-27, every copy in one commit - the 22
+files of VERSION_COPIES, this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - since an older page would draw
+an addendum without the line that names the document it adds to, which is signed with it: a page of release 6.2 (the
+build of 2026-12-26, now RELEASE_1_BUILD) left open across the install is told to reload; release 6.1's build joins the
+builds named nowhere but here."""
 from __future__ import annotations
 
 import importlib.util
@@ -134,11 +133,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # Dictation's release of table sections and Auto mode (lane B; D795: the build of 2026-12-09, kept by the merge of
 # release 4.3 into lane B)
 CURRENT_BUILD = 'customer-2026-12-27'  # an addendum to a signed document
-PASSKEY_BUILD = 'customer-2026-12-26'  # the passkey at signing, on main and not installed: named nowhere but here
 # the bulk upload's first build (REFUTE-9's R9S-2, the lead's D637), named by every copy until repair 17b moved it (the
 # lead's D820 Q2 (8)): never installed, named nowhere but here now
 BULK_FIRST_BUILD = 'customer-2026-12-04'
-# The build before this one: release 6.1's - Dictation's safety features (before it release 6.0's, Dictation by agents;
+# The build before this one: release 6.2's - the passkey at signing (before it release 6.1's, Dictation's safety
+# features; before it release 6.0's, Dictation by agents;
 # before it release 4.8's, the anesthesia build's surfaces, kept by releases 4.9 to 5.2; before it
 # release 4.7's, the quote check, installed before the anesthesia build: the lead's D1180; before it release 4.5's, installed 2026-12-17 and kept by release 4.6 and eyes, release 4.4's, installed 2026-12-15,
 # and release 4.3's, the bulk upload with its repair 17b, installed 2026-12-12: the lead's D868) - the installed build,
@@ -149,7 +148,8 @@ BULK_FIRST_BUILD = 'customer-2026-12-04'
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-12-25'  # release 6.1's (Dictation's safety features)
+RELEASE_1_BUILD = 'customer-2026-12-26'  # release 6.2's (the passkey at signing)
+RELEASE_61_BUILD = 'customer-2026-12-25'  # release 6.1's (Dictation's safety features): named nowhere but here
 RELEASE_60_BUILD = 'customer-2026-12-24'  # release 6.0's (Dictation by agents): named nowhere but here
 RELEASE_48_BUILD = 'customer-2026-12-19'  # release 4.8's (the anesthesia build), kept until 5.2: named nowhere but here and in one record
 RELEASE_47_BUILD = 'customer-2026-12-18'  # release 4.7's (the quote check): named nowhere but here and in two records
@@ -158,12 +158,12 @@ RELEASE_44_BUILD = 'customer-2026-12-09'  # release 4.4's, installed 2026-12-15:
 RELEASE_43_BUILD = 'customer-2026-12-10'  # release 4.3's, the build before that: named nowhere but here
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
 # release 2's, release 3's, release 4's, release 4.2's (the Excel release's), release 4.3's, release 4.4's, release
-# 4.5's (kept by release 4.6 and eyes), release 4.7's, release 4.8's, release 6.0's, the passkey at signing's and release
-# 6.1's, the installed build (two never installed: the bulk upload's first, between release 4.2's and release 4.3's, and
-# the passkey's; the build a switch-back returns to stays last)
+# 4.5's (kept by release 4.6 and eyes), release 4.7's, release 4.8's, release 6.0's, release 6.1's and release 6.2's,
+# the build before this one (the bulk upload's first build, never installed, between release 4.2's and release 4.3's:
+# the build a switch-back returns to stays last)
 BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
                  'customer-2026-12-03', BULK_FIRST_BUILD, RELEASE_43_BUILD, RELEASE_44_BUILD, RELEASE_45_BUILD,
-                 RELEASE_47_BUILD, RELEASE_48_BUILD, RELEASE_60_BUILD, PASSKEY_BUILD, RELEASE_1_BUILD)
+                 RELEASE_47_BUILD, RELEASE_48_BUILD, RELEASE_60_BUILD, RELEASE_61_BUILD, RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

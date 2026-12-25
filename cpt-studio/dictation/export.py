@@ -10,6 +10,8 @@ No recording is in it, and of a dictation that is not signed, which is its autho
 """
 from __future__ import annotations
 
+from django.db.models import F
+
 from studio import customer
 
 from . import compose, sweeps
@@ -19,10 +21,11 @@ FORMAT = 'cpt-studio-signed-dictation@1'
 
 
 def signed(workspace):
-    """The signatures of ``workspace``, the oldest first."""
+    """The signatures of ``workspace``, the oldest first; the addenda after every document, whose folders hold them."""
     return (NoteSignature.objects.filter(dictation__workspace=workspace)
             .select_related('dictation__adds_to__signature', 'draft__transcript', 'print_name', 'link__revision')
-            .prefetch_related('draft__edits').order_by('created_at', 'pk'))
+            .prefetch_related('draft__edits')
+            .order_by(F('dictation__adds_to').asc(nulls_first=True), 'created_at', 'pk'))
 
 
 def unsigned(workspace) -> int:

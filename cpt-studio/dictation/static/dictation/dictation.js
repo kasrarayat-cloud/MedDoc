@@ -72,6 +72,8 @@ const UNSENT_TEXT = 'The recording is not reaching the server. Recording stopped
 const SENT_AGAIN_TEXT = 'The recording reached the server. You can go on.';
 // FAIL2-R2-1, PG2-5: a start the server refused for good (never a passing failure, which is sent again) keeps nothing
 const NOT_KEPT_TEXT = 'What you recorded was not kept.';
+const ADDENDUM_LINE = 'Say what is added or corrected. For a correction, say which part of the document it is in, '
+  + 'what stands there and what is right.';
 const FIRST_GONE_TEXT = 'The signed document is no longer in CPT Studio, so nothing can be added to it.';
 const LEFT_NOT_KEPT_TEXT = 'What you recorded for the dictation you left was not kept.';  // DR2AP-3: said elsewhere
 // R3PG-1: a Discard the server refused, after what was recorded and not yet stored had been let go with it
@@ -1400,26 +1402,29 @@ function dictationTitle(row) {
 // The header's fields as every screen draws them.
 const NOT_GIVEN = '<span class="empty">Not given</span>';
 const labelOf = ({ name, label }) => text(label) + (name === 'insurance' ? ' (not printed)' : '');
-const shownOf = ({ name, value, shown }) => text(name === 'insurance' ? INSURANCE_CHOICES.find(([key]) => key === value)?.[1] : shown);
+const shownOf = ({ name, value, shown }) =>
+  text(name === 'insurance' ? INSURANCE_CHOICES.find(([key]) => key === value)?.[1] : shown);
 const fieldRow = (label, body) => `<div><dt>${escapeHtml(label)}</dt><dd>${body}</dd></div>`;
 
-// An addendum's page shows the signed document it adds to (types.document); null on any other's.
+// An addendum's page shows the signed document it adds to (types.document; null on any other's); each leads to the other.
 const firstOf = detail => (detail?.document && detail.document.id !== detail.id ? detail.document : null);
-const firstWords = ({ title, reference, signed }) => `This is an addendum to ${text(title)} (${text(reference)}), signed ${text(signed)}. That document itself does not change.`;
+const firstWords = ({ title, reference, signed }) => `This is an addendum to ${text(title)} (${text(reference)}), `
+  + `signed ${text(signed)}. That document itself does not change.`;
+const leadTo = (id, words) => button('open', words, { look: 'link', data: { id } });
 
 // The doctor's own list as lane A sends it (types.list_row): each row's title, `times.started` and `times.deletion`.
 function listView(data) {
   const rows = items(data?.dictations).filter(row => typeof row.id === 'string' && UUID.test(row.id));
   const open = rows.filter(row => row.state !== 'signed');
   const signed = rows.filter(row => row.state === 'signed');
-  // an addendum and the document it adds to lead to each other
-  const to = (id, words) => button('open', words, { look: 'link', data: { id } });
-  const links = item => (item.adds_to ? to(item.adds_to.id, `Adds to ${text(item.adds_to.name)}, signed ${text(item.adds_to.signed)}`) : '')
-    + items(item.addenda).map(one => to(one.id, `An addendum was signed on ${text(one.signed)}`)).join('');
+  const links = ({ adds_to: first, addenda }) =>
+    (first ? leadTo(first.id, `Adds to ${text(first.name)}, signed ${text(first.signed)}`) : '')
+    + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`)).join('');
   const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}">`
     + `<span class="row-title">${escapeHtml(dictationTitle(item))}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}</span>`
     + `<span class="row-state">${escapeHtml(STATE_LABELS[item.state] || 'Open')}</span>`
-    + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '') + `</button>${links(item)}</li>`;
+    + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '')
+    + `</button>${links(item)}</li>`;
   const group = (title, entries, empty) => `<h2>${title}</h2>`
     + (entries.length ? `<ul class="rows">${entries.map(row).join('')}</ul>` : `<p class="empty">${empty}</p>`);
   return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle" tabindex="-1">Your dictations</h1>'
@@ -1450,12 +1455,15 @@ function cuesView(type) {
 }
 
 // `first`: the signed document an addendum adds to, whose header it has and whose kind it does not need.
-function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO, first = firstOf(resume) } = {}) {
+function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO,
+  first = firstOf(resume) } = {}) {
   const head = resume
     ? `<h1 id="dictateTitle" tabindex="-1">${escapeHtml(dictationTitle(resume))}</h1><p class="note">The recording continues where it stopped.</p>`
     : `<h1 id="dictateTitle" tabindex="-1">${first ? 'New addendum' : 'New dictation'}</h1>`;
   const signed = !first ? '' : `<p>${escapeHtml(firstWords(first))}</p><dl class="note-fields">`
-    + `${items(first.fields).map(field => fieldRow(labelOf(field), escapeHtml(shownOf(field)) || NOT_GIVEN)).join('')}</dl>`;
+    + items(first.fields).map(field => fieldRow(labelOf(field), escapeHtml(shownOf(field)) || NOT_GIVEN)).join('')
+    + '</dl>';
+  const lines = first ? [ADDENDUM_LINE] : strings(shell?.lines);
   const typed = first ? '' : '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
       if (kind === 'select') {
@@ -1470,7 +1478,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     + '</fieldset>'
     + typeSelect(shell, 'template', { chosen, auto: true });
   const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>${typed}`
-    + strings(shell?.lines).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
+    + lines.map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('')
     + `<label class="check"><input type="checkbox" id="attest"> ${escapeHtml(SYNTHETIC_TEXT)}</label>`;
   return `<section class="screen dictate" aria-labelledby="dictateTitle">${head}${signed}${form}`
     + `<div id="cues" class="cues">${cuesView(typeOf(shell, resume ? text(resume.template?.id) : chosen))}</div>`
@@ -1751,8 +1759,8 @@ function checkView(detail) {
       : review.check?.compared ? '<p class="quiet" id="checkDone" tabindex="-1">You compared it with your words yourself.</p>' : '');
 }
 
-// The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`), which an
-// addendum stays.
+// The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`), which
+// an addendum stays.
 function rewriteView(shell, { type, adds_to: addendum }, stop) {
   return '<div class="panel" id="rewritePanel" tabindex="-1">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>`
     + (addendum ? '' : typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type }))
@@ -1801,15 +1809,20 @@ function fieldsView(detail) {
   const review = detail.review;
   const first = review.adds_to;
   const signer = fieldRow(text(review.clinician), escapeHtml(text(review.print_name)) || NOT_GIVEN);
+  const named = !first ? '' : fieldRow(text(first.label), `<span>${escapeHtml(text(first.text))}</span> `
+    + leadTo(firstOf(detail)?.id, 'Open it'));
   return `<dl class="note-fields">${items(review.fields).map(field => {
     const { name, value } = field;
     const problem = field.problem && (value ? FIELD_PROBLEMS[field.problem] || NEEDED_TEXT : NEEDED_TEXT);
     const heard = field.heard && (text(field.heard_shown) || field.heard);
-    return (name === 'referring_clinician' ? signer : '') + fieldRow(labelOf(field), isOpen('field', name) ? editorView(detail)
-      : `<span>${escapeHtml(shownOf(field)) || NOT_GIVEN}</span>${problem ? tag(problem, 'warn') : ''}`
-        + (heard ? ` <span class="heard">Heard: ${escapeHtml(heard)} ${first ? '' : button('use-heard', 'Use it', { data: { field: name }, label: `Use it: ${heard}` })}</span>` : '')
-        + (first ? '' : ` ${button('edit', 'Edit', { look: 'link', data: { what: 'field', id: name }, id: `field-${name}`, label: `Edit ${text(field.label)}` })}`));
-  }).join('')}${!first ? '' : fieldRow(text(first.label), `<span>${escapeHtml(text(first.text))}</span> ${button('open', 'Open it', { look: 'link', data: { id: firstOf(detail)?.id } })}`)}</dl>`;
+    const use = first ? '' : button('use-heard', 'Use it', { data: { field: name }, label: `Use it: ${heard}` });
+    const edit = first ? '' : button('edit', 'Edit', { look: 'link', data: { what: 'field', id: name },
+      id: `field-${name}`, label: `Edit ${text(field.label)}` });
+    return (name === 'referring_clinician' ? signer : '')
+      + fieldRow(labelOf(field), isOpen('field', name) ? editorView(detail)
+        : `<span>${escapeHtml(shownOf(field)) || NOT_GIVEN}</span>${problem ? tag(problem, 'warn') : ''}`
+          + (heard ? ` <span class="heard">Heard: ${escapeHtml(heard)} ${use}</span>` : '') + ` ${edit}`);
+  }).join('')}${named}</dl>`;
 }
 
 // What the files cannot print of the part of the document that stands at `to`.
@@ -2038,17 +2051,19 @@ function signText(review) {
     + `It is printed as PDF and Word. ${codingWords(review.type)}${review.passkey === 'use' ? ' Your browser asks for your passkey when you press Sign.' : ''}`;
 }
 
-// The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`). It and
-// each of its addenda lead to the other, and on either one more is begun.
+// The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`). It
+// and each of its addenda lead to the other, and on either one more is begun.
 function signedView(detail) {
   const first = firstOf(detail);
-  const beside = first ? `<p>${escapeHtml(firstWords(first))} ${button('open', 'Open that document', { look: 'link', data: { id: first.id } })}</p>`
-    : items(detail.document?.addenda).map(({ id, signed }) => `<p>An addendum was signed on ${escapeHtml(text(signed))}. ${button('open', 'Open the addendum', { look: 'link', data: { id } })}</p>`).join('');
+  const beside = first ? `<p>${escapeHtml(firstWords(first))} ${leadTo(first.id, 'Open that document')}</p>`
+    : items(detail.document?.addenda).map(({ id, signed }) =>
+      `<p>An addendum was signed on ${escapeHtml(text(signed))}. ${leadTo(id, 'Open the addendum')}</p>`).join('');
   const type = detail.review?.type;
   const times = timesOf(detail);
   const files = `${API}/${escapeHtml(detail.id)}/files`;
   const wasCoded = UUID.test(text(detail.coded_document));
   const coded = wasCoded ? `/#doc/${detail.coded_document}` : '/#documents';
+  const more = detail.document ? button('add', 'Add an addendum', { data: { id: detail.document.id } }) : '';
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle" tabindex="-1">${escapeHtml(text(type?.name) || dictationTitle(detail))}</h1>`
     + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>${beside}`
     + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> <a class="button" href="${files}/docx">Download Word</a></p>`
@@ -2057,7 +2072,7 @@ function signedView(detail) {
       : `<p><a class="link" href="${escapeHtml(coded)}">Sent to CPT coding: open it in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
     + '<p class="form-error" id="signedError" role="alert" hidden></p>'
-    + `<div class="actions">${button('list', 'Your dictations')}${detail.document ? button('add', 'Add an addendum', { data: { id: detail.document.id } }) : ''}</div></section>`;
+    + `<div class="actions">${button('list', 'Your dictations')}${more}</div></section>`;
 }
 
 // R3AP-5: whether a Finish of the dictation ``form`` records for is out, on any screen of it (by start key or id)
@@ -2068,7 +2083,8 @@ function finishingOf(form) {
 
 // --- the page ---------------------------------------------------------------------------------------------------------
 // `form` is the Dictate screen's one dictation (PAGE-1): {key (its start's client_key), dictationId, first (the signed
-// document an addendum adds to), starting (the start in flight), startBody, discarded, recorders}; a recorder is made for one form and never records for another. `nav`
+// document an addendum adds to), starting (the start in flight), startBody, discarded, recorders}; a recorder is made
+// for one form and never records for another. `nav`
 // counts the screens drawn by a navigation: an act's answer that arrives after the doctor went elsewhere draws nothing
 // (PAGE-3). `pauses` holds the recorders whose pause is still sending (PAGE-4: no second recorder for that dictation
 // until it ends). `drawnNav` is the navigation the screen in #main was drawn for, and a screen being left takes no act
@@ -2094,8 +2110,8 @@ const page = {
 };
 
 function newForm(detail = null, first = null) {
-  return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', first, starting: null,
-    startBody: null, discarded: false, recorders: new Set() };
+  return { key: detail ? text(detail.client_key) : env.uuid(), dictationId: detail ? text(detail.id) : '', first,
+    starting: null, startBody: null, discarded: false, recorders: new Set() };
 }
 
 function readShell(dataset) {
@@ -2516,10 +2532,12 @@ function showDictate(detail, first = firstOf(detail)) {
   page.screen = 'dictate';
   page.dictation = detail;
   page.dictationId = detail ? detail.id : '';
-  page.form = newForm(detail, first);  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
+  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
+  page.form = newForm(detail, first);
   if (detail) adoptPaused(page.form);
   page.chosen = detail ? text(detail.template?.id) : AUTO;
-  draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName, editingName: page.typedName !== undefined, chosen: page.chosen, first }));
+  draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName,
+    editingName: page.typedName !== undefined, chosen: page.chosen, first }));
   lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
   sayPauses(page.form);
   maybeArm();
@@ -2699,7 +2717,8 @@ function ensureStarted(recorder) {
   const type = chosenType();
   // nothing chosen starts nothing (never a mode he did not choose); an automatic start names no type (lane A's request_auto)
   if (!type && page.chosen !== AUTO) return Promise.reject(new ApiError(NOT_KEPT_TEXT));
-  form.startBody = form.first ? { client_key: form.key, adds_to: form.first.id, synthetic_attestation: true, mic_settings: recorder.settings }
+  form.startBody = form.first ? { client_key: form.key, adds_to: form.first.id, synthetic_attestation: true,
+    mic_settings: recorder.settings }
     : type ? { client_key: form.key, template_id: type.id, template_version: type.version,
       typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings }
     : { client_key: form.key, auto: true, typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings };
@@ -3868,8 +3887,8 @@ function closeActs() {
 
 // The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
 // and the boxes and notices outside #main, which check their own screen. Every other act is the drawn screen's (PA-1).
-const ANY_TIME_ACTS = new Set(['new', 'add', 'list', 'passkeys', 'open', 'discard-go', 'discard-cancel', 'sign-go', 'sign-cancel',
-  'stay-signed-in', 'idle-close', 'reload']);
+const ANY_TIME_ACTS = new Set(['new', 'add', 'list', 'passkeys', 'open', 'discard-go', 'discard-cancel', 'sign-go',
+  'sign-cancel', 'stay-signed-in', 'idle-close', 'reload']);
 
 function onClick(event) {
   const button = event.target?.closest?.('[data-action]');
@@ -4075,7 +4094,8 @@ if (typeof module === 'object' && module.exports) {
     WAITS_TEXT, ASK_WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
     newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo, somethingToDiscard, discardLate, adoptId,
     transcribeAgain, pauseInFlight, NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn,
-    LEFT_NOT_KEPT_TEXT, FIRST_GONE_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT, finishingOf, openBox, closeActs,
+    LEFT_NOT_KEPT_TEXT, FIRST_GONE_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT,
+    finishingOf, openBox, closeActs,
     SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, STATE_LABELS, PAUSED_TEXT,
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,

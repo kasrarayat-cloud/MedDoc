@@ -21,7 +21,8 @@
   "view_media_type": "application/pdf",
   "converted": false,
   "view_conversion": null,
-  "page_check": null
+  "page_check": null,
+  "addenda": []
  },
  "context": {
   "service_date": null,

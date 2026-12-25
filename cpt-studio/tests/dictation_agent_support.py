@@ -85,7 +85,8 @@ class Sender:
     def __init__(self, answers, counted=4000):
         self.answers, self.counted, self.sent = {step: list(given) for step, given in answers.items()}, counted, []
         self.requests = []
-        self.step_of = {agent.system + more: step for step, agent in steps.AGENTS.items() for more in ('', agent.addendum)}
+        self.step_of = {agent.system + more: step for step, agent in steps.AGENTS.items()
+                        for more in ('', agent.addendum)}
 
     def count_input_tokens(self, request):
         return self.counted.pop(0) if isinstance(self.counted, list) else self.counted
@@ -127,7 +128,7 @@ def loop(limit=20):
 
 
 def says(made, said, step=WRITE):
-    """The words ``said``, confirmed by the doctor of the dictation ``made``, and its next ``step`` queued ('' for none)."""
+    """The words ``said``, confirmed by the doctor of ``made``, a dictation, and its next ``step`` queued ('': none)."""
     text = ' '.join(said)
     dm.TranscriptVersion.objects.create(
         dictation=made, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=made.author,

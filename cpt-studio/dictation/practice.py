@@ -1,6 +1,6 @@
 """The practice's signed documents that no coded document holds (D452): those of a kind that is never coded - a letter, a
-schedule, some visits and reports - and a note whose coding still waits. A coded one is under CPT Studio's Documents, its
-files beside it (studio.customer.signed_file); these only the doctor who dictated them could open.
+schedule, an addendum, some visits and reports - and a note whose coding still waits. A coded one is under CPT Studio's
+Documents, its files beside it (studio.customer.signed_file); these only the doctor who dictated them could open.
 
     GET /signed/                      the list, newest first, PAGE_ROWS at a time (?before=<cursor>)
     GET /signed/<dictation>/<fmt>     a file as it was printed at signing, 'pdf' or 'docx'

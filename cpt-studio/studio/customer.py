@@ -941,7 +941,8 @@ def signed_note(encounter):
 
 def addenda(encounter) -> list:
     """The signed addenda to the dictated note this document was made from (Dictation.adds_to), oldest first, which its
-    codes were made without: each one's id (/signed/<id>/pdf) and the day it was signed, null while no day can be told."""
+    codes were made without: each one's id (/signed/<id>/pdf) and the day it was signed, null while no day can be
+    told."""
     found = dictation_models.Dictation.objects.filter(
         adds_to__link__revision__encounter_id=encounter.pk, signed_at__isnull=False).order_by('signed_at')
     rows = []
@@ -1170,8 +1171,8 @@ def document_json(encounter, page_facts=None) -> dict:
     7, C8) serves another PDF at the same view_url, so the page redraws its viewer whole when this changes (integrated
     refutation round 1, viewer-0) - and only then: a later round that reads back the same file names the same
     conversion, so the page keeps its viewer, its zoom and its place (integrated refutation round 2, viewer-1).
-    shown_view is read once, as before: no statement is added. ``addenda``: a dictated note's (one statement), [] for any
-    other document."""
+    shown_view is read once, as before: no statement is added. ``addenda``: a dictated note's (one statement), [] for
+    any other document."""
     base = f'/api/encounters/{encounter.pk}/original'
     source = original_file(encounter)
     if source is None:

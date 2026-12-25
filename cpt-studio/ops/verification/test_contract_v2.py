@@ -245,6 +245,19 @@ class ContractTests(unittest.TestCase):
         self.assertFalse({'page_check', 'page_note', 'warnings', 'kinds', 'pages'} & set(denylist['forbidden_keys']))
         self.assertIn('document.page_check', CONTRACT['about'])
 
+    def test_an_addendum_adds_its_address_and_its_day_to_the_document_it_adds_to(self):
+        # ruling DA-18: document.addenda is always present - [] for a document nothing was added to
+        addenda = ENCOUNTER['document']['keys']['addenda']
+        self.assertEqual(addenda, {'items': {'keys': {'id': 'string', 'signed': 'string?'}}})
+        one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'signed': '15 Jan 2027'}
+        for given in ([], [one], [one, {**one, 'signed': None}]):
+            self.assertEqual(sc.shape_problems(given, addenda), [])
+        self.assertTrue(sc.shape_problems([{**one, 'title': 'Addendum'}], addenda))
+        self.assertTrue(sc.shape_problems(None, addenda))
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        self.assertFalse({'addenda', 'signed'} & set(denylist['forbidden_keys']))
+        self.assertIn('document.addenda', CONTRACT['about'])
+
     def test_release_four_seven_adds_each_quotes_second_reading_to_the_page_note(self):
         # release 4.7 (the quote check): page_note.reads - null, or one of five words per quote, on every note that is
         # not null; a name the denylist does not forbid

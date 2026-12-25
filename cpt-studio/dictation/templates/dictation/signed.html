@@ -19,7 +19,7 @@
       <h1 id="signedTitle">Signed documents</h1>
       {% if problem %}<p class="form-error" role="alert">{{ problem }}</p>
       <div class="actions"><a class="button" href="/signed/">Signed documents</a></div>{% else %}
-      <p class="subtitle">What the doctors of {{ practice }} signed in Dictation Studio that is not coded: letters, schedules, and some visits and reports. A note that was coded is under Documents in CPT Studio.</p>
+      <p class="subtitle">What the doctors of {{ practice }} signed in Dictation Studio that is not coded: letters, schedules, addenda, and some visits and reports. A note that was coded is under Documents in CPT Studio.</p>
       {% if rows %}<ul class="rows">{% for row in rows %}
         <li class="row signed-row"><h2 class="row-title">{{ row.title|default:"Signed document" }}{% if row.waits %} <span class="tag info">Waits to be coded</span>{% endif %}</h2>
           <span>{{ row.patient }}{% if row.date_of_birth %}<br><span class="quiet">Born {{ row.date_of_birth }}</span>{% endif %}{% if row.date_of_service %}<br><span class="quiet">Date of service {{ row.date_of_service }}</span>{% endif %}</span>

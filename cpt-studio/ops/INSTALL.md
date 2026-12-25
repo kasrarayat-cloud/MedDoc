@@ -1837,6 +1837,18 @@ that worked before is lost (4.5 never took these formats), and the
 alternative, 4.5 refusing these files, would block their disposal
 (R46-SEC-1's HIGH).
 
+**Addenda after a switch-back to release 6.2 or an earlier one** (Dictation
+Studio; ruling DA-18). The earlier release reads the tables as they are, and
+nothing is lost. A signed addendum stays a signed document of its own there,
+under its title ("Addendum: ..."), its PDF and Word file open to every member;
+it is never coded, and the document it adds to says nothing of it. One that is
+written and not signed can be signed there, without the line that names its
+document. One that was not written yet is written there as an ordinary document,
+by agents that are not shown the signed one, and is coded if it is signed: tell
+the practice's doctors to discard it and to dictate it again once a release that
+knows addenda serves. `dispose` of a single document that has an addendum ends
+there with nothing destroyed; a whole practice's disposal works as always.
+
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
 revision's declaration and installer
@@ -2734,7 +2746,9 @@ release 1), run only through `--phase manage`, never over HTTP:
   stays on until the practice confirms it received its data);
 - `--dispose-step plan` (`--workspace-id`, or `--encounter-id` for one
   document, never both) `--reason-file <file> --by <person>` is a dry run
-  that records what would be destroyed;
+  that records what would be destroyed; a document that was dictated goes with
+  its dictation and every addendum to that one, signed or not, and the counts
+  and the certificate hold them all;
 - `--dispose-step execute --plan-id <id> --by <person> --approved-by <another
   person>` carries out a plan under a day old: two different named people run
   and approve it (D14), under the plan's own reason. It takes nothing else: a
@@ -2844,7 +2858,8 @@ it requires). It runs
 as the application's user with the files volume, the declaration passed as
 `--authorization-ref <declaration>@<commit>`. `--command export-workspace
 --workspace-id <id> --reason-file <file> --by <person>` writes one practice's
-documents, signed dictations and manifests into a new folder of its own: the installer makes
+documents, signed dictations (an addendum in the folder of the document it adds
+to) and manifests into a new folder of its own: the installer makes
 `/var/lib/cpt-studio-exports/<id>-<UTC>/` for the application's user, mounts it
 at `/run/cpt-export`, and the command makes `--out /run/cpt-export/<id>-<UTC>`
 inside it (Lane 4's command refuses a folder that exists; the files volume is

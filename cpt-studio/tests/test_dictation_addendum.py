@@ -1,6 +1,6 @@
-"""An addendum to a signed document (ruling DA-18; dictation.models.Dictation.adds_to): how it is started, what its agents
-are given, what it is signed and printed as, and where it and the document it adds to name each other - through the real
-routes. The signed document itself never changes. Synthetic data only; the agents' answers are given
+"""An addendum to a signed document (ruling DA-18; dictation.models.Dictation.adds_to): how it is started, what its
+agents are given, what it is signed and printed as, and where it and the document it adds to name each other - through
+the real routes. The signed document itself never changes. Synthetic data only; the agents' answers are given
 (tests.dictation_agent_support)."""
 from __future__ import annotations
 
@@ -23,16 +23,18 @@ from studio import read_audit
 from tests import dictation_agent_support as a
 from tests import dictation_support as ds
 from tests import test_dictation_review as review
+from tests.support import rounds as r
+from tests.test_dictation_api import answer_problems, contract_route, shape_problems
 from tests.test_dictation_by_hand import spoken
 from tests.test_dictation_page import PLAIN_STATIC
 from tests.test_dictation_review import NAME, PATIENT
 
 Dictation = dm.Dictation
 SAID = ('This is an addendum.', 'The first polyp was in the transverse colon, not the ascending colon.')
-CORRECTION = ('In the table under Polyps, the first row gives the location as ascending colon. This is incorrect. The polyp '
-              'was in the transverse colon.')
-ADDED = {'title': '', 'sections': [{'title': 'Correction', 'as': 'text', 'lines': [{'text': CORRECTION, 'from': ['S2']}]}],
-         'not_said': [], 'heard': a.NOTE['heard']}
+CORRECTION = ('In the table under Polyps, the first row gives the location as ascending colon. This is incorrect. The '
+              'polyp was in the transverse colon.')
+ADDED = {'title': '', 'sections': [{'title': 'Correction', 'as': 'text', 'lines': [
+    {'text': CORRECTION, 'from': ['S2']}]}], 'not_said': [], 'heard': a.NOTE['heard']}
 PATHOLOGY = {**ADDED, 'sections': [{'title': 'Pathology Result', 'as': 'text', 'lines': [
     {'text': 'The polyp of the sigmoid colon was a tubular adenoma.', 'from': ['S2']}]}]}
 
@@ -47,8 +49,8 @@ class AddendumCase(review.ReviewCase):
         return dictation
 
     def start(self, first, *, client=None, without=(), **more):
-        body = {'client_key': str(uuid.uuid4()), 'adds_to': str(first), 'synthetic_attestation': True, 'mic_settings': None,
-                **more}
+        body = {'client_key': str(uuid.uuid4()), 'adds_to': str(first), 'synthetic_attestation': True,
+                'mic_settings': None, **more}
         return (client or self.client).post('/api/dictations', json.dumps(
             {key: value for key, value in body.items() if key not in without}), content_type='application/json')
 
@@ -108,7 +110,8 @@ class StartTests(AddendumCase):
                              (409, views.SENTENCES['addendum_to_signed']))
         for more in ({'typed': ds.TYPED}, {'auto': True}, {'template_id': a.LETTER}, {'template_version': 1}):
             answer = self.start(first.pk, **more)
-            self.assertEqual((answer.status_code, answer.json()['error']), (400, views.SENTENCES['addendum_alone']), more)
+            self.assertEqual((answer.status_code, answer.json()['error']),
+                             (400, views.SENTENCES['addendum_alone']), more)
         # and no start names the kind itself
         answer = self.start(None, without=('adds_to',), typed=ds.TYPED, template_id=library.ADDENDUM.id,
                             template_version=library.ADDENDUM.version)
@@ -153,7 +156,8 @@ class AgentsTests(AddendumCase):
         dictation = self.addendum(first, PATHOLOGY, checks=({'findings': [wrong]}, a.NOTHING_WRONG), fixes=(PATHOLOGY,))
         beside = ('THE SIGNED DOCUMENT\nColonoscopy Report\n\nINDICATION\nAverage risk screening.\n\nPOLYPS\n'
                   'Location: Ascending colon; Size: 6 mm; Shape: Sessile; Removal: Cold snare\n'
-                  'Location: Sigmoid colon; Size: 4 mm; Removal: Cold forceps\n\nPLAN\nRepeat colonoscopy in five years.\n\n'
+                  'Location: Sigmoid colon; Size: 4 mm; Removal: Cold forceps\n\nPLAN\n'
+                  'Repeat colonoscopy in five years.\n\n'
                   f'ADDENDUM 1 TO IT, SIGNED ALREADY\nAddendum: Colonoscopy Report\n\nCORRECTION\n{CORRECTION}\n\n'
                   f'THE DICTATION\nS1 | {SAID[0]}\n')
         requests = self.sender.requests
@@ -171,10 +175,11 @@ class AgentsTests(AddendumCase):
     def test_every_other_documents_requests_are_what_they_were_before_there_were_addenda(self):
         """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38)."""
         with a.answering({a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.FIX: [a.note(), a.note()],
-                          a.CHECK: [{'findings': [a.WRONG_SIZE, a.DOUBT]}, a.NOTHING_WRONG, a.NOTHING_WRONG]}) as sender:
+                          a.CHECK: [{'findings': [a.WRONG_SIZE, a.DOUBT]}, *[a.NOTHING_WRONG] * 2]}) as sender:
             dictation = a.confirmed(self.membership, kind=None)
             a.loop()
-            self.act(dictation, {'op': 'finding', 'id': self.review(dictation)['check']['findings'][0]['id'], 'as': 'kept'},
+            left = self.review(dictation)['check']['findings'][0]['id']
+            self.act(dictation, {'op': 'finding', 'id': left, 'as': 'kept'},
                      {'op': 'ask', 'text': 'Put the plan first.'})
             a.loop()
         self.assertEqual([(step, request.sha256) for step, request in sender.requests], [
@@ -189,8 +194,8 @@ class AgentsTests(AddendumCase):
     def test_a_text_of_an_earlier_release_loses_its_header_and_signature_too(self):
         from dictation.render import note_text
         self.assertEqual(note_text.without_header(
-            'Letter\nDate of service: 14 Jan 2027\nClinician: Dr A\n\nDear Dr. B,\n\nShe is well.\n\nElectronically signed by '
-            'Dr A on 14 Jan 2027, 9:30 PM PST'), 'Letter\n\nDear Dr. B,\n\nShe is well.')
+            'Letter\nDate of service: 14 Jan 2027\nClinician: Dr A\n\nDear Dr. B,\n\nShe is well.\n\n'
+            'Electronically signed by Dr A on 14 Jan 2027, 9:30 PM PST'), 'Letter\n\nDear Dr. B,\n\nShe is well.')
         self.assertEqual(note_text.without_header('Letter\nElectronically signed by Dr A'), 'Letter')
 
 
@@ -199,17 +204,19 @@ class TheTitleAndTheHeaderTests(AddendumCase):
     TITLE = 'Addendum: Colonoscopy Report'
 
     def test_no_agents_title_stands(self):
-        named = {'kind': 'changed', 'line': 'title', 'said': [], 'note': 'It names no polyp.', 'do': 'replace', 'section': '',
-                 'after': '', 'fix': 'Polyp Addendum'}
+        named = {'kind': 'changed', 'line': 'title', 'said': [], 'note': 'It names no polyp.', 'do': 'replace',
+                 'section': '', 'after': '', 'fix': 'Polyp Addendum'}
         dictation = self.addendum(self.signed(), {**ADDED, 'title': 'Colonoscopy Report, corrected'},
                                   checks=({'findings': [named]}, {'findings': [named]}),
                                   fixes=({**ADDED, 'title': 'Polyp Addendum'},))
         shown = self.review(dictation)
-        self.assertEqual((shown['note']['title'], [(one['line'], one['do'], one['fix'])
-                                                   for one in shown['check']['findings']]), (self.TITLE, [('title', '', '')]))
+        self.assertEqual(shown['note']['title'], self.TITLE)
+        self.assertEqual([(one['line'], one['do'], one['fix']) for one in shown['check']['findings']],
+                         [('title', '', '')])
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F2', 'as': 'used'}), 'gone')
         with a.answering({a.FIX: [{**ADDED, 'title': 'Polyp Addendum'}], a.CHECK: [a.NOTHING_WRONG]}):
-            self.act(dictation, {'op': 'finding', 'id': 'F2', 'as': 'kept'}, {'op': 'ask', 'text': 'Name it Polyp Addendum.'})
+            self.act(dictation, {'op': 'finding', 'id': 'F2', 'as': 'kept'},
+                     {'op': 'ask', 'text': 'Name it Polyp Addendum.'})
             a.loop()
         shown = self.review(dictation)
         self.assertEqual((shown['note']['title'], shown['changed']['title']), (self.TITLE, False))
@@ -217,7 +224,8 @@ class TheTitleAndTheHeaderTests(AddendumCase):
     def test_nor_one_of_the_doctors_nor_another_kind(self):
         dictation = self.addendum(self.signed())
         rows = dm.NoteEdit.objects.count()
-        for op in ({'op': 'title', 'text': 'Polyp Addendum'}, {'op': 'field', 'field': 'patient', 'value': 'ZZPATIENTZZ Other'},
+        for op in ({'op': 'title', 'text': 'Polyp Addendum'},
+                   {'op': 'field', 'field': 'patient', 'value': 'ZZPATIENTZZ Other'},
                    {'op': 'field', 'field': 'insurance', 'value': 'medicare'}):
             self.assert_refused(self.one(dictation, op), 'unknown')
         for route in ('write-again', 'by-hand'):
@@ -265,8 +273,9 @@ class SignedAddendumTests(AddendumCase):
         made = dm.NoteSignature.objects.get(dictation=dictation)
         *lines, signed_line = made.text.split('\n')
         self.assertEqual(lines, [
-            'Addendum: Colonoscopy Report', 'Date of service: 14 Jan 2027', 'Place of service: Synthetic Endoscopy Center',
-            f'Clinician: {NAME}', 'Referring clinician: Dr Referring Example', names, '', 'CORRECTION', CORRECTION, ''])
+            'Addendum: Colonoscopy Report', 'Date of service: 14 Jan 2027',
+            'Place of service: Synthetic Endoscopy Center', f'Clinician: {NAME}',
+            'Referring clinician: Dr Referring Example', names, '', 'CORRECTION', CORRECTION, ''])
         self.assertIn('Electronically signed by', signed_line)
         self.assertEqual(shown['shown_sha256'], ds.sha('\n'.join(
             [f'Patient: {PATIENT}', 'Date of birth: 1 Jan 1970', *lines])), 'that line is part of what is signed')
@@ -334,17 +343,17 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         first = self.signed()
         signature = dm.NoteSignature.objects.get(dictation=first)
         dictation = self.addendum(first)
-        document = {'id': str(first.pk), 'title': 'Colonoscopy Report', 'reference': note_document.reference(signature.pk),
-                    'signed': printzone.stamp(first.signed_at), 'fields': [
-                        {key: field[key] for key in ('name', 'label', 'value', 'shown')}
-                        for field in self.review(dictation)['fields']], 'addenda': []}
+        document = {'id': str(first.pk), 'title': 'Colonoscopy Report',
+                    'reference': note_document.reference(signature.pk), 'signed': printzone.stamp(first.signed_at),
+                    'fields': [{key: field[key] for key in ('name', 'label', 'value', 'shown')}
+                               for field in self.review(dictation)['fields']], 'addenda': []}
         self.assertEqual({field['name']: field['value'] for field in document['fields']}, ds.TYPED)
         self.assertEqual((self.detail(first)['document'], self.detail(dictation)['document']), (document,) * 2)
-        self.assertIsNone(self.detail(self.in_review())['document'], 'an unsigned document adds to nothing and has none')
+        self.assertIsNone(self.detail(self.in_review())['document'], 'nothing is added to one that is not signed')
 
         def rows():
-            answer = self.client.get('/api/dictations')
-            return {row['id']: (row['template']['name'], row['adds_to'], row['addenda']) for row in answer.json()['dictations']}
+            return {row['id']: (row['template']['name'], row['adds_to'], row['addenda'])
+                    for row in self.client.get('/api/dictations').json()['dictations']}
         named = {'id': str(first.pk), 'name': 'Colonoscopy report', 'signed': printzone.stamp(first.signed_at)}
         self.assertEqual((rows()[str(first.pk)][1:], rows()[str(dictation.pk)]), ((None, []), ('Addendum', named, [])))
         signed = [self.signed(dictation), self.signed(self.addendum(first, PATHOLOGY))]
@@ -352,6 +361,27 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         self.assertEqual(rows()[str(first.pk)][1:], (None, addenda))
         for one in (first, *signed):
             self.assertEqual(self.detail(one)['document'], {**document, 'addenda': addenda})
+
+    def test_every_answer_that_names_one_is_the_contracts(self):
+        """ops/verification/dictation-contract.json, and customer-contract.json for the coded document's page."""
+        first = self.signed()
+        encounter = dm.DictationLink.objects.get(dictation=first).revision.encounter_id
+        with mock.patch.object(self.client, 'post', wraps=self.client.post) as posted:
+            self.assertEqual(answer_problems(self.start(first.pk).json(), 'start'), [])
+        body = json.loads(posted.call_args.args[1])
+        self.assertEqual(set(body), set(contract_route('start')['request_addendum']['keys']))
+        dictation, customers = self.addendum(first), r.scan_customer()
+        for done in (False, True):
+            if done:
+                self.signed(dictation)
+            self.assertEqual(answer_problems(self.client.get('/api/dictations').json(), 'list'), [])
+            for one, state in ((first, True), (dictation, done)):
+                detail = self.detail(one)
+                self.assertEqual(answer_problems(detail, 'detail'), [])
+                self.assertEqual(shape_problems(detail['review'], {'ref': 'review_signed' if state else 'review'}), [])
+            page = self.colleague.get(f'/api/encounters/{encounter}').json()
+            self.assertEqual(customers.shape_problems(page, customers.CONTRACT['encounter']), [])
+            self.assertEqual(len(page['document']['addenda']), int(done))
 
     def test_the_list_asks_as_much_for_many_as_for_one(self):
         def asked() -> int:
@@ -374,10 +404,11 @@ class WhereTheyNameEachOtherTests(AddendumCase):
             page = self.colleague.get('/signed/').content.decode()
         few, said = len(asked), printzone.stamp
         encounter = dm.DictationLink.objects.get(dictation=coded).revision.encounter_id
-        for link in (f'<a href="/signed/{added[letter.pk].pk}/pdf">An addendum was signed on '
-                     f'{said(added[letter.pk].signed_at)}</a>',
-                     f'<a href="/signed/{letter.pk}/pdf">Adds to Colonoscopy Report, signed {said(letter.signed_at)}</a>',
-                     f'<a href="/#doc/{encounter}">Adds to Colonoscopy Report, signed {said(coded.signed_at)}</a>'):
+        for link in (
+                f'<a href="/signed/{added[letter.pk].pk}/pdf">An addendum was signed on '
+                f'{said(added[letter.pk].signed_at)}</a>',
+                f'<a href="/signed/{letter.pk}/pdf">Adds to Colonoscopy Report, signed {said(letter.signed_at)}</a>',
+                f'<a href="/#doc/{encounter}">Adds to Colonoscopy Report, signed {said(coded.signed_at)}</a>'):
             self.assertEqual(page.count(link), 1, link)
         self.assertEqual((page.count('Adds to'), page.count('An addendum was signed')), (2, 1))
         for one in (letter, coded):  # one statement asks for every row's
@@ -411,7 +442,8 @@ class WhereTheyNameEachOtherTests(AddendumCase):
     def test_a_vendors_name_in_the_signed_document_is_the_doctors_own_word(self):
         """A finding that quotes Dr. Claude Martin from the signed document reads as written."""
         plan = {'title': 'Plan', 'as': 'text', 'lines': [{'text': 'Refer to Dr. Claude Martin.', 'from': ['S5']}]}
-        doubt = {**a.DOUBT, 'line': 'N1', 'said': ['S2'], 'note': 'The report refers to Dr. Claude Martin; is that wrong?'}
+        doubt = {**a.DOUBT, 'line': 'N1', 'said': ['S2'],
+                 'note': 'The report refers to Dr. Claude Martin; is that wrong?'}
         first = self.signed(answer=a.note(sections=[plan]))
         dictation = self.addendum(first, checks=({'findings': [doubt]},))
         self.assertEqual(self.review(dictation)['check']['findings'][0]['note'], doubt['note'])

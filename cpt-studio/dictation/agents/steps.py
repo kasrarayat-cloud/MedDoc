@@ -35,7 +35,6 @@ from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from studio import audit
@@ -353,13 +352,13 @@ def _words(dictation):
 
 
 def _signed(dictation) -> list:
-    """What an addendum is read beside: the signed document it adds to and the addenda to it signed by now, oldest first,
-    as they were printed but for their headers; [] for any other dictation."""
-    if not dictation.adds_to_id:
+    """What an addendum is read beside: the signed document it adds to and the addenda to it signed by now, oldest
+    first, as they were printed but for their headers; [] for any other dictation."""
+    first = compose.first_document(dictation)
+    if first is None:
         return []
-    return [note_text.without_header(text) for text in NoteSignature.objects.filter(
-        Q(dictation_id=dictation.adds_to_id) | Q(dictation__adds_to_id=dictation.adds_to_id)
-    ).order_by('signed_at').values_list('text', flat=True)]
+    added = NoteSignature.objects.filter(dictation__adds_to_id=dictation.adds_to_id).order_by('signed_at')
+    return [note_text.without_header(one.text) for one in (first, *added)]
 
 
 def _labels(texts) -> list:

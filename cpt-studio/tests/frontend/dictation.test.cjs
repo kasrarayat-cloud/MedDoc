@@ -1258,9 +1258,10 @@ const THIRD_ID = '1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
 const route = name => CONTRACT.routes.find(item => item.name === name);
 // the body a route takes, by lane A's contract: no key it does not list, every key it lists that is not optional
 function bodyProblems(name, body) {
-  // lane B's B2 (A7): an Auto start's body is lane A's request_auto (it names no template), an addendum's request_addendum;
-  // every other body its request
-  const listed = (body.auto === true && route(name).request_auto || body.adds_to && route(name).request_addendum || route(name).request).keys;
+  // lane B's B2 (A7): an Auto start's body is lane A's request_auto (it names no template), an addendum's its
+  // request_addendum; every other body its request
+  const listed = (body.auto === true && route(name).request_auto || body.adds_to && route(name).request_addendum
+    || route(name).request).keys;
   const sent = Object.keys(body);
   return [...sent.filter(key => !(key in listed)).map(key => `${name}: ${key} is not lane A's`),
     ...Object.entries(listed).filter(([key, about]) => !/^optional/.test(about) && !sent.includes(key))
@@ -6137,21 +6138,27 @@ test('a heading is put in above any line that has none over it: in its own box, 
   D.endAll('test');
 });
 
-// --- an addendum to a signed document -----------------------------------------------------------------------------------------
-const ABOUT_FIRST = 'This is an addendum to Colonoscopy Report (DS-7Q2K9), signed 14 Jan 2027, 9:30 PM PST. That document itself does not change.';
-const HEADER = [['Patient', 'ZZPATIENTZZ Synthetic'], ['Date of birth', '1 Jan 1970'], ['Date of service', '14 Jan 2027'],
-  ['Place of service', 'Synthetic Endoscopy Center'], ['Referring clinician', 'Not given'], ['Insurance (not printed)', 'Commercial or other']];
+// --- an addendum to a signed document --------------------------------------------------------------------------------
+const FIRST_SIGNED = '14 Jan 2027, 9:30 PM PST';
+const [ONE_SIGNED, TWO_SIGNED] = ['15 Jan 2027, 8:00 AM PST', '16 Jan 2027, 8:00 AM PST'];
+const ABOUT_FIRST = `This is an addendum to Colonoscopy Report (DS-7Q2K9), signed ${FIRST_SIGNED}. `
+  + 'That document itself does not change.';
+const HEADER = [['Patient', 'ZZPATIENTZZ Synthetic'], ['Date of birth', '1 Jan 1970'],
+  ['Date of service', '14 Jan 2027'], ['Place of service', 'Synthetic Endoscopy Center'],
+  ['Referring clinician', 'Not given'], ['Insurance (not printed)', 'Commercial or other']];
 const headerOf = root => root.all('.note-fields>div').map(row => [row.one('dt').text, row.one('dd').text.trim()]);
-const signedPage = (id, type, addenda = []) => ({ ...signable(), id, state: 'signed', template: { id: type.id, version: 1, name: type.name },
-  times: { started: '14 Jan 2027, 9:02 PM PST', signed: 'Signed 14 Jan 2027, 9:30 PM PST', deletion: '' }, document: firstDocument(addenda),
-  review: { signed: true, signature: 'x', type } });
+const signedPage = (id, type, addenda = []) => ({ ...signable(), id, state: 'signed', document: firstDocument(addenda),
+  times: { started: '14 Jan 2027, 9:02 PM PST', signed: `Signed ${FIRST_SIGNED}`, deletion: '' },
+  template: { id: type.id, version: 1, name: type.name }, review: { signed: true, signature: 'x', type } });
 
 test('on the list a signed document and its addenda lead to each other, beside their rows', () => {
-  const row = (id, name, more) => ({ id, state: 'signed', template: { id: 'x', version: 1, name }, times: { started: '14 Jan 2027, 9:02 PM PST', deletion: '' },
-    adds_to: null, addenda: [], ...more });
+  const row = (id, name, more) => ({ id, state: 'signed', template: { id: 'x', version: 1, name },
+    times: { started: '14 Jan 2027, 9:02 PM PST', deletion: '' }, adds_to: null, addenda: [], ...more });
   const root = dom(D.listView({ dictations: [
-    row(SECOND_ID, 'Addendum', { state: 'review', adds_to: { id: FIRST_ID, name: 'Colonoscopy', signed: '14 Jan 2027, 9:30 PM PST' } }),
-    row(FIRST_ID, 'Colonoscopy', { addenda: [{ id: OTHER_ID, signed: '15 Jan 2027, 8:00 AM PST' }, { id: DICTATION_ID, signed: '16 Jan 2027, 8:00 AM PST' }] }),
+    row(SECOND_ID, 'Addendum', { state: 'review',
+      adds_to: { id: FIRST_ID, name: 'Colonoscopy', signed: FIRST_SIGNED } }),
+    row(FIRST_ID, 'Colonoscopy', {
+      addenda: [{ id: OTHER_ID, signed: ONE_SIGNED }, { id: DICTATION_ID, signed: TWO_SIGNED }] }),
     row(THIRD_ID, 'Referral or results letter')] }));
   assert.deepEqual(root.all('.rows .link').map(link => [link.text, link.attr('data-action'), link.attr('data-id')]), [
     ['Adds to Colonoscopy, signed 14 Jan 2027, 9:30 PM PST', 'open', FIRST_ID],
@@ -6160,10 +6167,12 @@ test('on the list a signed document and its addenda lead to each other, beside t
   assert.equal(root.all('.row .link').length, 0, 'no button stands in another');
 });
 
-test('the signed page of a document and of an addendum lead to each other, and each begins one more to that same document', async () => {
-  const flow = await opened(signedPage(FIRST_ID, COLONOSCOPY, [{ id: SECOND_ID, signed: '15 Jan 2027, 8:00 AM PST' }, { id: OTHER_ID, signed: '16 Jan 2027, 8:00 AM PST' }]));
+test('a signed document and its addendum lead to each other, and both begin one more to that document', async () => {
+  const flow = await opened(signedPage(FIRST_ID, COLONOSCOPY,
+    [{ id: SECOND_ID, signed: ONE_SIGNED }, { id: OTHER_ID, signed: TWO_SIGNED }]));
   const lines = () => textsOf(flow.all('.signed>p')).filter(words => /addendum/i.test(words));
-  assert.deepEqual(lines(), ['An addendum was signed on 15 Jan 2027, 8:00 AM PST. Open the addendum', 'An addendum was signed on 16 Jan 2027, 8:00 AM PST. Open the addendum']);
+  assert.deepEqual(lines(), ['An addendum was signed on 15 Jan 2027, 8:00 AM PST. Open the addendum',
+    'An addendum was signed on 16 Jan 2027, 8:00 AM PST. Open the addendum']);
   assert.deepEqual(flow.all(doing('open')).map(link => link.attr('data-id')), [SECOND_ID, OTHER_ID]);
   assert.equal(flow.one(doing('add')).text, 'Add an addendum');
   press(flow, doing('add'));
@@ -6180,9 +6189,10 @@ test('the signed page of a document and of an addendum lead to each other, and e
   D.endAll('test');
 });
 
-test('an addendum is dictated under the header the document was signed with: nothing to type, no kind to choose, and its start names that document', async () => {
+test('an addendum is dictated under the signed header, with no kind to choose, and names its document', async () => {
   reset();
-  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations' ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } }
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations'
+    ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } }
     : { status: 200, body: url === `/api/dictations/${FIRST_ID}` ? signedPage(FIRST_ID, COLONOSCOPY) : {} });
   const screen = formDocument();
   doc = screen.doc;
@@ -6191,9 +6201,11 @@ test('an addendum is dictated under the header the document was signed with: not
   assert.equal(root.one('h1').text, 'New addendum');
   assert.equal(root.all('.dictate>p')[0].text, ABOUT_FIRST);
   assert.deepEqual(headerOf(root), HEADER);
-  assert.deepEqual([root.all('input').map(box => box.attr('id')), root.all('select').length, root.all('.note-fields button').length, root.one('#cues').text],
-    [['attest'], 0, 0, ''], 'nothing to type or to choose');
-  assert.deepEqual([root.one('#signerName').text, root.all('.dictate-line').length], ['Dr Synthetic Signer', LINES.length]);
+  assert.deepEqual([root.all('input').map(box => box.attr('id')), root.all('select').length,
+    root.all('.note-fields button').length, root.one('#cues').text], [['attest'], 0, 0, ''], 'nothing to type or choose');
+  assert.deepEqual([root.one('#signerName').text, ...textsOf(root.all('.dictate-line'))], ['Dr Synthetic Signer',
+    'Say what is added or corrected. For a correction, say which part of the document it is in, what stands there '
+    + 'and what is right.']);
   assert.equal(D.canArm(), false, 'not before the box is ticked');
   screen.els['#attest'].checked = true;
   D.onChange({ target: screen.els['#attest'] });
@@ -6205,16 +6217,18 @@ test('an addendum is dictated under the header the document was signed with: not
   assert.equal(body.adds_to, FIRST_ID);
   // an ordinary dictation begun after it is one again, and what was said goes to the addendum
   await at('#new');
+  assert.deepEqual(textsOf(dom(screen.els['#main'].innerHTML).all('.dictate-line')), LINES);
   assert.deepEqual(uploads().map(request => request.url), [`/api/dictations/${DICTATION_ID}/segments`]);
   assert.ok(dom(screen.els['#main'].innerHTML).one('#template'));
   assert.equal(D.page.form.first, null);
   D.endAll('test');
 });
 
-test('an addendum still being recorded says what it adds to when it is opened again, and a document not signed yet takes none', async () => {
+test('an addendum still being recorded says what it adds to, and a document not signed yet takes none', async () => {
   const flow = await opened({ ...addendum(), state: 'recording', review: null, segments: [] });
   assert.equal(flow.one('h1').text, 'Addendum');
-  assert.deepEqual(textsOf(flow.all('.dictate>p')).slice(0, 2), ['The recording continues where it stopped.', ABOUT_FIRST]);
+  assert.deepEqual(textsOf(flow.all('.dictate>p')).slice(0, 2),
+    ['The recording continues where it stopped.', ABOUT_FIRST]);
   assert.deepEqual([headerOf(flow), flow.one('#attest')], [HEADER, null]);
   flow.detail = { ...signable(), document: null };
   await at(`#add/${DICTATION_ID}`);
@@ -6222,10 +6236,10 @@ test('an addendum still being recorded says what it adds to when it is opened ag
   D.endAll('test');
 });
 
-test('a signed document that is gone when its addendum is started is said, with what was recorded not kept, and the page goes on', async () => {
+test('a signed document that is gone when its addendum is started is said, and nothing recorded is kept', async () => {
   reset();
-  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations' ? { status: 404, body: { error: 'Not found.' } }
-    : { status: 200, body: signedPage(FIRST_ID, COLONOSCOPY) });
+  respond = (url, init) => (init.method === 'POST' && url === '/api/dictations'
+    ? { status: 404, body: { error: 'Not found.' } } : { status: 200, body: signedPage(FIRST_ID, COLONOSCOPY) });
   const screen = formDocument();
   doc = screen.doc;
   await at(`#add/${FIRST_ID}`);
@@ -6234,7 +6248,8 @@ test('a signed document that is gone when its addendum is started is said, with 
   await settle(12);
   await heldTake(FakeNode.made.at(-1), 1);
   assert.equal(screen.els['#dictateError'].textContent, `${D.FIRST_GONE_TEXT} ${D.NOT_KEPT_TEXT}`);
-  assert.deepEqual([screen.els['#dictateError'].hidden, D.page.screen, screen.els['#attest'].disabled], [false, 'dictate', false]);
+  assert.deepEqual([screen.els['#dictateError'].hidden, D.page.screen, screen.els['#attest'].disabled],
+    [false, 'dictate', false], 'and the page goes on');
   // gone before the page was opened: the page says so, as of any dictation
   respond = () => ({ status: 404, body: { error: 'Not found.' } });
   await at(`#add/${FIRST_ID}`);
@@ -6242,19 +6257,21 @@ test('a signed document that is gone when its addendum is started is said, with 
   D.endAll('test');
 });
 
-test('the title and the header of an addendum are the signed document\'s: drawn, with nothing to change them by, and the line that names it last', async () => {
+test('an addendum\'s title and header are drawn with nothing to change them by, and its document last', async () => {
   const named = findingOf('F9', 'unclear', '', 'title', 'Is the title right?', [], '', '');
-  const detail = addendum({ open: { findings: ['F9'] }, can_sign: false, check: { state: 'done', compared: false, findings: [named] } });
+  const detail = addendum({ open: { findings: ['F9'] }, can_sign: false,
+    check: { state: 'done', compared: false, findings: [named] } });
   Object.assign(detail.review.fields[2], { heard: '2027-01-15', heard_shown: '15 Jan 2027' });
   const flow = await opened(detail);
   const rows = headerOf(flow);
-  assert.deepEqual(rows.map(([label]) => label), ['Patient', 'Date of birth', 'Date of service', 'Place of service', 'Endoscopist', 'Referring clinician',
-    'Insurance (not printed)', 'Addendum to']);
+  assert.deepEqual(rows.map(([label]) => label), ['Patient', 'Date of birth', 'Date of service', 'Place of service',
+    'Endoscopist', 'Referring clinician', 'Insurance (not printed)', 'Addendum to']);
   assert.equal(rows[2][1], '14 Jan 2027 Heard: 15 Jan 2027', 'said of it, never used for it');
   assert.equal(rows.at(-1)[1], 'Colonoscopy Report, DS-7Q2K9, signed 14 Jan 2027, 9:30 PM PST Open it');
-  assert.deepEqual(flow.all('.note-fields button').map(each => [each.attr('data-action'), each.attr('data-id')]), [['open', FIRST_ID]]);
+  assert.deepEqual(flow.all('.note-fields button').map(each => [each.attr('data-action'), each.attr('data-id')]),
+    [['open', FIRST_ID]]);
   assert.equal(flow.one('h2#docTitle').text, 'Addendum: Colonoscopy Report Please check');
-  assert.deepEqual([flow.all('#docTitle button').length, flow.one('.kind')], [0, null], 'no other title, and no other kind');
+  assert.deepEqual([flow.all('#docTitle button').length, flow.one('.kind')], [0, null], 'no other title, no other kind');
   // what the check says of the title leads there, and offers no change of it
   assert.deepEqual(textsOf(flow.all('.finding button')), ['Keep it as it is', 'Show it']);
   press(flow, doing('goto', { to: 'docTitle' }));
@@ -6292,9 +6309,10 @@ test('an addendum written again stays one: no list of kinds, the same warning, a
 });
 
 test('the Sign box of an addendum names the document it adds to', () => {
-  assert.equal(D.signText(addendum().review), 'You sign as Dr Synthetic Signer. The document: Addendum, for ZZPATIENTZZ Synthetic, born 1 Jan 1970. '
-    + 'It adds to Colonoscopy Report, DS-7Q2K9, signed 14 Jan 2027, 9:30 PM PST. It is printed as PDF and Word. This document is not sent to coding. '
-    + 'Your practice opens it in CPT Studio, under Signed documents.');
+  assert.equal(D.signText(addendum().review), 'You sign as Dr Synthetic Signer. The document: Addendum, for '
+    + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970. It adds to Colonoscopy Report, DS-7Q2K9, signed 14 Jan 2027, 9:30 PM PST. '
+    + 'It is printed as PDF and Word. This document is not sent to coding. Your practice opens it in CPT Studio, under '
+    + 'Signed documents.');
 });
 
 // --- everything drawn -------------------------------------------------------------------------------------------------------
@@ -6331,11 +6349,12 @@ function everyScreen(detail, shell) {
   // an addendum, the document it adds to, and what leads from one to the other
   const { title } = review.note;
   const signed = detail.times.started;
-  const document = { id: SECOND_ID, title, reference: title, signed, fields: review.fields, addenda: [{ id: OTHER_ID, signed }] };
+  const addenda = [{ id: OTHER_ID, signed }];
+  const document = { id: SECOND_ID, title, reference: title, signed, fields: review.fields, addenda };
   const added = { ...detail, document, review: { ...review, adds_to: { label: title, text: title } } };
   for (const rewriting of ['', 'again']) draw({ rewriting }, () => D.reviewView(added, shell));
   for (const id of [DICTATION_ID, SECOND_ID]) draw({}, () => D.signedView({ ...added, id, review: { type: review.type } }));
-  draw({}, () => D.listView({ dictations: [{ ...detail, adds_to: { id: SECOND_ID, name: title, signed }, addenda: document.addenda }] }));
+  draw({}, () => D.listView({ dictations: [{ ...detail, adds_to: { id: SECOND_ID, name: title, signed }, addenda }] }));
   draw({}, () => D.dictateView(shell, { name: review.print_name, first: document }));
   return views;
 }

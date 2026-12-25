@@ -21,7 +21,8 @@
   "view_media_type": null,
   "converted": false,
   "view_conversion": null,
-  "page_check": null
+  "page_check": null,
+  "addenda": []
  },
  "context": {
   "service_date": "2026-11-09",

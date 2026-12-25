@@ -153,8 +153,9 @@ def field_acts(draft_id) -> list:
 
 
 def signed_fields(dictation, signature) -> dict:
-    """The typed header of ``dictation`` as ``signature`` signed it, in this release or an earlier one: the form as started
-    with every `field` act of the signed draft applied. Both are append-only, so they read the same at any later time."""
+    """The typed header of ``dictation`` as ``signature`` signed it, in this release or an earlier one: the form as
+    started with every `field` act of the signed draft applied. Both are append-only, so they read the same at any
+    later time."""
     fields = {name: str((dictation.typed or {}).get(name, '')) for name in FIELDS}
     for op, _by in field_acts(signature.draft_id):
         if op.get('field') in FIELDS:
@@ -225,8 +226,8 @@ def apply(current, op) -> None:
 
 
 def _corrected(current, one, number=0):
-    """The note with the correction of the finding ``one`` made (agents.note.corrected); None where it cannot be, or is one
-    of an addendum's title, which the page gives (own_title)."""
+    """The note with the correction of the finding ``one`` made (agents.note.corrected); None where it cannot be, or is
+    one of an addendum's title, which the page gives (own_title)."""
     if current.adds_to is not None and one['line'] == notes.TITLE:
         return None
     return notes.corrected(current.note, one, number)
@@ -291,11 +292,11 @@ def _changed(current, note, line, *, answers='', columns=False) -> None:
             _withdrawn(one)
 
 
-# --- an addendum (Dictation.adds_to) ----------------------------------------------------------------------------------------
+# --- an addendum (Dictation.adds_to) ----------------------------------------------------------------------------------
 
 def first_locked(pk, workspace_id, author_id):
-    """The document ``pk`` an addendum of this doctor in this practice may add to, locked until the transaction ends: their
-    own, signed, and no addendum itself; None for any other."""
+    """The document ``pk`` an addendum of this doctor in this practice may add to, locked until the transaction ends:
+    their own, signed, and no addendum itself; None for any other."""
     return dm.Dictation.objects.select_for_update(of=('self',)).select_related('signature').filter(
         pk=pk, workspace_id=workspace_id, author_id=author_id, state=dm.Dictation.SIGNED, adds_to__isnull=True).first()
 
@@ -318,7 +319,8 @@ def own_title(dictation) -> str:
 
 def named(signature) -> str:
     """A signed document as an addendum's printed line names it: its title, its reference and when it was signed."""
-    return f'{signed_title(signature)}, {note_document.reference(signature.pk)}, signed {printzone.stamp(signature.signed_at)}'
+    when = printzone.stamp(signature.signed_at)
+    return f'{signed_title(signature)}, {note_document.reference(signature.pk)}, signed {when}'
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------

@@ -8,7 +8,7 @@
  *
  * Its input is JSON in DICTATION_WALK_INPUT, the synthetic password is in DICTATION_WALK_PASSWORD and never printed. It
  * prints 'STEP <name> <json>' for what a screen showed, 'ASK <json>' for what only the test can do (answered by one JSON
- * line on stdin), and 'DONE' or 'ERROR <text>'. dictation_page_browser.cjs uses the helpers exported below.
+ * line on stdin), and 'DONE' or 'ERROR <text>'. The page's other browser scripts use the helpers exported below.
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -130,7 +130,8 @@ async function fillForm(tab) {
   await tab.waitForSelector('#talk:not([disabled])');
 }
 
-module.exports = { base, INPUT, WAIT_MS, DESK, PHONE, step, browse, textsOf, saidIn, tooWide, hold, fillForm };
+module.exports = { base, INPUT, WAIT_MS, DESK, PHONE, step, ask, browse, textsOf, saidIn, tooWide, hold, fillForm,
+  posted, written };
 
 // --- the walk ---------------------------------------------------------------------------------------------------------------
 // A press and what the server answered it; a refusal ends the walk, in the server's own words.

@@ -77,8 +77,8 @@ set aside (plain_rows) - so a document of a live category gives main's record.js
 (ANESTHESIA_LINE_KEYS).
 
 Dictation Studio (D448, D452): a practice's export holds each signed dictation too, coded or not, in a folder of its own
-under dictations/ (dictation.export), an addendum's inside that of the document it adds to, lists them in dictations.csv and
-its manifest, and counts those that are not signed, which are their authors' alone. No recording is in it.
+under dictations/ (dictation.export), an addendum's inside that of the document it adds to, lists them in dictations.csv
+and its manifest, and counts those that are not signed, which are their authors' alone. No recording is in it.
 """
 from __future__ import annotations
 

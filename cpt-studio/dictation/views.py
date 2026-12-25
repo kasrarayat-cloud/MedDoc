@@ -57,8 +57,8 @@ SENTENCES = {
     'auto_and_template': 'Choose Automatic or one kind of document, not both. Reload the page and start again.',
     'type_unreadable': 'The kind of document could not be read. Reload the page and choose it again.',
     'type_not_now': 'The kind of document cannot be chosen now. Reload the page.',
-    'addendum_alone': 'An addendum takes its kind and its visit details from the document it adds to. Reload the page and '
-                      'start again.',
+    'addendum_alone': 'An addendum takes its kind and its visit details from the document it adds to. Reload the page '
+                      'and start again.',
     'addendum_to_signed': 'An addendum can only be added to a signed document, and not to another addendum. Reload the '
                           'page.',
     'client_key_required': 'The dictation key must be a UUID.',

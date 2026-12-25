@@ -1,9 +1,9 @@
 """What the four agents are told, and what each is given to read (dictation.agents).
 
 The instructions carry the whole of the clinical judgment: no code decides what a note may say. Everything sent is the
-library's outline and the doctor's confirmed words; the typed header (the patient's name, the dates) is never sent. For an
-addendum there is one paragraph more in each instruction, and the signed documents it is read beside, without their
-headers.
+library's outline and the doctor's confirmed words; the typed header (the patient's name, the dates) is never sent.
+For an addendum there is one paragraph more in each instruction, and the signed documents it is read beside, without
+their headers.
 """
 from __future__ import annotations
 
@@ -208,8 +208,8 @@ def once_more(content, reason) -> str:
 
 
 def _beside(signed) -> str:
-    """The signed document an addendum adds to and the addenda signed already (``signed``: their texts, oldest first), each
-    under a line that says what it is; '' for any other document."""
+    """The signed document an addendum adds to and the addenda signed already (``signed``: their texts, oldest first),
+    each under a line that says what it is; '' for any other document."""
     return ''.join(f'{f"ADDENDUM {number} TO IT, SIGNED ALREADY" if number else "THE SIGNED DOCUMENT"}\n{text}\n\n'
                    for number, text in enumerate(signed))
 

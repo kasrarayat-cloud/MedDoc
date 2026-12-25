@@ -345,7 +345,7 @@ test('every customer fixture matches ops/verification/customer-contract.json exa
   const found = contractProblems(planted, CONTRACT.encounter, 'planted');
   assert.deepEqual(found.sort(), [
     'planted.codes[0].second_check.agrees: not boolean: "yes"',
-    'planted.document: keys kind,media_type,name,original_url,page_check,preview_type,size,view_conversion,view_media_type,view_url are not converted,kind,media_type,name,original_url,page_check,size,view_conversion,view_media_type,view_url',
+    'planted.document: keys addenda,kind,media_type,name,original_url,page_check,preview_type,size,view_conversion,view_media_type,view_url are not addenda,converted,kind,media_type,name,original_url,page_check,size,view_conversion,view_media_type,view_url',
     'planted.progress.phase: "finished" is not one of queued, reading, checking, answering, done, failed, stopped, earlier',
   ]);
 });
@@ -897,6 +897,32 @@ test('a dictated note is shown as the text that is coded, and downloads as the P
   assert.deepEqual([pasted.one('.viewer-name').text, pasted.all('.viewer-bottom a').length, pasted.one('.viewer-bottom span').text], ['Pasted text', 0, 'Pasted text · 2 KB']);
   Object.assign(doc.document, { name: 'Dictated note', original_url: 'https://evil.test/x' });
   assert.equal(dom(app.viewerPanel(doc)).all('.viewer-bottom a').length, 0);
+});
+
+test('a dictated note says when an addendum to it was signed, that its codes lack it, and leads to its files', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  const notice = addenda => {
+    doc.document.addenda = addenda;
+    return dom(app.reviewView(doc, {})).one('#reviewHead #addendaNotice');
+  };
+  assert.equal(notice([]), null);
+  const [first, second] = ['c9000000-0000-4000-8000-0000000000d1', 'c9000000-0000-4000-8000-0000000000d2'];
+  const one = notice([{ id: first, signed: '15 Jan 2027' }]);
+  assert.equal(one.text, 'An addendum to this document was signed on 15 Jan 2027 (PDF, Word). '
+    + 'The codes on this page are made without it.');
+  assert.deepEqual(one.all('a').map(link => [link.attr('href'), link.attr('aria-label'), link.text]), [
+    [`/signed/${first}/pdf`, 'PDF of the addendum signed on 15 Jan 2027', 'PDF'],
+    [`/signed/${first}/docx`, 'Word of the addendum signed on 15 Jan 2027', 'Word']]);
+  // several, one of a day the server could not tell; and an address of any other shape is no link
+  const two = notice([{ id: first, signed: '15 Jan 2027' }, { id: '../admin', signed: '16 Jan 2027' },
+    { id: second, signed: null }]);
+  assert.equal(two.text, 'Addenda to this document were signed on 15 Jan 2027 (PDF, Word) and (PDF, Word). '
+    + 'The codes on this page are made without them.');
+  assert.deepEqual(two.all('a').map(link => link.attr('href')),
+    [first, second].flatMap(id => [`/signed/${id}/pdf`, `/signed/${id}/docx`]));
+  assert.equal(two.all('a')[2].attr('aria-label'), 'PDF of the addendum signed');
+  const odd = app.reviewHeading({ ...doc, document: { addenda: [{ id: first, signed: '<b>"day' }] } });
+  assert.ok(!odd.includes('<b>'), 'the day is printed as text');
 });
 
 test('a Word document is viewed as the PDF the coding review read, with the note saying so under the viewer', () => {
@@ -2798,7 +2824,9 @@ test('the customer bundle, stylesheet and templates pass the shipped bundle scan
 
 test('the old page\'s concepts are gone from the bundle and the template', () => {
   const bundle = fs.readFileSync(BUNDLE, 'utf8');
-  for (const old of ['addend', 'recheck', 'second-review', 'details_needed', 'detail-row', 'earlier_codes', 'earlierCodes', 'what_changed', 'whatChanged',
+  // the old page's addendum was a text a member typed for the coder; the word itself is a signed dictated note's now
+  for (const old of ['addendumDialog', 'submitAddendum', 'addendum_allowed',
+    'recheck', 'second-review', 'details_needed', 'detail-row', 'earlier_codes', 'earlierCodes', 'what_changed', 'whatChanged',
     'not_separately', 'other_codes', 'modifier_review', 'reviewModifier', 'date_conflict', 'reinstate', 'retry-reading', 'retry-update', 'being_confirmed',
     'Still open', 'Earlier decisions', 'use_document', 'proposal', 'layoutDocument', 'sourcePanel', 'evidence-mark']) {
     assert.ok(!bundle.includes(old), old);

@@ -90,7 +90,11 @@ quote on a scan (R51-3, R51-4: the place page_note.places gives, the box over it
 changed: a line down a page scanned sideways, and the note of a line with no quote to show) moved app.js to 14,400 B in
 the open, with its page change: +901 B by WhiteNoise (98,128 B from 97,227 B) and +889 B by node's gzip-9 (98,321 B from
 97,432 B, v22.22.0) over da10186a0's file, which sat 111 B under the early gate - binding 98,643 B, early 98,443 B:
-node's measure plus D782's 64 B and the rest of a round hundred. styles.css (its one rule, +38 B) keeps its budget. The
+node's measure plus D782's 64 B and the rest of a round hundred. styles.css (its one rule, +38 B) keeps its budget.
+An addendum to a signed document (ruling DA-18: the document page's sentence on a dictated note's signed addenda, with
+the links to their files) moved app.js to 14,800 B in the open, with its page change: +324 B by WhiteNoise (98,578 B
+from 98,254 B) and +325 B by node's gzip-9 (98,767 B from 98,442 B, v22.22.0) over a5a5b77aa's file, which sat 1 B under
+the early gate - binding 99,043 B, early 98,843 B: node's measure plus D782's 64 B and the rest of a round hundred. The
 early warning is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record
 (tests/frontend/static-weight.json), so the two gates cannot drift apart. A baseline not yet recorded fails here and
 there: the gate is closed until release 3's own file has been measured (from its blob, never from a later tree).
@@ -121,7 +125,8 @@ BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c7
 # the anesthesia build's S6, with its page change; and the merge of release 4.7 into the anesthesia build, measured there
 # the merge of the model-words item into the anesthesia build (release 4.8), measured there
 # release 5.1's mark of a quote on a scan, with its page change
-BUDGETS = {'app.js': 14400, 'styles.css': 4000}
+# an addendum's sentence on its document's page (ruling DA-18), with its page change
+BUDGETS = {'app.js': 14800, 'styles.css': 4000}
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)

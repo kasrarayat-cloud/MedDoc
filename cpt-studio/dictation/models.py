@@ -52,9 +52,9 @@ class Dictation(models.Model):
     (dictation.agents), and stops at CHOOSING only when that agent could not say; its type is stored once heard or
     chosen. A document no type of the library fits has template_id 'other'.
 
-    `adds_to` makes it an addendum (library.ADDENDUM): a document of its own, dictated, read and signed as any other, that
-    stands beside the signed document it names - the same doctor's in the same practice, never an addendum itself. That
-    document never changes, and neither is destroyed without the other (studio.disposal)."""
+    `adds_to` makes it an addendum (library.ADDENDUM): a document of its own, dictated, read and signed as any other,
+    that stands beside the signed document it names - the same doctor's in the same practice, never an addendum
+    itself. That document never changes, and is never destroyed without its addenda (studio.disposal)."""
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
     CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it

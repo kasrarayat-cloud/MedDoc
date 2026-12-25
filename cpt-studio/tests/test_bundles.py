@@ -278,7 +278,7 @@ RELEASE_3_CODE = ['line', 'code', 'units', 'modifiers', 'status', 'status_label'
                   'quotes', 'decision', 'allowed_actions', 'diagnoses', 'second_check_diagnoses', 'reference']
 RELEASE_3_DIAGNOSIS = ['line', 'letter', 'code', 'title', 'status', 'status_label', 'reason', 'second_check', 'question',
                        'quotes', 'reference', 'decision', 'allowed_actions']
-RELEASE_45_BLOCK = ('page_check',)  # release 4.5 (the page warnings): added to the document's own block
+LATER_BLOCK = ('page_check', 'addenda')  # added to the document's own block: release 4.5's, and ruling DA-18's
 RELEASE_45_LINE = ('page_note',)  # release 4.5: added to every code and diagnosis row, the document's and each round's
 # the anesthesia build's S6: the keys every code row of the app's payload carries (record_bundle.ANESTHESIA_LINE_KEYS) -
 # null on a round that is no anesthesia round, whose rows record.json carries as main 2a9ff087's, without them (the
@@ -303,7 +303,7 @@ def release_3_files(enc, membership, now) -> list:
     record alone, this oracle moved with the payload, so the cap's pin could not fail; what is left must now be release
     3's own keys (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND), so a key added later fails here instead.
     Release 4.5 (the page-warnings refutation, D976): the same failure one level down - page_check in the document's
-    own block and page_note on every row moved with the payload - so release 4.5's keys are taken out (RELEASE_45_BLOCK,
+    own block and page_note on every row moved with the payload - so release 4.5's keys are taken out (LATER_BLOCK,
     RELEASE_45_LINE) and the nested key lists pinned too (RELEASE_3_BLOCK, RELEASE_3_CODE, RELEASE_3_DIAGNOSIS)."""
     record = record_bundle.record_json(enc, membership, now=now)
     record.pop('notice')
@@ -313,7 +313,7 @@ def release_3_files(enc, membership, now) -> list:
     if round_ is not None:
         for key in RELEASE_4_ROUND:
             del round_[key]
-    for key in RELEASE_45_BLOCK:
+    for key in LATER_BLOCK:
         del record['document']['document'][key]
     rows = {'codes': [], 'diagnoses': []}
     for holder in [record['document'], *record['rounds']]:
