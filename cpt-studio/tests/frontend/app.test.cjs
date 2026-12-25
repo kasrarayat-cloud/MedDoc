@@ -900,35 +900,43 @@ test('a dictated note is shown as the text that is coded, and downloads as the P
   assert.equal(dom(app.viewerPanel(doc)).all('.viewer-bottom a').length, 0);
 });
 
-test('a dictated note says when an addendum to it was signed, that its codes lack it, and leads to its files', () => {
+test('a dictated note says when an addendum to it was signed, what was made without it, and leads to its files', () => {
   const doc = clone(fixture('encounter-ready.json'));
-  const notice = addenda => {
-    doc.document.addenda = addenda;
-    return dom(app.reviewView(doc, {})).one('#reviewHead #addendaNotice');
+  const notice = (addenda, shown = doc) => {
+    shown.document.addenda = addenda;
+    return dom(app.reviewView(shown, {})).one('#reviewHead #addendaNotice');
   };
   assert.equal(notice([]), null);
   const [first, second] = ['c9000000-0000-4000-8000-0000000000d1', 'c9000000-0000-4000-8000-0000000000d2'];
-  const one = notice([{ id: first, signed: '15 Jan 2027' }]);
-  assert.equal(one.text, 'An addendum to this document was signed on 15 Jan 2027 (PDF, Word). '
+  const one = notice([{ id: first, signed: SIGNED_AT }]);
+  assert.equal(one.text, `An addendum to this document was signed on ${SIGNED_AT} (PDF, Word). `
     + 'The codes on this page are made without it.');
   assert.deepEqual(one.all('a').map(link => [link.attr('href'), link.attr('aria-label'), link.text]), [
-    [`/signed/${first}/pdf`, 'PDF of the addendum signed on 15 Jan 2027', 'PDF'],
-    [`/signed/${first}/docx`, 'Word of the addendum signed on 15 Jan 2027', 'Word']]);
-  // several, one of a day the server could not tell; and an address of any other shape is no link
-  const two = notice([{ id: first, signed: '15 Jan 2027' }, { id: '../admin', signed: '16 Jan 2027' },
+    [`/signed/${first}/pdf`, `PDF of the addendum signed on ${SIGNED_AT}`, 'PDF'],
+    [`/signed/${first}/docx`, `Word of the addendum signed on ${SIGNED_AT}`, 'Word']]);
+  // several, one of a time the server could not tell; and an address of any other shape is no link
+  const two = notice([{ id: first, signed: SIGNED_AT }, { id: '../admin', signed: '15 Jan 2027, 9:00 PM PST' },
     { id: second, signed: null }]);
   assert.deepEqual(contractProblems(doc, CONTRACT.encounter, 'doc'), []);
-  assert.equal(two.text, 'Addenda to this document were signed on 15 Jan 2027 (PDF, Word) and (PDF, Word). '
+  assert.equal(two.text, `Addenda to this document were signed on ${SIGNED_AT} (PDF, Word) and (PDF, Word). `
     + 'The codes on this page are made without them.');
   assert.deepEqual(two.all('a').map(link => link.attr('href')),
     [first, second].flatMap(id => [`/signed/${id}/pdf`, `/signed/${id}/docx`]));
   assert.equal(two.all('a')[2].attr('aria-label'), 'PDF of the addendum signed');
   const odd = app.reviewHeading({ ...doc, document: { addenda: [{ id: first, signed: '<b>"day' }] } });
-  assert.ok(!odd.includes('<b>'), 'the day is printed as text');
+  assert.ok(!odd.includes('<b>'), 'the time is printed as text');
+  // where there is no code: the coding review that found none, or is still at work; and nothing where none was made
+  const diagnosed = Object.assign(r3Doc(), { codes: [], state: 'no_codes' });
+  assert.ok(diagnosed.diagnoses.length, 'a diagnosis is a code');
+  for (const [shown, made] of [[diagnosed, 'The codes on this page are'], [fixture('encounter-no-codes.json'), 'The coding review is'],
+    [fixture('encounter-reading.json'), 'The coding review is'], [fixture('encounter-failed.json'), ''], [{ ...clone(fixture('encounter-failed.json')), state: 'stopped' }, '']]) {
+    assert.equal(notice([{ id: first, signed: null }], shown).text, `An addendum to this document was signed (PDF, Word).${made && ` ${made} made without it.`}`, shown.state);
+  }
 });
 
 const ADDED = ['c9000000-0000-4000-8000-0000000000d1', 'c9000000-0000-4000-8000-0000000000d2', 'c9000000-0000-4000-8000-0000000000d3'];
-const WITHOUT_IT = 'An addendum to this document was signed on 15 Jan 2027. The codes on this page are made without it.';
+const SIGNED_AT = '14 Jan 2027, 9:00 PM PST';
+const WITHOUT_IT = `An addendum to this document was signed on ${SIGNED_AT}. The codes on this page are made without it.`;
 
 test('the review dialog names the signed addenda before what it says of the pages, for an approval and a rejection alike', async () => {
   const session = fixture('session.json');
@@ -944,17 +952,44 @@ test('the review dialog names the signed addenda before what it says of the page
     };
     const pages = await said('approve');
     assert.equal(pages, CODED_BEFORE, 'without an addendum, what it said before');
-    const one = [{ id: ADDED[0], signed: '15 Jan 2027' }];
+    const one = [{ id: ADDED[0], signed: SIGNED_AT }];
     assert.equal(await said('approve', one), `${WITHOUT_IT} ${pages}`);
     assert.equal(await said('reject', one), `${WITHOUT_IT} ${pages}`);
-    // several: a day once, and none where the server could tell none
-    const many = [...one, { id: ADDED[1], signed: '16 Jan 2027' }, { id: ADDED[2], signed: '15 Jan 2027' }];
-    assert.equal(await said('approve', many), 'Addenda to this document were signed on 15 Jan 2027 and on 16 Jan 2027. '
+    // several: a time once, and none where the server could tell none
+    const many = [...one, { id: ADDED[1], signed: '15 Jan 2027, 8:30 AM PST' }, { id: ADDED[2], signed: SIGNED_AT }];
+    assert.equal(await said('approve', many), `Addenda to this document were signed on ${SIGNED_AT} and on 15 Jan 2027, 8:30 AM PST. `
       + `The codes on this page are made without them. ${pages}`);
     doc.document.page_check = { state: 'checked', pages: 1, text: null, warnings: [] };
     assert.equal(await said('approve', [{ id: ADDED[0], signed: null }]),
       'An addendum to this document was signed. The codes on this page are made without it.', 'alone where the pages say nothing');
     assert.equal(await said('approve', []), null);
+  });
+  const shell = dom(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'));
+  assert.equal(shell.one('dialog#reviewDialog').attr('aria-describedby'), 'reviewPages', 'spoken with the dialog, as its title is');
+  assert.ok(shell.one('#reviewDialog #reviewPages'));
+});
+
+test('the word after an approval names each addendum its own dialog did not, also one the page read of behind it', async () => {
+  const session = fixture('session.json');
+  const drawn = fixture('encounter-ready.json');
+  const address = `/api/encounters/${drawn.id}`;
+  const signed = { ...clone(drawn), document: { ...clone(drawn.document), addenda: [{ id: ADDED[0], signed: SIGNED_AT }] } };
+  const read = { match: (method, url) => method === 'GET' && url === address, status: 200, body: signed };
+  const recorded = { match: (method, url) => url === `${address}/decisions`, status: 201, body: {} };
+  await withPage({ answers: [read, read, read, recorded, recorded] }, async ({ calls, element }) => {
+    Object.assign(app.state, { session, doc: clone(drawn), route: { name: 'doc', id: drawn.id }, routeSerial: 31, docKey: '', viewerKey: app.viewerKey(drawn) });
+    const approve = async (line, meanwhile = () => {}) => {
+      await app.handleDecision('approve', line, fakeElement());
+      const box = element('#reviewPages').textContent;
+      await meanwhile();
+      element('#reviewAckBox').checked = true;
+      await app.submitReview({ preventDefault() {} });
+      return [box.includes('addendum'), element('#toast').textContent];
+    };
+    // a read that was still out when the dialog opened
+    assert.deepEqual(await approve('L1', app.refreshDocument), [false, `Approval recorded for 43239. ${WITHOUT_IT}`]);
+    assert.deepEqual(await approve('L2'), [true, 'Approval recorded for 45385.'], 'said by the dialog: not said again');
+    assert.equal(posted(calls).length, 2);
   });
 });
 
@@ -962,7 +997,7 @@ test('an approval, an Undo or an answer on a page drawn before an addendum was s
   const session = fixture('session.json');
   const drawn = fixture('encounter-reviewed.json');
   const address = `/api/encounters/${drawn.id}`;
-  const [first, second] = [{ id: ADDED[0], signed: '14 Jan 2027' }, { id: ADDED[1], signed: '15 Jan 2027' }];
+  const [first, second] = [{ id: ADDED[0], signed: '14 Jan 2027, 8:00 AM PST' }, { id: ADDED[1], signed: SIGNED_AT }];
   const withAddenda = addenda => ({ ...clone(drawn), document: { ...clone(drawn.document), addenda } });
   const waits = [];
   const later = global.setTimeout;
@@ -2658,9 +2693,33 @@ test('of a document with a signed addendum, a download from before says that an 
   const doc = clone(fixture('encounter-reviewed.json'));
   const words = () => dom(app.exportOptions(doc)).all('.report-item small').map(item => item.text.split(' · ').slice(3).join(' · '));
   assert.deepEqual(words(), ['', 'Earlier: made before a later decision or coding review; it may not show the current codes']);
-  doc.document.addenda = [{ id: ADDED[0], signed: '15 Jan 2027' }];
+  doc.document.addenda = [{ id: ADDED[0], signed: SIGNED_AT }];
   assert.deepEqual(words(), ['', 'Earlier: made before a later decision, coding review or addendum; it may not show the current codes'],
     'and nothing of the one still current');
+});
+
+test('the export dialog of a dictated note reads the document again as it opens, so a report made before an addendum is not given as the current one', async () => {
+  const session = fixture('session.json');
+  const uploaded = fixture('encounter-reviewed.json');
+  const address = `/api/encounters/${uploaded.id}`;
+  const dictated = { ...clone(uploaded), document: { ...clone(uploaded.document), name: 'Dictated note', kind: 'paste', media_type: 'text/plain' } };
+  assert.ok(dictated.document.original_url);
+  const pasted = { ...clone(dictated), document: { ...clone(dictated.document), name: null, original_url: null } };
+  // only a dictated note can be added to, and a page that is loading the latest already asks for no more
+  for (const [drawn, rereading, reads] of [[dictated, null, 1], [uploaded, null, 0], [pasted, null, 0], [dictated, uploaded.id, 0]]) {
+    const now = { ...clone(drawn), document: { ...clone(drawn.document), addenda: [{ id: ADDED[0], signed: SIGNED_AT }] },
+      reports: drawn.reports.map(report => ({ ...report, current: false })) };
+    await withPage({ answers: [{ match: (method, url) => method === 'GET' && url === address, status: 200, body: now }] }, async ({ calls, element }) => {
+      Object.assign(app.state, { session, doc: drawn, route: { name: 'doc', id: drawn.id }, routeSerial: 31, docKey: '', viewerKey: app.viewerKey(drawn), rereading });
+      const listed = () => dom(element('#exportOptions').innerHTML).all('.report-item').map(item => item.attr('class'));
+      click('[data-action]', { action: 'export' });
+      assert.equal(element('#exportDialog').open, true, 'opened at once');
+      if (!rereading) assert.deepEqual(listed(), ['report-item', 'report-item earlier']);
+      await settle(() => app.state.doc !== drawn);
+      assert.equal(calls.filter(call => call.url === address).length, reads);
+      if (reads) assert.deepEqual(listed(), ['report-item earlier', 'report-item earlier']);
+    });
+  }
 });
 
 test('X1-10 (page-3): readinessText is the review bar\'s line, and its comment says so; the export dialog says exportStatusText', () => {
@@ -10846,12 +10905,17 @@ test('R4 (CU): the Overview draws the billing script\'s place, the finished list
   for (const bad of [undefined, null, {}, [], { ...states, ready: '5' }, { ...states, reviewed: -1 }, { ...states, needs_review: 1.5 }, { awaiting_answer: 1, needs_review: 1, ready: 1 }]) {
     assert.equal(app.stateTiles(bad), '', JSON.stringify(bad));
   }
-  // the finished list: the server's total, the newest five by title (escaped), and how many more
+  // the finished list: the server's total and the newest five by title (escaped), spoken; the others the list holds
+  // opened beside them, and how many more there are
   const rows = fixture('encounters.json').encounters;
   const finished = dom(app.finishedMarkup(rows.slice(0, 7), 9));
-  assert.equal(finished.one('strong').text, '9 coding reviews finished since your previous sign-in.');
-  assert.deepEqual(finished.all('li a').map(link => link.attr('href')), rows.slice(0, 5).map(row => `#doc/${row.id}`));
-  assert.equal(finished.all('li').at(-1).text, 'and 4 more');
+  const leads = place => finished.all(`${place} li a`).map(link => link.attr('href'));
+  assert.equal(finished.one('[role="status"] strong').text, '9 coding reviews finished since your previous sign-in.');
+  assert.deepEqual([leads('[role="status"]'), leads('details')], [rows.slice(0, 5), rows.slice(5, 7)].map(some => some.map(row => `#doc/${row.id}`)));
+  assert.equal(finished.one('details summary').text, 'and 4 more');
+  assert.equal(finished.all('li').at(-1).text, 'and 2 more');
+  assert.equal(finished.one('[role="status"] details'), null, 'or they would all be spoken at once');
+  assert.equal(dom(app.finishedMarkup(rows.slice(0, 7), 7)).all('li').at(-1).text, rows[6].title, 'and no number where all are there');
   assert.equal(dom(app.finishedMarkup(rows.slice(0, 1), 1)).one('strong').text, 'One coding review finished since your previous sign-in.');
   assert.equal(dom(app.finishedMarkup(rows.slice(0, 1), 1)).all('li').length, 1, 'no "more" when all are shown');
   for (const none of [0, null, undefined, -1, 1.5]) assert.equal(app.finishedMarkup(rows, none), '', String(none));
@@ -10860,30 +10924,40 @@ test('R4 (CU): the Overview draws the billing script\'s place, the finished list
   assert.match(poisoned, /&lt;img src=x onerror=alert\(1\)&gt;/);
 });
 
-test('the Overview names the documents an addendum was signed to since the previous sign-in: their number, the newest few and when', () => {
+test('the Overview names the documents an addendum was signed to of late: how many and since when, five with the time of each, and the others beside them', () => {
   const view = dom(app.overviewView());
   assert.equal(view.one('#addendaSince').attr('hidden'), '');
-  const rows = fixture('encounters.json').encounters.slice(0, 7)
-    .map((row, index) => ({ ...row, kind: 'dictated', addendum_signed: `${20 - index} Jan 2027` }));
-  assert.deepEqual(contractProblems({ encounters: rows, next: null, total: 9, workspace: UUID }, CONTRACT.list, 'addenda'), []);
-  const box = dom(app.addendaMarkup(rows, 9));
-  assert.equal(box.one('strong').text, '9 documents have addenda signed since your previous sign-in. Their codes are made without them.');
-  assert.deepEqual(box.all('li a').map(link => link.attr('href')), rows.slice(0, 5).map(row => `#doc/${row.id}`));
-  assert.deepEqual(box.all('li').map(item => item.text),
-    [...rows.slice(0, 5).map(row => `${row.title} · addendum signed ${row.addendum_signed}`), 'and 4 more']);
-  const one = dom(app.addendaMarkup([{ ...rows[0], addendum_signed: null }], 1));
-  assert.equal(one.one('strong').text, 'One document has an addendum signed since your previous sign-in. Its codes are made without it.');
-  assert.deepEqual(one.all('li').map(item => item.text), [rows[0].title], 'no day where the server could tell none');
-  for (const none of [0, null, undefined, -1, 1.5]) assert.equal(app.addendaMarkup(rows, none), '', String(none));
-  const poisoned = app.addendaMarkup([{ ...rows[0], title: '<img src=x>', addendum_signed: '<b>"day' }], 1);
+  const rows = fixture('encounters.json').encounters
+    .map((row, index) => ({ ...row, kind: 'dictated', addendum_signed: `${20 - index} Jan 2027, 9:00 PM PST` }));
+  assert.deepEqual(contractProblems({ encounters: rows, next: null, total: 14, workspace: UUID, since_days: 7 }, CONTRACT.list, 'addenda'), []);
+  const said = some => some.map(row => `${row.title} · addendum signed ${row.addendum_signed}`);
+  const texts = (box, place) => box.all(`${place} li`).map(item => item.text);
+  const box = dom(app.addendaMarkup(rows, 14, 7));
+  assert.equal(box.one('[role="status"] strong').text, '14 documents have addenda signed in the last 7 days. Their codes are made without them.');
+  assert.deepEqual(texts(box, '[role="status"]'), said(rows.slice(0, 5)));
+  assert.equal(box.one('details summary').text, 'and 9 more');
+  assert.deepEqual(texts(box, 'details'), [...said(rows.slice(5)), 'and 2 more in Signed documents']);
+  assert.deepEqual(box.all('li a').map(link => link.attr('href')), [...rows.map(row => `#doc/${row.id}`), '/signed/'], 'each leads there; the signed documents name the rest');
+  assert.equal(box.one('[role="status"] details'), null);
+  // the days are the server's, or none; and what was made without them is the codes, a coding review, or nothing
+  const row = state => ({ ...rows.find(item => item.state === state), addendum_signed: null });
+  const one = (state, days) => dom(app.addendaMarkup([row(state)], 1, days));
+  for (const [state, days, words] of [['ready', null, 'since your previous sign-in. Its codes are made without it.'], ['reviewed', 1, 'in the last 1 day. Its codes are made without it.'],
+    ['no_codes', 7, 'in the last 7 days. The coding review is made without it.'], ['processing', 7, 'in the last 7 days. The coding review is made without it.'], ['failed', 7, 'in the last 7 days.']]) {
+    assert.equal(one(state, days).one('strong').text, `One document has an addendum signed ${words}`, state);
+  }
+  assert.deepEqual([texts(one('ready', 7), ''), one('ready', 7).one('details')], [[row('ready').title], null], 'no time where the server could tell none');
+  assert.equal(dom(app.addendaMarkup([row('failed'), row('no_codes')], 2, 7)).one('strong').text, '2 documents have addenda signed in the last 7 days. The coding review is made without them.');
+  for (const none of [0, null, undefined, -1, 1.5]) assert.equal(app.addendaMarkup(rows, none, 7), '', String(none));
+  const poisoned = app.addendaMarkup([{ ...rows[0], title: '<img src=x>', addendum_signed: '<b>"day' }], 1, 7);
   assert.doesNotMatch(poisoned, /<img|<b>/);
-  assert.deepEqual(leaks(app.addendaMarkup(rows, 9)), []);
+  assert.deepEqual(leaks(app.addendaMarkup(rows, 14, 7)), []);
 });
 
 test('the Overview asks for that list where the practice has signed documents, and draws it only for its practice', async () => {
   const rows = fixture('encounters.json').encounters;
   const session = fixture('session.json');
-  const answer = workspace => ({ status: 200, body: { encounters: [{ ...rows[8], addendum_signed: '15 Jan 2027' }], next: null, total: 1, workspace } });
+  const answer = workspace => ({ status: 200, body: { encounters: [{ ...rows[8], addendum_signed: SIGNED_AT }], next: null, total: 1, since_days: 7, workspace } });
   const refused = { status: 400, body: { error: 'That list is not served.', details: {} } };
   for (const [signed, served, shown] of [[true, answer(session.workspace.id), true], [true, answer('another-practice'), false],
     [true, refused, false], [false, answer(session.workspace.id), false]]) {
@@ -10895,7 +10969,7 @@ test('the Overview asks for that list where the practice has signed documents, a
       await settle(() => shown && !box.hidden);  // where nothing is to be drawn, every turn it could have been drawn in
       assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', '/api/session', app.FINISHED_URL, ...(signed ? [app.ADDENDA_URL] : [])]);
       assert.equal(box.hidden, !shown, JSON.stringify(served.body).slice(0, 60));
-      assert.equal(box.innerHTML.includes('One document has an addendum signed since your previous sign-in.'), shown);
+      assert.equal(box.innerHTML.includes('One document has an addendum signed in the last 7 days.'), shown);
     }, { elements: signed ? { signedNav: fakeElement() } : {} });
   }
 });
@@ -11016,10 +11090,10 @@ test('R4 (CU): a list row keeps release 2\'s text exactly - the text both search
 test('a row says that an addendum to its document was signed, from an attribute: the text both searches read stays as it was', () => {
   const row = { ...fixture('encounters.json').encounters.find(item => item.state === 'ready'), kind: 'dictated' };
   const said = given => dom(app.documentRow(given)).one('[data-addendum]')?.attr('data-addendum');
-  const signed = { ...row, addendum_signed: '14 Jan 2027' };
-  assert.deepEqual([said(row), said(signed), said({ ...row, addendum_signed: null })], [undefined, 'Addendum signed 14 Jan 2027', 'Addendum signed']);
+  const signed = { ...row, addendum_signed: SIGNED_AT };
+  assert.deepEqual([said(row), said(signed), said({ ...row, addendum_signed: null })], [undefined, `Addendum signed ${SIGNED_AT}`, 'Addendum signed']);
   assert.equal(dom(app.documentRow(signed)).one('a.document-row').text, dom(app.documentRow(row)).one('a.document-row').text);
-  assert.equal(app.documentRow(signed).replace(' data-addendum="Addendum signed 14 Jan 2027"', ''), app.documentRow(row), 'and nothing else moved');
+  assert.equal(app.documentRow(signed).replace(` data-addendum="Addendum signed ${SIGNED_AT}"`, ''), app.documentRow(row), 'and nothing else moved');
   assert.match(fs.readFileSync(STYLES, 'utf8'), /\.doc-row-main \[data-addendum\]::after\{content:attr\(data-addendum\);display:block;/);
   for (const name of ['workspace', 'documents', 'queue']) {
     assert.equal(dom(app.listBody(name, [signed, { ...row, id: UUID }])).all('[data-addendum]').length, 1, name);

@@ -165,6 +165,7 @@ select:disabled{opacity:.75}
 .finished-since{margin-bottom:16px}
 .finished-since ul{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 0;padding:0;list-style:none}
 .finished-since a{overflow-wrap:anywhere}
+.finished-since summary{width:fit-content;padding:2px 0;cursor:pointer}
 /* ---- lists ---- */
 .document-list{overflow:hidden}
 .list-card{overflow:hidden}

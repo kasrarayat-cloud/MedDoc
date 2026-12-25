@@ -7791,27 +7791,47 @@ test('a signed document and its addendum lead to each other, and both begin one 
   D.endAll('test');
 });
 
+// ... with the addenda to it its doctor has begun and not signed
+const pageWith = (id, type, begun) => {
+  const page = signedPage(id, type, [{ id: DICTATION_ID, signed: ONE_SIGNED }]);
+  return { ...page, document: { ...page.document, ...(begun ? { begun } : {}) } };
+};
+const BEGUN = [{ id: OTHER_ID, begun: '16 Jan 2027, 11:50 PM PST' }, { id: SECOND_ID, begun: '17 Jan 2027, 7:00 AM PST' }];
+const BEGUN_LINES = ['You began an addendum on 16 Jan 2027, 11:50 PM PST. Open it', 'You began an addendum on 17 Jan 2027, 7:00 AM PST. Open it'];
+
 test('the page of a signed document names the addenda its doctor has begun and not signed, above the button that begins one', async () => {
-  const pageWith = (id, type, begun) => {
-    const page = signedPage(id, type, [{ id: DICTATION_ID, signed: ONE_SIGNED }]);
-    return { ...page, document: { ...page.document, ...(begun ? { begun } : {}) } };
-  };
-  const [older, newer] = [{ id: OTHER_ID, begun: '16 Jan 2027' }, { id: SECOND_ID, begun: '17 Jan 2027' }];
-  const flow = await opened(pageWith(FIRST_ID, COLONOSCOPY, [older, newer]));
+  const flow = await opened(pageWith(FIRST_ID, COLONOSCOPY, BEGUN));
   const above = () => textsOf(flow.all('.signed>p')).slice(-2);
-  assert.deepEqual(above(), ['You began an addendum on 16 Jan 2027. Open it', 'You began an addendum on 17 Jan 2027. Open it']);
+  assert.deepEqual(above(), BEGUN_LINES);
   assert.equal(flow.one(doing('add')).text, 'Add an addendum', 'which stays');
   press(flow, doing('open', { id: SECOND_ID }));
   assert.equal(hash.value, `#d/${SECOND_ID}`);
   // the page of an addendum already signed offers one more too, and says the same
-  flow.detail = pageWith(DICTATION_ID, addendum().review.type, [older]);
+  flow.detail = pageWith(DICTATION_ID, addendum().review.type, BEGUN.slice(0, 1));
   await at(`#d/${DICTATION_ID}`);
-  assert.deepEqual(above(), ['', 'You began an addendum on 16 Jan 2027. Open it'], 'under the place of an error');
+  assert.deepEqual(above(), ['', BEGUN_LINES[0]], 'under the place of an error');
   assert.ok(flow.one(doing('add')));
   // with none begun nothing is said
   const [bare, none] = [undefined, []].map(begun => D.signedView(pageWith(FIRST_ID, COLONOSCOPY, begun)));
   assert.equal(none, bare);
   assert.doesNotMatch(bare, /You began/);
+  D.endAll('test');
+});
+
+test('"New addendum" names them too: one begun on another page since this one was drawn, or before this address was loaded again', async () => {
+  const flow = await opened(pageWith(FIRST_ID, COLONOSCOPY));
+  const named = () => [flow.one('h1').text, textsOf(flow.all('p')).filter(words => words.startsWith('You began'))];
+  assert.deepEqual(named(), ['Colonoscopy', []]);
+  flow.detail = pageWith(FIRST_ID, COLONOSCOPY, BEGUN);
+  press(flow, doing('add'));
+  await at(hash.value);
+  assert.deepEqual(named(), ['New addendum', BEGUN_LINES]);
+  assert.deepEqual(textsOf(flow.all('.dictate>p')).slice(0, 3), [ABOUT_FIRST, ...BEGUN_LINES], 'under the document it adds to');
+  press(flow, doing('open', { id: SECOND_ID }));
+  assert.equal(hash.value, `#d/${SECOND_ID}`);
+  flow.detail = pageWith(FIRST_ID, COLONOSCOPY);
+  await at(`#add/${FIRST_ID}`);
+  assert.deepEqual(named(), ['New addendum', []]);
   D.endAll('test');
 });
 
