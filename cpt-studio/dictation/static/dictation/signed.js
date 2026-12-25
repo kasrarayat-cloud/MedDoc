@@ -15,7 +15,7 @@
     return new Blob([await answer.text()], { type: 'text/plain' });
   }
 
-  // The clipboard is asked at the press itself, with the text still to come: Safari lets a page write at no later moment.
+  // The clipboard is asked at the press itself, with the text still to come: Safari allows no later write.
   async function copy(button) {
     const said = button.nextElementSibling;
     const text = signed(button.dataset.copy);
