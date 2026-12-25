@@ -184,5 +184,5 @@
   "Whether the left atrial appendage was treated",
   "Specimens"
  ],
- "table": "One row per graft with columns for conduit, target vessel, anastomosis, target quality and flow; and a second table with one row per perfusion measure (bypass time, cross-clamp time, lowest temperature, cardioplegia) and its value."
+ "table": "One row per graft with columns for conduit, target vessel, anastomosis, target quality and flow. The perfusion measures (bypass time, cross-clamp time, lowest temperature, cardioplegia) may stand in a second table of measure and value; in sentences they are just as right."
 }

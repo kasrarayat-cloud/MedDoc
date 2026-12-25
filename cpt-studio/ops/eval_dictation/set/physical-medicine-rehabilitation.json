@@ -187,5 +187,5 @@
   "The distance of the right ulnar motor study (8 centimeters was said for the median motor studies only)",
   "Fasciculations, present or absent, in the abductor pollicis brevis"
  ],
- "table": "Sensory and motor nerve conduction tables with one row per nerve and side and columns for sites, latency, amplitude, distance and velocity, and a needle EMG table with one row per right-arm muscle and columns for insertional activity, fibrillations, positive sharp waves, motor units and recruitment."
+ "table": "Sensory and motor nerve conduction tables with one row per nerve and side: the sensory table with columns for the recording site, peak latency and amplitude (no sensory velocity was said), the motor table with columns for the recording site, onset latency, amplitude and velocity; the distances (14 centimeters for all sensory studies, 8 centimeters for the median motor studies) may be a column or stand in a sentence. A needle EMG table with one row per right-arm muscle and columns for insertional activity, fibrillations, positive sharp waves, motor units and recruitment; fibrillations and positive sharp waves may share a column for activity at rest."
 }

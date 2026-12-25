@@ -232,5 +232,5 @@
   "How the patient took part in the therapy and her progress toward its goals",
   "What should bring the patient back sooner"
  ],
- "table": "Current medications, one row each for lamotrigine, prazosin and hydroxyzine, with columns for dose, how often and response or side effects; also the rating scales PHQ-9, GAD-7 and PCL-5, one row each, with score and previous score; also the medication plan, one row each for lamotrigine, prazosin and hydroxyzine, with columns for the change and the new dose."
+ "table": "Current medications, one row each for lamotrigine, prazosin and hydroxyzine, with columns for dose, how often and response or side effects. The rating scales PHQ-9, GAD-7 and PCL-5 (score, and previous score where said) may stand in a table or in a sentence, and the medication plan (the change and the new dose) in a table or in the list of the plan."
 }

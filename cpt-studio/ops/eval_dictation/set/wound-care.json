@@ -45,5 +45,5 @@
   "How long each wound has been open",
   "Hemoglobin A1c or a recent glucose"
  ],
- "table": "One row for each wound (left plantar foot ulcer, right lateral lower leg ulcer); the columns are size before, size after, area debrided and deepest tissue removed."
+ "table": "One row for each wound (left plantar foot ulcer, right lateral lower leg ulcer), with columns for size before, size after, area debrided and deepest tissue removed, or the two wounds as the columns; sentences that give the same for both wounds are just as right."
 }

@@ -187,5 +187,5 @@
   "The name of the skin antiseptic",
   "Whether fluoroscopy images were saved"
  ],
- "table": "Pain response: one row for each time (before, 15 minutes, 30 minutes), with columns for the pain score, the percent relief (85 percent at 30 minutes; none was said for 15 minutes) and the activity tested; the earlier block and the medicines injected at each nerve may also stand in tables."
+ "table": "Pain response: one row for each time (before, 15 minutes, 30 minutes) with a column for the pain score. The percent relief (85 percent at 30 minutes; none was said for 15 minutes) and the activity tested, the same each time, may be columns too or stand in a sentence; the earlier block and the medicines injected at each nerve may also stand in tables."
 }

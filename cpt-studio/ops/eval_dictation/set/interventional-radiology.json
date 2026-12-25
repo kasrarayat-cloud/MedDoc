@@ -185,5 +185,5 @@
   "Date of the last dialysis",
   "Names of the operator and any assistant"
  ],
- "table": "One row for each narrowed segment (cephalic arch, mid upper arm cephalic vein); the columns are the degree before, the treatment, the balloon size and the degree after."
+ "table": "One row for each narrowed segment (cephalic arch, mid upper arm cephalic vein), or one for each balloon used, with columns for the degree before, the treatment with the balloon size, and the degree after; sentences that give the same for both segments are just as right."
 }

@@ -184,5 +184,5 @@
   "A named developmental screening tool with its score",
   "Sleep"
  ],
- "table": "Growth: one row each for weight, length and head size, with value and percentile; vaccines given today: one row each for MMR, varicella and hepatitis A, with dose number, site and route; the hemoglobin and lead results may also stand in a screening table, and the iron drops in a medicine table."
+ "table": "The growth (weight, length and head size, with value and percentile) and the vaccines given today (MMR, varicella and hepatitis A, with dose number, site and route) may each stand in a table, one row each; a sentence or a list that gives the same is just as right. The hemoglobin and lead results may also stand in a screening table, and the iron drops in a medicine table."
 }

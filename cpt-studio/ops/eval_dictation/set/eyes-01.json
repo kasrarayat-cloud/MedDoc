@@ -229,5 +229,5 @@
   "Whether she uses her drops as directed",
   "Warning signs reviewed with the patient"
  ],
- "table": "The rows are the measurements (vision with glasses, pinhole vision, eye pressure, pachymetry, cup-to-disc ratio) and the columns are the right eye and the left eye."
+ "table": "The rows are the measurements (vision with glasses, pinhole vision, eye pressure, cup-to-disc ratio) and the columns are the right eye and the left eye. The two pachymetry values were given without their eyes, so they need not stand in a table."
 }

@@ -234,5 +234,5 @@
   "Diet and activity after discharge, warning signs, and a follow-up visit",
   "Whether each polyp came out in one piece or in several"
  ],
- "table": "Two tables: the Boston score with one row per colon segment (right, transverse, left), and the polyps with one row per polyp and columns for location, size, shape, tool, retrieval and jar. The jars may stand in a separate table of specimens instead."
+ "table": "The polyps in a table with one row per polyp and columns for location, size, shape, tool, retrieval and jar; the jars may stand in a separate table of specimens instead. The Boston score by colon segment (right, transverse, left) may stand in a table of its own or in a sentence."
 }

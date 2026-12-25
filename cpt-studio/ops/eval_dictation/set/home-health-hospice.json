@@ -185,5 +185,5 @@
   "An overall rating of the risk of hospital return",
   "The depth, wound bed and drainage of the ulcer"
  ],
- "table": "Two tables: the visit orders, one row per service (nursing, physical therapy, home health aide) with how often, for how long and what is to be done; and the medicines, one row per medicine with dose, route, how often and for what."
+ "table": "The medicines in a table, one row per medicine (furosemide, metoprolol succinate, lisinopril, apixaban) with dose and how often; the route, by mouth for all four, and what it is for, said for apixaban only, may be columns too or stand in a sentence. The visit orders (nursing, physical therapy, home health aide) with how often, for how long and what is to be done may stand in a second table, with one row per service or one row for each step of the nursing visits, or in a list."
 }

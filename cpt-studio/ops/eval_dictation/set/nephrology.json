@@ -186,5 +186,5 @@
   "Bicarbonate result",
   "Blood pressure after treatment"
  ],
- "table": "Monthly laboratory results: one row for each test (Kt/V, hemoglobin, ferritin, transferrin saturation, potassium, phosphorus, calcium, PTH, albumin), with columns for the previous value where said, the current value and the action; Monday's treatment (weight before, weight after, fluid removed) may stand in a row of its own table."
+ "table": "Monthly laboratory results: one row for each test (Kt/V, hemoglobin, ferritin, transferrin saturation, potassium, phosphorus, calcium, PTH, albumin), with columns for the previous value where said and the current value; the action may be a column too or stand with the medicines or in the plan. Monday's treatment (weight before, weight after, fluid removed) may stand in a row of its own table."
 }

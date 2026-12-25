@@ -38,5 +38,5 @@
   {"id": "N7", "claim": "The patient has no known drug allergies, or has a named allergy.", "why": "Allergies were never mentioned."}
  ],
  "left_out": ["Time-out and site marking", "Estimated blood loss", "Whether any specimen or culture was sent", "Drug allergies"],
- "table": "One row for each local anesthetic (lidocaine, bupivacaine); the columns are drug, strength, volume, and block and site."
+ "table": "One row for each local anesthetic (lidocaine, bupivacaine), with columns for drug, strength and volume; the block and its site, the same for both, may be a column too or stand in a sentence."
 }

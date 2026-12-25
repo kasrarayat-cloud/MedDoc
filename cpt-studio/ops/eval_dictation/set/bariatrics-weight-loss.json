@@ -184,5 +184,5 @@
   "The lot number of the staple line reinforcement",
   "The date of the follow-up visit"
  ],
- "table": "Sleeve details: one row for each detail (bougie size, distance from the pylorus, distance from the gastroesophageal junction, stapler loads, reinforcement, leak test), with the columns detail and value."
+ "table": "The sleeve details (bougie size, distance from the pylorus, distance from the gastroesophageal junction, stapler loads, reinforcement, leak test) may stand in a table of detail and value; all or some of them in the sentences of the operation are just as right."
 }

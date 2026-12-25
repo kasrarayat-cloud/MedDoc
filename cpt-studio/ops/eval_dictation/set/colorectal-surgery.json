@@ -185,5 +185,5 @@
   "Consent",
   "The date of the follow-up visit"
  ],
- "table": "One row for each of the two specimens (sigmoid with mesentery; distal donut), with columns for the specimen, its site, its orientation or mark, and what it was sent for; the cancer resection elements (intent, tumor location, extent of colon and vessels removed) may form a second table of element and response."
+ "table": "One row for each of the two specimens (sigmoid with mesentery; distal donut), with columns for the specimen, its orientation or mark, and what it was sent for; the site was said only in the names of the specimens, so a column for it is not wrong but not asked for. The cancer resection elements (intent, tumor location, extent of colon and vessels removed) may form a second table of element and response."
 }

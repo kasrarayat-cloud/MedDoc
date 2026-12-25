@@ -186,5 +186,5 @@
   "The patient's other medicines, allergies and past history",
   "The writer's name and contact details"
  ],
- "table": "Results: one row per test (stool cultures, TSH, tissue transglutaminase, ferritin), with columns for the test and its result, including the normal limit where it was said."
+ "table": "No table is asked for: in a letter the results (stool cultures, TSH, tissue transglutaminase with its normal limit, ferritin) rightly stand in the sentences. A small table of test and result is not wrong either."
 }

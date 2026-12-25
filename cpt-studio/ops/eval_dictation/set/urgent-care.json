@@ -184,5 +184,5 @@
   "Which hand is dominant",
   "Drug allergies"
  ],
- "table": "One row for each wound (left volar forearm, left thenar eminence), with columns for site and side, length, depth, closure, material and number of sutures."
+ "table": "One row for each wound (left volar forearm, left thenar eminence), or one for each layer closed, with columns for site and side, length, depth, closure, material and number of sutures; sentences that give the same for both wounds are just as right."
 }

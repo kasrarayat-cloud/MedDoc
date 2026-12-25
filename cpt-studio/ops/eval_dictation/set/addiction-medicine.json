@@ -183,5 +183,5 @@
   "Hepatitis, HIV or liver test results",
   "Test strips, syringe services and vaccines"
  ],
- "table": "One row for each check at 9:20, 10:20, 11:30 and 12:30; the columns are time, COWS score, dose given, route and response."
+ "table": "One row for each check at 9:20, 10:20, 11:30 and 12:30, with columns for at least the time and the COWS score; the dose given, the route (the same for every dose) and the response may be columns too or stand in sentences."
 }

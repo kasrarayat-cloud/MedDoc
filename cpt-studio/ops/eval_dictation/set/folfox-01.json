@@ -194,5 +194,5 @@
   "The route of the dexamethasone",
   "The year of the start date and the dates of the measurements"
  ],
- "table": "A treatment calendar with one row for each of the twelve cycles, 14 days apart from January 11 (then January 25, February 8, February 22, March 8, March 22, April 5, April 19, May 3, May 17, May 31 and June 14 when the year is not a leap year), and columns for the planned date, the drugs given, pump off on day 3, and the tests or scans due; the drug doses have their own rows with dose per square meter, dose in milligrams, day and infusion time."
+ "table": "A treatment calendar with one row for each of the twelve cycles, 14 days apart from January 11 (then January 25, February 8, February 22, March 8, March 22, April 5, April 19, May 3, May 17, May 31 and June 14 when the year is not a leap year), with a column for the planned date. The tests or scans due, the drugs given and pump off on day 3 may be columns of it or stand in a table or a line of their own. The drug doses have their own rows with dose per square meter, dose in milligrams, day and infusion time."
 }

@@ -185,5 +185,5 @@
   "The patient's condition at the end and where he went",
   "Names of the surgeon, assistants and laboratory staff"
  ],
- "table": "One table has a row for each Mohs stage, with columns for tissue blocks, tumor at the margin, and histology and depth; a second has a row for the tumor before surgery and a row for the final defect, with columns for length, width and depth."
+ "table": "One row for each of the two Mohs stages, with columns for tissue blocks, tumor at the margin, and histology and depth; a paragraph for each stage is just as right. The size of the tumor before surgery and of the final defect may stand in a second table or in sentences."
 }

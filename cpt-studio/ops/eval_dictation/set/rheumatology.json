@@ -45,5 +45,5 @@
   "White cell and platelet counts",
   "When methotrexate was started"
  ],
- "table": "A joint exam table with one row for each joint and columns for side, tender, swollen and motion, and a laboratory table with one row for each test and columns for the previous and the current value."
+ "table": "A laboratory table with one row for each test and columns for the previous value, where said, and the current value. The joint exam may stand in a table (one row for each joint, with side, tender, swollen and motion) or in sentences."
 }

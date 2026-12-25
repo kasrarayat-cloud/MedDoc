@@ -185,5 +185,5 @@
   "Expected length of tube feeding in weeks or months",
   "Allergies"
  ],
- "table": "Feeding schedule with one row per feed time and columns for formula, method, volume and daily total; a build-up table with one row per day (day 1 to 3) and columns for volume per feed and the condition to go up; the needs, the flushes, what the plan provides and the monitoring may be tables too."
+ "table": "A feeding schedule that gives the five feed times and the volume of each feed: one row per feed time, or one row for the whole day with the times in a cell; the formula, the method and the daily total were said once for all feeds and may be columns or stand in sentences. A build-up table with one row per day (day 1 to 3) and a column for the volume per feed; the condition to go up, the same for each day, may be a column or stand in a sentence. The needs, the flushes, what the plan provides and the monitoring may be tables too."
 }

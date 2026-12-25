@@ -184,5 +184,5 @@
   "The FVC from March 2024",
   "Z-scores for FVC and the lung volumes, and the numeric limits of normal other than for the ratio"
  ],
- "table": "Tables of the results: one row per measurement (spirometry, lung volumes, diffusing capacity), with columns for the value before, percent predicted, z-score, limit of normal, and the value after bronchodilator and its change where given; and a trend table with one row per date and columns for FEV1, FVC and diffusing capacity."
+ "table": "Tables of the results: one row per measurement (spirometry, lung volumes, diffusing capacity), with columns for the value before, percent predicted, z-score, limit of normal, and the value after bronchodilator and its change where given. The two values of March 2024 (FEV1 and diffusing capacity; no FVC was said) may stand beside today's in a table, laid out either way, or in a sentence."
 }

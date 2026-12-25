@@ -177,5 +177,5 @@
   "The anterior accessory saphenous vein",
   "Any earlier vein procedure or earlier clot"
  ],
- "table": "One row per vein segment of the left leg (deep veins, great and small saphenous segments, perforator), with columns for diameter, reflux time and compression or clot; deep, superficial and perforator veins may be separate tables."
+ "table": "One row per segment of the left great saphenous vein (junction, proximal thigh, mid thigh, knee, calf), with columns for diameter and reflux time; that it holds no clot may be a column or stand in a sentence. The small saphenous vein, the deep veins and the one perforator may be rows too, have tables of their own, or stand in sentences."
 }

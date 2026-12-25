@@ -234,5 +234,5 @@
   "The dose of the ropivacaine and ketorolac injection",
   "Imaging before the operation"
  ],
- "table": "One row for each implant (femur, tibia, polyethylene insert, patella), with columns for the implant, the maker, the size, the side or site and the catalog or lot number, holding only what was said; a further row for the Palacos cement is also right."
+ "table": "One row for each implant (femur, tibia, polyethylene insert, patella), with columns for the implant and its size; the maker and the side were said once for all and may be columns too or stand in a sentence. No catalog or lot number was said, so no column is asked for it. A further row for the Palacos cement is also right, and a plain list of the implants with their sizes is just as right."
 }

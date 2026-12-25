@@ -233,5 +233,5 @@
   "Total time spent on the visit",
   "A height or a weight value (only daily weights are ordered)"
  ],
- "table": "Three tables: home medicines (one row each; dose and how often), vital signs (one row each; value) and laboratory results (one row per test; result)."
+ "table": "Two tables: home medicines (one row each; dose and how often) and laboratory results (one row per test; result). The vital signs, one set, may stand in a third table or in a sentence."
 }

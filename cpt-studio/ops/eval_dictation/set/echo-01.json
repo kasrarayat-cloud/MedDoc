@@ -236,5 +236,5 @@
   "A statement that the left ventricular walls are thickened (hypertrophy) or of normal thickness",
   "An estimate of right atrial pressure"
  ],
- "table": "One table with a row for each measured structure (left ventricle in diastole and systole, septum, posterior wall, left atrium, aortic root, ascending aorta) and its value, and one with a row for each valve and columns for structure, stenosis, regurgitation, peak velocity, mean gradient and area."
+ "table": "One table with a row for each measured structure (left ventricle in diastole and systole, septum, posterior wall, left atrium, aortic root, ascending aorta) and its value. The valves may stand in a second table with a row for each valve, or in sentences. Peak velocity, mean gradient and area were said for the aortic valve only, and stenosis only in the conclusion, so no column is asked for them."
 }
