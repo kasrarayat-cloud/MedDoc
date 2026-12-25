@@ -167,6 +167,7 @@ class AgentsTests(AddendumCase):
         self.assertEqual([step for step, _request in requests], [a.WRITE, a.CHECK, a.FIX, a.CHECK], 'no kind is heard')
         for step, request in requests:
             content, agent = request.params['messages'][0]['content'][0]['text'], steps.AGENTS[step]
+            self.assertTrue(content.startswith('Document: Addendum\n'), step)
             self.assertEqual(content.count(beside), 1, step)
             self.assertEqual((request.params['system'], bool(agent.addendum)), (agent.system + agent.addendum, True))
             for words in ('ZZPATIENTZZ', '1970', '2027', NAME, 'Dr Referring', 'Endoscopy Center', 'DS-', 'signed by'):
