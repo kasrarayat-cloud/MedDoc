@@ -75,6 +75,7 @@ NAMED_TESTS = (
     'Sign names the signer, the document and where it goes, and sends the value the server gave with the drawing; it is off '
     'while something is open',
     'the Sign box signs the drawing it was opened on or nothing: not one drawn behind it, nor one of another dictation',
+    'the letterhead stands over the document as it will print, and one that changed is read before anything is signed',
     'one request about a document at a time: Sign waits for an act and an act for the Sign, each saying why',
     'an answer that comes after the doctor went elsewhere draws nothing there; the same document opened again is held until '
     'it is answered',

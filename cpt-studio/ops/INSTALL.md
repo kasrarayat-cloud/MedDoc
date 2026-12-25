@@ -1837,6 +1837,14 @@ that worked before is lost (4.5 never took these formats), and the
 alternative, 4.5 refusing these files, would block their disposal
 (R46-SEC-1's HIGH).
 
+**The practice's letterhead after a switch-back to release 6.2 or an earlier
+one** (Dictation Studio). Nothing is lost: what was signed keeps the address,
+the phone and the fax it printed. A document signed there prints the practice's
+name alone, and nobody reads or changes the details until a release that knows
+them serves again. A whole practice disposed of there leaves their rows
+(`dictation_practicedetails`: nothing of a patient); replay the ledger
+(`--dispose-step replay-ledger`) once that release serves, which deletes them.
+
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
 revision's declaration and installer
