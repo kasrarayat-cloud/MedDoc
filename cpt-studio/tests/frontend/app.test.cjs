@@ -1259,6 +1259,9 @@ test('leaving the document closes what it asked: neither Code again nor Don\'t c
       app.confirmChosen();
       await settle(() => false);
       assert.deepEqual(posted(calls), [], action);
+      const asked = app.registry().confirm('Turn it off?');
+      app.route();
+      assert.equal(await asked, false, 'what waits for the box is told no');
     });
   }
 });
