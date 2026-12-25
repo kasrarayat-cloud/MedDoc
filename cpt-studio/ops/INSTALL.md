@@ -1842,12 +1842,13 @@ Studio; ruling DA-18). The earlier release reads the tables as they are, and
 nothing is lost. A signed addendum stays a signed document of its own there,
 under its title ("Addendum: ..."), its PDF and Word file open to every member;
 it is never coded, and the document it adds to says nothing of it. One that is
-written and not signed can be signed there, without the line that names its
-document. One that was not written yet is written there as an ordinary document,
-by agents that are not shown the signed one, and is coded if it is signed: tell
-the practice's doctors to discard it and to dictate it again once a release that
-knows addenda serves. `dispose` of a single document that has an addendum ends
-there with nothing destroyed; a whole practice's disposal works as always.
+not signed yet is an ordinary dictation there: it can be signed without the line
+that names its document, and what is written of it there, a change asked for in
+words too, is written by agents that are not shown that document and is coded
+once it is signed. Tell the practice's doctors to discard theirs and to dictate
+them again once a release that knows addenda serves. `dispose` of a single
+document that has an addendum ends there with nothing destroyed; a whole
+practice's disposal works as always.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
