@@ -81,6 +81,9 @@ class StartTests(AddendumCase):
         self.assertEqual((made.adds_to_id, made.author_id, made.workspace_id, made.state, made.choose_mode),
                          (first.pk, self.user.pk, self.practice.pk, Dictation.RECORDING, Dictation.DOCTOR))
         self.assertEqual(made.typed, {**ds.TYPED, 'patient': 'ZZPATIENTZZ Corrected', 'insurance': 'medicare'})
+        for one in (first, made):  # and each page shows it so
+            self.assertEqual({field['name']: field['value'] for field in self.detail(one)['document']['fields']},
+                             made.typed)
         kind = library.ADDENDUM
         self.assertEqual((made.template_id, made.template_version, made.template_sha256),
                          (kind.id, kind.version, kind.sha256))
@@ -417,19 +420,18 @@ class WhereTheyNameEachOtherTests(AddendumCase):
             self.assertEqual(self.colleague.get('/signed/').content.decode().count('Adds to'), 4)
 
     def test_on_the_coded_documents_page_and_a_member_opens_it(self):
-        first = self.signed()
-        encounter = dm.DictationLink.objects.get(dictation=first).revision.encounter_id
-        path = f'/api/encounters/{encounter}'
+        first, other = self.signed(), self.signed()
 
         def addenda():
-            return self.colleague.get(path).json()['document']['addenda']
+            return [self.colleague.get(f'/api/encounters/{link.revision.encounter_id}').json()['document']['addenda']
+                    for link in (first.link, other.link)]
         dictation = self.addendum(first)
-        self.assertEqual(addenda(), [], 'not signed: nobody else is told of it')
+        self.assertEqual(addenda(), [[], []], 'not signed: nobody else is told of it')
         self.assertEqual(self.colleague.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
         self.signed(dictation)
-        self.assertEqual(addenda(), [{'id': str(dictation.pk), 'signed': printzone.day(dictation.signed_at)}])
+        self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': printzone.day(dictation.signed_at)}], []])
         with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
-            self.assertEqual(addenda(), [{'id': str(dictation.pk), 'signed': None}])
+            self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': None}], []])
         row = dm.NoteFile.objects.get(signature__dictation=dictation, fmt='pdf')
         opened = self.colleague.get(f'/signed/{dictation.pk}/pdf')
         self.assertEqual((opened.status_code, hashlib.sha256(opened.content).hexdigest()), (200, row.sha256))
