@@ -3465,7 +3465,8 @@ test('the review dialog keeps the round, line and code it opened on while the pa
   });
 });
 
-test('two lines can be decided at once: an answer closes, frees and writes into its own dialog alone, and a read still out stops no press', async () => {
+// the review dialog, its acts on their way until the test gives their answers
+function decidedAtOnce() {
   const session = fixture('session.json');
   const doc = fixture('encounter-ready.json');
   const address = `/api/encounters/${doc.id}`;
@@ -3490,8 +3491,13 @@ test('two lines can be decided at once: an answer closes, frees and writes into 
     };
     await fn({ calls, element, dialog, approve });
   });
-  for (const [status, said] of [[201, 'Approval recorded for 43239.'], [409, app.CHANGED_TEXT], [500, 'The decision was not saved.']]) {
-    const [first, answerFirst] = late({ error: said });
+  return { doc, decision, read, late, onPage };
+}
+
+test('two lines can be decided at once: an answer closes, frees and writes into its own dialog alone, and a read still out stops no press', async () => {
+  const { doc, decision, read, late, onPage } = decidedAtOnce();
+  for (const [status, said] of [[201, 'Approval recorded for 43239.'], [409, app.CHANGED_TEXT], [500, '43239: The decision was not saved.']]) {
+    const [first, answerFirst] = late({ error: 'The decision was not saved.' });
     const [second, answerSecond] = late({});
     await onPage([decision(status, first), decision(201, second), read(doc), read(doc)], async ({ element, dialog, approve }) => {
       const [, one] = await approve('L1');
@@ -3507,14 +3513,14 @@ test('two lines can be decided at once: an answer closes, frees and writes into 
       assert.deepEqual([dialog()[0], element('#toast').textContent], [false, 'Approval recorded for 45385.']);
     });
   }
-  // no dialog is open to hold the refusal of an act whose own was closed
+  // no dialog is open to hold the refusal of an act whose own was closed: it is said with the code it is about
   const [refusal, refuse] = late({ error: 'The decision was not saved.' });
   await onPage([decision(500, refusal)], async ({ element, approve }) => {
     const [, act] = await approve('L1');
     element('#reviewDialog').close();
     refuse();
     await act;
-    assert.equal(element('#toast').textContent, 'The decision was not saved.');
+    assert.equal(element('#toast').textContent, '43239: The decision was not saved.');
   });
   // the read after an approval does not answer: the next line's is sent all the same, and the same line's of another document
   const next = { ...clone(doc), id: UUID };
@@ -3527,6 +3533,53 @@ test('two lines can be decided at once: an answer closes, frees and writes into 
     assert.deepEqual(posted(calls).map(call => [call.url, call.body.line]),
       [[doc.id, 'L1'], [doc.id, 'L2'], [next.id, 'L1']].map(([id, line]) => [`/api/encounters/${id}/decisions`, line]));
   });
+});
+
+test("a line's dialog opened again while its act is on its way is that act's own: the answer closes it, a refusal stands in it and frees its button", async () => {
+  const { doc, decision, read, late, onPage } = decidedAtOnce();
+  for (const [status, ticked, left] of [[201, false, [false]], [409, true, [false]],
+    [500, false, [true, '43239', true, false, false]], [500, true, [true, '43239', false, false, false]]]) {
+    const [answer, give] = late({ error: 'The decision was not saved.' });
+    await onPage([decision(status, answer), read(doc)], async ({ element, dialog, approve }) => {
+      const [, act] = await approve('L1');
+      element('#reviewDialog').close();  // Cancel, or Escape
+      await app.handleDecision('approve', 'L1', fakeElement());
+      assert.deepEqual(dialog(), [true, '43239', true, false, true], `${status}: as every dialog opens`);
+      element('#reviewAckBox').checked = ticked;
+      give();
+      await act;
+      assert.deepEqual(dialog().slice(0, left.length), left, `${status}, ${ticked ? 'its statement confirmed' : 'its statement not confirmed yet'}`);
+      if (status === 500) assert.equal(element('#reviewError').textContent, 'The decision was not saved.');
+    });
+  }
+});
+
+test('the dialog of another act, line, code, coding review or document is not that of the act on its way: its answer leaves it as it was', async () => {
+  const { doc, decision, read, late, onPage } = decidedAtOnce();
+  const other = change => Object.assign(clone(doc), change(clone(doc)));
+  const recoded = (line, code) => ({ codes }) => ({ codes: codes.map(one => (one.line === line ? { ...one, code } : one)) });
+  for (const [what, page, action, line, code] of [
+    ['a rejection of the same line', doc, 'reject', 'L1', '43239'],
+    ['another line with the same code', other(recoded('L2', '43239')), 'approve', 'L2', '43239'],
+    ['another code on the same line', other(recoded('L1', '43235')), 'approve', 'L1', '43235'],
+    ['the same line of a new coding review', other(({ round }) => ({ round: { ...round, number: round.number + 1 } })), 'approve', 'L1', '43239'],
+    ['the same line of another document', other(() => ({ id: UUID })), 'approve', 'L1', '43239']]) {
+    for (const [status, said] of [[201, 'Approval recorded for 43239.'], [500, '43239: The decision was not saved.']]) {
+      const [answer, give] = late({ error: 'The decision was not saved.' });
+      const reads = { match: (method, url) => method === 'GET' && url === `/api/encounters/${page.id}`, status: 200, body: page };
+      await onPage([decision(status, answer), read(doc), reads], async ({ element, dialog, approve }) => {
+        const [, act] = await approve('L1');
+        element('#reviewDialog').close();
+        Object.assign(app.state, { doc: page, route: { name: 'doc', id: page.id }, viewerKey: app.viewerKey(page) });
+        await app.handleDecision(action, line, fakeElement());
+        const opened = [true, code, action === 'approve', false, true];
+        assert.deepEqual(dialog(), opened, `${what}: as every dialog opens`);
+        give();
+        await act;
+        assert.deepEqual([...dialog(), element('#toast').textContent], [...opened, said], `${what}, ${status}`);
+      });
+    }
+  }
 });
 
 test('a decision posts to the document its dialog opened on, and leaving that document closes the dialog', async () => {

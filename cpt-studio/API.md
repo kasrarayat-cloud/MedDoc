@@ -1067,7 +1067,8 @@ the latest round offers of the answers found only with the answer step on for th
 - Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, on the first
   page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027, 9:30 PM PST. The codes in this
   report were made without it." - or, where it lists no code, "The coding review was made without it." Several are said in
-  one sentence, each time once; no time is named while one of them cannot be told.
+  one sentence, each time once; no time is named while one of them cannot be told. The day of the latest approval, one in
+  UTC, then reads "Latest approval (UTC)", so an approval of that evening is not read as one of the day after.
 - A report of a coding review that read the note with its addenda says so in the same place: "The codes in this report
   were made from the note and its addendum signed on 14 Jan 2027, 9:30 PM PST." Then follows the sentence above for one
   signed since. Its review scope names the source "Dictated note with its addendum · revision 2" and the coding review

@@ -2407,10 +2407,15 @@ class NewListPlanTests(TestCase):
     def test_the_list_of_addenda_reads_them_once_and_its_rows_by_their_ids(self):
         page, found = self.plans('addenda', since=timezone.now() - timedelta(days=1))
         self.assertEqual((len(page['encounters']), page['total'], page['next']), (50, 134, None))
-        (added, _plan), (rows, rows_plan) = found[:2]  # the order, the total and the rows' ids are the first one's
+        (added, _plan), (rows, _plan) = found[:2]  # the order, the total and the rows' ids are the first one's
         self.assertRegex(added, r'FROM "dictation_dictation" .*"dictation_dictation"\."workspace_id" = .* GROUP BY ')
         self.assertEqual((added.count('SELECT'), rows.count('SELECT')), (1, 1))
-        self.assertIn('studio_encounter_pkey', rows_plan)
+        # the page's own and no other, in no order of theirs; which index finds them is the planner's, and near a tie
+        self.assertRegex(rows, r'"studio_encounter"\."id" IN \(\'')
+        asked = rows.split('"studio_encounter"."id" IN (')[1].split(')')[0]
+        self.assertEqual(sorted(re.findall(r"'([0-9a-f]{32})'", asked)),
+                         sorted(uuid.UUID(row['id']).hex for row in page['encounters']))
+        self.assertNotIn('ORDER BY', rows)
         for sql, plan in found:
             self.assertNotIn('COUNT(', sql)
             for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'dictation_dictation'):
