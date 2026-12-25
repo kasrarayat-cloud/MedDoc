@@ -1376,7 +1376,7 @@ test('a segment the server refuses stops the recording and releases the micropho
   node.feed(tone(48000, 16));
   await settle(12);
   assert.equal(uploads().length, 1, 'a refusal is not sent again');
-  assert.equal(recorder.failed.message, 'This dictation is being recorded in another tab.');
+  assert.equal(recorder.failed.message, `This dictation is being recorded in another tab. ${D.DISCARD_LOST_TEXT}`);
   assert.equal(recorder.stopped, 'refused');
   assert.ok(media.tracks.every(track => track.readyState === 'ended'), 'the microphone is released');
   assert.equal(recorder.press(), false, 'nothing more is recorded');
@@ -2050,7 +2050,8 @@ test('what is said of the microphone stands beside any other sentence, and calls
     assert.equal(flow.said(), inMidSentence(D.MIC_LOST_TEXT));
     for (const waiting of held.splice(0)) waiting.release(REFUSED);
     await settle(20);
-    assert.deepEqual([flow.said(), flow.other()], start ? [D.MIC_LOST_TEXT, `Refused. ${D.NOT_KEPT_TEXT}`] : ['', 'Refused.']);
+    assert.deepEqual([flow.said(), flow.other()], 
+      start ? [D.MIC_LOST_TEXT, `Refused. ${D.NOT_KEPT_TEXT}`] : ['', `Refused. ${D.DISCARD_LOST_TEXT}`]);
     D.endAll('test');
   }
 });
@@ -2271,6 +2272,7 @@ async function over(act) {
   return done;
 }
 const TOO_LARGE = { status: 413, body: { error: 'This piece of the recording is too large to send.' } };
+const TOO_LARGE_LOST = `${TOO_LARGE.body.error} ${D.DISCARD_LOST_TEXT}`;
 
 test('a take that ends while nothing is heard is not called kept: that is said until the next one, however it ended', async () => {
   const ends = {
@@ -2354,13 +2356,14 @@ test('a refused microphone is called refused, whatever was said before; near the
 });
 
 test('after a Finish that failed the next microphone is no lost one, whatever ended the last', async () => {
-  const { node, said, other } = await heardScreen();
+  const { screen, node, said, other } = await heardScreen();
   D.talkDown();
   node.feed(tone(48000, 3));
   respond = url => (url.endsWith('/finish') ? BUSY_503 : { status: 200, body: {} });
   const press = D.finishDictation();
   callComes();
   assert.deepEqual([await over(press), said(), other()], [true, '', BUSY_503.body.error]);
+  assert.doesNotMatch(screen.els['#status'].textContent, /microphone/);  // that it went meanwhile is no news
   D.onVisibility();
   await settle(20);
   assert.deepEqual([said(), D.page.recorder?.armed, media.tracks.length], ['', true, 2]);
@@ -2371,21 +2374,202 @@ test('after a Finish that failed the next microphone is no lost one, whatever en
   D.endAll('test');
 });
 
+const live = () => media.tracks.filter(track => track.readyState === 'live').length;
+const ONE_STORED = { segment_count: 1, byte_total: 64000 };
+
 test('Finish waits for a piece on its way; one refused is said, and the same press finishes nothing without it', async () => {
+  for (const paused of [true, false]) {  // by another tab in front, or its microphone still on
+    const { screen, row } = await storedScreen();
+    model.hold = url => (url.endsWith('/segments') ? 'before' : false);
+    await takeOn(FakeNode.made.at(-1), 3);
+    if (paused) await tab(screen, true, false);
+    const press = D.finishDictation();
+    await settle(20);
+    held.shift().release(TOO_LARGE);
+    assert.equal(await over(press), true);
+    await settle(20);
+    assert.deepEqual([finishes(), row.state, screen.shown(), screen.els['#finishButton'].disabled],
+      [[], 'recording', [`dictateError: ${TOO_LARGE_LOST}`], false], `paused: ${paused}`);
+    assert.equal(D.page.notice, '', 'said here, it is kept for no other screen');
+    await D.finishDictation();  // the doctor has read it
+    assert.deepEqual([finishes(), row.state], [[ONE_STORED], 'transcribing']);
+    D.endAll('test');
+  }
+});
+
+test('a piece refused in the midst of a take is said, its microphone let go, and Finish then finishes what is stored', async () => {
   const { screen, row } = await storedScreen();
-  model.hold = url => (url.endsWith('/segments') ? 'before' : false);
+  const serve = respond;
+  respond = (url, init) => (url.endsWith('/segments') ? TOO_LARGE : serve(url, init));
+  const node = FakeNode.made.at(-1);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  node.feed(tone(48000, 16));
+  await settle(20);
+  D.talkUp();
+  assert.deepEqual([screen.shown(), screen.els['#finishButton'].disabled, Boolean(D.page.recorder), live()],
+    [[`dictateError: ${TOO_LARGE_LOST}`], false, false, 0]);
+  await over(D.finishDictation());
+  assert.deepEqual([finishes(), row.state], [[ONE_STORED], 'transcribing']);
+  D.endAll('test');
+});
+
+test('what the page said it keeps is said to be lost once the server refuses it, as after an update', async () => {
+  const { screen } = await storedScreen();
+  const serve = respond;
+  let answer = BUSY_503;
+  respond = (url, init) => (url.endsWith('/segments') ? answer : serve(url, init));
   await takeOn(FakeNode.made.at(-1), 3);
   await tab(screen, true, false);
+  assert.deepEqual(screen.shown(), [`dictateError: ${D.UNSENT_TEXT}`]);
+  answer = { status: 409, body: { error: 'Reload this page to continue.', error_code: 'client_outdated' } };
+  await minutes(1);
+  assert.deepEqual([screen.shown().length, screen.shown()[0].endsWith(`Reload this page to continue. ${D.DISCARD_LOST_TEXT}`)], [1, true]);
+  D.endAll('test');
+});
+
+test('Finish pressed while a piece is on its way is sent wherever the doctor is by then, never once that piece was let go', async () => {
+  const meanwhile = {
+    'the list': [({ open }) => open(''), 1],
+    'another dictation': [({ open }) => open(`#d/${SECOND_ID}`), 1],
+    'Discard, not answered yet': [async () => {
+      click({ action: 'discard' });
+      click({ action: 'discard-go' });
+      await settle(10);
+    }, 0],
+    'signed out': [() => D.endAll('signed-out'), 0],
+    'signed out on the list': [async ({ open }) => {
+      await open('');
+      D.endAll('signed-out');
+    }, 0],
+  };
+  for (const [what, [goes, sent]] of Object.entries(meanwhile)) {
+    const flow = await storedScreen();
+    const other = modelRow(SECOND_ID, KEY_B);
+    for (let at = 1; at < 6; at++) other.segments.set(at, { key: `its own ${at}`, size: 3200 });
+    model.rows.set(SECOND_ID, other);
+    model.hold = url => (url.endsWith('/segments') || discardOut(url) ? 'before' : false);
+    await takeOn(FakeNode.made.at(-1), 3);
+    await tab(flow.screen, true, false);  // the piece is on its way, its microphone let go
+    const press = D.finishDictation();
+    await settle(10);
+    await goes(flow);
+    const piece = heldOut(url => url.endsWith('/segments'));
+    piece.release(piece.answer.serve());
+    await over(press);
+    await settle(20);
+    const { size } = flow.row.segments.get(2);
+    assert.deepEqual(finishes(), sent ? [{ segment_count: 2, byte_total: 64000 + size }] : [], what);
+    D.endAll('test');
+  }
+});
+
+test('a Discard carried out ends its dictation on a screen opened of it meanwhile, its microphone and its take too', async () => {
+  for (const [speaking, late] of [[false, false], [true, false], [true, true]]) {
+    const { screen, open } = await storedScreen();
+    model.ids = [SECOND_ID];
+    let id = DICTATION_ID;
+    model.hold = (url, init) => (late ? url === '/api/dictations' && init.method === 'POST' && 'after' : discardOut(url) && 'before');
+    if (late) {  // discarded before its start answered: it goes once that is known
+      id = SECOND_ID;
+      await open('#new');
+      await chooseAndTick(screen.els);
+      await takeOn(FakeNode.made.at(-1));
+    }
+    click({ action: 'discard' });
+    click({ action: 'discard-go' });
+    await settle(10);
+    await open('');
+    await open(`#d/${id}`);
+    const node = FakeNode.made.at(-1);
+    soundComes(node);
+    if (speaking) {
+      D.talkDown();
+      node.feed(tone(48000, 5));
+    }
+    assert.deepEqual([D.page.screen, D.page.recorder.armed, D.page.recorder.held], ['dictate', true, speaking]);
+    letGo();
+    await settle(30);
+    assert.deepEqual([model.rows.get(id).discarded, D.page.screen, Boolean(D.page.recorder), live()], [true, 'message', false, 0],
+      `speaking: ${speaking}, late: ${late}`);
+    D.endAll('test');
+  }
+});
+
+test('Finish stays off while a Discard of its dictation is out, though the last piece is answered', async () => {
+  const { screen, open } = await storedScreen();
+  model.hold = url => (url.endsWith('/segments') || discardOut(url) ? 'before' : false);
+  await takeOn(FakeNode.made.at(-1), 3);
+  await tab(screen, true, false);
+  D.finishDictation();  // waits for that piece
+  await settle(10);
+  await open('');
+  await open(`#d/${DICTATION_ID}`);
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(10);
+  const piece = heldOut(url => url.endsWith('/segments'));
+  piece.release(piece.answer.serve());
+  await settle(20);
+  assert.equal(screen.els['#finishButton'].disabled, true);
+  D.endAll('test');
+});
+
+test('a loss that comes while the next screen loads is said on the one after it, when that one was never drawn', async () => {
+  const { screen, open } = await storedScreen();
+  model.hold = (url, init) => (url.endsWith('/segments') || (url === '/api/dictations' && init.method !== 'POST') ? 'before' : false);
+  await takeOn(FakeNode.made.at(-1), 3);
+  hash.value = '';
+  D.route();  // the list, slow to come
+  await settle(10);
+  heldOut(url => url.endsWith('/segments')).release(TOO_LARGE);
+  await settle(20);
+  await open('#new');
+  assert.deepEqual(screen.shown(), [`dictateError: ${TOO_LARGE.body.error} ${D.LEFT_LOST_TEXT}`]);
+  model.hold = () => false;
+  await open('');
+  assert.deepEqual(screen.shown(), [], 'said once');
+  D.endAll('test');
+});
+
+test('a recording that holds no more is not told to go on once what waited has reached the server', async () => {
+  const { screen, row } = await storedScreen({ size: 28800000 - 64000 });  // two seconds under fifteen minutes
+  model.offline = true;
+  await takeOn(FakeNode.made.at(-1), 3);
+  model.offline = false;
+  await minutes(1);
+  assert.deepEqual([row.segments.size, screen.shown(), screen.els['#finishButton'].disabled], [2, [`dictateError: ${D.CAP_TEXT}`], false]);
+  D.endAll('test');
+});
+
+test('a refused Discard of a recording that holds no more stays said, and what is left to do behind it', async () => {
+  const { screen } = await storedScreen({ size: 28800000 });
+  const serve = respond;
+  respond = (url, init) => (url.endsWith('/discard') ? BUSY_503 : serve(url, init));
+  click({ action: 'discard' });
+  click({ action: 'discard-go' });
+  await settle(20);
+  assert.deepEqual([screen.shown(), screen.els['#finishButton'].disabled, media.tracks.length],
+    [[`dictateError: ${BUSY_503.body.error} ${D.CAP_TEXT}`], false, 0]);
+  D.endAll('test');
+});
+
+test('a microphone given while a Finish is out can be used once that Finish has failed', async () => {
+  const { screen, open } = await storedScreen();
+  await open('');
+  media.holdNext = 1;
+  await open(`#d/${DICTATION_ID}`);
+  model.hold = url => (url.endsWith('/finish') ? 'before' : false);
   const press = D.finishDictation();
+  await settle(10);
+  media.waiting[0]();
+  await settle(10);
+  soundComes(FakeNode.made.at(-1));
+  assert.equal(screen.els['#talk'].disabled, true, 'never while it is out');
+  held.shift().release(BUSY_503);
+  await over(press);
   await settle(20);
-  held.shift().release(TOO_LARGE);
-  await press;
-  await settle(20);
-  assert.deepEqual([finishes(), row.state, screen.shown(), screen.els['#finishButton'].disabled],
-    [[], 'recording', [`dictateError: ${TOO_LARGE.body.error}`], false]);
-  assert.equal(D.page.notice, '', 'said here, it is kept for no other screen');
-  await D.finishDictation();  // the doctor has read it
-  assert.deepEqual([finishes(), row.state], [[{ segment_count: 1, byte_total: 64000 }], 'transcribing']);
+  assert.deepEqual([screen.els['#talk'].disabled, screen.shown()], [false, [`dictateError: ${BUSY_503.body.error}`]]);
   D.endAll('test');
 });
 
@@ -2394,7 +2578,7 @@ test('a piece refused once its screen was left is said on the screen the doctor 
   const screens = {
     'the list': ['', `listError: ${lost}`],
     'another dictation': [`#d/${SECOND_ID}`, `dictateError: ${lost}`],
-    'its own again': [`#d/${DICTATION_ID}`, `dictateError: ${TOO_LARGE.body.error}`],
+    'its own again': [`#d/${DICTATION_ID}`, `dictateError: ${TOO_LARGE_LOST}`],
   };
   for (const finish of [false, true]) {
     for (const [where, [to, words]] of Object.entries(screens)) {
@@ -3061,7 +3245,7 @@ test('PG2-1: a hidden tab\'s pause that cannot send says so on its screen; a pie
   doc.hidden = false;
   D.onVisibility();
   await settle(20);
-  assert.equal(second.els['#dictateError'].textContent, MODEL_SAYS.segment_conflict, 'the refusal is said');
+  assert.equal(second.els['#dictateError'].textContent, `${MODEL_SAYS.segment_conflict} ${D.DISCARD_LOST_TEXT}`, 'the refusal is said');
   assert.equal(D.page.recorder, null, 'no recorder is armed over a refused piece');
   D.endAll('test');
 });
@@ -3425,7 +3609,8 @@ test('DR2AP-5: no recorder is armed over a refused piece, on a reopened screen o
   hash.value = `#d/${DICTATION_ID}`;
   await D.route();
   await settle(20);
-  assert.equal(screen.els['#dictateError'].textContent, MODEL_SAYS.segment_conflict, 'the refusal is said on the reopened screen');
+  assert.equal(screen.els['#dictateError'].textContent, `${MODEL_SAYS.segment_conflict} ${D.DISCARD_LOST_TEXT}`,
+    'the refusal is said on the reopened screen');
   assert.ok(!D.page.recorder?.armed, 'no recorder armed over it');
   doc.hidden = true;
   D.onVisibility();
@@ -7815,6 +8000,18 @@ test('while the warning is open a scroll keeps no session open: the page makes o
     D.noteInput({ type });
     await settle(10);
     assert.equal(flow.idleDialog.open, type === 'scroll', type);
+    D.endAll('test');
+  }
+});
+
+test('a key that repeats itself, as a Space held on after its take, keeps no session open; its first press does', async () => {
+  for (const repeat of [true, false]) {
+    const flow = await opened(signable());
+    await warnByTimer();
+    D.idle.lastPing = clock.wall - D.ACTIVITY_EVERY_MS;
+    D.noteInput({ type: 'keydown', repeat });
+    await settle(10);
+    assert.equal(flow.idleDialog.open, repeat);
     D.endAll('test');
   }
 });

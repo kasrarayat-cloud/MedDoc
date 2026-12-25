@@ -369,9 +369,10 @@ function checkSession() {
 }
 
 // While the warning is open a scroll is no input of the doctor's: the browser makes one by itself to keep the reading
-// place when the warning closes a box and says so above it, and it would keep the session of an empty chair open.
+// place when the warning closes a box and says so above it, and it would keep the session of an empty chair open. So would
+// a key that repeats itself, as a Space still held down after its take ended.
 function noteInput(event) {
-  if (idle.gone || idle.pinging || (idle.warned && event?.type === 'scroll')) return;
+  if (idle.gone || idle.pinging || event?.repeat || (idle.warned && event?.type === 'scroll')) return;
   if (env.wall() - idle.lastPing >= ACTIVITY_EVERY_MS) sendActivity();
 }
 
@@ -1113,7 +1114,9 @@ class Recorder {
         } catch (error) {
           if (this.wiped) break;
           if (!retryable(error) && error.message !== UNREADABLE_TEXT) {  // R3AP-6: an unreadable 2xx is sent again
-            this.failed = error;
+            // lost, and said so wherever it is said: the page may have promised to keep it (UNSENT_TEXT)
+            this.failed = new ApiError(`${error.message} ${DISCARD_LOST_TEXT}`, error.status, error.data);
+            this.failed.why = error.message;
             this.cutNow('refused');
             break;
           }
@@ -2397,7 +2400,7 @@ function pauseRecording(reason) {
     page.pauses.delete(recorder);
     form?.recorders.delete(recorder);
     const here = page.screen === 'dictate' && (page.form === form || (page.form && samePause(page.form, recorder)));
-    if (recorder.failed && !over && !here) tellLoss(`${recorder.failed.message} ${LEFT_LOST_TEXT}`);  // wherever they are now
+    if (recorder.failed && !over && !here) tellLoss(`${recorder.failed.why} ${LEFT_LOST_TEXT}`);  // wherever they are now
     if (page.screen !== 'dictate') return;
     if (!over && here) {
       drawClock(recorder);
@@ -2470,7 +2473,8 @@ function studioGone() {
 }
 
 function leaveScreen() {
-  page.notice = '';  // a loss said on the list is said until the doctor leaves it (DR2AP-3)
+  // a loss said on the list is said until the doctor leaves it (DR2AP-3); a screen never drawn has said nothing
+  if (page.drawnNav === page.nav) page.notice = '';
   if (page.dictationId && unsent(page)) page.aside.set(page.dictationId, { editing: page.editing, typed: page.typed });
   page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3), and the screen takes no act (PA-1)
   stopPolling();
@@ -2706,10 +2710,10 @@ function drawClock(recorder) {
   const clock = $('#clock');
   if (clock && recorder) clock.textContent = `${durationText(recorder.offset)} of 15:00`;
   const finish = $('#finishButton');
-  // R3AP-7: drawn off while a Finish of its dictation is out, wherever it was pressed
+  // R3AP-7: drawn off while a Finish of its dictation is out, wherever it was pressed, or its Discard
   if (finish && recorder) {
-    finish.disabled = !(recorder.offset > 0 || recorder.stored.bytes > 0) || Boolean(recorder.form?.finishing)
-      || finishingOf(recorder.form);
+    finish.disabled = !(recorder.offset > 0 || recorder.stored.bytes > 0)
+      || Boolean(recorder.form?.finishing || recorder.form?.discarded) || finishingOf(recorder.form);
   }
 }
 
@@ -2731,8 +2735,10 @@ function recorderChanged(recorder) {
   const out = Boolean(recorder.form?.finishing);  // a Finish ends the take itself: a microphone that goes meanwhile is no loss
   setTalk(recorder.armed && recorder.ready && !recorder.stopped && !recorder.behind && !out);
   drawClock(recorder);
-  if (recorder.failed) showError('dictateError', recorder.failed.message);
-  else if (recorder.lost && !out) {
+  if (recorder.failed) {
+    showError('dictateError', recorder.failed.message);
+    if (!recorder.pausing && !recorder.ended) pauseRecording('refused');  // the next Finish counts what is stored
+  } else if (recorder.lost && !out) {
     // what was said before is kept and sent; the pause's end asks for the microphone again
     const cut = recorder.silent ? UNHEARD_TEXT : recorder.lost;
     sayMic(recorder.form, { words: recorder.lost, again: recorder.brief, ...(recorder.cut ? { cut } : {}) });
@@ -2809,7 +2815,8 @@ async function maybeArm() {
   const full = !stored ? '' : stored.offset >= CAP_SAMPLES ? CAP_TEXT : stored.next > MAX_SEGMENTS ? FULL_TEXT : '';
   if (full) {  // it holds no more: no microphone, no sentence to say again, and Finish is what is left
     sayMic(form, { cut: '' });
-    return addError('dictateError', full);
+    const goOn = $('#dictateError')?.textContent === SENT_AGAIN_TEXT;  // not true of it: said in its place
+    return (goOn ? showError : addError)('dictateError', full);
   }
   // bound to this screen's dictation only (form.dictationId, '' until its own start answers), never to an id the
   // page last held for another screen (PAGE-1)
@@ -3040,6 +3047,7 @@ async function discardLate(form, known) {
       if (!form.discarded) return;
       try {
         await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
+        dictationGone(id);  // opened from the list meanwhile
         return;
       } catch (error) {
         if (retryable(error)) continue;
@@ -3125,12 +3133,17 @@ async function finishDictation() {
   // a Finish that did not finish, its takes ended under it (a start refused for good: PG2-5) or nothing to send: the
   // microphone is armed again as it would have been, now that Finish is no longer out - on its screen, or on a screen of
   // the same dictation opened meanwhile (R3AP-5)
-  if (finished || !((page.nav === nav && page.form === form) || same) || page.recorder) return;
+  if (finished || !((page.nav === nav && page.form === form) || same)) return;
+  if (page.recorder) {
+    if (page.recorder.armed) recorderChanged(page.recorder);  // given while Finish was out: its button opens
+    return;
+  }
   drawStored();  // its Finish can be pressed again, with no microphone too
   maybeArm();
 }
 
 async function finishing(recorder, form, nav) {
+  const detail = page.dictation;  // this screen's: the doctor may be at another by the time it is counted
   if (!recorder) {
     // a pause of this dictation still sending: Finish waits for it, then counts what it stored
     const pausing = [...page.pauses].find(other => other.form === form || samePause(form, other));
@@ -3140,10 +3153,12 @@ async function finishing(recorder, form, nav) {
       setTalk(false);
       announce(SENDING_TEXT);
       await pausing.pausing;
-      if (page.nav !== nav || pausing.failed) return;  // a piece of it refused, and said: not finished without it by the same press
+      // a piece of it refused, and said: not finished without it by the same press; nor once it was let go (`ended`:
+      // a Discard on any screen, a sign-out), its last words with it
+      if (pausing.failed || pausing.ended) return;
     }
     // nothing armed now: Finish sends what is stored, as this page paused it or as lane A's detail lists it
-    const stored = storedNow(form.dictationId, page.dictation);
+    const stored = storedNow(form.dictationId, detail);
     if (!stored || !form.dictationId) {
       if (finish && page.nav === nav) finish.disabled = false;
       return;
@@ -3336,7 +3351,7 @@ async function discardDictation() {
     if (!refusal && page.nav === nav) {
       Object.assign(page, { editing: null, typed: {} });  // what was typed for it went with it
       go('');
-    }
+    } else if (!refusal) dictationGone(id);  // opened again meanwhile
     return undefined;
   }
   const said = lost ? `${refusal.message} ${DISCARD_LOST_TEXT}` : refusal.message;
