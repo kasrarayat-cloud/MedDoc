@@ -1221,7 +1221,7 @@ test('an addendum signed between Code again and the read after it is told of by 
   });
 });
 
-test('Code again on one document is sent while the answer to another\'s is still out', async () => {
+test('Code again is sent once for a document, and on another one while the first one\'s answer is still out', async () => {
   const docs = [UUID, ADDED[2]].map(id => Object.assign(dictatedDoc([], [LATER[0]], { number: 1 }), { id }));
   await withPage({}, async ({ calls, element }) => {
     const asks = global.fetch;
@@ -1229,11 +1229,12 @@ test('Code again on one document is sent while the answer to another\'s is still
     global.fetch = (url, init = {}) => (init.method === 'POST' ? new Promise(done => { asks(url, init); answer ??= done; }) : asks(url, init));
     for (const doc of docs) {
       Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 44, docKey: '', viewerKey: app.viewerKey(doc) });
-      const button = click('[data-action]', { action: 'code-addenda' });
-      await settle(() => element('#confirmDialog').open);
-      app.confirmChosen();
-      app.confirmChosen();  // pressed twice: once
-      assert.equal(button.disabled, true);
+      for (let time = 0; time < 2; time += 1) {  // the button drawn anew, its box answered again
+        const button = click('[data-action]', { action: 'code-addenda' });
+        await settle(() => element('#confirmDialog').open);
+        app.confirmChosen();
+        assert.equal(button.disabled, time === 0);
+      }
     }
     assert.deepEqual(posted(calls).map(({ url }) => url), docs.map(({ id }) => `/api/encounters/${id}/addenda`));
     app.state.route = null;
