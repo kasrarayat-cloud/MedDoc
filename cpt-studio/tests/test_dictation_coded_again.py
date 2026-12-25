@@ -176,6 +176,18 @@ class TheNextRoundTests(CodedAgainCase):
             self.assertEqual(state.latest_round(document).number, 5)
         self.assertEqual(house.SourceRevision.objects.filter(encounter=document).count(), 2)
 
+    def test_a_round_that_starts_by_itself_reads_it_too(self):
+        """As one does where the agents found the answer to a question in the text (release 3)."""
+        document, _note, addenda = coded(self.membership, FIRST)
+        round_ = self.pressed(document, addenda)
+        job = Job.objects.get(encounter=document)
+        ended(document)
+        document.refresh_from_db()
+        with mock.patch.object(jobs, '_automatic_over_ceiling', return_value=False), transaction.atomic():
+            automatic = jobs._queue_automatic_round(job, state.latest_round(document), document)
+        self.assertEqual((automatic.number, automatic.automatic_from, automatic.revision), (3, round_, round_.revision))
+        self.assertEqual(Job.objects.filter(encounter=document).latest('created_at').revision, round_.revision)
+
     def test_after_a_review_that_failed_or_was_stopped_too(self):
         for ended_as in ({'state_': Round.FAILED, 'failure_kind': 'provider'}, {'state_': Round.CANCELLED}):
             with self.subTest(ended_as):
@@ -455,6 +467,8 @@ class ToldOnceCodedTests(CodedAgainCase):
                 self.assertNotIn('made without', words)
                 self.assertNotIn('addenda', made_from)
                 self.assertRegex(words, 'Review 2, with the addendum, finished')
+                # a day in UTC, beside the addendum's own time
+                self.assertEqual('Latest approval (UTC)' in words, kind == 'approved')
                 if fmt == 'pdf':
                     self.assertIn('Dictated note with its addendum · revision 2', words)
         self.assertEqual(sum(row['current'] for row in self.page(document)['reports']), 3)
