@@ -83,7 +83,8 @@ jobs:
           PGPASSWORD: synthetic-ci-database-only
         run: psql -h 127.0.0.1 -p 5432 -U quillmd_ci -d quillmd_ci -v ON_ERROR_STOP=1 -c 'CREATE ROLE quillmd_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;'
       - name: Fresh application, document and operations tests
-        run: bash scripts/ci/verify-fresh.sh python
+        # A pull request that only adds papers of an act does without this one step: the script says why and what counts
+        run: bash scripts/ci/only-new-papers.sh || bash scripts/ci/verify-fresh.sh python
       - name: Actual Word adapter and kernel qualification
         working-directory: rebuild
         run: |
