@@ -184,7 +184,7 @@ const VISIT_PATH = '#visit';
 const VISIT_CHANNEL = 'cpt-dictation-visit';  // the tabs of this browser: a visit lives in one, and two never record at once
 const GIVE_UP_MS = 60000;  // a request without an answer for this long counts as no connection
 const HOLE_MS = 1000;  // so much of the sound missing, at once or little by little, is a break that is said and kept
-const QUIET_MS = 5000;  // nothing at all from the microphone for this long while it records: it is gone
+const QUIET_MS = 5000;  // nothing for this long, from the microphone while it records or from the server at a press: it is gone
 const LOSS_MS = 60000;  // a loss this long, or zeros alone for as long, only the doctor's Resume ends
 const ASK_AGAIN_MS = 5000;  // until then the lost microphone is asked for again this often
 const ALARM_MS = 300000;  // a stop nobody chose is told by three tones for this long
@@ -481,7 +481,10 @@ function adoptDeadline(deadline, warningMs, share = true, cap = null) {
 
 function applySessionAnswer(data, share) {
   const tag = typeof data?.session === 'string' ? data.session : '';
-  if (tag && idle.session && tag !== idle.session) return visitBusy() ? goOn(data) : leaveSignedOut('expired');
+  // another sign-in: whose it is, is asked for a visit that is at work here or stands on the screen
+  if (tag && idle.session && tag !== idle.session) {
+    return visitBusy() || page.visit?.dictationId ? goOn(data) : leaveSignedOut('expired');
+  }
   const left = seconds(data?.idle_seconds);
   const cap = seconds(data?.cap_seconds);
   const lead = seconds(data?.warning_seconds);
@@ -2773,6 +2776,7 @@ const page = {
   late: [], drawnNav: 0, signing: null, discarding: null,
   notice: '', refused: new Map(),  // a loss to say; the dictations with a refused piece
   reads: 0, finishingKeys: new Set(),  // R3AP-2: the latest detail read; R3AP-5: the dictations whose Finish is out
+  listReads: 0, listDrawn: 0,  // the latest read of the list, and the one that is drawn: an older one draws nothing any more
   discardsOut: 0, givenBack: new Set(),  // the Discards whose answer is out; C-4: forms a refused Discard gave back
   // the document's own: the open editor (keepEditor); the list of kinds shown to write it anew, '' for none; what is typed
   // in its other boxes, by their ids; the sentence in its box; the one request out for each dictation and its words (send)
@@ -3108,18 +3112,19 @@ function heldNow(answer) {
 async function showList(again = false) {
   const nav = page.nav;
   const stands = again ? 'message' : 'list';
+  const read = page.listReads += 1;
   page.screen = stands;
   page.dictationId = '';
   try {
     const data = heldNow(await api(API, { poll: again }));
-    if (page.screen !== stands || (again && page.nav !== nav)) return;
-    page.screen = 'list';
+    if (page.screen !== stands || (again && page.nav !== nav) || read < page.listDrawn) return;
+    Object.assign(page, { screen: 'list', listDrawn: read });
     draw(listView(data));
     if (page.notice) showError('listError', page.notice);
     if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) listAgain(POLL_MS);
   } catch (error) {
     // PG2-6: a list read the doctor has left (Back to his recording) draws nothing over the screen he is on
-    if (page.nav === nav && page.screen === stands && error.status !== 401 && error.status !== 404) {
+    if (page.nav === nav && page.screen === stands && read > page.listDrawn && error.status !== 401 && error.status !== 404) {
       page.screen = 'message';  // R3PG-2: its own box says a loss that arrives while it shows (never the hidden region only)
       const all = [...page.visits.values()].filter(visit => visit.busy);
       const busy = all.find(({ state }) => state !== 'discarding') || all[0];
@@ -3136,9 +3141,11 @@ async function showList(again = false) {
 }
 
 async function refreshList() {
+  const read = page.listReads += 1;
   try {
     const data = heldNow(await api(API, { poll: true }));
-    if (page.screen !== 'list') return;
+    if (page.screen !== 'list' || read < page.listDrawn) return;
+    page.listDrawn = read;
     draw(listView(data));
     if (page.notice) showError('listError', page.notice);
     if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) listAgain(POLL_MS);
@@ -3172,7 +3179,8 @@ async function openDictation(id, { poll = false, adding = false, free = false } 
   try {
     detail = await api(`${API}/${id}`, { poll, giveUp: Boolean(here) || page.screen === 'visit' });  // also after its Finish
   } catch (error) {
-    if (page.nav !== nav || read !== page.reads || error.status === 401 || error.status === 404) return;
+    // a later screen or read stands, and so does what a page says whose sign-in is over (keepVisits)
+    if (page.nav !== nav || read !== page.reads || idle.gone || error.status === 401 || error.status === 404) return;
     const stays = STAYS_DRAWN.has(page.screen) && page.dictation?.id === id;
     if (stays && !poll) say(error.message);
     if ((stays || (poll && page.screen === 'status')) && (retryable(error) || error.message === UNREADABLE_TEXT)) {
@@ -3660,10 +3668,11 @@ class Visit extends Recorder {
   }
 
   // An end that no press on this page brought is told like any loss, by three tones, the page's title (dropVisit) and to a
-  // screen reader: while it records, and where it takes sound that was not sent (lostText). A Discard asked for that.
+  // screen reader: while it records or its Start is out, and where it takes sound that was not sent (lostText). A Discard
+  // asked for that.
   end(reason) {
     const lost = reason === 'dictation-gone' || this.state === 'discarding' ? 0 : this.unsent;
-    if (!this.wiped && (lost || RUNNING.has(this.state)) && UNASKED_ENDS.includes(reason)) {
+    if (!this.wiped && (lost || this.starting || RUNNING.has(this.state)) && UNASKED_ENDS.includes(reason)) {
       this.beep(true);
       page.tonesEnd = env.now() + TONES_MS;
       page.lost += lost;
@@ -3761,8 +3770,11 @@ async function goOn(data) {
       await ask(`${API}/${id}`).then(() => own.push(id), error => { if (error.status !== 404) throw error; });
     }
   } catch (error) {
-    if (![404, 409].includes(error.status)) return;  // not known yet: the next ping asks again
-    if (error.status === 409) own = known;  // a page older than CPT Studio is told nothing, and its sound is taken all the same
+    // with nothing unsent here no name stays on the screen for somebody nobody knows
+    if (idle.kept || visitBusy()) {
+      if (![404, 409].includes(error.status)) return;  // not known yet: the next ping asks again
+      if (error.status === 409) own = known;  // a page older than CPT Studio is told nothing, and its sound is taken all the same
+    }
   }
   for (const id of known) if (!own.includes(id)) page.visits.get(id)?.end('signed-out');
   const { kept } = idle;
@@ -3777,7 +3789,7 @@ async function goOn(data) {
     visit.retries = 0;
     visit.hurry?.();
   }
-  if (kept) {
+  if (kept || page.visit?.wiped) {  // or the one on the screen is no longer there
     dropVisit();
     route();
   }
@@ -3981,30 +3993,31 @@ function showVisitStart() {
 }
 
 // What is said where the sign-in ends before the longest time the visit can still take, '' where it does not. The server is
-// asked before that is said: the doctor may have signed in again in another tab.
+// asked before that is said, for the doctor may have signed in again in another tab; but not for long: they wait for it.
 async function signInShort(visit) {
   const takes = (visit.capSamples - visit.offset) / SAMPLES_PER_MS;
   const left = () => (idle.capEnd ? idle.capEnd - env.wall() : takes);
-  if (left() < takes) await checkSession();
+  if (left() < takes) await Promise.race([checkSession(), delay(QUIET_MS)]);
   if (left() >= takes) return '';
   const minutes = minutesText(Math.max(0, Math.floor(left() / 60000)));
   return `Your sign-in ends in ${minutes}, and a visit can take ${Math.ceil(takes / 60000)}. ${SIGN_IN_FIRST_TEXT}`;
 }
 
 // A Start that works makes no sound, so one that does not get through is told aloud, as a loss is: three tones, the page's
-// title, and why. An engine made in this very press may need a moment to sound.
+// title, and why. An engine made in this very press may need seconds to sound, with a wireless loudspeaker above all: the
+// tones wait for it as long as what is said stands.
 async function notStarted(visit, words) {
   if (page.visit !== visit) return;
   titled('Not recording');
   say(words);
-  await Promise.race([visit.engine?.resume?.(), delay(HOLE_MS)]).catch(() => {});
-  if (page.visit === visit) visit.beep(true);
+  await Promise.race([visit.engine?.resume?.(), delay(SOUND_WAIT_MS)]).catch(() => {});
+  if (page.visit === visit && page.said === words) visit.beep(true);
 }
 
 // Start: the microphone and the tones' engine are opened in the press itself, then the visit is begun at the server, and
 // with its answer the first sound is kept. Every Start is one of its own: after one that failed the name and the kind can
 // be changed, and the room is asked anew. What the server has of a start whose screen was left meanwhile, or may have of
-// one whose answer was lost, is discarded as soon as it is known.
+// one whose answer was lost, is discarded as soon as it is known, unless nothing may be discarded now.
 async function startVisit(visit) {
   if (visit.starting) return;
   const lock = (locked, sign) => {
@@ -4029,7 +4042,7 @@ async function startVisit(visit) {
     const { id } = await api(API, { method: 'POST', json: body, giveUp: true });
     if (!UUID.test(id)) throw new ApiError(UNREADABLE_TEXT);
     if (visit.wiped) {
-      discardLate({ discarded: true }, id);
+      if (!page.shell.held) discardLate({ discarded: true }, id);
       return;
     }
     Object.assign(page, { dictationId: id, said: '', dictation: { id, state: 'recording', recorded_as: 'visit',
@@ -4042,7 +4055,8 @@ async function startVisit(visit) {
     if (!visit.node) visit.lose(MIC_LOST_TEXT);
     else if (visit.ready) visit.press();
   } catch (error) {
-    if (body && retryable(error)) discardLate({ startBody: body, discarded: true }, '');  // an answer without its number is none
+    // an answer without its number is none
+    if (body && retryable(error) && !page.shell.held) discardLate({ startBody: body, discarded: true }, '');
     if (visit.wiped) return;
     visit.releaseMic();
     visit.startKey = env.uuid();
@@ -4092,18 +4106,26 @@ function showKnown(visit) {
   visit.stand();
 }
 
+// Resume: from its press on the visit is one that opens, whatever is still asked: its one button is Pause, which takes the
+// press back.
 async function resumeVisit(visit) {
   visit.openEngine();
-  const why = (page.shell.visit.open ? '' : NOT_OPEN_TEXT) || (visit.queue.length >= MOST_WAITING ? HOUR_WAITS_TEXT : '')
-    || await signInShort(visit);
-  if (page.visit !== visit || visit.state !== 'paused') return;
-  if (why) {
-    say(why);
+  const no = (page.shell.visit.open ? '' : NOT_OPEN_TEXT) || (visit.queue.length >= MOST_WAITING ? HOUR_WAITS_TEXT : '');
+  if (no) {
+    say(no);
     visit.beep(true);  // the doctor may have turned to the patient
     return;
   }
   if (!await stillHere(visit)) return;
   visit.turn('opening');
+  const { since } = visit;
+  const why = await signInShort(visit);
+  if (page.visit !== visit || visit.since !== since) return;  // taken back, also where Resume was pressed once more
+  if (why) {
+    visit.turn('paused');  // nobody chose that: it rings as after a microphone that was refused
+    say(why);
+    return;
+  }
   await visit.open().catch(error => { if (!visit.pausing) visit.halt('paused', error.message); });
 }
 
@@ -4164,12 +4186,13 @@ function dropVisit() {
 }
 
 // The screen left: a visit that still runs is paused, and what it holds goes on being sent; what the server refused goes
-// with the screen, as the question before said, and so does a visit whose start is out (startVisit sees to what comes of it).
+// with the screen, as the question before said, but not while its Discard is out; and so does a visit whose start is out
+// (startVisit sees to what comes of it).
 function leaveVisit() {
   const { visit } = page;
   dropVisit();
   if (!visit) return;
-  if (!visit.dictationId || visit.failed) visit.end('left-screen');
+  if (!visit.dictationId || (visit.failed && visit.state !== 'discarding')) visit.end('left-screen');
   else if (RUNNING.has(visit.state)) visit.halt('paused', '', true);
   visit.closeEngine();
 }
@@ -4880,6 +4903,7 @@ async function discardDictation() {
   const outcome = new Promise(resolve => { settle = resolve; });
   const ofVisit = isVisit(page.dictation);
   const visit = page.visits.get(id);
+  if (visit && RUNNING.has(visit.state)) visit.halt('paused', '', true);  // a Resume that came through behind the box
   const stood = visit && [visit.state, visit.why, true];
   // nothing of it is sent meanwhile: let go of, or going on, with the answer. It is left without a question (visitHolds)
   if (visit) Object.assign(visit, { discardPending: outcome, leaving: null });
