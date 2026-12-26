@@ -209,7 +209,7 @@ class FakeNode {
     const out = this.recorder.drain(minimum);
     if (!out) return;
     this.sent.push(out.audio);
-    if (this.port.onmessage) this.port.onmessage({ data: out });
+    if (this.port.onmessage) this.port.onmessage({ data: { ...out, at: clock.wall } });
   }
   // `input` at the context's rate; the page's clock moves with it, one quantum of 128 at a time; every `dropEvery`-th
   // quantum is lost (the clock moves, no sample arrives), as a starved audio thread loses frames. With `cadence`, a
@@ -5772,6 +5772,7 @@ test('a refused act is said in the server\'s own words, and the document is draw
     const flow = await opened();
     flow.answer = () => {
       flow.detail.review.note.title = 'Changed in another window';
+      flow.detail.review.revision += 1;
       return { status: 409, body: { error: `Refused: ${refusal}.`, error_code: 'conflict', details: { refusal } } };
     };
     press(flow, doing('keep-line', { id: 'F1' }));
@@ -14313,6 +14314,136 @@ test('the list a hand opens is asked for as something the doctor did, which keep
   timers.advance(3000);  // the row is still being written: the page looks again
   await settle(20);
   assert.deepEqual(askedSince(from), ['/api/dictations ', '/api/dictations poll']);
+});
+
+// --- a visit: sound that comes late, a second microphone, the last piece, a long silence, its tones, its row in the list ---
+test('a page held up while the audio thread goes on has lost nothing: what comes late, all at once, says when it was heard', async () => {
+  for (const ms of [3000, 90000]) {
+    const flow = await visiting();
+    await flow.start();
+    await flow.room(10000);
+    const { port } = FakeNode.made.at(-1);
+    const [{ onmessage }, waiting, late] = [port, timers.list, []];
+    port.onmessage = message => late.push(message);
+    timers.list = [];
+    await flow.room(ms);
+    port.onmessage = onmessage;
+    timers.list.push(...waiting.map(timer => Object.assign(timer, { at: Math.max(timer.at, clock.wall) })));
+    for (const message of late) onmessage(message);
+    await flow.room(5000);
+    assert.deepEqual([flow.sign(), /not recorded/.test(flow.lines()), flow.tones()], ['Recording', false, []], `${ms / 1000} seconds`);
+    await flow.press('visit-pause');
+    assert.deepEqual(gaps(flow), ['']);
+    flow.whole();
+    D.endAll('test');
+  }
+});
+
+test('after a Resume on another microphone it is that one which is asked for again, and which goes on by itself', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.press('visit-pause');
+  await plug('another');
+  await flow.press('visit-resume');
+  await flow.room(3000);
+  unplug('ended');
+  await plug('another');
+  await flow.room(3000);
+  assert.deepEqual([flow.sign(), media.asks.at(-1).deviceId], ['Recording', { exact: 'another' }]);
+  D.endAll('test');
+});
+
+test('a visit whose pieces run out while it records is full: it says so, and offers its Finish', async () => {
+  const flow = await visiting({ shell: { pieces: 1 } });
+  await flow.start();
+  await flow.room(16000);
+  assert.deepEqual([flow.sign(), flow.buttons()], ['The recording is full', ['Finish', 'Discard']]);
+  await flow.press('visit-finish');
+  assert.deepEqual([flow.state, flow.pieces.length, flow.problems], ['transcribing', 1, []]);
+  D.endAll('test');
+});
+
+test('the level goes up and down with the talk; who goes on in silence is asked again only after five minutes more of it', async () => {
+  const flow = await visiting();
+  await flow.start();
+  const levels = [];
+  for (let second = 0; second < 5; second++) {
+    await flow.room(1000);
+    levels.push(Number(flow.one('#visitLevel').attr('value')));
+  }
+  assert.ok(Math.max(...levels) - Math.min(...levels) > 20, levels.join());
+  const asked = async ms => {
+    await flow.room(ms, { step: 500, talk: false });
+    return Boolean(flow.one('.notice'));
+  };
+  assert.equal(await asked(310000), true);
+  press(flow, doing('visit-here'));
+  assert.deepEqual([await asked(290000), await asked(20000), flow.sign()], [false, true, 'Recording']);
+  D.endAll('test');
+});
+
+test('where a browser lets a page sound only from a press on, a loss is heard after Start and after the Resume of a visit opened again', async t => {
+  const { onClick } = D;
+  t.after(() => { D.onClick = onClick; });
+  D.onClick = event => {  // an engine starts if the press itself asks for it, and at no other time
+    VisitContext.silent = false;
+    onClick(event);
+    setImmediate(() => { VisitContext.silent = true; });
+  };
+  const flow = await visiting({ silent: true });
+  const heard = async () => {
+    await flow.room(3000);
+    const since = clock.wall;
+    unplug('ended');
+    await flow.room(1000);
+    return [flow.sign(), flow.tones(since)];
+  };
+  await flow.start();
+  assert.deepEqual(await heard(), ['NOT RECORDING', ['0 loud']]);
+  await plug();
+  await flow.press('visit-pause');
+  await at('');
+  await at(`#d/${flow.id}`);
+  await flow.press('visit-resume');
+  assert.deepEqual(await heard(), ['NOT RECORDING', ['0 loud']]);
+  D.endAll('test');
+});
+
+test('a Finish answered while the doctor is on the list changes the row there by itself', async () => {
+  const flow = await visiting();
+  let away = true;
+  flow.answer = url => (url.endsWith('/finish') && away ? 'offline' : undefined);
+  await flow.start();
+  await flow.press('visit-pause');
+  await flow.press('visit-finish');
+  await at('');
+  await flow.press('visit-leave');
+  await at(hash.value);
+  const row = () => [D.page.screen, flow.state, flow.one('.row-state').text];
+  assert.deepEqual(row(), ['list', 'recording', 'Finished. What is left of it is being sent: keep this page open.']);
+  away = false;
+  await flow.room(31000);
+  assert.deepEqual(row(), ['list', 'transcribing', 'Writing down what was said']);
+  D.endAll('test');
+});
+
+test('in a pause nobody is told to press Pause before the sign-in ends; nearly two minutes lost are told as two', async () => {
+  const flow = await visiting({ cap: 700, shell: { seconds: 300 } });
+  await flow.start();
+  await slept(flow, 59000);
+  await slept(flow, 59000);
+  assert.match(flow.lines(), /Press Pause before that.*2 minutes of this visit were not recorded\.$/);
+  await flow.press('visit-pause');
+  assert.equal(flow.lines(), '2 minutes of this visit were not recorded.');
+  D.endAll('test');
+});
+
+test('in a conversation of more than nine lines, too, the line that was pressed is the one that is played', async t => {
+  const page = await afterFinish(t);
+  page.words = () => talked({ lines: Array.from({ length: 12 }, (_, i) => talkLine(`S${i + 1}`, 1, `Line ${i + 1}.`, 200 * i, 200 * i + 100)) });
+  await page.act(doing('conversation'));
+  await page.act(`#conversation ${doing('play-line', { label: 'S10' })}`);
+  assert.deepEqual(SampleContext.made[0].heard, [[20800, 38400, 1, 16000]]);
 });
 
 // The styles of this part, [selector without its pseudo-classes, style].
