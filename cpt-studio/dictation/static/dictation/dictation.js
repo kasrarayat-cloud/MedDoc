@@ -3506,8 +3506,9 @@ class Visit extends Recorder {
 
   draw() {
     if (page.visit !== this) return;
-    titled(idle.kept ? '' : { recording: 'Recording', sending: '' }[this.state] ?? 'Not recording');
-    draw(idle.kept ? `<section class="screen visit"><h1 id="visitSign" tabindex="-1">${this.sign}</h1></section>`
+    titled({ recording: 'Recording', sending: '' }[this.state] ?? 'Not recording');
+    draw(idle.kept ? `<section class="screen visit"><h1 id="visitSign" class="visit-sign paused" tabindex="-1">${this.sign}</h1>`
+      + '<p><a class="button primary" href="/login/" target="_blank" rel="noopener">Sign in</a></p></section>'
       : visitView(this, page.dictation));
   }
 
@@ -3532,7 +3533,8 @@ const visitsRest = () => [...page.visits.values()].every(visit => !RUNNING.has(v
   && env.wall() - visit.since >= DEFAULT_IDLE_SECONDS * 1000);
 
 // The sign-in is over while a visit still has sound to send: that sound stays, in this page's memory alone, for the same
-// doctor's next sign-in. Everything else goes as at every such end, and the page says one sentence, with no name in it.
+// doctor's next sign-in. Everything else goes as at every such end, and the page says one sentence, with no name in it, over a
+// link that signs in beside this page: any other way out of it would let go of the sound.
 // The take ends too: nobody could pause it on such a page. A visit whose Discard is out is let go of.
 function keepVisits() {
   for (const visit of page.visits.values()) if (discardOut(visit.dictationId)) visit.end('discard');
@@ -3544,6 +3546,7 @@ function keepVisits() {
   endAll('signed-out', { keep: true });
   Object.assign(page, { dictationId: '', visit: shown });
   shown.draw();
+  $('#visitSign')?.focus?.();  // endAll emptied the screen, and the focus went with it: from here the next Tab is the link
   announce(shown.sign);
   scheduleIdle();
   return true;
