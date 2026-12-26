@@ -231,6 +231,7 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
 .visit-sign:is(.lost,.refused){background:var(--bad-bg);color:var(--bad-ink)}
 .visit .clock{font-size:1.25rem;white-space:nowrap}
 .visit meter{flex:0 1 240px;min-width:0;height:12px}
+.visit a.button{text-decoration:none}
 .visit #visitTurn{min-width:168px;min-height:56px;font-size:1.0625rem}
 .visit-lines:not(:empty){margin:16px 0;font-weight:600}
 .say{padding:12px 16px;border-left:4px solid var(--accent);border-radius:var(--r-s);background:var(--soft);font-size:1.0625rem}
