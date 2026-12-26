@@ -11352,7 +11352,9 @@ test('signed in again in another tab, a page with nothing to lose is loaded anew
 
 test('after a sign-in in this same tab the doctor\'s own pause is still one, a loss still a loss, and one Back leads to the list', async () => {
   // how long it was tells the server: `flow.ago`, 40 seconds, and what goes by here until Resume
-  const cases = { 'their own pause': [[], /^paused:4\d$/], 'a loss': [['loud'], /^lost:4\d$/], 'loaded again by hand': [['loud'], /^lost:4\d$/] };
+  const [own, other] = [`#d/${DICTATION_ID}`, `#d/${OTHER_ID}`];
+  const cases = { 'their own pause': [[], /^paused:4\d$/], 'a loss': [['loud'], /^lost:4\d$/], 'loaded again by hand': [['loud'], /^lost:4\d$/],
+    'the pause of another one, which is gone': [[], /^lost:4\d$/] };
   for (const [name, [rings, gap]] of Object.entries(cases)) {
     const flow = await visiting({ cap: 3700 });
     await flow.start();
@@ -11367,10 +11369,13 @@ test('after a sign-in in this same tab the doctor\'s own pause is still one, a l
     const next = new URLSearchParams(link.href.split('?')[1]).get('next');
     flow.signIn();
     const since = clock.wall;
-    const own = `#d/${DICTATION_ID}`;
     D.endAll('pagehide');
-    const tab = await secondTab(flow, name === 'loaded again by hand' ? own : next.slice('/dictation/'.length), { boots: true });
-    assert.deepEqual([tab.visited, tab.hash], [name === 'loaded again by hand' ? [own] : ['/dictation/', own], own], name);
+    flow.answer = url => (url.endsWith(OTHER_ID) ? { status: 404, body: { error: 'This dictation was discarded or deleted.' } } : undefined);
+    const [from, visited] = { 'loaded again by hand': [own, [own]], 'the pause of another one, which is gone': [`${other}/paused`, ['/dictation/', other]] }[name]
+      || [next.slice('/dictation/'.length), ['/dictation/', own]];
+    const tab = await secondTab(flow, from, { boots: true });
+    assert.deepEqual(tab.visited, visited, name);
+    if (tab.hash !== own) await tab.at(own);
     await flow.room(2000);
     assert.deepEqual([tab.sign(), soundOf(tab.tones(since))], ['Paused - not recording', rings], name);
     await plug();
