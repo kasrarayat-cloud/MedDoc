@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import timedelta
 
 from django.conf import settings
 
@@ -83,6 +84,15 @@ def sound_ms(dictation):
     """How long a visit's sound is, in milliseconds; None before its Finish. Reckoned from the bytes that Finish counts, which
     an earlier release stores too, though it knows no visit and says nowhere how long one is."""
     return None if dictation.byte_total is None else dictation.byte_total * 1000 // BYTES_PER_SECOND
+
+
+def last_sound(dictation, pieces):
+    """When the last sound of a visit's stored ``pieces`` was recorded, each {size, gap, created_at}, in their order and at
+    least one: after its start by the sound and the breaks they tell. Not when the last piece came, which may be long after
+    its sound, over a connection or a sign-in that was away; but never later than that. It errs by the time that the start's
+    answer took, and to the longer break."""
+    told = sum(piece['size'] / BYTES_PER_SECOND + int(piece['gap'].partition(':')[2] or 0) for piece in pieces)
+    return min(pieces[-1]['created_at'], dictation.created_at + timedelta(seconds=told))
 
 
 # --- what was said ----------------------------------------------------------------------------------------------------------
