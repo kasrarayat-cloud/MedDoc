@@ -228,7 +228,8 @@ class ListAndDetailTests(DictationCase):
         return response.json()
 
     def test_the_detail_says_what_was_recorded_and_when_everyone_agreed(self):
-        for one in (ds.visit(self.membership), ds.dictation(self.membership)):
+        before = timezone.now() - timezone.timedelta(hours=1)  # no other time of the visit's is as old
+        for one in (ds.visit(self.membership, agreed_at=before), ds.dictation(self.membership)):
             with self.subTest(recorded_as=one.recorded_as):
                 answer = self.detail(one)
                 self.assertEqual((answer['recorded_as'], answer['agreed']), (

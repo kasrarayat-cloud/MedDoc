@@ -18,6 +18,7 @@ from django.core.management.base import CommandError
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from dictation import audio_store, export, sweeps, visit
 from dictation import models as dm
@@ -166,7 +167,7 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
                  {'after': 2, 'why': visit.UNREAD, 'seconds': 180, 'at_ms': 2900},
                  {'after': len(said), 'why': visit.PAUSED, 'seconds': 59, 'at_ms': 60_000}]
         with mock.patch.dict(a.VISIT_NOTE['voices'], {'V3': ''}):  # the agent could not say whose the third voice is
-            made = visit_in_review(self.membership, said, breaks=stops)
+            made = visit_in_review(self.membership, said, breaks=stops, agreed_at=timezone.now() - timezone.timedelta(hours=1))
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.sign(made).status_code, 200)
         beside = self.signed()

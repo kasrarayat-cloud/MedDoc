@@ -1219,11 +1219,13 @@ until `dictation/owed.py` is empty.
   played back is made in the press that asks for it, for Safari starts none later.
 - *A visit recorded whole* (`Dictation.recorded_as`, `dictation/visit.py`; ruling DA-21): in place of dictating, the
   doctor may record the visit itself, everybody in the room, and the note is written from the talk. It is a dictation in
-  everything this section says but what stands here, and no request sent for a dictation moved by a byte. Before the
+  everything this section says but what stands here, and none of a dictation's requests changed for it. Before the
   first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
   without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
-  (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page while there is no connection. What stops
-  the sound is said at once, and stands in the talk as a break, with its reason and its length.
+  (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page's memory while there is no connection. They
+  wait there past the end of the sign-in too: the page then shows one sentence and nothing of the visit, until the same
+  doctor signs in again; where it is somebody else, all of it is wiped. What stops the sound is said at once, and stands
+  in the talk as a break, with its reason and its length.
   The sound stays in its pieces. The worker sends it to the speech service in parts, cut where it is quiet, each a run
   of its own: a part that was answered is not paid for again, and one that cannot be written down is a break as well.
   The service tells the voices of a part apart and numbers them; they are counted on from part to part, for no rule
@@ -1237,7 +1239,8 @@ until `dictation/owed.py` is empty.
   (`conversation-by-machine.txt`). With real patients only dictating is offered until `owed.VISIT` is empty as well.
 - *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against what was said, FIX what
-  the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
+  the check found, then CHECK once more. FIX answers the whole document anew, what it names as not said too, and is told
+  both as they stand: no code carries a line or an entry over. Their instructions are `dictation/agents/instructions.py`, their models one
   table (`steps.AGENTS`). No code reads what was said: an answer is taken as a note only in its form
   (`dictation/agents/note.py`), and one of another form is asked for once more. The name of a kind that was heard may say
   more than the doctor did: "New patient visit" is a type, and a new and a returning patient are coded differently. So the
