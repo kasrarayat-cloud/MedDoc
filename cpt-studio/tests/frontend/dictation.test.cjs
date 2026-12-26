@@ -7745,6 +7745,8 @@ const FIRST_SIGNED = '14 Jan 2027, 9:30 PM PST';
 const [ONE_SIGNED, TWO_SIGNED] = ['15 Jan 2027, 8:00 AM PST', '16 Jan 2027, 8:00 AM PST'];
 const ABOUT_FIRST = `This is an addendum to Colonoscopy Report (DS-7Q2K9), signed ${FIRST_SIGNED}. `
   + 'That document itself does not change.';
+const BY_ITSELF = 'An addendum is not sent to coding by itself. Your practice opens it in CPT Studio, under Signed documents, and can have a '
+  + 'coded note coded again with it.';
 const HEADER = [['Patient', 'ZZPATIENTZZ Synthetic'], ['Date of birth', '1 Jan 1970'],
   ['Date of service', '14 Jan 2027'], ['Place of service', 'Synthetic Endoscopy Center'],
   ['Referring clinician', 'Not given'], ['Insurance (not printed)', 'Commercial or other']];
@@ -7782,7 +7784,7 @@ test('a signed document and its addendum lead to each other, and both begin one 
   flow.detail = signedPage(DICTATION_ID, addendum().review.type);
   await at(`#d/${DICTATION_ID}`);
   assert.equal(flow.one('h1').text, 'Addendum');
-  assert.deepEqual(lines(), [`${ABOUT_FIRST} Open that document`]);
+  assert.deepEqual(lines(), [`${ABOUT_FIRST} Open that document`, BY_ITSELF]);
   press(flow, doing('open'));
   assert.equal(hash.value, `#d/${FIRST_ID}`);
   await at(`#d/${DICTATION_ID}`);
@@ -7956,11 +7958,17 @@ test('an addendum written again stays one: no list of kinds, the same warning, a
   D.endAll('test');
 });
 
-test('the Sign box of an addendum names the document it adds to', () => {
+test('the Sign box of an addendum names the document it adds to, and what coding makes of it', () => {
   assert.equal(D.signText(addendum().review), 'You sign as Dr Synthetic Signer. The document: Addendum, for '
     + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970. It adds to Colonoscopy Report, DS-7Q2K9, signed 14 Jan 2027, 9:30 PM PST. '
-    + 'It is printed as PDF and Word. This document is not sent to coding. Your practice opens it in CPT Studio, under '
-    + 'Signed documents.');
+    + `It is printed as PDF and Word. ${BY_ITSELF}`);
+});
+
+test('a signed addendum says that it is not coded by itself, and that a coded note can be coded again with it', () => {
+  const signed = more => dom(D.signedView({ ...addendum(), state: 'signed', coded_document: null, coding_waits: false, ...more })).text;
+  assert.ok(signed().includes(BY_ITSELF));
+  assert.doesNotMatch(signed(), /This document is not sent to coding/);
+  assert.doesNotMatch(signed({ coded_document: SECOND_ID }), /not sent to coding/, 'once its note was coded again with it');
 });
 
 // --- everything drawn -------------------------------------------------------------------------------------------------------

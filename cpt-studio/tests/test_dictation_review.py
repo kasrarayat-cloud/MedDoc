@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from dictation import audio_store, handoff, library, printzone, views_note
 from dictation import models as dm
+from dictation.agents import instructions
 from dictation.agents import note as notes
 from dictation.render import note_docx, note_pdf, note_text
 from studio import billing, intake
@@ -633,6 +634,14 @@ class AskedForInWordsTests(ReviewCase):
                                  {'asked': ask, 'title': False, 'lines': lines, 'gone': [], 'moved': moved})
                 self.assertIn(f'- Asked in writing: {ask}', sender.read_by(a.CHECK)[0])
 
+    def test_an_answer_in_writing_reaches_the_check_also_where_the_note_stays_as_it_is(self):
+        """The title says more than was dictated, and the doctor answers that it is right: without their answer the check
+        after it would say the same again."""
+        dictation, ask = self.in_review(), 'She is a new patient. Leave the title as it is.'
+        after, read = self.asked(dictation, ask, a.note())
+        self.assertEqual(after['changed'], {'asked': ask, 'title': False, 'lines': [], 'gone': [], 'moved': False})
+        self.assertIn(f'- Asked in writing: {ask}', read)
+
     def test_a_change_that_could_not_be_made_leaves_the_note_and_says_so(self):
         dictation = self.in_review()
         before = self.review(dictation)
@@ -753,6 +762,16 @@ class WrittenAgainTests(ReviewCase):
             a.loop()
         self.assertTrue(self.review(dictation)['can_sign'])
 
+    def test_the_name_of_a_kind_the_doctor_then_chooses_themself_is_theirs(self):
+        dictation = a.confirmed(self.membership, kind=None)
+        with a.answering({a.HEAR: [a.heard()], a.WRITE: [a.note()] * 3, a.CHECK: [a.NOTHING_WRONG] * 3}) as sender:
+            a.loop()
+            for kind in (a.COLONOSCOPY, a.LETTER):
+                self.assertEqual(self.again(dictation, kind).status_code, 200)
+                a.loop()
+        for step, told in ((a.WRITE, instructions.HEARD), (a.CHECK, instructions.HEARD_CHECK)):
+            self.assertEqual([told in read for read in sender.read_by(step)], [True, True, False], step)
+
     def test_a_document_no_type_fits_is_written_again_under_the_name_it_was_heard_as(self):
         dictation = a.confirmed(self.membership, kind=None)
         with a.answering({a.HEAR: [a.heard('other', name='Fitness for duty statement', kind='letter')],
@@ -760,7 +779,7 @@ class WrittenAgainTests(ReviewCase):
             a.loop()
             self.assertEqual(self.again(dictation, 'other').status_code, 200)
             a.loop()
-        self.assertIn('Document: Fitness for duty statement\nKind: letter', sender.read_by(a.WRITE)[1])
+        self.assertIn(f'Document: Fitness for duty statement\n{instructions.HEARD}\nKind: letter', sender.read_by(a.WRITE)[1])
         self.assertEqual(self.review(dictation)['type'], {'id': 'other', 'name': 'Fitness for duty statement',
                                                           'kind': 'letter', 'coded': False, 'auto': True, 'sure': True})
 

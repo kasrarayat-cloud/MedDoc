@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-12-28` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-12-29` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-28` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-29` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -176,10 +176,10 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
   running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
 - `addenda` (an addendum to a signed document, ruling DA-18): the documents to whose dictated note an addendum was signed
-  in the last seven days, or since that same previous sign-in where that is longer ago, whatever their coding rounds did
-  since: the one with the newest addendum first, one page of at most 50 rows, its total always given. The answer has one
-  key more, `since_days`: 7, or null where it goes back to the previous sign-in. The Overview asks for it where the
-  practice has signed documents.
+  that their codes are made without (`document.addenda`), in the last `since_days` days: the answer's one key more, seven,
+  or as many whole days as reach back to the member's newest sign-in at least seven days old. The one with the newest
+  addendum first, one page of at most 50 rows, its total always given. So each addendum is told of for seven days from the
+  member's first sign-in after it was signed. The Overview asks for it where the practice has signed documents.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
   whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
   or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.
@@ -203,10 +203,10 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   counted. It is `null` for `recent` and for a later page.
 - `kind` is `dictated` for a document made from a note signed in Dictation Studio ("Dictated note" on the page, and to
   the search); its own page's `document.kind` stays `paste`, with that name.
-- `addendum_signed` (ruling DA-18) is on the row of a document to whose dictated note an addendum was signed, in every
-  list and in the search's answers: when the newest one was signed as Dictation Studio prints it, with the time and its
-  zone ("14 Jan 2027, 9:30 PM PST"), null while no time can be told. Every other row is without the key. The page shows
-  it outside the row's text, so no search reads it.
+- `addendum_signed` (ruling DA-18) is on the row of a document to whose dictated note an addendum was signed that its
+  codes are made without, in every list and in the search's answers: when the newest of those was signed as Dictation
+  Studio prints it, with the time and its zone ("14 Jan 2027, 9:30 PM PST"), null while no time can be told. Every other
+  row is without the key. The page shows it outside the row's text, so no search reads it.
 - `opens_pdf` (R2-16) is true when the document's first stored file is a PDF of at most 1 MiB, so the page may ask for
   its view at the click. A Word document's converted view is not hinted.
 - `workspace` is the id of the practice the page was read in: the caller's active practice at that request (for a
@@ -546,7 +546,8 @@ before anything is read.
  permissions: {can_review},
  document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion,
             page_check: {state, pages | null, text | null, warnings: [{kind, pages[], text}]} | null,
-            addenda: [{id, signed | null}] (or absent)},
+            addenda: [{id, signed | null}] (or absent), addenda_coded: [{id, signed | null}] (or absent),
+            can_code_addenda: true (or absent), own_note (or absent)},
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
@@ -846,13 +847,20 @@ round).
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the
   exact size of the view (the review page checks its frame of the view against it).
 - `document.addenda` (an addendum to a signed document, ruling DA-18): the signed addenda to the dictated note this
-  document was made from, oldest first; a document with none is served without the key. The codes, or a coding review
-  that found none, are made without them, and the page says so: under its heading, in the review dialog, and after an act
-  recorded on a page drawn before one was signed, which no act is refused for. `id` is the addendum's address in the
-  practice's signed documents (`/signed/<id>/pdf`, `/signed/<id>/docx`, for every member, each opening recorded);
-  `signed` is when it was signed as Dictation Studio prints it (`addendum_signed` above), null while no time can be told.
-  One that is not signed is its doctor's alone and is not among them; nor is one this very document was coded with, which
-  this release makes of none.
+  document was made from and its codes are made without, oldest first; a document with none is served without the key.
+  The codes, or a coding review that found none, are made without them, and the page says so: under its heading, in the
+  review dialog, and after an act recorded on a page drawn before one was signed, which no act is refused for. `id` is
+  the addendum's address in the practice's signed documents (`/signed/<id>/pdf`, `/signed/<id>/docx`, for every member,
+  each opening recorded); `signed` is when it was signed as Dictation Studio prints it (`addendum_signed` above), null
+  while no time can be told. One that is not signed is its doctor's alone and is not among them.
+- `document.addenda_coded` (ruling DA-18): the signed addenda its codes are made with, once the note was coded again with
+  them (`POST /api/encounters/<id>/addenda`), told as `addenda` tells the others; absent while there are none. The text
+  shown is then the note's and after it that of each of them. `document.can_code_addenda` is true where that is offered:
+  to an owner or reviewer, for a document with `addenda` whose latest coding review runs no more and that the specialty
+  check did not stop, and to no automated agent on real documents. It is absent everywhere else.
+- `document.own_note` (ruling DA-18): where the coding asks a question about a dictated note, that note's id, for its own
+  doctor alone and while they may dictate: `/dictation/#add/<own_note>` begins an addendum to it, by which an answer goes
+  into the record. It is absent everywhere else, and `record.json` holds neither it nor `can_code_addenda`.
 - `document.view_conversion` (integrated refutation rounds 1 and 2, viewer-0 and viewer-1) names the stored conversion
   a Word document's view serves: a UUID derived with the site's key from the document and the stored file's name -
   never the file's bytes, a hash of them or any words. It is that of the newest round that stored one, none once a
@@ -863,7 +871,9 @@ round).
   whole when `view_conversion` changes: its kept copy is asked for with its `ETag` (`304` the same bytes, `200` the new
   ones). A later round that reads back the same stored file (a clean Word file's answers or retry round) names the same
   conversion, and the page keeps its viewer, its zoom and its place. So a round's codes are never drawn beside another
-  round's conversion (only a finished round has codes, and it recorded its own view).
+  round's conversion (only a finished round has codes, and it recorded its own view). A dictated note coded again with
+  its addenda has another text at the same `view_url` from then on: for it alone among the pastes the key is not null and
+  names that text (its revision's id), so the page redraws its viewer. Nothing was converted: `converted` stays false.
 - `codes[]` is one row per line: its `decision`, `quotes` and `allowed_actions` are that line's; `decision.id` is what
   an undo names. `units` is the whole number the coding review wrote (0 included: it writes 0 on a code it does not
   support), or null when it gave none; `modifiers` are its modifiers as written (a blank item, which carries nothing,
@@ -921,8 +931,8 @@ round).
   own quotations, not matched to the file word for word" where every excerpt is one; R46-LENS-8) - so a PDF stored
   before release 4.6 with such a quote, which records none, or one printed in words a later release rewrites, is
   earlier and made again; a PDF whose quotes are all cited records none and is judged as before. Ruling DA-18: the state
-  names the signed addenda to the dictated note, when there are any, so a report made before one was signed is earlier
-  and made again, with the sentence on it; a document without one is judged as before. The page's sentence for an
+  names the signed addenda its codes were made without, when there are any, so a report made before one was signed is
+  earlier and made again, with the sentence on it; a document without one is judged as before. The page's sentence for an
   earlier report is unchanged ("made before a later decision or coding review"), but for a document with a signed
   addendum, where it reads "made before a later decision, coding review or addendum".
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
@@ -989,6 +999,20 @@ in as yourself to choose."` for an automated agent; `409 "This document is not w
 document not stopped by the check (a second click included); `409` for a document busy or destroyed; `404` for another
 practice's. Reads and answers no document.
 
+### `POST /api/encounters/<id>/addenda` (owner or reviewer; ruling DA-18)
+
+`{"round": 1, "addenda": ["<id>", ...]}` - the round number the page shows and the ids of its `document.addenda` - has a
+dictated note coded again together with every addendum signed to it: `201 {"round": {...}}`, the document's next round
+(trigger `retry`). It reads the note and then each addendum, oldest first, as they were signed, and so does every round
+after it. Decisions stay with the round they were made on, as after a Retry, and the document is not charged again.
+Refused, with nothing written: `409 "This coding review has changed. Reload to see the latest."` when the latest round is
+another by now (a second press too); `409 "This document has changed since the page showed it, so no new coding review was
+started."` when the addenda its codes were made without are others, or there are none; `409` as an answer is refused (a
+job that runs, a request whose outcome is not known yet, a document the specialty check stopped or the practice chose not
+to code, a closed practice, billing's own reasons); `409` with a sentence of its own when the texts are too long together,
+or when a release before addenda coded one of them as a document of its own; `403` for a viewer, and for an automated
+agent on real documents: `"On real documents a person codes a note again with its addendum."`
+
 ### `POST /api/encounters/<id>/reports` (any member)
 
 `{"kind": "draft|approved", "fmt": "pdf|xlsx", "round": 2}` - `round` is the round number the page shows ->
@@ -1045,8 +1069,13 @@ the latest round offers of the answers found only with the answer step on for th
 - Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, on the first
   page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027, 9:30 PM PST. The codes in this
   report were made without it." - or, where it lists no code, "The coding review was made without it." Several are said in
-  one sentence, each time once; no time is named while one of them cannot be told. The day of the latest approval, one in
-  UTC, then reads "Latest approval (UTC)", so an approval of that evening is not read as one of the day after.
+  one sentence, each time once; no time is named while one of them cannot be told.
+- A report of a coding review that read the note with its addenda says so in the same place: "The codes in this report
+  were made from the note and its addendum signed on 14 Jan 2027, 9:30 PM PST." Then follows the sentence above for one
+  signed since. Its review scope names the source "Dictated note with its addendum · revision 2" and the coding review
+  "Review 2, with the addendum".
+- Beside either sentence the day of the latest approval, one in UTC, reads "Latest approval (UTC)", so an approval of that
+  evening is not read as one of the day after.
 - Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
   order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
   evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked

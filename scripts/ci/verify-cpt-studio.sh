@@ -5,6 +5,8 @@
 # sent to the coding service and no production service or host configuration is
 # touched. Needs a disposable PostgreSQL and the CPT_STUDIO_* variables the
 # workflow sets.
+# CPT_STUDIO_CI_PART chooses among it, for machines that share the work: unset, everything, as by hand; k/n, part k of
+# n of the Django suite and nothing else; rest, everything but the Django suite.
 set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 python=${CPT_STUDIO_CI_PYTHON:-python3}
@@ -25,9 +27,10 @@ if [[ "${CPT_STUDIO_CODING_MODE:-disabled}" != disabled ]]; then
   exit 1
 fi
 
+part=${CPT_STUDIO_CI_PART:-all}
+unset CPT_STUDIO_CI_PART  # what runs below is told nothing of it but its own --part
+
 cd "$repo_root/cpt-studio"
-"$python" manage.py check
-"$python" manage.py makemigrations --check --dry-run
 
 # Django and unittest report success when discovery finds nothing, and their
 # "Ran N" counts SKIPPED tests too, so a suite that vanished (a renamed package, a
@@ -44,8 +47,20 @@ require_ran() {  # <log> <label>
 }
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-"$python" manage.py test tests --noinput 2>&1 | tee "$log"
-require_ran "$log" 'CPT Studio Django tests'
+# A part finds the whole suite too, prints which of its modules and how many of its tests it runs, and refuses a k/n
+# that is no part (tests/support/parts.py). That each module is in exactly one part, and that the workflow runs every
+# part, is held by tests/test_suite_parts.py: in the suite, and again among the pins below, which the rest runs.
+if [[ "$part" != all && "$part" != rest ]]; then
+  "$python" manage.py test tests --noinput --testrunner tests.support.parts.PartRunner --part "$part" 2>&1 | tee "$log"
+  require_ran "$log" "CPT Studio Django tests, part $part"
+  exit 0
+fi
+"$python" manage.py check
+"$python" manage.py makemigrations --check --dry-run
+if [[ "$part" == all ]]; then
+  "$python" manage.py test tests --noinput 2>&1 | tee "$log"
+  require_ran "$log" 'CPT Studio Django tests'
+fi
 # Release 2 (R2-3, D358): tests/test_request_identity.py pins what the coder is sent and the coding files' blob ids.
 # The suite above ran it among the rest; here each of its tests must run and pass with none skipped (this is a git
 # checkout, so its blob test reads HEAD too), so the pin cannot leave the gate by vanishing or by a skip. The run is
@@ -705,6 +720,10 @@ release3_pins=(
   tests.test_coding_models.QuoteCheckTests.test_an_install_between_two_rounds_buys_no_second_one
   tests.test_coding_models.QuoteCheckTests.test_one_that_may_have_been_billed_is_not_sent_again_on_the_new_model
   tests.test_coding_models.FinishedOnTheModelItBeganWithTests.test_an_install_between_two_passes_moves_neither_way
+  # the suite in parts (CPT_STUDIO_CI_PART): the workflow runs every part once, and every test that discovery finds is
+  # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it
+  tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped
+  tests.test_suite_parts.RealSuiteTests.test_every_test_found_is_in_exactly_one_part
 )
 require_release3_pins() {  # <log>
   local pinned

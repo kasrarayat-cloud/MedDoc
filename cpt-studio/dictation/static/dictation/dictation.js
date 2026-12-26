@@ -19,7 +19,7 @@
 // drawn; nothing builds code from a string.
 
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-28';
+const CLIENT_VERSION = 'customer-2026-12-29';
 const POLL_HEADER = 'X-CPT-Poll';
 const ACTIVITY_URL = '/session/activity';
 const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute
@@ -2149,9 +2149,11 @@ function failedView(detail, shell = page.shell) {
     + discardOrBack(detail) + '</div></section>';
 }
 
-// Whether the signed text goes on to coding, in words: the server says which kinds do.
+// Whether the signed text goes on to coding, in words: the server says which kinds do. An addendum waits for a person: the
+// note it adds to can be coded again with it.
 function codingWords(type) {
   if (type?.coded) return 'It then goes to CPT coding.';
+  if (type?.id === 'addendum') return 'An addendum is not sent to coding by itself. Your practice opens it in CPT Studio, under Signed documents, and can have a coded note coded again with it.';
   return `${{ letter: 'A letter', schedule: 'A schedule' }[type?.kind] || 'This document'} is not sent to coding. Your practice opens it in CPT Studio, under Signed documents.`;
 }
 

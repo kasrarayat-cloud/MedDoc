@@ -10,7 +10,7 @@ so the numbering is kept; sections that described the removed pipeline say so in
 1. Synthetic data only: every upload carries the synthetic attestation; banners say so; exports say SYNTHETIC at both
    ends.
 2. Plain English for a physician's office.
-3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-28`) and
+3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-29`) and
    asks the member to reload when the server is newer.
 4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
    page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a
@@ -103,7 +103,7 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   before the AMA's line, or before its words changed - every report made before release 3.1 among them, and the TXT and
   CSV records -, so the download button never hands out a report without the line; the same sentence is shown for it.
   Ruling DA-18: also one made before an addendum was signed to the document's dictated note. A report made after it says
-  so above its codes, which were made without it.
+  so above its codes, which were made without it; one of a review that read the note with its addenda says that.
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
   CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
   `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3`, with release 3.1's AMA line and ® marks
@@ -383,9 +383,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose
   decision has no id offers no Undo. What a dialog's act names - the document, the round, the line, its code - is fixed
-  when the dialog opens, and leaving the document closes it. Two lines can be decided at once: an answer closes, frees
+  when the dialog opens, and leaving the document closes it, as it does a box that asks for a confirmation: nothing it
+  asked for is done. Two lines can be decided at once: an answer closes, frees
   and writes into the dialog only while it names the same decision (document, coding review, line, code and action),
-  opened again meanwhile or not, and a refusal whose dialog is gone is said by the toast, its code first.
+  opened again meanwhile or not, and a refusal whose dialog is gone is said by the toast, its code first. One opened
+  again closes on the act's record only where the page, read again, shows the line decided.
   When the server answers 409 (the coding review or the decision changed), the dialog closes, the page says nothing was
   recorded and reads the document again - nothing is sent twice. A download refused the same way (409 with no blockers)
   closes the export dialog and reads the document
@@ -393,21 +395,31 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   coding review has changed. The page is loading the latest; the downloads are offered again once it has." and offers
   nothing; once the read has ended it is drawn as opened on the read the page then has, so its download names the latest
   round. The refused download's own guard is released first, so no other choice waits on that read.
-- An addendum signed to the dictated note a document was made of (ruling DA-18) is read by no coding review, so the page
-  says it wherever the document's codes are met, and refuses nothing for it. {when} is Dictation Studio's own stamp, a date
-  and a time with its zone. The heading's notice (`p#addendaNotice`, with the addenda's files) and, first in `#reviewPages`,
+- An addendum signed to the dictated note a document was made of (ruling DA-18) is read by no coding review until a person
+  has the note coded again with it, so the page says it wherever the document's codes are met, and refuses nothing for it.
+  {when} is Dictation Studio's own stamp, a date and a time with its zone. The heading's notice (`p#addendaNotice`, with the addenda's files) and, first in `#reviewPages`,
   which describes it, the review dialog: "An addendum to this document was signed on {when}. The codes on this page are made
   without it." Where there is no code: "The coding review is made without it.", and no second sentence where the coding
   failed or was stopped. The word that an act was recorded names besides, for 12 s, each addendum the act's own dialog did
   not name when it was opened - or, of an act without a dialog, the page it was pressed on. A document's row, in every
   list: "Addendum signed {when}", drawn by the stylesheet from `data-addendum` as the upload time is from `data-uploaded`,
   so no search reads it. The Overview's `#addendaSince`, before `#finishedSince` and drawn as it is, asked for where the
-  shell has `#signedNav`: how many documents have an addendum signed in the last 7 days, or since the member's previous
-  sign-in where that is longer ago, the newest five and when each was signed; nothing when there is none. Both notices open
+  shell has `#signedNav`: how many documents have an addendum signed in the last {n} days, the newest five and when each was
+  signed; nothing when there is none. It looks back seven days, or as many whole days as reach the member's newest sign-in
+  that old, so each is told of for seven days from their first sign-in after it was signed. Both notices open
   the others they were given ("and 4 more") in a `<details>` beside their `role="status"`, never in it, or all would be
   spoken at once; what is beyond those is a number, for the addenda with a link to `/signed/`. The export dialog of a
   dictated note reads the document again as it opens, so a report made before an addendum is not handed out as the current
   one. The line of an earlier download of such a document: "made before a later decision, coding review or addendum".
+- The note is coded again with its addenda (ruling DA-18) on the button in `p#addendaNotice`, drawn where the server offers
+  it (`document.can_code_addenda`): "Code again with the addendum" - "the addenda" where there are more, those it was coded
+  with before among them, for all are read. The confirm box comes first: what the new review reads, that these codes and the
+  decisions on them leave the page when it starts, how many of them are approved, and that answers typed and not sent are
+  lost, where there are any. It sends the round and the addenda the page showed as the box opened; a refusal is said in the
+  server's words, and after a 409 the document is read again. The review
+  it starts is told as "Coding review 2, with the addendum" - one after it says what started it, as ever -, and a notice of
+  its own (`p#addendaCoded`, above the other) says that the review is made from the note and its addendum, with when it was
+  signed and its files. An addendum signed later is told of below it, with the button again.
 - Downloads: while the server makes the file, every option of the export dialog waits (disabled), the chosen one says
   so ("Preparing PDF…" on a PDF button, with `aria-busy`) and `#exportStatus` says the file is being prepared. Only the
   server's 201 makes the page say the file is ready ("Your PDF is ready. Downloading <filename>.") and start the
@@ -461,7 +473,8 @@ Right, top to bottom:
   when offered. Phase titles: Waiting to start, Reading your document, Checking the codes a second time, Coding review
   finished, The coding review could not finish, The coding review was stopped.
 - `section#questionsPanel` ("Questions for you") - one `.question-row[data-question]` per question with a labelled
-  `<textarea>`, and `#sendAnswers`.
+  `<textarea>`, and `#sendAnswers`. The doctor who dictated and signed the note reads above them that an answer can also go
+  into the record of the note, with a link that begins an addendum to it (`document.own_note`; ruling DA-18).
 - `ol#codesList > li.code-row[data-line][data-code][data-status]` (id `code-<line>`; one row per line, so two lines of
   one code are two rows) - `.code-number`, `.code-units` ("1 unit", "2 units", "0 units" as the coding review wrote it,
   or "Units not given" when it gave none), `.code-modifiers` ("No modifier" for none, "Modifier XS", "Modifiers 25, 59",

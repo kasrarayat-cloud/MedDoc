@@ -1,5 +1,5 @@
 """The customer contract of the Fable coding build (ops/verification/customer-contract.json; BUILD-SPEC section 6, client
-contract customer-2026-12-28), held to itself, to the tools that read it and to the client build they name. The Django
+contract customer-2026-12-29), held to itself, to the tools that read it and to the client build they name. The Django
 suite holds the server to the same file (tests/test_api_customer.py, through ops/scan_customer.py's readers). No Django,
 no database, no network.
 
@@ -30,10 +30,12 @@ sc = load('cpt_contract_v2_scan', OPS / 'scan_customer.py')
 CONTRACT = json.loads((HERE / 'customer-contract.json').read_text(encoding='utf-8'))
 ENCOUNTER = CONTRACT['encounter']['keys']
 PLACES = {'places': {'items': {'items': 'integer', 'nullable': True}}}  # release 5.1's: a page note's optional key
-# ruling DA-18's: the document block's optional key, a list row's
-ADDENDA = {'addenda': {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}}
+# ruling DA-18's: the document block's optional keys, a list row's
+SIGNED_ADDENDA = {'items': {'keys': {'id': 'string', 'signed': 'string?'}}}
+ADDENDA = {'addenda': SIGNED_ADDENDA, 'addenda_coded': SIGNED_ADDENDA, 'can_code_addenda': 'boolean',
+           'own_note': 'string'}
 ADDENDUM_SIGNED = {'addendum_signed': 'string?'}
-SINCE_DAYS = {'since_days': 'integer?'}  # and the answer's of ?list=addenda
+SINCE_DAYS = {'since_days': 'integer'}  # and the answer's of ?list=addenda
 
 
 def literal(path, name):
@@ -250,18 +252,21 @@ class ContractTests(unittest.TestCase):
         self.assertIn('document.page_check', CONTRACT['about'])
 
     def test_an_addendum_adds_its_address_and_its_time_to_the_document_it_adds_to(self):
-        # ruling DA-18: served on a dictated note with signed addenda, and on no other document
+        # ruling DA-18: served on a dictated note with signed addenda, those its codes were made without and those they
+        # were made with, and on no other document; the offer to code it with them only where it is made, and the
+        # note's address only to its own doctor, where the coding asks a question
         self.assertEqual(ENCOUNTER['document']['optional'], ADDENDA)
-        self.assertNotIn('addenda', ENCOUNTER['document']['keys'])
-        addenda = ADDENDA['addenda']
+        self.assertFalse(set(ADDENDA) & set(ENCOUNTER['document']['keys']))
+        addenda = SIGNED_ADDENDA
         one = {'id': 'e5c1d3a2-1111-4222-8333-944455556666', 'signed': '14 Jan 2027, 11:00 PM PST'}
         for given in ([], [one], [one, {**one, 'signed': None}]):
             self.assertEqual(sc.shape_problems(given, addenda), [])
         self.assertTrue(sc.shape_problems([{**one, 'title': 'Addendum'}], addenda))
         self.assertTrue(sc.shape_problems(None, addenda))
         denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
-        self.assertFalse({'addenda', 'signed'} & set(denylist['forbidden_keys']))
-        self.assertIn('document.addenda', CONTRACT['about'])
+        self.assertFalse({*ADDENDA, 'signed'} & set(denylist['forbidden_keys']))
+        for key in ADDENDA:
+            self.assertIn(f'document.{key} ', CONTRACT['about'])
 
     def test_an_addendum_adds_its_time_to_the_row_of_the_document_it_adds_to(self):
         # ruling DA-18: served on the row of a dictated note with signed addenda, and on no other row
@@ -282,13 +287,14 @@ class ContractTests(unittest.TestCase):
         self.assertIn('adds addendum_signed', CONTRACT['about'])
 
     def test_the_list_of_the_addenda_says_how_far_it_looks_back(self):
-        # ruling DA-18: its days, or null for since the previous sign-in; no other list is served the key
+        # ruling DA-18: its days, always a number; no other list is served the key
         page = {'encounters': [], 'next': None, 'total': 0, 'workspace': 'fa000000-0000-4000-8000-000000000002'}
         self.assertEqual(CONTRACT['list']['optional'], SINCE_DAYS)
         self.assertNotIn('since_days', CONTRACT['list']['keys'])
-        for more in ({}, {'since_days': 7}, {'since_days': None}):
+        for more in ({}, {'since_days': 7}, {'since_days': 15}):
             self.assertEqual(sc.shape_problems({**page, **more}, CONTRACT['list']), [], more)
-        self.assertTrue(sc.shape_problems({**page, 'since_days': '7'}, CONTRACT['list']))
+        for wrong in ('7', None):
+            self.assertTrue(sc.shape_problems({**page, 'since_days': wrong}, CONTRACT['list']), wrong)
         denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
         self.assertNotIn('since_days', denylist['forbidden_keys'])
         for named in ('?list=addenda', 'since_days'):

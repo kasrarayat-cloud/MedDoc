@@ -6,6 +6,7 @@ pages of a mixed practice, joined, are its rows in its order, and the queue's pa
 from __future__ import annotations
 
 import json
+import math
 import uuid
 from datetime import timedelta
 
@@ -1313,11 +1314,11 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
     rows, round flags and first files, the documents' and the queue's, first and later - and the search reads by an index:
     no Seq Scan on studio_encounter, studio_codinground or studio_sourcefile (nor the revisions, for the search). An
     exact COUNT of a whole list - the two first pages' totals and session_json's two counts - cannot avoid reading the
-    practice when it is most of the table, so it is held to its time instead: at most 20 ms, the best of five (planning
-    and execution, as EXPLAIN ANALYZE reports them), and it reads no whole rounds or files table either. The first state
-    is ANALYZE's alone, controlled and checked: autovacuum is off on the four tables for the test (an autovacuum of the
-    rounds inside the build let the EXISTS mutant R1-13 pass here; lane S refutation round 2, plans[1]), and no page of
-    the rounds is marked all-visible until the second state's VACUUM, which marks them."""
+    practice when it is most of the table, so it is held to its time instead: at most 20 ms, the best of twenty
+    (planning and execution, as EXPLAIN ANALYZE reports them), and it reads no whole rounds or files table either. The
+    first state is ANALYZE's alone, controlled and checked: autovacuum is off on the four tables for the test (an
+    autovacuum of the rounds inside the build let the EXISTS mutant R1-13 pass here; lane S refutation round 2,
+    plans[1]), and no page of the rounds is marked all-visible until the second state's VACUUM, which marks them."""
 
     COUNT_MS = 20
     # release 4 (lane SV; CONTRACT J7): the session's counts by state read every document of the practice and probe its
@@ -1379,6 +1380,16 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
         self.assertEqual(len(took), 2, lines[-3:])
         return '\n'.join(lines), sum(took)
 
+    def fastest(self, sql, took, bound):
+        """The least of ``took`` and at most nineteen readings more, none once one is within ``bound``: on a busy
+        machine five can all have waited for a processor (72.8 ms of 70 at a load of 42, 2026-12-25). A slow plan is
+        slow in each of them, and where the least of five is four times over ``bound`` there is no sixth."""
+        for more in range(19):
+            if took <= bound or more >= 4 and took > 4 * bound:
+                break
+            took = min(took, self.explain(sql)[1])
+        return took
+
     def test_at_one_practice_of_18000_pages_and_searches_read_an_index_and_each_count_is_held_to_its_time(self):
         tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision')
         with connection.cursor() as cursor:  # 'after ANALYZE' is ANALYZE's alone: no autovacuum reaches the seed first
@@ -1424,12 +1435,10 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                 plan, took = self.explain(sql)
                 with self.subTest(state=state, statement=sql[:100]):
                     if sql.startswith('SELECT COUNT(*)'):
-                        best = min([took] + [self.explain(sql)[1] for _ in range(4)])
-                        self.assertLessEqual(best, self.COUNT_MS, plan)
+                        self.assertLessEqual(self.fastest(sql, took, self.COUNT_MS), self.COUNT_MS, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
                     elif is_states_count(sql):  # release 4: a whole practice counted, held to its own time
-                        best = min([took] + [self.explain(sql)[1] for _ in range(4)])
-                        self.assertLessEqual(best, self.STATES_MS, plan)
+                        self.assertLessEqual(self.fastest(sql, took, self.STATES_MS), self.STATES_MS, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
                     else:
                         tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile') + (
@@ -1454,7 +1463,7 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                         customer.list_page(membership, which, before, **asked)
                     (sql,) = [item['sql'] for item in seen.captured_queries if 'LIMIT 51' in item['sql']]
                     plan, took = self.explain(sql)
-                    best = min([took] + [self.explain(sql)[1] for _ in range(4)])
+                    best = self.fastest(sql, took, bound)
                     with self.subTest(state=state, page=which, asked=str(asked)[:40], later=before is not None):
                         self.assertLessEqual(best, bound, plan[:2000])
                         keyed = asked.get('sort') not in (None, 'uploaded')
@@ -1767,15 +1776,16 @@ class AddendumRowTests(ListCase):
 
 
 class AddendaListTests(ListCase):
-    """GET /api/encounters?list=addenda - the practice's live documents to whose dictated note an addendum was signed in
-    the last seven days, or since the member's previous sign-in where that is longer ago (customer.addenda_since) - in the
-    list's shape, the one with the newest addendum first, on one page of at most 50 with its total and how far it looks
-    back (since_days), recorded as member.list with filters.list 'addenda' as list=finished is (FinishedListTests)."""
+    """GET /api/encounters?list=addenda - the practice's live documents to whose dictated note an addendum was signed in the
+    last seven days, or in as many whole days as reach back to the member's newest sign-in that old
+    (customer.addenda_since) - in the list's shape, the one with the newest addendum first, on one page of at most 50 with
+    its total and how many days it looks back (since_days), recorded as member.list with filters.list 'addenda' as
+    list=finished is (FinishedListTests)."""
 
     def setUp(self):
         super().setUp()
         self.now = timezone.now()
-        self.before_visit = self.now - timedelta(days=10)  # the previous sign-in, longer ago than the seven days
+        self.before_visit = self.now - timedelta(days=9, hours=12)  # the newest sign-in that is seven days old
         signed_in(self.reviewer, self.before_visit - timedelta(days=5))  # an older one
         signed_in(self.reviewer, self.before_visit)
         signed_in(self.reviewer, self.now - timedelta(hours=1), ref=session_ref(self.member))  # this session's own
@@ -1787,14 +1797,14 @@ class AddendaListTests(ListCase):
             addendum_to(first, moment)
         return enc
 
-    def test_the_list_is_the_documents_whose_note_was_added_to_since_the_previous_sign_in(self):
-        since, day = self.before_visit, timedelta(days=1)
+    def test_the_list_is_the_documents_whose_note_was_added_to_since_a_sign_in_seven_days_ago_or_more(self):
+        since, day = self.now - timedelta(days=10), timedelta(days=1)  # that sign-in, to the whole day before it
         made = iter(self.now - timedelta(minutes=minutes) for minutes in range(100, 0, -5))
-        listed = [self.document('Synthetic note added to just since', since + timedelta(seconds=1), made=next(made)),
+        listed = [self.document('Synthetic note added to just since', since + timedelta(hours=1), made=next(made)),
                   self.document('Synthetic note added to again since', since - day, since + 3 * day, since + 2 * day,
                                 made=next(made)),  # once, however many, and by its newest
                   self.document('Synthetic note added to since', since + day, made=next(made))]
-        for signed in ((since - day,),  # added to before the previous sign-in
+        for signed in ((since - day,),  # added to before that
                        (since,),  # at it, not after it
                        (None,),  # begun and not signed: its doctor's alone
                        ()):
@@ -1809,7 +1819,7 @@ class AddendaListTests(ListCase):
         expected = [str(listed[place].pk) for place in (1, 2, 0)]  # the newest addendum first, not the newest document
         self.assertEqual([row['id'] for row in page['encounters']], expected)
         self.assertEqual((page['next'], page['total'], page['workspace'], page['since_days']),
-                         (None, 3, str(self.ws.pk), None))
+                         (None, 3, str(self.ws.pk), 10))  # nine and a half since the sign-in
         customers = rounds.scan_customer()
         self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
         record = Record.objects.filter(filters__list='addenda').get()
@@ -1822,9 +1832,9 @@ class AddendaListTests(ListCase):
         finished = self.page('finished')  # and no list but its own names them for it, or says how far it looks back
         self.assertEqual((finished['encounters'], 'since_days' in finished), ([], False))
 
-    def test_it_tells_of_seven_days_or_of_all_since_the_previous_sign_in_where_that_is_longer_ago(self):
+    def test_a_sign_in_of_the_last_seven_days_never_shortens_what_it_tells(self):
         """A session ends after minutes without use, so the sign-in before this one may be of the same morning."""
-        week, customers = timedelta(days=7), rounds.scan_customer()
+        customers, lately = rounds.scan_customer(), timedelta(minutes=1)
         recent, older = (self.document(f'Synthetic note added to {days} days ago', self.now - timedelta(days=days))
                          for days in (6, 8))
 
@@ -1832,18 +1842,59 @@ class AddendaListTests(ListCase):
             page = self.page('addenda', client=client)
             self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
             return [row['id'] for row in page['encounters']], page['total'], page['since_days']
-        self.assertEqual(told(), ([str(recent.pk), str(older.pk)], 2, None))
-        signed_in(self.reviewer, self.now - timedelta(hours=2))  # the sign-in before this one: this morning's
-        self.assertEqual(told(), ([str(recent.pk)], 1, 7))
+        both, one = [str(recent.pk), str(older.pk)], [str(recent.pk)]
+        self.assertEqual(told(), (both, 2, 10))
+        for ago in (timedelta(hours=2), timedelta(days=3), timedelta(days=7) - lately):
+            signed_in(self.reviewer, self.now - ago)
+            self.assertEqual(told(), (both, 2, 10), ago)
+        signed_in(self.reviewer, self.now - timedelta(days=7) - lately)  # the first that is seven days old
+        self.assertEqual(told(), (one, 1, 8))
         models.LoginAttempt.objects.exclude(sign_in_ref=session_ref(self.member)).delete()  # a first sign-in
-        self.assertEqual(told(), ([str(recent.pk)], 1, 7))
+        self.assertEqual(told(), (one, 1, 7))
         bare = Client(HTTP_HOST='testserver')  # signed in with no sign-in reference: no sign-in row names it
         bare.force_login(self.reviewer)
-        self.assertEqual(told(bare), ([str(recent.pk)], 1, 7))
-        for previous in (None, self.now - timedelta(hours=1), self.now - week):
-            self.assertEqual(customer.addenda_since(previous, self.now), (self.now - week, 7), previous)
-        longer_ago = self.now - week - timedelta(seconds=1)
-        self.assertEqual(customer.addenda_since(longer_ago, self.now), (longer_ago, None))
+        self.assertEqual(told(bare), (one, 1, 7))
+
+    def test_the_days_it_names_are_the_days_it_lists(self):
+        """A member who signs in every morning: seven days and an hour ago is said as eight days, and so eight are listed."""
+        for days in range(12):
+            signed_in(self.reviewer, self.now - timedelta(days=days, hours=1))
+        day = timedelta(days=1)
+        late, week, older = (self.document(f'Synthetic note added to {ago} ago', self.now - ago)
+                             for ago in (2 * day, 7 * day + timedelta(hours=3), 7 * day + timedelta(hours=20)))
+        self.document('Synthetic note added to earlier', self.now - 8 * day)
+        page = self.page('addenda')
+        self.assertEqual(([row['id'] for row in page['encounters']], page['total'], page['since_days']),
+                         ([str(enc.pk) for enc in (late, week, older)], 3, 8))
+
+    def test_an_addendum_is_told_of_for_seven_days_from_the_first_sign_in_after_it(self):
+        """Signed while the member was away for two weeks; from their return on they sign in twice a day."""
+        day = timedelta(days=1)
+        models.LoginAttempt.objects.all().delete()
+        back = self.now - 20 * day
+        enc = self.document('Synthetic note added to in an absence', back - 9 * day)
+        signed_in(self.reviewer, back - 14 * day)
+        days = {}
+        for visit in range(20):  # at their return, twelve hours later, and so on
+            moment, ref = back + visit * day / 2, uuid.uuid4()
+            signed_in(self.reviewer, moment, ref=ref)
+            asked = moment + timedelta(minutes=5)
+            signed = customer.previous_sign_in(self.reviewer, ref, asked - 7 * day)
+            page = customer.list_page(membership_of(self.reviewer), 'addenda', since=signed, now=asked)
+            days[visit / 2] = page['since_days'] if [row['id'] for row in page['encounters']] == [str(enc.pk)] else None
+        self.assertEqual({visit: told for visit, told in days.items() if told is not None},
+                         {visit / 2: math.ceil(14 + visit / 2 + 5 / 1440) for visit in range(14)})
+        for ago, whole in ((None, 7), (7 * day, 7), (7 * day + timedelta(microseconds=1), 8), (14 * day, 14)):
+            self.assertEqual(customer.addenda_since(ago and self.now - ago, self.now),
+                             (self.now - whole * day, whole), ago)
+
+    def test_the_list_of_the_finished_reviews_asks_as_it_did(self):
+        """By the statement it was, which names no such bound."""
+        with CaptureQueriesContext(connection) as asked:
+            self.page('finished')
+            self.page('addenda')
+        finished, addenda = (one['sql'] for one in asked.captured_queries if 'AS earlier' in one['sql'])
+        self.assertEqual((finished.count(' <= '), addenda.count(' <= ')), (0, 1))
 
     def test_an_addendum_its_document_was_coded_with_is_not_told_of(self):
         """A release after this one codes a document again together with addenda to its note, and links each to that

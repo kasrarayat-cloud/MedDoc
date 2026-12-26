@@ -1561,6 +1561,8 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'dictation-passkeys', 'sign-options', 'passkeys',
                # the practice's signed documents that no coded document holds (dictation/practice.py), and their text
                'signed', 'text',
+               # a coded note coded again with its addenda (dictation/handoff.py)
+               'addenda',
                # what prints under the practice's name (dictation/letterhead.py)
                'dictation-practice-details',
                # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)

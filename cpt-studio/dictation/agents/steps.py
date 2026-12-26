@@ -54,7 +54,7 @@ from . import instructions, note
 log = logging.getLogger(__name__)
 
 Job, Run = DictationJob, DictationRun
-VERSION = 'dictation-agents@2'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
+VERSION = 'dictation-agents@3'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
 BUSY_SECONDS = 15  # the wait before a busy vendor is asked once more
 OPUS = 'claude-opus-5-6'
 HAIKU = 'claude-haiku-5-5'
@@ -390,15 +390,14 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
     queued (``checks``: how many it may still have). The typed header's edits go with it and the doubts still open; and
     where it ``corrects`` the older one, what the doctor decided of that and, until the CHECK is made, what the corrector
     was told was wrong."""
-    title = made['note']['title'] or (before.note['title'] if corrects else kind.name)
+    title = made['note']['title'] or (before.note['title'] if corrects else compose.first_title(dictation, kind))
     made['note']['title'] = compose.own_title(dictation) or title
     found, decided = before.doubts() if before is not None else [], []
     if corrects:
         found, decided = found + [dict(one, earlier=True) for one in before.wrong()], before.decided
         if before.asked:
             made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
-            if any(made['changed'][part] for part in ('title', 'lines', 'gone', 'moved')):
-                decided = [*decided, f'Asked in writing: {before.asked}']
+            decided = [*decided, f'Asked in writing: {before.asked}']  # also where the note stays: "she is new, leave it"
     with _ending(job) as locked:
         draft = compose.keep(locked, made, kind, run=run_, transcript=transcript, before=before, found=found, decided=decided)
         _queue(locked, Job.CHECK_NOTE, job, draft=draft.pk, checks=checks)
@@ -410,8 +409,8 @@ def _write(job, dictation):
     transcript, texts = _words(dictation)
     kind = compose.kind_of(dictation)
     draft = compose.live_draft(dictation)  # one asked for anew: the doctor has not settled what was said by asking for it
-    run_, answer = _ask(job, dictation, transcript, instructions.write_text(kind, texts, _signed(dictation)),
-                        _room(*texts))
+    run_, answer = _ask(job, dictation, transcript, instructions.write_text(
+        kind, texts, _signed(dictation), compose.was_heard(dictation, kind)), _room(*texts))
     _store(job, dictation, run_, transcript, kind, _note_of(dictation, answer, _labels(texts)), checks=2,
            before=compose.read(dictation, draft) if draft is not None else None)
 
@@ -429,7 +428,7 @@ def _check(job, dictation):
     draft, current = _draft_of(job, dictation)
     _run, answer = _ask(job, dictation, transcript, instructions.check_text(
         current.kind, texts, current.note, current.not_said, current.decided, [one['note'] for one in current.doubts()],
-        _signed(dictation)))
+        _signed(dictation), compose.was_heard(dictation, current.kind)))
     found = note.with_doubts(note.read_findings(answer, current.note, _labels(texts)), current.doubts(), current.last + 1)
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
     correct = job.params.get('checks', 1) > 1 and bool(wrong or compose.problems(current.note))
@@ -450,7 +449,8 @@ def _fix(job, dictation):
     written = [note.said(section, item) for section, item in note.lines(current.note)]
     run_, answer = _ask(job, dictation, transcript, instructions.fix_text(
         current.kind, texts, current.note, current.wrong() + compose.print_findings(current.note), current.asked,
-        current.decided, _signed(dictation)), max(_room(*texts), _room(*written, current.asked)))
+        current.decided, _signed(dictation), compose.was_heard(dictation, current.kind)),
+        max(_room(*texts), _room(*written, current.asked)))
     known = [*_labels(texts), *([note.BY_REQUEST] if current.asked else [])]
     _store(job, dictation, run_, transcript, current.kind, _note_of(dictation, answer, known, current.note), checks=1,
            before=current, corrects=True)

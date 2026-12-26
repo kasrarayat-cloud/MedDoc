@@ -278,7 +278,7 @@ def by_hand(request, dictation_id):
     with transaction.atomic():
         dictation, kind, same, transcript, current = _made_anew(request, dictation_id, data, _idle, dm.Dictation.CHOOSING)
         made = notes.own_words(kind.name, transcript.text, transcript.segments)
-        made['note']['title'] = compose.own_title(dictation) or kind.name
+        made['note']['title'] = compose.first_title(dictation, kind)
         draft = compose.keep(dictation, {**made, 'by_hand': True}, kind, transcript=transcript,
                              run=dm.TranscriptVersion.objects.select_related('run').filter(
                                  dictation_id=dictation.pk, kind=dm.TranscriptVersion.MACHINE).latest('id').run,

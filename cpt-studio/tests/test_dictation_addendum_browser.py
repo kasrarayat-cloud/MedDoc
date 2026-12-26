@@ -48,7 +48,9 @@ class AddendumBrowserTests(walk.SpokenDictation):
             'title': 'Addendum: Colonoscopy Report', 'lines': [CORRECTION], 'last': f'Addendum to {name} Open it',
             'kinds': 0, 'header': 0})
         self.assertIn(f'It adds to {name}.', shown['box'])
-        self.assertEqual(shown['signed'], {'title': 'Addendum', 'about': [f'{about} Open that document'], 'coded': 0})
+        by_itself = ('An addendum is not sent to coding by itself. Your practice opens it in CPT Studio, under Signed documents, and '
+                     'can have a coded note coded again with it.')
+        self.assertEqual(shown['signed'], {'title': 'Addendum', 'about': [f'{about} Open that document', by_itself], 'coded': 0})
 
         # its files are the ones signed, the first document's never changed, and each leads to the other
         self.assertEqual(shown['files'], self.files_of(added))

@@ -429,8 +429,10 @@ class VendorCopyDeletionDone(ImmutableModel):
 
 class DictationLink(ImmutableModel):
     """The document a signed dictation became (SPEC 3.9 step 6): the revision intake.create_encounter made inside the
-    signing transaction, whose pasted text equals the signed text (`text_sha256`). PROTECT, so neither a disposal nor an
-    older pair can remove that revision while this row names it."""
+    signing transaction, whose pasted text equals the signed text (`text_sha256`). An addendum's says that the codes of
+    the document its first document became are made with it: the later revision it first came in with, whose pasted text
+    holds its signed text after that document's (handoff.code_with_addenda). PROTECT, so neither a disposal nor an older
+    pair can remove that revision while this row names it."""
     dictation = models.OneToOneField(Dictation, on_delete=models.PROTECT, related_name='link')
     signature = models.OneToOneField(NoteSignature, on_delete=models.PROTECT, related_name='link')
     revision = models.ForeignKey('studio.SourceRevision', on_delete=models.PROTECT, related_name='+')

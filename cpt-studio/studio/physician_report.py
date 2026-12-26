@@ -57,7 +57,8 @@ label included (tests/test_live_category_parity.py).
 
 Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, with when, and that
 its codes - or, where it lists none, its coding review - were made without it (the snapshot's 'addenda'; exports.create).
-Any other report is as before.
+One of a coding review that read the note with its addenda (dictation.handoff.code_with_addenda) says that too, with when
+they were signed (the snapshot's 'addenda_coded'). Any other report is as before.
 """
 from __future__ import annotations
 
@@ -218,10 +219,12 @@ def _text_source(encounter) -> bool:
     return source is None or source.media_type == customer.TEXT
 
 
-def _source_words(encounter, round_) -> str:
+def _source_words(encounter, round_, coded=None) -> str:
     source = customer.original_file(encounter)
     name = (source.original_name if source is not None and source.original_name
             else customer.DICTATED if customer.signed_note(encounter) else 'Pasted text')
+    if coded:  # the text of this revision is the note's and then theirs
+        name += f' with its {customer.addenda_word(len(coded))}'
     revision = getattr(round_, 'revision', None)
     number = getattr(revision, 'number', None)
     return f'{name} · revision {number}' if number else name
@@ -391,10 +394,10 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     if kind == APPROVED:
         latest = max((decision.created_at for decision in decided), default=None)
         left_out = max(all_lines - len(items), 0)
+        zone = ' (UTC)' if snap.get('addenda') or snap.get('addenda_coded') else ''  # beside an addendum's time
         metrics = ((f'{len(items):02d}', _plural(len(items), 'Approved code', 'Approved codes')),
                    (f'{left_out:02d}', 'Not approved, not listed'),
-                   (_day(latest.astimezone(timezone.utc)) if latest else '—',  # its zone, beside an addendum's time
-                    'Latest approval (UTC)' if snap.get('addenda') else 'Latest approval'))
+                   (_day(latest.astimezone(timezone.utc)) if latest else '—', f'Latest approval{zone}'))
         approved_dx = f' · {len(dx)} {_plural(len(dx), "diagnosis", "diagnoses")} approved' if dx else ''
         record = [pdf.LabelledValue('Approved by', _reviewers(decided)),
                   pdf.LabelledValue('Approval record', f'{len(items)} {_plural(len(items), "code", "codes")} approved'
@@ -469,7 +472,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         evidence_title = 'The evidence for each code.'
     generated = snap.get('generated_at') or ''
     as_of = datetime.strptime(generated, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc) if generated else None
-    scope = (('Source document', _source_words(encounter, round_), False),
+    scope = (('Source document', _source_words(encounter, round_, snap.get('addenda_coded')), False),
              ('Coding review', f'Review {number}{snap["trigger"]}, finished {when_text(snap["finished_at"])}', False),
              _excerpt_scope(sourced, quoted, index),
              ('Prepared', f'{when(as_of) or "Not recorded"} by {_named(snap["generated_by"])}', False),
@@ -495,20 +498,27 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         closing_text=closing_text + agent_closing,
         document_title=f'CPT Studio {"approved codes" if kind == APPROVED else "draft codes"} {ref} r{number}',
         notes_title='Documentation notes', notes=notes, as_of=as_of, **release_3, **_page_check_fields(checked),
-        **_addenda_fields(snap.get('addenda'), codes=bool(rows or dx_rows)))
+        **_addenda_fields(snap.get('addenda'), codes=bool(rows or dx_rows), coded=snap.get('addenda_coded')))
 
 
-def _addenda_fields(addenda, *, codes) -> dict:
+def _addenda_fields(addenda, *, codes, coded=None) -> dict:
     """What a report says of the signed addenda to its dictated note (PhysicianReport's addenda_note; ruling DA-18): when
-    each was signed (customer.signed_stamp; no time named while one cannot be told), and what was made without them: its
-    ``codes``, or the coding review that found none. {} when there is none, so the report is drawn as before."""
-    if not addenda:
-        return {}
+    each was signed (customer.signed_stamp; no time named while one cannot be told), and what was made with them
+    (``coded``) and without them (``addenda``): its ``codes``, or the coding review that found none. {} when there is
+    none, so the report is drawn as before."""
+    made, said = 'codes in this report were' if codes else 'coding review was', []
+    if coded:
+        on = _on(coded)
+        said.append(f'The {made} made from the note and its {customer.addenda_word(len(coded))}{on and " signed"}{on}.')
+    if addenda:
+        head, them = ('An addendum to this note was', 'it') if len(addenda) == 1 else ('Addenda to this note were', 'them')
+        said.append(f'{head} signed{_on(addenda)}. The {made} made without {them}.')
+    return {'addenda_note': ' '.join(said)} if said else {}
+
+
+def _on(addenda) -> str:
     stamps = list(dict.fromkeys(one['signed'] for one in addenda))
-    on = '' if None in stamps else ' ' + ' and '.join(f'on {stamp}' for stamp in stamps)
-    head, them = ('An addendum to this note was', 'it') if len(addenda) == 1 else ('Addenda to this note were', 'them')
-    made = 'codes in this report were' if codes else 'coding review was'
-    return {'addenda_note': f'{head} signed{on}. The {made} made without {them}.'}
+    return '' if None in stamps else ' ' + ' and '.join(f'on {stamp}' for stamp in stamps)
 
 
 def _page_check_fields(checked) -> dict:

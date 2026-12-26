@@ -40,9 +40,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Seven machines at the same time, each with a database of its own: the Django suite in six parts, every module in
+  # exactly one (cpt-studio/tests/support/parts.py), and the rest of the script's checks. GitHub adds the entry to the
+  # job's name: "CPT Studio checks and tests (2/6)". Another number of parts is changed here alone; the tests in
+  # cpt-studio/tests/test_suite_parts.py hold the list to 1/n ... n/n and the rest.
   verify:
     name: CPT Studio checks and tests
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['rest', '1/6', '2/6', '3/6', '4/6', '5/6', '6/6']
     # The earlier pipeline's suites (thousands of tests, tests/v2 among them) needed up to 150 minutes here. Lane E of
     # the Fable coding build removed them, and the Fable-era lanes have since grown the suites back. Measured
     # 2026-12-04: run 47220960120 (PR #1557) ran the Django suite's 3,231 tests in 2,088 s and the whole job in 44.9
@@ -54,6 +62,10 @@ jobs:
     # 52.5 on the faster, its suites about 1.5 times quicker. 90 minutes left 9-11 minutes, so a runner 12-14% slower
     # would end the merge's own run. 160 minutes is twice the longest measured job again - the same rule as before -
     # room for Dictation's lane still to merge.
+    # Measured 2026-12-25, still whole on one machine: run 51755550264 (546536663) 96.5 minutes, 51850994679
+    # (4c2da2773) 80.9 - Django's 5,733 tests in 4,081 s, 900 of them test_bulk_refute2's before its set-up's repair -
+    # and 51846157369 (f941f5c6f) 62.3. By those runs' times, module by module, an entry of the seven needs a quarter
+    # of an hour at most. The limit stays: it only ends a job that hangs.
     timeout-minutes: 160
     services:
       postgres:
@@ -78,6 +90,7 @@ jobs:
       CPT_STUDIO_DB_PORT: '5432'
       CPT_STUDIO_TEST_DB_SUFFIX: ci
       CPT_STUDIO_CODING_MODE: disabled
+      CPT_STUDIO_CI_PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

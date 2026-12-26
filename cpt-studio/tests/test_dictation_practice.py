@@ -204,8 +204,9 @@ class SignedDocumentsTests(ReviewCase):
 
     def test_the_page_signs_itself_out_with_the_apps_tabs(self):
         page = self.shown()
-        for part in ('data-channel="cpt-studio-session"', 'studio/ops_session', 'action="/logout/"', 'data-idle-seconds="9',
+        for part in ('data-channel="cpt-studio-session"', 'studio/ops_session', 'action="/logout/"',
                      'data-session="', 'url=/login/?reason=idle'):
             self.assertIn(part, page)
+        self.assertRegex(page, r'data-idle-seconds="(?:900|8[89]\d)"')  # whole seconds, and the sign-in may be one ago
         self.assertNotIn('data-session=""', page)
         self.assertNotIn('The console', page)

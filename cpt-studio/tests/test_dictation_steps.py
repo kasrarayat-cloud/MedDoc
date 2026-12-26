@@ -133,13 +133,33 @@ class TheWholePathTests(StepsCase):
         self.assertEqual(compose.problems(self.note_of(dictation).note), [])
 
     def test_a_document_no_type_fits_is_written_under_the_name_heard(self):
+        """But a title that the writer left out is not that name."""
         dictation, sender, _ran = self.run_with(
             {a.HEAR: [a.heard('other', name='Fitness for duty statement', kind='letter')], a.WRITE: [a.note(title='')],
              a.CHECK: [a.NOTHING_WRONG]}, a.confirmed(self.membership, kind=None))
         current = self.note_of(dictation)
         self.assertEqual((dictation.template_id, current.note['title'], current.kind.name, current.coded),
-                         ('other', 'Fitness for duty statement', 'Fitness for duty statement', False))
-        self.assertIn('Document: Fitness for duty statement\nKind: letter\nNo outline', sender.read_by(a.WRITE)[0])
+                         ('other', 'Letter', 'Fitness for duty statement', False))
+        self.assertTrue(sender.read_by(a.WRITE)[0].startswith(
+            f'Document: Fitness for duty statement\n{instructions.HEARD}\nKind: letter\nNo outline'))
+
+    def test_the_name_of_a_kind_that_was_only_heard_is_no_source(self):
+        """A new and a returning patient are coded differently. Each agent after HEAR is told so right under the name, and
+        nothing of it where the doctor chose the kind; nor does the name become a title that the writer left out."""
+        visit = library.find('neurology.new_patient_visit')
+        for chosen in (None, visit.id):
+            _dictation, sender, ran = self.run_with(
+                {a.HEAR: [a.heard(visit.id)], a.WRITE: [{**a.wrong_note(), 'title': ''}], a.FIX: [a.note()],
+                 a.CHECK: [{'findings': [a.WRONG_SIZE]}, a.NOTHING_WRONG]}, a.confirmed(self.membership, kind=chosen))
+            self.assertEqual([kind for kind, _state in ran][-4:], [a.WRITE, a.CHECK, a.FIX, a.CHECK])
+            self.assertIn(f"THE DOCUMENT\nTitle: {'Visit note' if chosen is None else visit.name}\n",
+                          sender.read_by(a.CHECK)[0])
+            for step, told in ((a.WRITE, instructions.HEARD), (a.CHECK, instructions.HEARD_CHECK), (a.FIX, instructions.HEARD)):
+                for read in sender.read_by(step):
+                    with self.subTest(step=step, chosen=chosen):
+                        _named, _line, rest = read.partition(f'Document: {visit.name}\n')
+                        self.assertEqual((_named, rest.startswith(f'{told}\n')), ('', chosen is None))
+                        self.assertEqual(read.count('not chosen by the doctor'), 1 if chosen is None else 0)
 
 
 class WithoutAnAnswerTests(StepsCase):

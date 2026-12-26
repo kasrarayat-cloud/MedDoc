@@ -929,7 +929,8 @@ class BenchTabPaintTests(unittest.TestCase):
         own opacity, so a Queue painted 300 ms late, or a list (or #main, or the review column) faded in over 350 ms,
         passed at about 16 ms. Through the bench's own tab() and openDoc() and the real proxy.cjs: each is now seen,
         release 1's fade on the section reads as before, and a clean page stays fast. (The clean bound is loose on
-        purpose: this pin runs beside the whole suite; a late or faded tab reads 300-360 ms.)"""
+        purpose: this pin runs beside the whole suite; a late or faded tab reads 300-360 ms, and a fade 330 at the
+        least: with CSS's `ease` the 350 ms are at 0.99 of their opacity after 304.)"""
         with tempfile.TemporaryDirectory() as d:
             driver = Path(d, 'driver.cjs')
             driver.write_text(TAB_PAINT_DRIVER)
@@ -944,12 +945,12 @@ class BenchTabPaintTests(unittest.TestCase):
             self.assertLess(got['clean'][nav], 150, got['clean'])
             self.assertLess(got['fade-review'][nav], 150, got['fade-review'])
             for v in ('fade-list', 'fade-main', 'fade-anim'):
-                self.assertGreaterEqual(got[v][nav], 340, (v, got[v]))
+                self.assertGreaterEqual(got[v][nav], 330, (v, got[v]))
             self.assertTrue(330 <= got['r1'][nav] <= 400, got['r1'])  # A is unchanged: release 1's 350 ms fade
         self.assertGreaterEqual(got['late-queue']['queue'], 300, got['late-queue'])
         self.assertLess(got['late-queue']['workspace'], 150, got['late-queue'])
         self.assertLess(got['clean']['review'], 150, got['clean'])
-        self.assertGreaterEqual(got['fade-review']['review'], 340, got['fade-review'])
+        self.assertGreaterEqual(got['fade-review']['review'], 330, got['fade-review'])
 
 
 WORKER_LOG_DRIVER = r"""

@@ -29,7 +29,8 @@ the same text makes it:
    catches the error inside its block still commits nothing.
 6. N13: revision 1's pasted text equals the signed text, and the document the coder will read of it
    (studio.fable.document.prepare, the coder's own) has the signed text's sha256. Only then the DictationLink row
-   (the dictation, the signature, the revision, the text's sha256) is written, here and nowhere else.
+   (the dictation, the signature, the revision, the text's sha256) is written, here and nowhere else - but an
+   addendum's, by code_with_addenda.
 
 It returns the revision. It imports studio.intake, studio.jobs and studio.fable.document, and edits none of them; it
 logs nothing, and the rows it writes hold ids, hashes and fixed words only.
@@ -49,6 +50,8 @@ the page, the sign view, the waiting pass and the departed doctor's pass read on
 whatever its draft says: a release before addenda writes one as any document. hand_off itself refuses a note
 that is not coded (HandOffRefused 'not_coded', writing nothing), and a draft that does not say is not coded: no note is
 handed off on a guess. The waiting pass selects by the same fact in SQL (_coded_signed).
+
+A CODED NOTE IS CODED AGAIN WITH ITS ADDENDA (DA-18), when a person presses for it: code_with_addenda.
 
 A DEPARTED DOCTOR'S NOTE IS STILL CODED (the lead's ruling, D584; laneINT2/MERGE-TEMPLATES.md). A signed note whose coding
 waits and whose doctor is no longer an active member of its practice who may dictate (access.may_dictate: they left, the
@@ -72,13 +75,13 @@ from datetime import date, datetime
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import CharField, Exists, Min, OuterRef, Q
+from django.db.models import CharField, Exists, F, Min, OuterRef, Q
 from django.db.models.fields.json import KT
 from django.db.models.functions import Cast
 
 import logging
 
-from studio import audit, billing, intake, jobs
+from studio import audit, billing, customer, decisions, intake, jobs, state
 from studio import specialty as studio_specialty
 from studio import models as studio_models
 from studio.fable import document as fable_document
@@ -93,6 +96,11 @@ WAITING_BATCH = 20  # the waiting hand-offs a tick tries at most
 NO_OWNER = 'dictation.coding_no_owner'
 
 REFUSED_TEXT = 'The signed note could not be sent for coding, so nothing was signed. Try again.'
+# what a member reads when a note is not coded again with its addenda (code_with_addenda), beside the coding's own words
+PERSON_ADDS = 'On real documents a person codes a note again with its addendum.'
+ADDENDA_CHANGED = 'This document has changed since the page showed it, so no new coding review was started.'
+ADDENDUM_CODED = 'An addendum to this note was coded as a document of its own, so it cannot be coded together with the note.'
+TOGETHER_TOO_LONG = 'The note and its addenda are too long to be coded together: at most {:,} characters.'
 # the one date form the API reads (studio.api._DATE): date.fromisoformat alone also reads a basic or week date
 _DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 TITLE_MAX = 160  # studio.models.Encounter.title
@@ -275,6 +283,63 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
         raise HandOffRefused('coded_document_differs')
     DictationLink.objects.create(dictation=dictation, signature=signature, revision=revision, text_sha256=digest)
     return revision
+
+
+def code_with_addenda(encounter, user, round_number, named):
+    """The next coding round of a dictated note's document, which reads the note and every addendum signed to it (DA-18;
+    studio.api.addenda, inside billing's restart_guard): the document's next revision, a paste of each one's signed text
+    as it was signed, the note's first and the addenda's oldest first, an empty line between - nothing composed or
+    marked, since an addendum's text names itself and the document it adds to. Beside it a DictationLink for each
+    addendum that comes in here, which names the revision it first came in with: the document's codes are made with it
+    from then on, by every later round of it too. The document is the one charged already, so nothing more is.
+
+    ``round_number`` and ``named`` say what the page showed: its round, and the ids of the addenda its codes were made
+    without. Refused when either is another by now, so two presses make one round; and as an answer is refused
+    (jobs.start_round's reasons, a send that awaits an operator, a document the specialty check stopped). On real
+    documents a person presses it, never the automated agent."""
+    if customer.agent_on_real_documents(user):
+        raise decisions.Refused(403, PERSON_ADDS)
+    with transaction.atomic():
+        # the document's row alone, as every start of a round takes it; what is read of it is read once the lock is held
+        locked = studio_models.Encounter.objects.select_for_update().get(pk=encounter.pk)
+        round_, note = state.latest_round(locked), customer.signed_note(locked)
+        added = list(customer.signed_addenda(**{customer.ADDED_TO: locked.pk}).select_related('signature')
+                     .annotate(coded_in=F('link__revision__encounter')))
+        fresh = [one for one in added if one.coded_in != locked.pk]
+        if round_ is None or round_.number != round_number:
+            raise decisions.Refused(409, decisions.ROUND_CHANGED)
+        if not fresh or not isinstance(named, list) or {str(one) for one in named} != {str(one.pk) for one in fresh}:
+            raise decisions.Refused(409, ADDENDA_CHANGED)
+        if any(one.coded_in for one in fresh):  # by a release before addenda, which coded one as any document
+            raise decisions.Refused(409, ADDENDUM_CODED)
+        if jobs.busy(locked):
+            raise jobs.Refused(jobs.BUSY_MESSAGE)
+        if jobs.awaiting_reconcile(round_):
+            raise jobs.Refused(jobs.RECONCILE_FIRST)
+        if round_.state == studio_models.CodingRound.FAILED and round_.failure_kind == state.SPECIALTY_STOP:
+            raise jobs.Refused(jobs.SPECIALTY_CHOOSE_FIRST)  # "Code it" is a choice of its own
+        signatures = [note, *(one.signature for one in added)]  # there is a note where there are addenda to it
+        try:
+            for signature in signatures:
+                _signed_text(signature.text, signature)
+        except HandOffRefused as refused:
+            log.error('document %s was not coded with its addenda (%s)', locked.pk, refused.reason)
+            raise jobs.Refused(refused.reason) from None
+        text = '\n\n'.join(signature.text for signature in signatures)
+        if len(text) > settings.MAX_PASTE_CHARS:
+            raise decisions.Refused(409, TOGETHER_TOO_LONG.format(settings.MAX_PASTE_CHARS))
+        before = locked.current_revision
+        revision = locked.current_revision = studio_models.SourceRevision.objects.create(
+            encounter=locked, number=before.number + 1, parent=before, kind=studio_models.SourceRevision.PASTE,
+            pasted_text=text, synthetic_attested_by_id=before.synthetic_attested_by_id,
+            synthetic_attested_at=before.synthetic_attested_at, created_by=user)
+        locked.save(update_fields=['current_revision', 'updated_at'])
+        for one in fresh:
+            DictationLink.objects.create(dictation=one, signature=one.signature, revision=revision,
+                                         text_sha256=one.signature.text_sha256)
+        audit.record(locked.workspace, 'encounter.addenda_added', encounter=locked, actor=user, count=len(fresh),
+                     revision=str(revision.pk), addenda=[str(one.pk) for one in fresh])
+        return jobs.start_round(locked, revision, studio_models.CodingRound.RETRY, user)
 
 
 def coding_context(dictation, signature) -> tuple:

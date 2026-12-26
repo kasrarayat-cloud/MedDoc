@@ -662,11 +662,13 @@ the counter is never held under the document's lock; the request has then been c
 report made, the copy another request made meanwhile, a report that cannot be made (EXCEL-SPEC D-X-28) or a refusal
 (409) found under the lock. A refusal found by the first read (409) is never counted.
 
-An addendum signed to the dictated note a document was made of (ruling DA-18; 5.14) is read by no coding round, so the
-reports say it: one made from then on carries one sentence above its codes, with when, and the state it was made from
-names the addenda (`customer.MADE_FROM`), which are read once the document's lock is held. A report stored before is then
-no longer current: it stays listed, marked earlier, and the next request makes it again. The document's record bundle, and
-its folder in a practice's export, hold the files of each beside those of the note, under `addenda/`
+An addendum signed to the dictated note a document was made of (ruling DA-18; 5.14) is read by no coding round until a
+person has the note coded again with it, and the reports say which it is. One made while it is not carries one sentence
+above its codes, with when it was signed, and the state it was made from names the addenda (`customer.MADE_FROM`), which
+are read once the document's lock is held. A report stored before is then no longer current: it stays listed, marked
+earlier, and the next request makes it again. One of a round that read the note with its addenda says that
+(`customer.addenda_coded`); those are the round's own, so no state names them. The document's record bundle, and its
+folder in a practice's export, hold the files of each beside those of the note, under `addenda/`
 (`record_bundle.document_files`). A report of any other document, its state and the statements that make it are what they
 were.
 
@@ -1217,7 +1219,12 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against the confirmed words, FIX what
   the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
   table (`steps.AGENTS`). No code reads what was said: an answer is taken as a note only in its form
-  (`dictation/agents/note.py`), and one of another form is asked for once more.
+  (`dictation/agents/note.py`), and one of another form is asked for once more. The name of a kind that was heard may say
+  more than the doctor did: "New patient visit" is a type, and a new and a returning patient are coded differently. So the
+  other three are told under such a name that it is no source (`instructions.HEARD`, `HEARD_CHECK`; of a kind the doctor
+  chose, nothing): what it says of the patient, the place or the service stands in the document only where the doctor
+  said it, in whatever words, and is named as not said where they did not - but for the place's name, which the header
+  has.
 - *The library* (`dictation/library.py`, `dictation/notetypes/*.json`): for each of 49 specialties the ten documents
   doctors make most, with ten general documents and ten schedules every practice shares - each an outline of what it
   usually holds, its tables' columns included, which the writer leaves out where nothing was said. Any doctor may
@@ -1230,10 +1237,10 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   code each put a statement behind the wrong line, so after any change the finding stays open without its correction
   and the page offers to hand all that is open to the correcting agent, which reads the document as it stands. The
   doctor answers a finding by the correction, by an edit opened from it or by keeping the line; any other edit of that
-  line leaves it open. What they decided is told to every later check, and a doubt only they can settle goes with each
-  new draft until they answer it. An act, a
-  signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of the
-  text, and the server signs only that.
+  line leaves it open. What they decided is told to every later check, what they wrote in the box for a change too, also
+  where the document stayed as it was, and a doubt only they can settle goes with each new draft until they answer it. An
+  act, a signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of
+  the text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
   stays the document until the new one is kept; only a note that was never written has failed. The page says why
@@ -1241,8 +1248,9 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   whose outcome is not known waits for an operator: until they settle it the page offers nothing that would send
   (`processing.waits`), and after it what it always does.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
-  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
-  is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
+  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Its title
+  is the name of the kind they chose; of one that was heard, only what sort of document it is ("Visit note"). Nothing is
+  sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
 - *A signature is the doctor's own act* (V1-D-11; `dictation/passkeys.py`): once real patients are allowed, every Sign
   asks for a passkey (WebAuthn) that checks the person: a fingerprint, a face or a PIN. Before that it asks from the day
   the doctor has set one up, and once that one was removed the next is set up first. The question is bound to the
@@ -1276,18 +1284,24 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   document, its reference and its signing are the page's, and neither the doctor nor an agent changes any of them. No
   kind is heard. WRITE, CHECK and FIX read the signed document and its signed addenda before the dictation, without
   their headers, and one paragraph more in their instruction (`instructions.WRITE_ADDENDUM`, `CHECK_ADDENDUM`); every
-  other document's requests are byte for byte what they were. An addendum is never coded: the page of the coded document
-  says when one was signed and that the codes are made without it (`customer.addenda`), at its head and in the review
-  dialog. So does whatever leads the person who bills to that document or away from it: its row in every list, the
-  Overview for those signed in the last seven days, or since their previous sign-in where that is longer ago
-  (`customer.addenda_since`, `added_to_since`: one read of the addenda, and the rows by the ids it gives), and each report
-  made from then on (5.8). None of it changes a code or refuses an act: the practice decides. An addendum linked to the
-  very document it adds to would have been coded with it, which nothing does today: "without it" is not said of one
-  (`customer.addenda_left_out`). Dictation Studio and `/signed/` lead from either to the other, and the page of a signed
-  document names to its doctor alone the addenda they have begun and not signed, as the form of a new one does. A
-  disposal of the document takes every addendum to it, signed or not, under the locks
-  of their rows, for one may be worked on still (`disposal.dictation_ids`, `destroy`); one that a release before addenda
-  coded as a document of its own is disposed of first. A leaving practice's export holds each in its document's folder.
+  other document's requests are byte for byte what they were. An addendum is never coded by itself: the page of the
+  coded document says when one was signed and that the codes are made without it (`customer.addenda`), at its head and in
+  the review dialog. So does whatever leads the person who bills to that document or away from it: its row in every
+  list, the Overview for seven days from their first sign-in after it was signed (`customer.addenda_since`,
+  `added_to_since`: one read of the addenda, and the rows by the ids it gives), and each report
+  made from then on (5.8). None of it changes a code or refuses an act: the practice decides. Of one the codes were made
+  with, by the act below, none of that is said any more (`customer.addenda_left_out`). Dictation Studio and `/signed/`
+  lead from either to the other, and the page of a signed document names to its doctor alone the addenda they have begun
+  and not signed, as the form of a new one does. A disposal of the document takes every addendum to it, signed or not,
+  under the locks of their rows, for one may be worked on still (`disposal.dictation_ids`, `destroy`); one that a release
+  before addenda coded as a document of its own is disposed of first. A leaving practice's export holds each in its
+  document's folder.
+- *A note coded again with its addenda* (`handoff.code_with_addenda`, `POST /api/encounters/<id>/addenda`; ruling
+  DA-18): a person who may start a coding presses for it, never the app. The document gets its next revision, a paste of
+  the signed texts as they stand, the note's first and then the addenda's, oldest first, each held to its signature's
+  sha256, and a round of the trigger `retry` that reads it, as every later round of the document does. No agent is told
+  anything new, and the document is charged once. Each addendum taken in then has a `DictationLink` of its own, to the
+  revision it first came in with: wherever codes are said to be made with an addendum or without it, that link says so.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
@@ -1395,7 +1409,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-28` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-29` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).
@@ -1448,7 +1462,13 @@ no meaning and never holds or changes a code.
   the coding files' blob ids (`tests/test_request_identity.py`, R2-3). Synthetic text only; nothing is sent.
 - CI (`scripts/ci/verify-cpt-studio.sh`): checks, migration drift, the Django suite, the ops unit suites (the bench's
   own tests, `ops/test_bench.py`, among them), the browser walk's own tests (`ops/test_walk.cjs`) and a dependency
-  audit. Since release 2 the request identity pin also runs on its own, and each of its named tests must run and pass
+  audit. GitHub runs it on seven machines at the same time (`CPT_STUDIO_CI_PART`, `.github/workflows/cpt-studio.yml`):
+  six share the Django suite and one does the rest; run by hand, without that variable, the script does everything.
+  Each of the six finds the whole suite and runs the modules that a rule over the test files gives it
+  (`tests/support/parts.py`; no list to keep: a new module has its part by itself), and prints one line: its part, how
+  many tests of how many, and its modules' names. `tests/test_suite_parts.py` holds that every test found is in exactly
+  one part and that the workflow runs every part, and the machine that does the rest runs those two tests by name.
+  Since release 2 the request identity pin also runs on its own, and each of its named tests must run and pass
   with none skipped (R2-3); the walk's tests must show at least 59 passing, none failed or todo, and every skip's reason
   must begin `no Playwright at` (R2-1). CI installs no Playwright, so it runs none of the
   browser tests: the walk's browser subtests (every quote of the dev preview's synthetic documents chosen in Chromium and
