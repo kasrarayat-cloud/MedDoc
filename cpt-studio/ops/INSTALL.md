@@ -497,9 +497,10 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   and the key's file put in its place. After the counts, and before anything is
   started or stopped, `app` reads in this revision's image what stands sealed and
   whether the host's file holds a key at all. It refuses while something stands
-  sealed and the host has no key, or one that does not open every practice's own,
-  and while the host's file holds none and a practice has a file key or this
-  revision seals.
+  sealed and the host has no key, or one that opens no practice's own, and while
+  the host's file holds none and a practice has a file key or this revision
+  seals. Practices whose own key is damaged beside others that open are one more
+  item of the counts' `report`, never a refusal.
   A revision that seals what it stores (`FILES_ENCRYPTION` `'on'` in its
   `cptstudio/settings.py`) is also refused until the host has the key and the web
   and the worker it replaces read sealed files and were started with it: when a
@@ -2785,8 +2786,14 @@ neither does a directory or a symbolic link: it is moved aside first (`mv`, neve
 `shred`), and then the host has none. Never make a new key for files that are
 sealed already. `files-key` refuses to while the database holds a practice's key
 and the host has none, but it cannot know of a database that is restored after
-it; `app`, `switch-back` and `rollback-app` refuse a key that does not open every
-practice's own, starting and stopping nothing.
+it; `app`, `switch-back` and `rollback-app` refuse a key that opens no practice's
+own, starting and stopping nothing: it is another key than the files were sealed
+with, and the safe copy is put back; or, when it has the fingerprint of step 1,
+the practices' rows in `studio_filekey` are damaged, and are put back from a
+database backup. One that opens some of them and not the others is the right key
+and is not refused: the phase tells the owner how many practices' rows are
+damaged, and their stored files open in no release until those rows are put back
+from a database backup.
 
 **A pair reads the key it was started with**, whatever has come into its place
 since. After a safe copy was put back, `app` of the pair's own revision is run

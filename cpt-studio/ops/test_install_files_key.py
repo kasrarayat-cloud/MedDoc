@@ -54,6 +54,11 @@ PARAMS = {'file': 'files-kek.env', 'name': 'CPT_STUDIO_FILES_KEK', 'prefix': 'cp
           'uid': install.APP_UID}
 NONE_SEALED = {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0, 'usable': True}
 ONE_KEY = {**NONE_SEALED, 'keys': 1}
+DAMAGED = {**NONE_SEALED, 'keys': 3, 'unopened': 1}  # the right key, and one row it does not open
+DAMAGED_SAID = (
+    'the file keys of 1 practice(s) are damaged in the database (studio_filekey): their stored files open in no '
+    'release until those rows are put back from a database backup; the key of the stored files itself is right: it '
+    'opens every other practice\'s')
 
 
 def setUpModule():
@@ -601,11 +606,22 @@ class RefusalTests(unittest.TestCase):
             return either  # whether the pair to be started seals decides nothing here
         for found in ({'originals': True}, {'reports': True}, {'keys': 1, 'unopened': 1}):  # the last: Dictation's own
             with self.subTest(no_key=found):
-                self.assertIn('the key that opens them is not on this host', refusal(False, **found))
-        self.assertIn('does not open the file keys of 2 practice(s): it is not the key', refusal(True, keys=3, unopened=2))
+                said, told = refusal(False, **found)
+                self.assertIn('the key that opens them is not on this host', said)
+                self.assertEqual(told, '')
+        for keys in (1, 3):  # it opens none: another key, or, when it is the right one, damaged rows
+            said, told = refusal(True, keys=keys, unopened=keys)
+            for part in (f'opens none of the file keys of {keys} practice(s): it is not the key their files were '
+                         'sealed with, or their rows in studio_filekey are damaged', "Put the owner's safe copy back",
+                         'if it is that copy already, put the rows back from a database backup'):
+                self.assertIn(part, said)
+            self.assertEqual(told, '')
+        # a key that opens one of them made them all: the others are damaged, and no key put back would open them
+        self.assertEqual(refusal(True, keys=3, unopened=1), ('', DAMAGED_SAID))
+        self.assertEqual(refusal(True, keys=3, unopened=2)[0], '')
         for files_key, found in ((False, {}), (True, {}), (True, {'originals': True, 'reports': True, 'keys': 3})):
             with self.subTest(files_key=files_key, found=found):
-                self.assertEqual(refusal(files_key, **found), '')
+                self.assertEqual(refusal(files_key, **found), ('', ''))
 
     def test_a_file_that_holds_no_key_starts_no_pair_that_needs_one(self):
         """A release that seals could store nothing with it, and its worker would end on the application's own check."""
@@ -616,11 +632,12 @@ class RefusalTests(unittest.TestCase):
         for seals, found, way_on in ((True, unusable, made_anew), (False, one_key, put_back), (True, one_key, put_back),
                                      (False, unusable, '')):
             with self.subTest(seals=seals, keys=found['keys']):
-                said = install.files_key_refusal(found, True, seals)
+                said, told = install.files_key_refusal(found, True, seals)
                 self.assertEqual(f'{KEY["target"]} holds no key the application could read' in said, bool(way_on))
                 self.assertEqual([each for each in (made_anew, put_back) if each in said], [way_on] if way_on else [])
-                self.assertEqual(bool(said), bool(way_on))
-        self.assertEqual(install.files_key_refusal(unusable, False, True), '')  # no file at all: sealing_refusal's to say
+                self.assertEqual((bool(said), told), (bool(way_on), ''))
+        # no file at all: sealing_refusal's to say
+        self.assertEqual(install.files_key_refusal(unusable, False, True), ('', ''))
 
     def test_whether_an_earlier_release_seals_is_read_from_its_own_settings(self):
         real = test_install.REAL_REVISION_SEALS
@@ -735,6 +752,13 @@ class AppPhaseTests(TemporaryDirectoryTest):
                       self.refused(KeyAppWorld(self.tmp, sealed={**ONE_KEY, 'reports': True})))
         self.assertIn('it is not the key their files were sealed with',
                       self.refused(KeyAppWorld(self.tmp, key=INSTALLED, sealed={**ONE_KEY, 'unopened': 1})))
+
+    def test_a_damaged_file_key_is_one_more_item_for_the_owner_and_stops_no_install(self):
+        world = KeyAppWorld(self.tmp, key=INSTALLED, sealed=DAMAGED)
+        receipt = self.app(world)
+        self.assertIs(world.files_key, True)
+        self.assertEqual(receipt['install_counts']['report'], [DAMAGED_SAID])
+        self.assertIn('; 1 item(s) for the owner', receipt['summary'])
 
     def test_a_key_file_that_holds_no_key_stops_the_install_that_needs_one(self):
         """Before anything is started, not once the new web serves and the new worker ends on the application's own check."""
@@ -870,6 +894,15 @@ class SwitchTests(TemporaryDirectoryTest):
                 self.assertIn('nothing was started or stopped', str(error))
                 self.assertEqual(world.acts('run', 'stop', 'rename', 'vhost'), [])
 
+    def test_a_switch_back_goes_on_beside_a_damaged_file_key_and_says_so(self):
+        for found in (DAMAGED, ONE_KEY):
+            with self.subTest(unopened=found['unopened']):
+                details, error, runs = self.started(self.switched_in(), install.phase_switch_back,
+                                                    bluegreen.switch_back_args(self.tmp), sealed=found)
+                self.assertIsNone(error, error and str(error))
+                self.assertEqual(set(runs), {'web', 'worker'})
+                self.assertEqual(details['summary'].count(f'; {DAMAGED_SAID}'), found['unopened'])
+
     def test_a_file_that_holds_no_key_holds_up_only_the_way_back_to_a_release_that_seals(self):
         for seals in (True, False):
             with self.subTest(seals=seals):
@@ -943,7 +976,8 @@ class RollbackAppTests(TemporaryDirectoryTest):
     DICTATIONS = {**ONE_KEY, 'unopened': 1}  # one practice's, its key not open: no original and no report sealed
 
     def rollback(self, layout, *, files_key, found, bound=False) -> tuple:
-        """(the error, what was started, stopped, renamed or removed, whether the question was given the key)"""
+        """(the error, what was started, stopped, renamed or removed, whether the question was given the key); what the
+        receipt says is kept in self.receipt."""
         given = []
 
         def sealed(image_id, env_bytes, *, files_key=False):
@@ -957,14 +991,14 @@ class RollbackAppTests(TemporaryDirectoryTest):
                 mock.patch.object(install, 'sealed_files', side_effect=sealed), \
                 mock.patch.object(install, 'binds_of', return_value=[install.FILES_KEY_BIND] if bound else []):
             if world:
-                _, error = run_rollback_app(world)
+                self.receipt, error = run_rollback_app(world)
                 acts = [event for event in world.events[mark:]
                         if event[0] in ('start', 'stop', 'rename', 'rm', 'vhost', 'reload')]
             else:
                 removal = r1_repair.RollbackRemovalDisposalTests()
                 removal.tmp = self.tmp
                 parked = {'a parked pair': bluegreen.OLD, 'no parked pair': None}[layout]
-                _, error, acts = removal.run_phase(removal.containers(parked), {'closed': 0, 'destroyed': 0})
+                self.receipt, error, acts = removal.run_phase(removal.containers(parked), {'closed': 0, 'destroyed': 0})
         return error, acts, given
 
     LAYOUTS = ('a parked pair', 'no parked pair', 'keep', 'back')
@@ -980,6 +1014,15 @@ class RollbackAppTests(TemporaryDirectoryTest):
                     self.assertIn(said, str(error))
                     self.assertIn('nothing was stopped or removed', str(error))
                     self.assertEqual((acts, given[-1]), ([], files_key))
+
+    def test_a_damaged_file_key_holds_up_no_way_back_and_is_said(self):
+        for layout in self.LAYOUTS:
+            for found in (DAMAGED, ONE_KEY):
+                with self.subTest(layout, unopened=found['unopened']):
+                    error, acts, _ = self.rollback(layout, files_key=True, found=found, bound=True)
+                    self.assertIsNone(error, error and str(error))
+                    self.assertIn('rm', [act[0] for act in acts])
+                    self.assertEqual(self.receipt['summary'].count(f'; {DAMAGED_SAID}'), found['unopened'])
 
     def test_a_pair_that_was_started_with_the_key_is_not_left_to_start_without_one(self):
         """Nothing is sealed yet, but docker starts no container whose file is not there."""
@@ -1139,6 +1182,16 @@ class InTheImageTests(DatabaseTest):
         for other in (os.urandom(32), None):
             self.key(other)
             self.assertEqual(asked(), {**ONE_KEY, 'reports': True, 'unopened': 1, 'usable': other is not None})
+        self.key(right)
+        second = uuid.uuid4()
+        file_crypto.seal(second, b'', 'a second practice has a key')
+        row = models.FileKey.objects.filter(workspace_id=second)
+        whole = bytes(row.get().wrapped_key)
+        row.update(wrapped_key=whole[:-1] + bytes([whole[-1] ^ 1]))
+        two = {**ONE_KEY, 'reports': True, 'keys': 2}
+        self.assertEqual(asked(), {**two, 'unopened': 1})  # the right key, and a damaged row
+        self.key(os.urandom(32))
+        self.assertEqual(asked(), {**two, 'unopened': 2})  # another key opens none
         self.key(right)
         models.FileKey.objects.update(wrapped_key=bytes(60), destroyed_at=timezone.now())  # a destroyed practice's row
         self.assertEqual(asked(), {**NONE_SEALED, 'reports': True})
@@ -1307,7 +1360,13 @@ class ManualTests(unittest.TestCase):
                      'neither on this server nor with its backups',
                      'The fingerprint of step 1 is kept beside each',
                      '**A pair reads the key it was started with**, whatever has come into its place since.',
-                     '`app`, `switch-back` and `rollback-app` refuse a key that does not open every practice\'s own',
+                     '`app`, `switch-back` and `rollback-app` refuse a key that opens no practice\'s own, starting and '
+                     'stopping nothing: it is another key than the files were sealed with, and the safe copy is put '
+                     'back; or, when it has the fingerprint of step 1, the practices\' rows in `studio_filekey` are '
+                     'damaged, and are put back from a database backup.',
+                     'One that opens some of them and not the others is the right key and is not refused: the phase '
+                     'tells the owner how many practices\' rows are damaged, and their stored files open in no release '
+                     'until those rows are put back from a database backup.',
                      'The line never goes through an agent, a chat, an e-mail, a ticket or a log',
                      '**A restored database, or another server, needs the same key**',
                      'Never make a new key for files that are sealed already.',

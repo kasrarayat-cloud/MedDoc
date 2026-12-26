@@ -7033,21 +7033,28 @@ def sealed_files_refusal(image_id, env_bytes, target_revision) -> str:
             'stored files)')
 
 
-def files_key_refusal(found, files_key, seals) -> str:
-    """Why no pair is started on this host: something stored is sealed (``found``: sealed_files), and its key
-    (``files_key``: whether the host has one) is not there, or is not the one the files were sealed with; or the host's
-    file holds no key at all, and the pair to be started ``seals`` or a practice has a file key. '' when nothing is
-    sealed or the key opens it all."""
+def files_key_refusal(found, files_key, seals) -> tuple:
+    """(why no pair is started on this host, what the owner is told when one is), each '' when there is nothing to say.
+    Something stored is sealed (``found``: sealed_files), and its key (``files_key``: whether the host has one) is not
+    there, or opens no practice's file key; or the host's file holds no key at all, and the pair to be started ``seals``
+    or a practice has a file key. All the file keys that stand were made under one key, so one that opens any of them is
+    the right one, and a row it does not open is damaged: no key put back would open it, so it is told and refuses
+    nothing."""
     back = "Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)"
     if files_key and not found['usable'] and (seals or found['keys']):
         anew = 'No practice has a file key yet: move it aside (mv), then run --phase files-key'
-        return f'{FILES_KEY["target"]} holds no key the application could read. {back if found["keys"] else anew}'
-    if files_key and found['unopened']:
-        return (f'{FILES_KEY["target"]} does not open the file keys of {found["unopened"]} practice(s): it is not the key '
-                f'their files were sealed with. {back}')
+        return f'{FILES_KEY["target"]} holds no key the application could read. {back if found["keys"] else anew}', ''
+    if files_key and 0 < found['unopened'] == found['keys']:
+        return (f'{FILES_KEY["target"]} opens none of the file keys of {found["keys"]} practice(s): it is not the key '
+                f'their files were sealed with, or their rows in studio_filekey are damaged. {back}; if it is that '
+                'copy already, put the rows back from a database backup'), ''
     if not files_key and any(found[name] for name in ('originals', 'reports', 'keys')):
-        return f'stored files are sealed, and the key that opens them is not on this host ({FILES_KEY["target"]}). {back}'
-    return ''
+        return (f'stored files are sealed, and the key that opens them is not on this host ({FILES_KEY["target"]}). '
+                f'{back}'), ''
+    damaged = (f'the file keys of {found["unopened"]} practice(s) are damaged in the database (studio_filekey): their '
+               'stored files open in no release until those rows are put back from a database backup; the key of the '
+               'stored files itself is right: it opens every other practice\'s')
+    return '', damaged if found['unopened'] else ''
 
 
 def sealing_refusal(files_key) -> str:
@@ -7072,21 +7079,23 @@ def sealing_refusal(files_key) -> str:
 
 
 def next_pair_key(image_id, env_bytes, *, reads, seals) -> tuple:
-    """(whether the pair a way back leads to has the key of the stored files, why it may not serve). One that ``reads``
-    no sealed file has a use for it only where a practice has a file key - Dictation's own sealed files, which it does
-    read -, and only then is the host's file judged for it. One that ``seals`` serves with a key or not at all."""
+    """(whether the pair a way back leads to has the key of the stored files, why it may not serve, what the owner is
+    told: files_key_refusal). One that ``reads`` no sealed file has a use for it only where a practice has a file key -
+    Dictation's own sealed files, which it does read -, and only then is the host's file judged for it. One that
+    ``seals`` serves with a key or not at all."""
     found = sealed_files(image_id, env_bytes, files_key=files_key_installed(judged=False))
     files_key = (found['keys'] > 0 or reads) and files_key_installed()
-    return files_key, files_key_refusal(found, files_key, seals) or (
-        sealing_refusal(files_key) if seals and not files_key else '')
+    refusal, damaged = files_key_refusal(found, files_key, seals)
+    return files_key, refusal or (sealing_refusal(files_key) if seals and not files_key else ''), damaged
 
 
-def rollback_key_refusal(image_id, env_bytes, parked) -> str:
-    """Why rollback-app stops nothing yet for the key of the stored files. The containers it stops may hold the last
-    copy of one that is gone from this host; and the pair it leaves (``parked``, a container of it, or None) is started
-    as it was made, so one that was given the key does not start without it, whatever is sealed."""
+def rollback_key_refusal(image_id, env_bytes, parked) -> tuple:
+    """(why rollback-app stops nothing yet for the key of the stored files, what the owner is told: files_key_refusal).
+    The containers it stops may hold the last copy of one that is gone from this host; and the pair it leaves
+    (``parked``, a container of it, or None) is started as it was made, so one that was given the key does not start
+    without it, whatever is sealed."""
     given = parked is not None and FILES_KEY_BIND in binds_of(parked)
-    return next_pair_key(image_id, env_bytes, reads=given, seals=given)[1]
+    return next_pair_key(image_id, env_bytes, reads=given, seals=given)[1:]
 
 
 def unread_refusal(image_id, env_bytes, target_revision) -> str:
@@ -9294,8 +9303,10 @@ def phase_app(ctx) -> dict:
     # F1: no pair without the key of the files it is to open or to seal; and none that seals new ones while the pair it
     # replaces, which comes back when the replacement fails, could not open them
     seals = seals_files()
-    refusal = (files_key_refusal(sealed_files(image_id, env, files_key=files_key), files_key, seals)
-               or (sealing_refusal(files_key) if seals else ''))
+    refusal, damaged = files_key_refusal(sealed_files(image_id, env, files_key=files_key), files_key, seals)
+    if damaged:  # told with the counts, and refused on as little
+        counts['report'].append(damaged)
+    refusal = refusal or (sealing_refusal(files_key) if seals else '')
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}. Nothing was started or stopped.',
                            details={'files_key': files_key, 'install_counts': counts, 'migrate_attempts': attempts})
@@ -9516,8 +9527,8 @@ def phase_switch_back(ctx) -> dict:
                            details={'disposal': disposed})
     # F1: nor is the earlier pair started without the key it needs; one that needs none starts as its own installer
     # starts it, whose verify takes no bind in a web
-    files_key, refusal = next_pair_key(image_id, env, reads=reads_sealed_files(prev_revision),
-                                       seals=revision_seals(prev_revision))
+    files_key, refusal, damaged = next_pair_key(image_id, env, reads=reads_sealed_files(prev_revision),
+                                                seals=revision_seals(prev_revision))
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.')
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
@@ -9543,6 +9554,7 @@ def phase_switch_back(ctx) -> dict:
                        f'{plan["idle"]}: {availability.get("samples", 0)} availability samples, '
                        f'{availability.get("non_200_count", 0)} not 200' + (f'; {note}' if note else '')
                        + sessions_summary(services.get('sessions_ended')) + (f'; {admin}' if admin else '')
+                       + (f'; {damaged}' if damaged else '')
                        + ('; FINDING: this revision\'s parked pair was left in place (its log could not be kept): '
                           'the next app keeps it, then removes it' if services.get('parked_left') else '')}
 
@@ -13346,7 +13358,8 @@ def rollback_from_keep(ctx, keep) -> dict:
                            f'which serves ({INCOMING_WEB}; ops/INSTALL.md, Reinstalling an older revision), then rerun '
                            '--phase rollback-app.', details={'hazards': found})
     refusal, disposed = disposal_refusal(image_id, env, old_revision)  # refutation round 1, rollback-1 and rollback-2
-    refusal = refusal or rollback_key_refusal(image_id, env, keep['parked_worker'] or keep['web'])
+    if not refusal:
+        refusal, damaged = rollback_key_refusal(image_id, env, keep['parked_worker'] or keep['web'])
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.',
                            details={'disposal': disposed})
@@ -13433,7 +13446,7 @@ def rollback_from_keep(ctx, keep) -> dict:
                        f'{availability.get("samples", 0)} availability samples, '
                        f'{availability.get("non_200_count", 0)} not 200; {removal_summary(record, keep)}; database, '
                        'volumes, images and secrets kept' + (f'; {note}' if note else '')
-                       + sessions_summary(record.get('sessions_ended'))}
+                       + sessions_summary(record.get('sessions_ended')) + (f'; {damaged}' if damaged else '')}
 
 
 def rollback_back(ctx, keep) -> dict:
@@ -13454,7 +13467,7 @@ def rollback_back(ctx, keep) -> dict:
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     require_db()
     parked_worker = keep['parked_worker']
-    refusal = rollback_key_refusal(image_id, env, parked_worker or keep['web'])
+    refusal, damaged = rollback_key_refusal(image_id, env, parked_worker or keep['web'])
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.')
     previous = {'image': (parked_worker or keep['web'])['Image'], 'revision': old_revision}
@@ -13506,7 +13519,8 @@ def rollback_back(ctx, keep) -> dict:
             'summary': f'went back to {old_revision[:12]} on {live} (the back layout): '
                        f'{availability.get("samples", 0)} availability samples, '
                        f'{availability.get("non_200_count", 0)} not 200; {removal_summary(record, keep)}; database, '
-                       'volumes, images and secrets kept' + (f'; {note}' if note else '')}
+                       'volumes, images and secrets kept' + (f'; {note}' if note else '')
+                       + (f'; {damaged}' if damaged else '')}
 
 
 def phase_rollback_app(ctx) -> dict:
@@ -13576,7 +13590,7 @@ def phase_rollback_app(ctx) -> dict:
             raise InstallError(f'{problem}; nothing was stopped. While admin.quillmd.com is moved, the pair quillmd-cpt '
                                f'proxies to ({served}) is never removed: keep it, or go back with --phase switch-back.',
                                details={'coupling': found, 'proxied_port': served, 'web_port': web['port']})
-    closed = put_back = None
+    closed = put_back = damaged = None
     if pair:
         first = pair.get('web') or pair['worker']
         revision = labels_of(first).get(REVISION_LABEL) or 'unlabelled'
@@ -13605,7 +13619,8 @@ def phase_rollback_app(ctx) -> dict:
                             (inspect('container', SERVICES[role] + '-previous') for role in ('worker', 'web'))
                             if container is not None), None)
         refusal, disposed = disposal_refusal(first['Image'], env, parked_next)
-        refusal = refusal or rollback_key_refusal(first['Image'], env, parked_pair)
+        if not refusal:
+            refusal, damaged = rollback_key_refusal(first['Image'], env, parked_pair)
         if refusal:
             raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.',
                                details={'disposal': disposed})
@@ -13735,7 +13750,8 @@ def phase_rollback_app(ctx) -> dict:
     return {'removed': removed, 'stages_closed': closed, 'states_put_back': put_back, 'parked_left_in_place': parked,
             'not_carried_back': made, **sessions_ended_of(sessions),
             'summary': 'web and worker removed after closing their open stages; database, volumes, images and '
-                       'secrets kept' + (f'; {made["note"]}' if made else '') + sessions_summary(sessions)}
+                       'secrets kept' + (f'; {made["note"]}' if made else '') + sessions_summary(sessions)
+                       + (f'; {damaged}' if damaged else '')}
 
 
 def recorded_vhosts(ctx) -> dict:
