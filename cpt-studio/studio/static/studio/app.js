@@ -1935,10 +1935,10 @@ function foundBlock(question, index, editable, pick, doc) {
     + `</ul>${chosen ? `<p class="found-chosen">${escapeHtml(chosen.choice)}</p>` : ''}</div>`;
 }
 
-// A refused send's sentence, kept across redraws.
+// A refused send's sentence, kept across redraws of the coding review it was refused on.
 function sendNote(doc, ui, place) {
   const note = record(ui.note);
-  return note.id === doc?.id && note.place === place ? text(note.text) : '';
+  return note.id === doc?.id && note.round === roundNumber(doc) && note.place === place ? text(note.text) : '';
 }
 
 function questionsPanel(doc, ui = {}) {
@@ -5001,22 +5001,27 @@ function sendAnswers(button) {
     return undefined;
   }
   const encounter = state.doc.id;
-  return guarded('answers', async () => {
+  const round = roundNumber(state.doc);
+  return guarded(`answers:${encounter}`, async () => {
     setBusy(button, true);
     hideError(errorId);
     state.sendNote = null;
     try {
       await api(`/api/encounters/${encodeURIComponent(encounter)}/answers`, { method: 'POST', json: payload });
       for (const item of payload.answers) state.answers.delete(item.question_id);
-      forgetPicks();
+      if (state.doc?.id === encounter) forgetPicks();  // a document opened since keeps its own
       const count = payload.answers.length;
       await afterChange(count === 1 ? 'Answer sent. A new coding review has started.' : count ? `${count} answers sent. A new coding review has started.` : 'A new coding review has started.');
     } catch (error) {
+      const shown = state.doc?.id === encounter && roundNumber(state.doc) === round;
       // release 2's shape is answered as release 2 does
       const found = payload.found || payload.changes || payload.service_date;
-      if (found && error.status === 409 && error.code !== 'client_outdated') state.sendNote = { id: encounter, place, text: error.message };
-      if (state.doc?.id === encounter && $(`#${errorId}`)) showError(errorId, error.message);
-      else toast(`${payload.answers.length ? 'Your answers were not' : 'Nothing was'} sent. ${error.message}`);
+      if (shown && found && changedUnderPage(error)) state.sendNote = { id: encounter, round, place, text: error.message };
+      const stands = shown && $(`#${errorId}`);
+      if (stands) showError(errorId, error.message);
+      const unknown = !error.status || error.status >= 500;  // they may have been taken
+      // a word too while "Code again" is on its way: the read after it draws that place away
+      if (!stands || state.pending.has(`code-addenda:${encounter}`)) toast(`${unknown ? '' : payload.answers.length ? 'Your answers were not sent. ' : 'Nothing was sent. '}${error.message}`);
       setBusy(button, false);
     }
   });

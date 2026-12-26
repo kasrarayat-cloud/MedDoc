@@ -1287,6 +1287,99 @@ test('answers refused once their place is gone from the page are said to be not 
   assert.deepEqual(await refused({}, typed, { ...clone(doc), id: UUID }), [`Your answers were not sent. ${reason}`, ''], 'never beside another document\'s questions');
   doc.can_correct_date = true;
   assert.deepEqual(await refused({ dateError: null }, { dateDraft: '2026-11-02' }), [`Nothing was sent. ${reason}`, ''], 'a date alone is no answer');
+  assert.deepEqual(await refused({}, { ...typed, pending: new Set([`code-addenda:${UUID}`]) }), ['', reason], 'a press on another document draws nothing here');
+});
+
+// Every answer but the session's waits until the test gives it, named by its method and its address after /api/encounters/.
+function heldAnswers() {
+  const asks = global.fetch;
+  const out = new Map();
+  global.fetch = (url, init = {}) => (url === '/api/session' ? asks(url, init)
+    : new Promise(done => { asks(url, init); out.set(`${init.method || 'GET'} ${url.replace('/api/encounters/', '')}`, done); }));
+  return (request, answer) => out.get(request)(response(answer));
+}
+
+test('answers refused behind a press of Code again that was taken are said as a word too: the read after it draws their place away', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
+  const since = Object.assign(dictatedDoc([LATER[0]], [], { number: 2, trigger: 'retry' }, 'encounter-reading.json'), { id: doc.id });
+  const reason = 'There are no questions to answer now.';
+  await withPage({}, async ({ element }) => {
+    const give = heldAnswers();
+    Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 46, docKey: '',
+      viewerKey: app.viewerKey(doc), answers: new Map([[doc.questions[0].id, 'With a cold snare.']]) });
+    click('[data-action]', { action: 'code-addenda' });
+    await settle(() => element('#confirmDialog').open);
+    app.confirmChosen();
+    const sending = app.sendAnswers(fakeElement());
+    give(`POST ${doc.id}/addenda`, { status: 201, body: { round: 2 } });  // the server's own order: the press first
+    await settle(() => element('#toast').textContent);
+    assert.equal(element('#toast').textContent, 'A new coding review has started.');
+    give(`POST ${doc.id}/answers`, { status: 409, body: { error: reason } });
+    await sending;
+    give(`GET ${doc.id}`, { body: since });
+    await settle(() => !app.state.pending.size);
+    assert.equal(app.state.doc.round.number, 2, 'the questions are gone from the page');
+    assert.equal(element('#toast').textContent, `Your answers were not sent. ${reason}`);
+  });
+});
+
+test('the sentence of a refused found answer stands beside the coding review it was refused on, never beside the next one\'s questions', async () => {
+  const doc = r3Doc();
+  const [now, next] = [0, 1].map(more => ({ ...doc, round: { ...doc.round, number: doc.round.number + more } }));
+  // when it comes, the page shows the review it was sent on, or the next one, read meanwhile: then it is a word; what is no
+  // refusal goes with the next draw
+  for (const [shown, status, said] of [[now, 409, ['', R3_HOLD, R3_HOLD]], [next, 409, [`Nothing was sent. ${R3_HOLD}`, '', '']], [now, 503, ['', R3_HOLD, '']]]) {
+    await withPage({ answers: [{ status, body: { error: R3_HOLD } }] }, async ({ element }) => {
+      Object.assign(app.state, { doc: now, route: null, answers: new Map(), picks: new Map([[doc.questions[0].id, 'use']]) });
+      const sending = app.sendAnswers(fakeElement());
+      app.state.doc = shown;
+      await sending;
+      const drawn = one => dom(app.questionsPanel(one, app.uiState())).one('#answersError').text;
+      assert.deepEqual([element('#toast').textContent, element('#answersError').textContent, drawn(now)], said);
+      assert.equal(drawn(next), '');
+    });
+  }
+});
+
+test('a send that is never answered, or answered by a server error, is not said to be not sent: it may have been taken', async () => {
+  const doc = fixture('encounter-awaiting-answer.json');
+  const unknown = 'This action is not available right now. Reload the page to see the latest state.';  // studio/db_unavailable.py CHANGE_UNKNOWN
+  for (const [answer, said] of [[null, 'The server could not be reached. Check the connection and try again.'],
+    [{ status: 503, body: { error: unknown } }, unknown], [{ status: 503, type: 'text/plain' }, app.errorText(503, null)]]) {
+    await withPage({ elements: { answersError: null }, answers: [answer].filter(Boolean) }, async ({ element }) => {
+      if (!answer) global.fetch = async () => { throw new TypeError('Failed to fetch'); };
+      Object.assign(app.state, { doc, route: null, answers: new Map([[doc.questions[0].id, 'With a cold snare.']]) });
+      await app.sendAnswers(fakeElement());
+      assert.equal(element('#toast').textContent, said);
+    });
+  }
+});
+
+test('two documents\' answers are sent side by side, and what becomes of one changes nothing that was picked or said on the other', async () => {
+  const docs = [UUID, ADDED[2]].map(id => Object.assign(r3Doc(), { id }));
+  const bothOut = async then => withPage({}, async ({ element, calls }) => {
+    const give = heldAnswers();
+    const sends = docs.map(doc => {
+      Object.assign(app.state, { doc, route: null, answers: new Map(), picks: new Map([[doc.questions[0].id, 'use']]) });
+      const sending = app.sendAnswers(fakeElement());
+      app.sendAnswers(fakeElement());  // pressed again meanwhile: sent once
+      return sending;
+    });
+    assert.deepEqual(posted(calls).map(({ url }) => url), docs.map(({ id }) => `/api/encounters/${id}/answers`));
+    await then(async (which, answer) => { give(`POST ${docs[which].id}/answers`, answer); await sends[which]; }, element);
+  });
+  await bothOut(async answered => {
+    await answered(0, { status: 201 });
+    assert.equal(app.state.picks.size, 1, 'the one shown, not answered yet');
+    await answered(1, { status: 201 });
+    assert.equal(app.state.picks.size, 0);
+  });
+  await bothOut(async (answered, element) => {
+    await answered(1, { status: 409, body: { error: R3_HOLD } });
+    await answered(0, { status: 409, body: { error: 'These questions are no longer asked.' } });
+    assert.equal(element('#toast').textContent, 'Nothing was sent. These questions are no longer asked.');
+    assert.equal(dom(app.questionsPanel(docs[1], app.uiState())).one('#answersError').text, R3_HOLD);
+  });
 });
 
 test('after a switch-back, the HTML 404 of a release without the act reads as an update; the server\'s own 404 stays not found', async () => {
