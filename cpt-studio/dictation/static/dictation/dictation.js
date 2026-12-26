@@ -119,8 +119,7 @@ const SENDING_TEXT = 'Sending the recording…';
 const PAUSED_TEXT = 'Waiting for the dictation service. It continues when it is back; nothing is lost.';
 // A failed dictation's sentence and whether Try again is offered, by lane A's `failure_kind` (PAGE-7, FAIL-5; SPEC 3.4
 // and 3.6; V1-D-9). Before the words were confirmed: lane W's TRANSCRIPTION_TEXT (dictation/jobs.py, "Lane P shows
-// them"; tests/test_dictation_repair.py holds them equal, but that the page adds when what is unavailable helps); after:
-// the note writer's, the spec's own where it has one.
+// them"; tests/test_dictation_repair.py holds them equal); after: the note writer's, the spec's own where it has one.
 const TRANSCRIPTION_FAILURES = {
   ceiling: ['This dictation reached its spending limit.', false],
   hold: ['Transcription is paused on this installation. Try again later.', true],

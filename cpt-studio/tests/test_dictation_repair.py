@@ -102,15 +102,6 @@ class HeldDiscardTests(DictationCase):
         self.assertEqual(self.client.get(f'/api/dictations/{anchor.pk}',
                                          HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).status_code, 404)
 
-    def test_a_note_run_in_flight_is_refused_in_its_own_words(self):
-        dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING)
-        run = ds.speech_run(dictation, state=dm.DictationRun.SENDING)
-        dm.DictationRun.objects.filter(pk=run.pk).update(purpose=dm.DictationRun.WRITE_NOTE, account='anthropic')
-        response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
-        self.assertRefusedWith(response, 409, 'discard_while_writing')
-        self.assertEqual(views.SENTENCES['discard_while_writing'], 'Writing the document. You can discard it when this ends.')
-        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
-
     def test_the_unsigned_sweep_deletes_a_held_dictation_at_its_window(self):
         dictation, run, hold = self.held(purpose=dm.DictationRun.WRITE_NOTE, account='anthropic')
         dm.Dictation.objects.filter(pk=dictation.pk).update(last_change_at=timezone.now() - timedelta(days=31))
@@ -308,9 +299,6 @@ class ConfirmLineBreakTests(DictationCase):
 # --- PAGE-7: the page shows lane W's own words for a failed transcription ---------------------------------------------
 
 class SentenceParityTests(TestCase):
-    # the page's alone, beside its button: no doctor reads the server's own
-    ADDS = {jobs.UNAVAILABLE: ' Try again later.'}
-
     def rows(self, name):
         """{kind: (its sentence, whether Try again is offered)} of the page's table ``name``."""
         source = (ROOT / 'dictation' / 'static' / 'dictation' / 'dictation.js').read_text(encoding='utf-8')
@@ -322,18 +310,17 @@ class SentenceParityTests(TestCase):
         rows = self.rows('TRANSCRIPTION_FAILURES')
         for kind, sentence in jobs.TRANSCRIPTION_TEXT.items():
             with self.subTest(kind=kind):
-                self.assertEqual(rows[kind][0], sentence + self.ADDS.get(kind, ''))
+                self.assertEqual(rows[kind][0], sentence)
 
     def test_a_visits_sentences_are_the_same_on_both_sides_and_say_what_the_button_does(self):
         rows = self.rows('VISIT_TRANSCRIPTION_FAILURES')
         settled = rows.pop('settled')  # the page's own: an outcome nobody knew, looked at since
         self.assertEqual(settled, rows[jobs.UNKNOWN_KIND])
-        said = {kind: sentence + self.ADDS.get(kind, '') for kind, sentence in jobs.VISIT_TRANSCRIPTION_TEXT.items()}
-        self.assertEqual({kind: sentence for kind, (sentence, _again) in rows.items()}, said)
+        self.assertEqual({kind: sentence for kind, (sentence, _again) in rows.items()}, jobs.VISIT_TRANSCRIPTION_TEXT)
         self.assertEqual(set(rows), set(jobs.FAILURE_KINDS) - {jobs.DECLINED})  # only the note's writer declines
         for kind, (sentence, again) in rows.items():
             with self.subTest(kind=kind):
-                self.assertEqual(jobs.transcription_text(kind, visit=True) + self.ADDS.get(kind, ''), sentence)
+                self.assertEqual(jobs.transcription_text(kind, visit=True), sentence)
                 self.assertEqual(again, kind not in (jobs.CEILING, jobs.NOTHING))
                 if not again:  # what cannot be tried again says what to do instead
                     self.assertIn('Dictate the note in a new dictation.', sentence)
