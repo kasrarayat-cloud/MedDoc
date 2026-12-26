@@ -17,7 +17,7 @@ from unittest import mock
 from django.apps import apps
 from django.conf import settings
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from pypdf import PdfReader
@@ -207,6 +207,23 @@ class StartTests(DictationCase):
             self.assertEqual(self.start(body, 200), started)  # one that is started is answered, whatever is owed
 
 
+class LastSoundTests(SimpleTestCase):
+    def test_the_last_sound_is_as_long_after_the_start_as_the_pieces_tell(self):
+        """However late they came: each its length, the seconds of its break and the seconds after the start when it came."""
+        made = dm.Dictation(created_at=timezone.now())
+        for label, pieces, last in (
+                ('one piece', ((15, '', 15.2),), 15),
+                ('each in time', ((15, '', 15.2), (15, '', 30.1), (4, '', 34.3)), 34),
+                ('the last waited', ((15, '', 15.2), (15, '', 30.1), (4, '', 900)), 34),
+                ('all waited, over two breaks', ((15, '', 900), (15, 'paused:120', 901), (6, 'lost:7', 902)), 163),
+                ('a break told longer than it was', ((15, '', 15.1), (1, 'lost:1', 16.6)), 16.6)):
+            with self.subTest(label):
+                found = visit.last_sound(made, [
+                    {'size': size * visit.BYTES_PER_SECOND, 'gap': gap,
+                     'created_at': made.created_at + timezone.timedelta(seconds=came)} for size, gap, came in pieces])
+                self.assertEqual((found - made.created_at).total_seconds(), last)
+
+
 class ListAndDetailTests(DictationCase):
     def test_a_visits_row_names_its_patient_and_how_much_is_recorded(self):
         running, unnamed = ds.visit(self.membership), ds.visit(self.membership, typed=typed(patient=''))
@@ -269,11 +286,12 @@ class ListAndDetailTests(DictationCase):
         self.assertNotIn('last_sound', self.detail(made)['times'])
         for index in (1, 2):
             self.assertEqual(self.segment(made, index, pcm(10)).status_code, 201)
-        early, late = (timezone.now() - timezone.timedelta(hours=hours) for hours in (2, 1))
-        made.segments.filter(index=1).update(created_at=late)  # the piece that waited longest may come last
-        made.segments.filter(index=2).update(created_at=early)
+        begun = timezone.now() - timezone.timedelta(hours=2)
+        dm.Dictation.objects.filter(pk=made.pk).update(created_at=begun)
+        made.segments.filter(index=2).update(gap='lost:600')  # its sound is of ten minutes after the start, and it came now
         times = self.detail(made)['times']
-        self.assertEqual((times['last_sound'], times['last_sound_ago'] in range(3600, 3660)), (printzone.stamp(late), True))
+        self.assertEqual((times['last_sound'], times['last_sound_ago'] in range(6590, 6660)),
+                         (printzone.stamp(begun + timezone.timedelta(minutes=10)), True))
         self.assertEqual(self.finish(made, 2, 40).status_code, 200)
         self.assertNotIn('last_sound', self.detail(made)['times'])
         alone = ds.dictation(self.membership)

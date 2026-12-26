@@ -67,7 +67,7 @@
       "signed, recording deleted": "'The recording was deleted on <day month year>', the print-zone date of audio_deleted_at",
       "the practice under a legal hold": "'Kept for now: your practice must keep all its records', in place of the first two: nothing is deleted while the hold stands"
     },
-    "last_sound": "in a visit's detail alone, while it is recording and once a piece of it is stored: printzone.stamp of the moment its last piece arrived, so a page that did not record it can say until when there is sound",
+    "last_sound": "in a visit's detail alone, while it is recording and once a piece of it is stored: printzone.stamp of the moment the last sound the server has was recorded (dictation.visit.last_sound: a piece may come long after its sound), so a page that did not record it can say until when there is sound",
     "last_sound_ago": "beside last_sound: how many whole seconds ago that was by the server's clock, what a page that goes on with a visit it did not record names as lost before its first piece (X-Dictation-Gap)",
     "example": "a note signed at 21:30 America/Los_Angeles on 14 Jan 2027 (05:30 UTC on 15 Jan) reads 'Signed 14 Jan 2027, 9:30 PM PST' and 'The recording is deleted on 13 Feb 2027'; the stored value's own UTC date would give 14 Feb"
   },
