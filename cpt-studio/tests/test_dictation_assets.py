@@ -33,7 +33,7 @@ NODE_FILE = ROOT / 'tests' / 'frontend' / 'dictation.test.cjs'
 RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # the tests the node file declared when the page began to record a whole visit (2026-12-26): an emptied or thinned file
 # fails here, whatever node reports
-MIN_DECLARED = 361
+MIN_DECLARED = 395
 NAMED_TESTS = (
     # the recording: nothing said is lost, nothing kept outlives its end
     'every end of the wipe list ends every track and zeroes every buffer',
