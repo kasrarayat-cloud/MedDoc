@@ -1,10 +1,10 @@
 """The note as data: reading an agent's answer, its line ids, and what changes it (dictation.agents).
 
 A note is {'title', 'sections': [{'id': 'T1', 'title', 'as', 'columns', 'rows', 'lines'}]}. A row is {'id': 'N4',
-'cells', 'from', 'by'}, a line {'id': 'N5', 'text', 'from', 'by', 'para'}: `from` names the dictation's lines it was
-written from, and BY_REQUEST where it was written from a change the doctor asked for in words; `by` is 'doctor' for one the
-doctor typed or whose correction they used, else 'agent'; `para` begins a new paragraph. A table's rows print before its
-lines. A section's title may be '' (a letter's): no heading prints. Ids are given here, in print order.
+'cells', 'from', 'by'}, a line {'id': 'N5', 'text', 'from', 'by', 'para'}: `from` names the lines of the dictation, or of a
+visit's talk, it was written from, and BY_REQUEST where it was written from a change the doctor asked for in words; `by` is
+'doctor' for one the doctor typed or whose correction they used, else 'agent'; `para` begins a new paragraph. A table's rows
+print before its lines. A section's title may be '' (a letter's): no heading prints. Ids are given here, in print order.
 
 Checks of shape only: an answer whose shape cannot be read is Unreadable, with the reason, and is asked for once more.
 White space is made single spaces, and nothing else in an agent's words is ever changed. What changes a note is an act
@@ -164,7 +164,7 @@ def own_words(title, text, segments) -> dict:
 
 
 def read_heard(value) -> dict:
-    """What the doctor said of the header's fields, each '' when not said or not in its form."""
+    """What was said of the header's fields, each '' when not said or not in its form."""
     value = value if isinstance(value, dict) else {}
     found = {}
     for name in HEARD:

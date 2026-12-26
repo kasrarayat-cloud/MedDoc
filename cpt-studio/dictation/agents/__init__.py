@@ -1,6 +1,7 @@
 """Dictation's agents (the owner's D1304): agents hear, write and check; code carries, stores and checks shape only.
 
 - instructions.py: what the four agents are told, and what each is given to read.
+- visit_words.py: the same for a visit recorded whole, doctor and patient together.
 - note.py: the note's shape - reading an agent's answer, its line ids, the doctor's edits. No AI library: the web reads it.
 - steps.py: the four sends, one job each (the worker alone imports it).
 
