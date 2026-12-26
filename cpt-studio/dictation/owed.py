@@ -28,8 +28,8 @@ VISIT = (
     'therapy sessions need written consent in Illinois, Colorado, Maine and Rhode Island, and telling voices apart may be '
     'argued to be a voiceprint in Illinois',
     'how long the sound and the written-out conversation of a visit are kept, and whether the conversation may be opened '
-    'after signing, with the list of every place that holds it: today they follow the defaults set under D448, which the '
-    'owner has not decided',
+    'after signing (every place that holds it: ARCHITECTURE.md, "A visit recorded whole"): today they follow the defaults '
+    'set under D448, which the owner has not decided',
     'the copy at the speech company, never deleted there while DICTATION_VENDOR_DELETE is hold, and the thirty days at the '
     'company that writes the note',
     'a Discard while a step of the visit is under way',

@@ -606,6 +606,16 @@ class BetweenPartsTests(VisitSpeechCase):
             self.assertFailed(self.made, self.work(service), jobs.UNAVAILABLE)
         self.assertEqual(self.sent(service), self.sounds)
 
+    def test_switched_off_nothing_more_is_sent_and_on_again_it_goes_on_where_it_was(self):
+        with self.before_part(2, lambda: ds.set_access(self.workspace, False)), mock.patch.object(worker.time, 'sleep'):
+            job = self.work(self.service)
+        self.assertEqual((job.state, job.attempts, self.sent(self.service)), (Job.QUEUED, 0, [self.sounds[0]]))
+        self.assertIsNone(worker.claim_next())
+        ds.set_access(self.workspace, True)
+        self.work(self.service)
+        self.assertEqual(self.sent(self.service), self.sounds)
+        self.assertEqual(len(self.talk(self.made)[0]), 5)
+
     def test_no_slot_free_it_waits_and_goes_on_where_it_was(self):
         take, slots = worker._take_slot, iter(('the first part has one', None))
 

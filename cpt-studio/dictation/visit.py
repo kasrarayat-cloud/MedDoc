@@ -38,6 +38,10 @@ TIPS = ('For one patient, in English, in a room of its own, not by video or tele
         'Lay the phone or microphone between you, no headset. On a phone keep the screen on and this page in front.')
 
 
+IF_ASKED_HELD = ('If they ask: this practice must keep all its records for now, the sound too. The written-out conversation '
+                 'is kept with the note.')
+
+
 def if_asked() -> str:
     return (f'If they ask: the sound is deleted {settings.DICTATION_AUDIO_KEEP_DAYS} days after you sign. The written-out '
             'conversation is kept with the note.')
@@ -46,8 +50,8 @@ def if_asked() -> str:
 def page_data() -> dict:
     """What the page needs to offer a visit (ops/verification/dictation-contract.json, types.visit_page)."""
     return {'open': open_now(), 'seconds': settings.VISIT_MAX_SECONDS, 'pieces': VISIT_PIECES, 'agreed': AGREED,
-            'agreed_text': AGREED_TEXT, 'say_first': SAY_FIRST, 'if_asked': if_asked(), 'say_on': SAY_ON,
-            'tips': list(TIPS)}
+            'agreed_text': AGREED_TEXT, 'say_first': SAY_FIRST, 'if_asked': if_asked(), 'if_asked_held': IF_ASKED_HELD,
+            'say_on': SAY_ON, 'tips': list(TIPS)}
 
 
 # --- what holds for it ----------------------------------------------------------------------------------------------------
@@ -63,7 +67,8 @@ def agreed(dictation) -> bool:
 
 
 def open_now() -> bool:
-    """Whether a visit may be started: with real patients only once nothing is owed for visits (owed.VISIT)."""
+    """Whether a visit may be started, or one begun before recorded on: with real patients only once nothing is owed for
+    visits (owed.VISIT)."""
     return bool(settings.SYNTHETIC_ONLY or not owed.VISIT)
 
 
