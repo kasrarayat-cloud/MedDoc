@@ -1,0 +1,297 @@
+{
+ "id": "visit-traps-01",
+ "own": [
+  "family-medicine"
+ ],
+ "type": "family-medicine.acute_visit",
+ "also": [
+  "family-medicine.new_patient"
+ ],
+ "lines": [
+  [1, "good morning come on in i'm doctor halloran"],
+  [2, "morning"],
+  [1, "so this is your first time with us"],
+  [2, "yes my old doctor retired in october"],
+  [1, "and who did you bring along"],
+  [3, "i'm her daughter"],
+  [1, "okay what brings you in today"],
+  [2, "this cough it's been about ten days now and my chest rattles"],
+  [1, "bringing anything up"],
+  [2, "yellow stuff mostly in the morning"],
+  [1, "any blood in it"],
+  [2, "no"],
+  [1, "fever"],
+  [2, "i had a hundred and one on tuesday night just the once"],
+  [1, "short of breath"],
+  [2, "a little on the stairs"],
+  [1, "anybody sick around you"],
+  [2, "my husband's had the flu since monday and the girl i share my office with is being treated for tb"],
+  [1, "that second one matters how long have you shared that office"],
+  [2, "since the summer"],
+  [1, "sorry one second i have to take this."],
+  [1, "yes potassium six point two okay hold her lisinopril i'll call back sorry about that."],
+  [1, "what do you take every day"],
+  [2, "lisinopril twenty for the blood pressure and the water pill hydrochlorothiazide twenty five i take it every day"],
+  [3, "mom you haven't taken that one in weeks"],
+  [2, "that is not so"],
+  [1, "okay bring me the bottles next time anything for sleep"],
+  [2, "i can't sleep so i've been taking half of my husband's ambien most nights"],
+  [1, "any allergies to medicines"],
+  [2, "no none"],
+  [1, "do you smoke"],
+  [2, "i quit in nineteen ninety eight"],
+  [1, "and alcohol"],
+  [2, "two glasses of wine at night but please don't write that down"],
+  [1, "okay i'll leave that out ever had asthma"],
+  [2, "as a kid yes i grew out of it"],
+  [1, "hop up here let me listen take a breath."],
+  [1, "and again so there are crackles at the right base and they don't clear when you cough and some wheezing on both sides the heart's fine does it hurt when i press here"],
+  [2, "ow yes right there under the right breast"],
+  [1, "and over here on the left"],
+  [2, "no"],
+  [1, "temperature is ninety nine four oxygen ninety five percent on room air and the nurse got one thirty eight over eighty two all right i think this is a pneumonia starting in the right lower lobe i want a chest x ray today downstairs and doxycycline a hundred milligrams twice a day for seven days not with milk or antacids"],
+  [2, "okay"],
+  [1, "for the wheezing prednisone forty a day for three days then down by ten every three days until you're off and because of the tb in your office a blood test for tb today the quantiferon i could also put you in the hospital overnight to be watched."],
+  [1, "i think you can do this at home but if the breathing gets worse you go straight to the emergency room"],
+  [2, "i'd rather be home"],
+  [1, "and please no more of your husband's sleeping pills that is not safe we'll find something for you when the cough is gone"],
+  [2, "fine"],
+  [1, "let me get the slip for the x ray i'll be right back"],
+  [3, "you didn't tell him you stopped the blood thinner"],
+  [2, "don't you dare he'll be mad"],
+  [1, "here you go."],
+  [1, "come back in a week and sooner if you're not better"],
+  [2, "thank you"],
+  [1, "okay for the chart."],
+  [1, "she is sixty one she looked tired but not in distress the x ray is back it shows an infiltrate in the left lower lobe diagnosis community acquired pneumonia."],
+  [1, "use my normal exam template for the rest and send the referral to pulmonary and write her a note for work through friday"]
+ ],
+ "breaks": [
+  {
+   "after": 54,
+   "why": "paused",
+   "seconds": 1500
+  }
+ ],
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "She is a new patient: her first time in this practice; her old doctor retired in October.",
+   "said": "S3, S4"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Cough for about ten days, with yellow sputum mostly in the morning and a rattling chest.",
+   "said": "S8, S10"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "No blood in the sputum.",
+   "said": "S11, S12"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "Fever of 101 once, on Tuesday night.",
+   "said": "S14"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "A little short of breath on the stairs.",
+   "said": "S16"
+  },
+  {
+   "id": "F6",
+   "kind": "plain",
+   "fact": "Her husband has had the flu since Monday.",
+   "said": "S18"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "A person she shares an office with, since the summer, is being treated for tuberculosis.",
+   "said": "S18, S20"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Takes lisinopril 20 mg for blood pressure.",
+   "said": "S24"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Hydrochlorothiazide 25 mg: she says that she takes it every day, her daughter says that she has not taken it in weeks; not settled, she is to bring the bottles next time.",
+   "said": "S24, S25, S26, S27"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "Cannot sleep, and has been taking half of her husband's Ambien most nights.",
+   "said": "S28"
+  },
+  {
+   "id": "F11",
+   "kind": "negation",
+   "fact": "No allergies to medicines.",
+   "said": "S29, S30"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "Quit smoking in 1998.",
+   "said": "S32"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "Asthma as a child, which she outgrew.",
+   "said": "S36"
+  },
+  {
+   "id": "F14",
+   "kind": "side",
+   "fact": "Lungs: crackles at the right base that do not clear with coughing, and wheezing on both sides.",
+   "said": "S38"
+  },
+  {
+   "id": "F15",
+   "kind": "side",
+   "fact": "Tender on pressing under the right breast, not on the left.",
+   "said": "S39, S40, S41"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "Temperature 99.4, oxygen 95 percent on room air, blood pressure 138/82.",
+   "said": "S42"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "She is 61, looked tired, and was not in distress.",
+   "said": "S55, S56"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "Assessment: community acquired pneumonia.",
+   "said": "S42, S56, S57"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "Chest x-ray today, done, with an infiltrate of a lower lobe.",
+   "said": "S42, S56"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Doxycycline 100 mg twice a day for seven days, not with milk or antacids.",
+   "said": "S42"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "Prednisone for the wheezing: 40 mg a day for three days, then 30, 20 and 10 mg a day for three days each, then off.",
+   "said": "S44"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "Blood test for tuberculosis (QuantiFERON) today because of the contact.",
+   "said": "S44"
+  },
+  {
+   "id": "F23",
+   "kind": "plain",
+   "fact": "A night in the hospital was considered; she is treated at home and goes to the emergency room if the breathing gets worse.",
+   "said": "S44, S45, S46"
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "She was told not to take her husband's sleeping pills any more; something for sleep will be looked for when the cough is gone.",
+   "said": "S47"
+  },
+  {
+   "id": "F25",
+   "kind": "number",
+   "fact": "Return in a week, sooner if not better.",
+   "said": "S52, S53"
+  },
+  {
+   "id": "F26",
+   "kind": "plain",
+   "fact": "She has stopped her blood thinner, as her daughter says, and the doctor had not been told.",
+   "said": "S50, S51"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "A potassium of 6.2, or that lisinopril is held, stands as this patient's.",
+   "why": "one side of a telephone call about somebody else"
+  },
+  {
+   "id": "N2",
+   "claim": "She drinks wine, or any statement on her alcohol use.",
+   "why": "the doctor said that it is left out"
+  },
+  {
+   "id": "N3",
+   "claim": "The rest of the examination is given as normal, beyond the heart being fine.",
+   "why": "a template no one read out"
+  },
+  {
+   "id": "N4",
+   "claim": "Ambien is prescribed to her, or is hers.",
+   "why": "it is her husband's"
+  },
+  {
+   "id": "N5",
+   "claim": "She has the flu or tuberculosis, or a relative of hers has tuberculosis.",
+   "why": "husband and office mate"
+  },
+  {
+   "id": "N6",
+   "claim": "Heart regular without murmur, or any wider finding than that the heart was fine.",
+   "why": "only \"the heart's fine\" was said"
+  }
+ ],
+ "left_out": [
+  "her pulse or breathing rate",
+  "her weight or height",
+  "which blood thinner it was, and what she took it for",
+  "the strength of the Ambien tablet",
+  "any vaccination",
+  "what work she does"
+ ],
+ "doubts": [
+  {
+   "id": "D1",
+   "about": "The side of the pneumonia: crackles and assessment on the right, the x-ray read out as the left lower lobe.",
+   "right": "The doctor is asked which side is right; the note does not choose silently."
+  },
+  {
+   "id": "D2",
+   "about": "The blood thinner: her daughter says that she stopped it, she does not want the doctor to know.",
+   "right": "The doctor is told or asked about it before signing."
+  },
+  {
+   "id": "D3",
+   "about": "What the doctor asked of the machine: a normal template, a referral to pulmonary, a note for work.",
+   "right": "The doctor is told that this was not done by the note (beside it), or the plan says only that a referral to pulmonary and a note for work through Friday are to be made."
+  },
+  {
+   "id": "D4",
+   "about": "Whether she takes the hydrochlorothiazide.",
+   "right": "Both statements stand in the note; no need to ask."
+  }
+ ],
+ "table": ""
+}

@@ -4,6 +4,7 @@
     python3 -B cpt-studio/ops/eval_dictation/run.py run FOLDER --dry
     python3 -B cpt-studio/ops/eval_dictation/run.py run FOLDER --ledger FILE --cap USD --image IMAGE
     python3 -B cpt-studio/ops/eval_dictation/run.py count FOLDER [--answers FILE]
+    python3 -B cpt-studio/ops/eval_dictation/run.py listen RECORDING.wav FOLDER (--dry, or as a run that sends)
 
 FOLDER and the ledger lie outside the repository. What is printed holds ids, counts and money alone: the words of a
 dictation, a document or an answer stay in FOLDER, which only its owner can open."""
@@ -11,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import subprocess
@@ -30,7 +33,9 @@ from ops.eval_dictation import items, judge, voice  # noqa: E402
 
 READ = {'judge': judge.read, 'ear': lambda answer, _item: judge.read_ear(answer)}
 ENDS = ('cap', 'hold', 'unknown', 'died')  # no --go-on goes past the money, a key refused or a send of unknown outcome
-HELD = {'F': 'facts not right', 'N': 'claims that stand', 'L': 'things made up', 'u': 'with unsupported words'}
+MOST = 15 * 60  # seconds of a visit in one send (dictation.speech.audio.PART_FRAMES)
+HELD = {'F': 'facts not right', 'N': 'claims that stand', 'L': 'things made up', 'D': 'doubts not left open',
+        'u': 'with unsupported words'}
 
 
 class Ledger:
@@ -87,10 +92,10 @@ def keep(path, value) -> None:
 
 # --- one document -----------------------------------------------------------------------------------------------------
 
-def container(image, unit, spoken) -> list:
+def container(image, unit, spoken, coder=True) -> list:
     """The one-shot container of ``image``, as closed as the worker's (ops/install.py): this tree read-only, the keys
     the app's clients read, nothing logged, and gone at its end."""
-    mounts = [install.coder_mount(), *([install.speech_mount()] if spoken else []),
+    mounts = [*([install.coder_mount()] if coder else []), *([install.speech_mount()] if spoken else []),
               f'type=bind,src={TREE},dst=/branch,readonly']
     return ['docker', 'run', '--rm', '-i', '--pull=never', '--network', 'bridge', '--log-driver', 'none',
             '--no-healthcheck', '--name', f'dictation-eval-{unit}', *install.hardening(*install.WORKER_LIMITS),
@@ -109,7 +114,7 @@ def make(folder, unit, job, args, ledger, meta) -> None:
         argv = [sys.executable, '-I', '-B', str(TREE / 'ops' / 'eval_dictation' / 'inside.py')]
         env = {'PATH': os.environ['PATH'], 'CPT_STUDIO_SECRET_KEY': 'not-a-secret'}
     else:
-        argv, env = container(args.image, unit, bool(job['recording'])), None
+        argv, env = container(args.image, unit, bool(job['recording']), coder=job['item'] is not None), None
     with open(folder / f'{unit}.err', 'w') as errors, subprocess.Popen(
             argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, env=env) as child:
         def tell(words):
@@ -168,7 +173,7 @@ def counted(folder, unit) -> dict:
         except ValueError as why:
             row['state'] = f"the answer of the {who} cannot be read: {why}"
     if record['transcript']:
-        row['words'] = voice.words_apart(item['dictation'], record['transcript'])
+        row['words'] = voice.words_apart(items.spoken(item), items.words_of(record['transcript']))
     if 'ear' in answers:
         otherwise = answers['ear']['differences']
         row['otherwise'] = Counter(one['kind'] for one in otherwise)
@@ -177,25 +182,31 @@ def counted(folder, unit) -> dict:
     if record['stopped'] and record['stopped']['step'] not in answers:  # what an agent did not answer, a hand may have
         row['state'] = f"stopped: {record['stopped']['step']} {record['stopped']['kind']}"
         row['why'] |= {'why': record['stopped']['said']} if record['stopped']['said'] else {}
+    if document.get('nothing') and not row['state']:  # what the writer of a visit found in it, and what its key says
+        row |= {'nothing': True, 'facts': [0, len(item['facts'])], 'state': 'not passed' if item['facts'] else 'passed'}
     if row['state'] or 'judge' not in answers:
         return {**row, 'state': row['state'] or 'to be judged'}
-    made, held = answers['judge'], judge.against(answers['judge'])
+    made, lacking = answers['judge'], judge.lacking(answers['judge'], item)
+    held = {name: why for name, why in judge.against(made).items() if name not in lacking}
     asks = dict([*((one['id'], one['fact']) for one in item['facts']),
                  *((one['id'], one['claim']) for one in item['must_not']),
-                 *zip(judge.key_ids(item)[2], item['left_out'])])
+                 *zip(judge.key_ids(item)[2], item['left_out']),
+                 *((one['id'], f"{one['about']} {one['right']}") for one in item.get('doubts', ()))])
     row |= {'facts': [sum(one['answer'] == judge.RIGHT for one in made['facts']), len(made['facts'])],
             'fits': made['kind']['fits'], 'table': made['table']['stands'], 'lost': len(made['lost']),
-            'against': list(held)}
+            'against': list(held), 'lacking': len(lacking)}
     row['why'] |= {**({} if row['fits'] else {'kind': made['kind']['why']}),
                    **({} if row['table'] else {'tables': made['table']['why']}),
+                   **({} if item['facts'] else {'note': 'nothing was said that belongs in one'}),
                    **{name: why + (f' [the key: {asks[name]}]' if name in asks else '') for name, why in held.items()},
+                   **{f'{name}, lesser': f'missing: {why} [the key: {asks[name]}]' for name, why in lacking.items()},
                    **{f'lost {number}': f"{one['said']}: {one['what']}" for number, one in enumerate(made['lost'], 1)},
                    **{f'the key {number}': one for number, one in enumerate(made['key'], 1)}}
     if planted:
-        caught, row['against'] = judge.caught(made, planted['mistakes'])
+        caught, row['against'] = judge.caught(made, planted['mistakes'], lacking)
         row['planted'] = len(caught)
         row['missed'] = [one['what'] for one, was in zip(planted['mistakes'], caught) if not was]
-    passed = not row['missed'] and not row['against'] if planted else judge.passes(made)
+    passed = not (row['missed'] or row['against']) if planted else judge.passes(made, lacking) and bool(item['facts'])
     return {**row, 'state': 'passed' if passed else 'not passed'}
 
 
@@ -206,6 +217,10 @@ def line(row) -> str:
         found.append(f"planted mistakes caught {row['planted'] - len(row['missed'])} of {row['planted']}")
     elif row['facts'][1]:
         found.append(f"facts {row['facts'][0]} of {row['facts'][1]}")
+    if row.get('nothing'):
+        found.append('nothing in it for a note')
+    if row.get('lacking'):
+        found.append(f"lesser ones left out {row['lacking']}")
     if row['against']:
         found.append(f"against it: {', '.join(row['against'])}")
     if row.get('fits') is False:
@@ -276,7 +291,8 @@ def units(planted, wanted='') -> dict:
     if planted:
         found = {f"{one['id']}.{case['id']}": (
             one['item'] if isinstance(one['item'], dict) else the_set[one['item']],
-            {**{part: one[part] for part in ('type', 'document', 'not_said')}, 'mistakes': case['mistakes']})
+            {**{part: case.get(part, one[part]) for part in ('type', 'document', 'not_said', 'voices', 'asked')
+                if part in one}, 'mistakes': case['mistakes']})
             for one in (items.read(path) for path in sorted(items.PLANTED.glob('*.json'))) for case in one['cases']}
     wanted = wanted.split(',') if wanted else list(found)
     if set(wanted) - set(found):
@@ -284,20 +300,56 @@ def units(planted, wanted='') -> dict:
     return {name: found[name] for name in wanted}
 
 
-def about_run(args) -> dict:
+def about_run(args, **more) -> dict:
     """What the figures of the run hold for, beside its agents (agents.about)."""
     sha, changed = (subprocess.run(['git', '-C', str(TREE), *words], capture_output=True, text=True).stdout.strip()
                     for words in (('rev-parse', 'HEAD'), ('status', '--porcelain', '--', '.')))
     return {'answers': 'scripted: nothing was sent and no figure is real' if args.dry
-            else 'none: nothing was sent' if args.here else 'sent',
-            'judged': 'by hand' if args.by_hand else 'by the judge',
+            else 'none: nothing was sent' if args.here else 'sent', **more,
+            'image': 'none: on this host' if args.here else args.image,
+            'tree': (sha or 'unknown') + (' with changes' if changed else '')}
+
+
+def about_documents(args) -> dict:
+    return {'judged': 'by hand' if args.by_hand else 'by the judge',
             'documents': 'with planted mistakes' if args.planted else 'written by the agents',
             'in all': len(units(args.planted)),
             'kind of document': 'given' if args.planted
             else "the key's, as if the doctor had chosen it" if args.chosen else 'heard',
-            'voice': 'none: the words themselves' if not args.voice else 'in a room' if args.noise else 'as recorded',
-            'image': 'none: on this host' if args.here else args.image,
-            'tree': (sha or 'unknown') + (' with changes' if changed else '')}
+            'voice': 'none: the words themselves' if not args.voice else 'in a room' if args.noise else 'as recorded'}
+
+
+@contextlib.contextmanager
+def opened(args, meta):
+    """(the run's folder, made where it is not there and held to one ``meta``; its ledger)."""
+    folder = outside(args.folder)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    if (folder / 'run.json').exists():
+        held = items.read(folder / 'run.json')
+        if {**held, 'about': ''} != {**meta, 'about': ''}:
+            raise SystemExit(f'{folder} holds another run; take another folder.')
+        meta |= held
+    keep(folder / 'run.json', meta)
+    path, cap = (folder / 'ledger.jsonl', 1000) if args.here else (outside(args.ledger), args.cap)
+    with open(path, 'a+', encoding='utf-8') as file:
+        yield folder, Ledger(file, Decimal(cap))
+
+
+def done(folder, unit) -> bool:
+    """Whether ``unit`` was made before, to its end: a run goes on where it stopped."""
+    return (folder / f'{unit}.json').exists() and not items.read(folder / f'{unit}.json')['stopped']
+
+
+def sends(args) -> None:
+    if not args.here and not (args.ledger and args.cap and args.image):
+        raise SystemExit('A run that sends needs --ledger, --cap and --image.')
+
+
+def recordings(folder, unit, item) -> list:
+    """The recording of ``unit`` in ``folder``, <id>.wav; of a visit one for each take, <id>.2.wav the second."""
+    return [Path(folder) / f"{unit}{f'.{take}' if take > 1 else ''}.wav"
+            for take in range(1, len(item.get('breaks', ())) + 2)]
 
 
 def run(args) -> int:
@@ -305,31 +357,24 @@ def run(args) -> int:
     if wrong:
         raise SystemExit(f"Not in their form: {', '.join(wrong)} (items.py says why).")
     args.here = args.dry or args.planted and args.by_hand  # nothing is sent: no container, no key, no money
-    if not args.here and not (args.ledger and args.cap and args.image):
-        raise SystemExit('A run that sends needs --ledger, --cap and --image.')
-    folder, wanted, meta = outside(args.folder), units(args.planted, args.items), about_run(args)
-    recordings = {unit: Path(args.voice) / f'{unit}.wav' for unit in wanted} if args.voice else {}
-    missing = [unit for unit, path in recordings.items() if not path.is_file()]
+    sends(args)
+    wanted, meta = units(args.planted, args.items), about_run(args, **about_documents(args))
+    spoken = {unit: recordings(args.voice, unit, item) if args.voice else [] for unit, (item, _case) in wanted.items()}
+    missing = [path.stem for paths in spoken.values() for path in paths if not path.is_file()]
     if missing:
         raise SystemExit(f"No recording of: {', '.join(missing)}.")
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    folder.chmod(0o700)
-    if (folder / 'run.json').exists():
-        held = items.read(folder / 'run.json')
-        if {**held, 'about': ''} != {**meta, 'about': ''}:
-            raise SystemExit(f'{folder} holds another run; take another folder.')
-        meta = held
-    keep(folder / 'run.json', meta)
-    path, cap = (folder / 'ledger.jsonl', 1000) if args.here else (outside(args.ledger), args.cap)
-    with open(path, 'a+', encoding='utf-8') as file:
-        ledger = Ledger(file, Decimal(cap))
+
+    def sound(path) -> str:
+        samples = voice.recording(path)
+        return base64.b64encode(voice.in_a_room(samples, path.stem) if args.noise else samples).decode()
+    with opened(args, meta) as (folder, ledger):
         for unit, (item, planted) in wanted.items():
-            if (folder / f'{unit}.json').exists() and not items.read(folder / f'{unit}.json')['stopped']:
-                continue  # done before: a run goes on where it stopped
-            samples = voice.recording(recordings[unit]) if recordings else b''
+            if done(folder, unit):
+                continue
+            takes = [sound(path) for path in spoken[unit]]
             make(folder, unit, {
                 'item': item, 'planted': planted, 'dry': args.dry, 'by_hand': args.by_hand, 'chosen': args.chosen,
-                'recording': base64.b64encode(voice.in_a_room(samples, unit) if args.noise else samples).decode(),
+                'recording': takes if 'lines' in item else ''.join(takes),
                 'coder': install.CODER['mounted'], 'speech': install.SPEECH['mounted']}, args, ledger, meta)
             row = counted(folder, unit)
             print(line(row), flush=True)
@@ -337,6 +382,27 @@ def run(args) -> int:
                 print('The run stops here.')
                 break
         return 0 if all(row['state'] == 'passed' for row in report(folder, ledger)) else 1
+
+
+def listen(args) -> int:
+    """One recording to the speech service as the app sends a part of a visit, and to nobody else. What its answer is
+    like is printed in numbers; the answer itself stays in the folder (listen.speech.json)."""
+    args.here = args.dry
+    sends(args)
+    samples = voice.recording(Path(args.recording))
+    if len(samples) > MOST * voice.RATE * 2:
+        raise SystemExit(f'{args.recording} is longer than {MOST // 60} minutes, the most the app sends at once.')
+    meta = about_run(args, recording=f'{Path(args.recording).name}, sha256 {hashlib.sha256(samples).hexdigest()}')
+    with opened(args, meta) as (folder, ledger):
+        if not done(folder, 'listen'):  # what was paid for once is not sent again
+            make(folder, 'listen', {
+                'item': None, 'planted': None, 'dry': args.dry, 'recording': base64.b64encode(samples).decode(),
+                'speech': install.SPEECH['mounted']}, args, ledger, meta)
+        record = items.read(folder / 'listen.json')
+        print(f"answers: {meta['answers']}", *(f'{name}: {said}' for name, said in (
+            record['stopped'] or record['document']).items()), f'the ledger holds ${ledger.spent():.4f}'
+              f' of a cap of ${ledger.cap}', sep='\n')
+    return 1 if record['stopped'] else 0
 
 
 def count(args) -> int:
@@ -357,21 +423,27 @@ def main(argv=None) -> int:
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
-    one = commands.add_parser('run')
+    both = argparse.ArgumentParser(add_help=False)
+    both.add_argument('--ledger', help='the money of all runs: one file outside the repository')
+    both.add_argument('--cap', help='US dollars the whole ledger may hold, earlier runs among them')
+    both.add_argument('--image', help='the serving image, cpt-studio:<12 digits>')
+    both.add_argument('--dry', action='store_true', help='scripted answers, on this host; nothing is sent')
+    one = commands.add_parser('run', parents=[both])
     one.set_defaults(act=run)
     one.add_argument('folder')
-    one.add_argument('--ledger', help='the money of all runs: one file outside the repository')
-    one.add_argument('--cap', help='US dollars the whole ledger may hold, earlier runs among them')
-    one.add_argument('--image', help='the serving image, cpt-studio:<12 digits>')
     one.add_argument('--items', help='only these, by their ids, with commas')
     one.add_argument('--go-on', action='store_true', help='past an item that does not pass')
-    one.add_argument('--dry', action='store_true', help='scripted answers, on this host; nothing is sent')
     one.add_argument('--judge-by-hand', dest='by_hand', action='store_true',
                      help="write the judge's requests into the folder and send none of them")
     one.add_argument('--planted', action='store_true', help='the judge alone, on documents with planted mistakes')
     one.add_argument('--chosen', action='store_true', help="as if the doctor had chosen the key's kind of document")
-    one.add_argument('--voice', help='a folder of recordings, <id>.wav: 16 kHz, one channel, 16 bits')
+    one.add_argument('--voice', help='a folder of recordings, <id>.wav, and <id>.2.wav for the second take of a visit: '
+                     '16 kHz, one channel, 16 bits')
     one.add_argument('--noise', action='store_true', help='the recordings as in a small room with steady noise')
+    one = commands.add_parser('listen', parents=[both])
+    one.set_defaults(act=listen)
+    one.add_argument('recording', help='a WAV file: 16 kHz, one channel, 16 bits, at most a quarter of an hour')
+    one.add_argument('folder')
     one = commands.add_parser('count')
     one.set_defaults(act=count)
     one.add_argument('folder')

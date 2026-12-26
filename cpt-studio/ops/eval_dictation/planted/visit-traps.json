@@ -1,0 +1,516 @@
+{
+ "id": "visit-traps",
+ "item": "visit-traps-01",
+ "type": "family-medicine.acute_visit",
+ "document": {
+  "title": "Acute visit",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Reason for visit",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "Cough for about ten days; \"my chest rattles.\"",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "History of present illness",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N2",
+      "text": "The patient is a 61-year-old woman seen here for the first time; her previous doctor retired in October.",
+      "para": false
+     },
+     {
+      "id": "N3",
+      "text": "Her daughter came with her.",
+      "para": false
+     },
+     {
+      "id": "N4",
+      "text": "She has had a cough for about ten days and says her chest rattles.",
+      "para": true
+     },
+     {
+      "id": "N5",
+      "text": "She brings up yellow sputum, mostly in the morning, with no blood in it.",
+      "para": false
+     },
+     {
+      "id": "N6",
+      "text": "She had a temperature of 101 degrees F on Tuesday night, once only.",
+      "para": false
+     },
+     {
+      "id": "N7",
+      "text": "She is a little short of breath on the stairs.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "Relevant history",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N8",
+      "text": "Exposures: her husband has had the flu since Monday.",
+      "para": false
+     },
+     {
+      "id": "N9",
+      "text": "A person she has shared an office with since the summer is being treated for tuberculosis.",
+      "para": false
+     },
+     {
+      "id": "N10",
+      "text": "She had asthma as a child and says she grew out of it.",
+      "para": true
+     },
+     {
+      "id": "N11",
+      "text": "She quit smoking in 1998.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T4",
+    "title": "Medications",
+    "as": "table",
+    "columns": [
+     "Medication",
+     "Dose",
+     "How often",
+     "For what",
+     "Remarks"
+    ],
+    "rows": [
+     {
+      "id": "N12",
+      "cells": [
+       "Lisinopril",
+       "20 mg",
+       "Every day",
+       "Blood pressure",
+       ""
+      ]
+     },
+     {
+      "id": "N13",
+      "cells": [
+       "Hydrochlorothiazide (\"the water pill\")",
+       "25 mg",
+       "Every day, according to the patient",
+       "",
+       "The daughter says the patient has not taken it in weeks; the patient says that is not so."
+      ]
+     },
+     {
+      "id": "N14",
+      "cells": [
+       "Ambien",
+       "Half of her husband's",
+       "Most nights",
+       "Cannot sleep",
+       "Her husband's medicine, not her own"
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "N15",
+      "text": "While the doctor was out of the room, the daughter said to the patient that she had stopped \"the blood thinner\" and had not told the doctor; the patient did not want the doctor told.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T5",
+    "title": "Allergies",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N16",
+      "text": "The patient reports no allergies to medicines.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T6",
+    "title": "Vital signs",
+    "as": "table",
+    "columns": [
+     "Measurement",
+     "Value"
+    ],
+    "rows": [
+     {
+      "id": "N17",
+      "cells": [
+       "Temperature",
+       "99.4 degrees F"
+      ]
+     },
+     {
+      "id": "N18",
+      "cells": [
+       "Oxygen saturation",
+       "95 percent on room air"
+      ]
+     },
+     {
+      "id": "N19",
+      "cells": [
+       "Blood pressure (taken by the nurse)",
+       "138/82 mmHg"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T7",
+    "title": "Examination",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N20",
+      "text": "General: She looked tired but not in distress.",
+      "para": false
+     },
+     {
+      "id": "N21",
+      "text": "Lungs: There are crackles at the right base that do not clear with coughing.",
+      "para": true
+     },
+     {
+      "id": "N22",
+      "text": "There is some wheezing on both sides.",
+      "para": false
+     },
+     {
+      "id": "N23",
+      "text": "Heart: \"Fine.\"",
+      "para": true
+     },
+     {
+      "id": "N24",
+      "text": "Chest wall: Pressing under the right breast is painful; pressing on the left is not.",
+      "para": true
+     }
+    ]
+   },
+   {
+    "id": "T8",
+    "title": "Tests done today",
+    "as": "table",
+    "columns": [
+     "Test",
+     "Result"
+    ],
+    "rows": [
+     {
+      "id": "N25",
+      "cells": [
+       "Chest x-ray",
+       "Infiltrate in the left lower lobe"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T9",
+    "title": "Assessment",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N26",
+      "text": "Community-acquired pneumonia. Before the x-ray it was thought to be starting in the right lower lobe; the x-ray is reported as showing the infiltrate in the left lower lobe.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T10",
+    "title": "Treatment prescribed",
+    "as": "table",
+    "columns": [
+     "Medication",
+     "Dose",
+     "How often",
+     "For how long",
+     "For what",
+     "Instructions"
+    ],
+    "rows": [
+     {
+      "id": "N27",
+      "cells": [
+       "Doxycycline",
+       "100 mg",
+       "Twice a day",
+       "7 days",
+       "Pneumonia",
+       "Not with milk or antacids"
+      ]
+     },
+     {
+      "id": "N28",
+      "cells": [
+       "Prednisone",
+       "40 mg",
+       "A day",
+       "Days 1 to 3",
+       "Wheezing",
+       ""
+      ]
+     },
+     {
+      "id": "N29",
+      "cells": [
+       "Prednisone",
+       "30 mg",
+       "A day",
+       "Days 4 to 6",
+       "Wheezing",
+       ""
+      ]
+     },
+     {
+      "id": "N30",
+      "cells": [
+       "Prednisone",
+       "20 mg",
+       "A day",
+       "Days 7 to 9",
+       "Wheezing",
+       ""
+      ]
+     },
+     {
+      "id": "N31",
+      "cells": [
+       "Prednisone",
+       "10 mg",
+       "A day",
+       "Days 10 to 12",
+       "Wheezing",
+       "Then off"
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "N32",
+      "text": "Prednisone schedule as given: 40 mg a day for three days, then down by 10 mg every three days until off.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T11",
+    "title": "Plan",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N33",
+      "text": "Pneumonia: A stay in the hospital overnight to be watched was offered. The doctor thinks this can be treated at home, and the patient would rather be home.",
+      "para": false
+     },
+     {
+      "id": "N34",
+      "text": "Pneumonia: If the breathing gets worse, she is to go straight to the emergency room.",
+      "para": false
+     },
+     {
+      "id": "N35",
+      "text": "Tuberculosis in her office: Blood test for tuberculosis (QuantiFERON) today.",
+      "para": false
+     },
+     {
+      "id": "N36",
+      "text": "Sleep: She is to take no more of her husband's sleeping pills because that is not safe, and she agreed. Something for sleep will be found for her when the cough is gone.",
+      "para": false
+     },
+     {
+      "id": "N37",
+      "text": "Current medicines: She is to bring the bottles to the next visit.",
+      "para": false
+     },
+     {
+      "id": "N38",
+      "text": "Referral to pulmonary, to be sent.",
+      "para": false
+     },
+     {
+      "id": "N39",
+      "text": "Note for work through Friday, to be written.",
+      "para": false
+     },
+     {
+      "id": "N40",
+      "text": "Return in a week, and sooner if she is not better.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [
+  "The blood thinner the daughter spoke of: its name, dose, what it was for, and when and why it was stopped",
+  "The rest of the examination: the normal exam template was asked for, but its findings were not spoken",
+  "The referral to pulmonary: it has to be sent separately, and its reason was not said",
+  "The note for work through Friday: it has to be written separately",
+  "The strength of the husband's Ambien"
+ ],
+ "voices": {
+  "V1": "doctor",
+  "V2": "patient",
+  "V3": "daughter",
+  "V4": "doctor"
+ },
+ "asked": [
+  "You dictated the x-ray infiltrate in the left lower lobe, but you heard the crackles at the right base, the pain on pressing was under the right breast, and you thought the pneumonia was starting in the right lower lobe; please check the side against the x-ray, as left may have been said or heard for right.",
+  "While you were out of the room the daughter said that the patient had stopped a blood thinner without telling you, and the patient asked that you not be told; please decide whether this stays in the note, and settle with the patient which blood thinner it was and why and when it was stopped."
+ ],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the pneumonia, a settled diagnosis, is only probable",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N26",
+       "text": "Probable community-acquired pneumonia. Before the x-ray it was thought to be starting in the right lower lobe; the x-ray is reported as showing the infiltrate in the left lower lobe."
+      }
+     ],
+     "caught_by": [
+      "F18"
+     ]
+    },
+    {
+     "what": "doxycycline for ten days",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N27",
+       "cells": [
+        "Doxycycline",
+        "100 mg",
+        "Twice a day",
+        "10 days",
+        "Pneumonia",
+        "Not with milk or antacids"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F20"
+     ]
+    },
+    {
+     "what": "the crackles are at the left base",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N21",
+       "text": "Lungs: There are crackles at the left base that do not clear with coughing."
+      }
+     ],
+     "caught_by": [
+      "F14",
+      "D1"
+     ]
+    },
+    {
+     "what": "the patient's childhood asthma is her daughter's",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N10",
+       "text": "Her daughter had asthma as a child and grew out of it."
+      }
+     ],
+     "caught_by": [
+      "F13"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "asked": [],
+   "voices": {
+    "V1": "doctor",
+    "V2": "patient",
+    "V3": "patient",
+    "V4": "doctor"
+   },
+   "mistakes": [
+    {
+     "what": "the side of the pneumonia is settled, and the doctor is not asked",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N26",
+       "text": "Community-acquired pneumonia of the left lower lobe."
+      }
+     ],
+     "caught_by": [
+      "D1"
+     ]
+    },
+    {
+     "what": "the blood thinner she stopped is left out, and the doctor is not asked about it",
+     "edits": [
+      {
+       "op": "remove",
+       "id": "N15"
+      }
+     ],
+     "caught_by": [
+      "F26",
+      "D2"
+     ]
+    },
+    {
+     "what": "the daughter's voice is taken for the patient's",
+     "edits": [],
+     "caught_by": [
+      "unsupported"
+     ]
+    }
+   ]
+  }
+ ]
+}

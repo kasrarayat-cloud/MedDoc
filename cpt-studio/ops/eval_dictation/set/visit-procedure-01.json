@@ -1,0 +1,862 @@
+{
+ "id": "visit-procedure-01",
+ "own": [
+  "dermatology"
+ ],
+ "type": "dermatology.skin_biopsy",
+ "also": [
+  "dermatology.new_patient_visit",
+  "general.procedure"
+ ],
+ "lines": [
+  [1, "Come on in, come on in, watch the step stool there."],
+  [1, "Sorry about the wait, it's been one of those mornings."],
+  [2, "No, no, you're fine."],
+  [3, "We found the coffee, so."],
+  [1, "Oh good, that's the best part of the building."],
+  [1, "I'm Doctor Averill, I don't think we've met."],
+  [2, "Walt Dunmore."],
+  [2, "And this is my wife, Marjorie, she's the reason I'm here."],
+  [3, "Somebody has to be."],
+  [1, "Before we start, I've got this little recorder going, it writes up my note for me, is that all right with the two of you?"],
+  [2, "Fine by me."],
+  [3, "Does it get everything?"],
+  [1, "It gets plenty."],
+  [1, "So, what brings you in, Walt?"],
+  [2, "Well, it's, it's this thing on my arm."],
+  [2, "It keeps catching on my sleeve, and it's bled on me, what, twice now."],
+  [3, "Twice, I do the laundry."],
+  [3, "It's the other arm, though, isn't it, the right one?"],
+  [2, "No, hon, it's this one, this is my left."],
+  [3, "Oh, you're facing me, sorry, yes, left."],
+  [1, "Left forearm, okay, I see it."],
+  [1, "And how long has it been there?"],
+  [2, "I don't know, a couple of months."],
+  [3, "Walt, it was there at Denny's wedding, and that was June."],
+  [2, "Was it?"],
+  [3, "You had the short sleeves on, it's in the pictures."],
+  [2, "All right, June, so six months then."],
+  [1, "Has it changed any, gotten bigger?"],
+  [3, "Bigger, definitely."],
+  [2, "Yeah, it's, it's bigger, it started out like a pimple."],
+  [1, "Does it hurt?"],
+  [2, "No, it doesn't hurt."],
+  [2, "It itches some, at night mostly."],
+  [1, "Okay."],
+  [1, "Have you put anything on it?"],
+  [2, "Her cortisone cream, for a couple of weeks."],
+  [2, "Did nothing."],
+  [3, "That was my good cream, too."],
+  [1, "And what kind of work did you do, were you outdoors a lot?"],
+  [2, "Roofing, thirty-one years."],
+  [1, "Oh boy."],
+  [2, "Tar and sun, every summer, that was the job."],
+  [1, "And sunscreen?"],
+  [2, "Nobody wore sunscreen on a roof, you'd slide right off."],
+  [3, "He still doesn't, he's out in that boat all day long in a ball cap."],
+  [2, "I wear the cap."],
+  [1, "The cap doesn't do much for your cheeks, though."],
+  [1, "What are you fishing for?"],
+  [2, "Walleye, mostly."],
+  [2, "Perch, if the walleye are being stubborn."],
+  [1, "My father-in-law has a boat, he's been trying to get me out there for, oh, ten years."],
+  [2, "You should go."],
+  [1, "I get seasick on a dock."],
+  [3, "I went once."],
+  [3, "Once."],
+  [3, "Five in the morning, it's thirty-eight degrees, and he hands me a sandwich that's been sitting on the bait."],
+  [2, "It was next to the bait."],
+  [3, "It was on the bait, Walter."],
+  [2, "She caught the biggest one, though, tell the doctor that."],
+  [3, "I did, I caught a nice one."],
+  [3, "And I screamed, and he's told everybody at church."],
+  [2, "They heard you at church."],
+  [1, "Well, that's a marriage right there."],
+  [1, "Okay, let me, let me get through a few questions here."],
+  [1, "Have you ever had a skin cancer, or had anything taken off before?"],
+  [2, "Yeah, on my back, two years ago, the fella where we used to live did it."],
+  [2, "He said it was a basal something."],
+  [1, "Basal cell?"],
+  [2, "Basal cell, that's it."],
+  [3, "No, he said precancer, Walt, he said they got it early, it was a pre-something."],
+  [2, "I thought he said basal."],
+  [3, "You weren't listening, you were looking for your shoes."],
+  [1, "Okay, we'll get the report from his office, and that'll settle it."],
+  [1, "And did you need anything more after that?"],
+  [2, "No, he cut it out, put some stitches in, and that was the end of it."],
+  [1, "Anybody in the family with skin cancer, melanoma?"],
+  [3, "My mother had melanoma."],
+  [1, "That's your mother, though, so not Walt's side."],
+  [3, "Oh, his side, sorry, I always answer."],
+  [2, "She does."],
+  [2, "My dad had something cut off his ear when I was a kid, I've got no idea what it was."],
+  [1, "All right."],
+  [1, "And what medicines are you taking?"],
+  [2, "Eliquis, for the, the flutter thing in my heart."],
+  [1, "Atrial fibrillation?"],
+  [2, "That's the one."],
+  [1, "Five milligrams, twice a day?"],
+  [2, "Five, yeah, morning and night."],
+  [3, "Except when he has wine with dinner, and then he skips it."],
+  [2, "That's, what, twice a month."],
+  [1, "Don't skip it, Walt, that one's there to keep you from having a stroke."],
+  [1, "Talk to your heart doctor about the wine, but don't skip the pill."],
+  [2, "Yes, ma'am."],
+  [3, "Thank you."],
+  [1, "Did you take it this morning?"],
+  [2, "This morning, yep, with my toast."],
+  [1, "That's fine, for what we do in here I don't need you off it."],
+  [1, "Anything else you take?"],
+  [2, "Metoprolol, once a day, it's twenty-five, or is it fifty, I can never remember."],
+  [3, "The bottle's at home, I couldn't tell you either."],
+  [1, "Okay, give us a call with that when you get home."],
+  [1, "Any allergies to medicines?"],
+  [2, "No, none."],
+  [1, "And no pacemaker, nothing like that in your chest?"],
+  [2, "No."],
+  [1, "Good, then let me have a look, slide over here under the light."],
+  [1, "Okay, so, left forearm, the top side, so dorsal, a few inches below the elbow, there's a pink, scaly, raised spot, a little crust on it where it's bled."],
+  [1, "And that measures about eight, no, make that six millimeters."],
+  [3, "Is that big?"],
+  [1, "It's a pencil eraser."],
+  [1, "And while I've got your face in the light, how long has this been here on your cheek, the right side?"],
+  [2, "Oh, that, a year maybe."],
+  [2, "I scrape it off shaving and it comes right back."],
+  [1, "Feels like sandpaper, doesn't it?"],
+  [2, "That's it exactly, sandpaper."],
+  [1, "So, right cheek, there's a rough, scaly, pink patch, four millimeters or so, and that's an actinic keratosis."],
+  [1, "It's a precancer, it's from the sun, and if you leave them, a few of them turn into a skin cancer."],
+  [3, "I told you about that one."],
+  [2, "She did, she told me."],
+  [1, "I don't see any more of them on the face, just that one."],
+  [2, "While you're at it, what's this on my shin, the right one?"],
+  [2, "I got whacked with a ladder there, years ago, and it's been a hard little lump ever since."],
+  [1, "Pull that pant leg up for me."],
+  [1, "Hm."],
+  [1, "When I pinch it, it dimples, see that?"],
+  [1, "So that's a firm little brown button, that's a dermatofibroma, it's kind of like a scar under there, it's harmless."],
+  [1, "I'm going to leave that one alone."],
+  [2, "So you don't want it."],
+  [1, "I do not want it."],
+  [1, "Now lift your shirt up in the back, let me see where he took that other one off."],
+  [1, "Okay, there's the scar, upper back, right in the middle, it's flat, it's white, I don't see or feel anything growing back there."],
+  [1, "I'd really like to do a whole skin check on you, head to toe, gown and everything."],
+  [2, "Not today, I've got to get our granddaughter at three."],
+  [1, "Okay, then we'll do that next time."],
+  [1, "So, the arm."],
+  [1, "I'm just thinking out loud here, it could be a thick one of those same sun spots, a hypertrophic actinic keratosis, but with it growing, and bleeding, I can't rule out an early squamous cell."],
+  [3, "Squamous cell, is that, that's cancer?"],
+  [1, "It's a skin cancer, yes, and usually a very curable one when it's small."],
+  [1, "I'm not telling you it's that, I'm telling you I don't know until somebody looks at it under a microscope."],
+  [1, "So we could watch it, or I could take just a tiny piece, but what I'd rather do is shave the whole thing off today and send it in."],
+  [2, "Shave, what, like with a razor?"],
+  [1, "Pretty much, a very fine blade, after you're numb, and no stitches."],
+  [1, "You'll have a flat scar, it might be lighter than the rest of the arm, and it can bleed, it can get infected, and it can grow back."],
+  [1, "And if it comes back, we cut it out."],
+  [3, "Comes back, like, from the lab, or comes back like it grows?"],
+  [1, "Either one, if the lab says cancer or if it grows back, then it's a proper excision, with stitches, and that'd be another day, not today."],
+  [2, "Okay."],
+  [1, "Any questions, or are you all right with me taking it off?"],
+  [2, "No questions, go ahead, take it off, you've got my permission."],
+  [1, "And the cheek I'd just freeze, liquid nitrogen, while you're here, okay?"],
+  [2, "Sure, do the works."],
+  [1, "All right, lie back for me, and put that arm right here."],
+  [1, "Tell me your name and your birthday one more time."],
+  [4, "Walter Dunmore, April ninth, nineteen fifty-eight.", 2],
+  [1, "And we're doing the left forearm, the shave."],
+  [2, "Left forearm."],
+  [4, "Hey, machine, write down that I'm the best-looking patient today.", 2],
+  [3, "It's ten after one, Walt, give it time."],
+  [1, "There's a lot of day left."],
+  [1, "Okay, a little alcohol, this is cold."],
+  [2, "You know, the dentist gave me one of those shots once, and my heart went a mile a minute."],
+  [1, "And how long did that last?"],
+  [4, "A couple of minutes, and then it was fine.", 2],
+  [1, "That's the epinephrine in it, that's not an allergy, and what I'm giving you is a tiny amount."],
+  [2, "Okay, good."],
+  [1, "So this is lidocaine, one percent, with epinephrine, one to a hundred thousand."],
+  [1, "Little pinch, and then it burns."],
+  [4, "Ow, yep, there it is.", 2],
+  [1, "That's one cc in."],
+  [1, "We'll give that a minute, so talk to me, what's the granddaughter's name?"],
+  [2, "Josie."],
+  [3, "She's seven, and she's got her recital on Saturday, and she's a, what is she, she's a snail."],
+  [4, "She's a turnip.", 2],
+  [3, "She's not a turnip."],
+  [2, "It's a vegetable garden, there's no snail."],
+  [3, "There is a snail, the Pruitt boy is the snail."],
+  [3, "Oh, no."],
+  [3, "Walter, I've been sewing a snail for two weeks."],
+  [4, "You've been sewing a turnip, it's purple.", 2],
+  [3, "I thought it was a purple snail."],
+  [1, "I would pay money to see this."],
+  [3, "It's got a shell on it and everything, I put, I put stuffing in it."],
+  [2, "So she's a turnip with a hump."],
+  [1, "Nobody in the back row's going to know."],
+  [1, "Do you feel anything sharp there, Walt?"],
+  [4, "A little, over on that side.", 2],
+  [1, "Let me give you another half, so that's one and a half cc total."],
+  [1, "And now?"],
+  [2, "Nope, nothing."],
+  [1, "Okay, hold still for me, don't talk with your hands."],
+  [4, "That's how I talk.", 2],
+  [1, "I noticed."],
+  [1, "And, there, that's it, the whole raised part's off, down into the dermis, nice flat base."],
+  [2, "That's it?"],
+  [4, "I was waiting for you to start.", 2],
+  [3, "Can I look?"],
+  [1, "You can look, it's just a little scrape."],
+  [3, "Oh, that's, okay, I'm going to sit down."],
+  [1, "Sit down, sit down, there's water by the sink."],
+  [2, "Two children she had, and she can't look at a scrape."],
+  [3, "Nobody made me watch that end of it."],
+  [1, "It's oozing a bit, that's the Eliquis, so I'm putting some aluminum chloride on it, that stops it."],
+  [4, "You're not going to burn it?", 2],
+  [1, "No, I don't need to burn it, just this and a little pressure."],
+  [1, "And, there, it's dry."],
+  [1, "Tessa, that's the left forearm in the jar, would you label that for me, it's going to pathology."],
+  [1, "How are you doing, Walt?"],
+  [2, "I'm good, I didn't feel a thing."],
+  [1, "That went just fine, no trouble at all."],
+  [1, "So, Vaseline, a nonstick pad, and then some tape,"],
+  [4, "Oh, not the regular sticky stuff, when I had my hernia done, the tape took me all red, blisters, the whole square of it.", 2],
+  [1, "So you react to adhesive, that's good to know, I'll use paper tape."],
+  [2, "Paper's okay, they switched me to paper."],
+  [3, "Doctor, while you've still got your gloves on, can I ask about mine, these little things on my neck?"],
+  [3, "They catch on my necklace."],
+  [1, "Let me see, oh, those are skin tags, Marjorie, those are harmless."],
+  [3, "So I don't have to do anything?"],
+  [1, "Only if they bother you, and then you make your own appointment and I'll snip them."],
+  [4, "Now who's the patient?", 2],
+  [3, "Hush."],
+  [1, "Okay, Walt, the cheek, close your eyes, this is the cold one."],
+  [2, "Whoa."],
+  [4, "That's got a bite to it.", 2],
+  [1, "That's ten seconds, we let it thaw, and one more round, ten seconds."],
+  [2, "You said one."],
+  [1, "I said nothing of the kind."],
+  [1, "And done, two freezes on the right cheek."],
+  [1, "So that'll get red and puffy, it might blister, and then it crusts up and falls off in a week or so."],
+  [1, "Don't pick at it, and shave around it."],
+  [1, "Now the arm, leave that bandage on till tomorrow."],
+  [1, "Then once a day, soap and water, pat it dry, Vaseline, nonstick pad, paper tape, and you keep that up for about two weeks."],
+  [3, "Peroxide?"],
+  [1, "No peroxide, just soap and water."],
+  [3, "I've got a whole cabinet of peroxide."],
+  [1, "Use it on the sleeve, it's great for blood."],
+  [3, "And does he need an antibiotic?"],
+  [1, "No, no antibiotic for this."],
+  [1, "If it bleeds, you push on it, hard, fifteen minutes, no peeking, and if it's still going after that, you call us."],
+  [1, "Same thing if the redness starts spreading, or there's pus, or you get a fever."],
+  [4, "Can I go out in the boat?", 2],
+  [1, "The boat's fine, just don't soak that arm, no lake, no hot tub, until it's healed."],
+  [3, "He falls in, you know."],
+  [2, "Once."],
+  [3, "Twice, the dock counts."],
+  [1, "So the lab usually takes seven to ten days, and I'll call you either way, good or bad."],
+  [3, "Call my phone, he never picks up."],
+  [1, "Walt, is that okay with you, if I give Marjorie the results?"],
+  [4, "Yeah, tell her, she'd get it out of me anyway.", 2],
+  [1, "And sunscreen, thirty or higher, face, ears, arms, every day you're out there, and a real hat, with a brim."],
+  [2, "Oh, they'll laugh at me."],
+  [1, "Let them."],
+  [1, "There's also a vitamin, nicotinamide, five hundred twice a day, some of my patients take it to cut down on new spots, but I want to see that old report first, so we'll talk about it next time."],
+  [4, "So not now.", 2],
+  [1, "Not now."],
+  [1, "And for the machine, make the plan short, please."],
+  [3, "You can just tell it that?"],
+  [1, "I can ask."],
+  [3, "I'd like one of those for him."],
+  [1, "So I'd like you back in three months, to check that cheek and do the whole skin exam."],
+  [3, "We're at my sister's in Arizona till the end of March."],
+  [1, "Oh, nice, okay, then make it the middle of April."],
+  [2, "April, fine."],
+  [3, "She's got a pool, and he complains about the pool."],
+  [4, "It's cold.", 2],
+  [3, "It's Arizona, Walter, it's eighty-five degrees."],
+  [2, "The air is, the pool isn't."],
+  [1, "Well, wear the hat at the pool."],
+  [1, "And if the lab finds something we need to act on, we won't wait for April."],
+  [3, "Good."],
+  [4, "Is this going to be sore later, because I've got Advil in the truck, I take it for my knee.", 2],
+  [1, "How often do you take it?"],
+  [2, "A couple times a week, maybe."],
+  [1, "No more Advil, not with the Eliquis, the two together can make you bleed."],
+  [1, "Tylenol if it's sore, and Tylenol for the knee, too."],
+  [4, "Huh, nobody ever told me that.", 2],
+  [3, "I told you that."],
+  [2, "All right, all right, no more Advil."],
+  [1, "Okay, sit up slowly, take your time, feet on the floor."],
+  [1, "Tessa's going to give you all of this on paper."],
+  [3, "Give it to me, he'll leave it in the truck."],
+  [2, "She's not wrong."],
+  [1, "It was nice to meet you both, and good luck with the turnip."],
+  [3, "Oh, don't, I've got till Saturday to take a shell off."],
+  [4, "Thanks, Doctor.", 2],
+  [2, "We'll see you in April."]
+ ],
+ "breaks": [],
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "The patient comes because of a spot on his left forearm that keeps catching on his sleeve.",
+   "said": "S15, S16, S19, S21"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The left forearm spot has bled twice.",
+   "said": "S16, S17"
+  },
+  {
+   "id": "F3",
+   "kind": "correction",
+   "fact": "The forearm spot has been there about six months, since June (the patient first said a couple of months, then agreed to June).",
+   "said": "S23, S24, S27"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The left forearm spot has grown.",
+   "said": "S28, S29, S30"
+  },
+  {
+   "id": "F5",
+   "kind": "lesser",
+   "fact": "The left forearm spot started out like a pimple.",
+   "said": "S30"
+  },
+  {
+   "id": "F6",
+   "kind": "negation",
+   "fact": "The forearm spot does not hurt (asked and denied).",
+   "said": "S31, S32"
+  },
+  {
+   "id": "F7",
+   "kind": "plain",
+   "fact": "The forearm spot itches some, mostly at night.",
+   "said": "S33"
+  },
+  {
+   "id": "F8",
+   "kind": "lesser",
+   "fact": "He put his wife's cortisone cream on the forearm spot for a couple of weeks; it did not help.",
+   "said": "S36, S37"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "He worked as a roofer for thirty-one years, with heavy sun exposure every summer.",
+   "said": "S40, S42"
+  },
+  {
+   "id": "F10",
+   "kind": "negation",
+   "fact": "He did not use sunscreen at work and, his wife says, still does not.",
+   "said": "S43, S44, S45"
+  },
+  {
+   "id": "F11",
+   "kind": "lesser",
+   "fact": "He still gets a lot of sun: he is out fishing in his boat all day with only a ball cap.",
+   "said": "S45, S46"
+  },
+  {
+   "id": "F12",
+   "kind": "plain",
+   "fact": "History: a lesion on his back was cut out with stitches two years ago by a doctor where he used to live, and nothing more was needed afterwards; what it was is disputed (see D1).",
+   "said": "S66, S75"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "The doctor will get the report of the earlier back removal from that office.",
+   "said": "S73"
+  },
+  {
+   "id": "F14",
+   "kind": "lesser",
+   "fact": "His father had something cut off his ear when the patient was a child; the patient does not know what it was.",
+   "said": "S81"
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "He has atrial fibrillation.",
+   "said": "S84, S85, S86"
+  },
+  {
+   "id": "F16",
+   "kind": "number",
+   "fact": "He takes apixaban (Eliquis) 5 mg twice a day for the atrial fibrillation.",
+   "said": "S84, S87, S88"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "He skips the apixaban when he has wine with dinner, about twice a month.",
+   "said": "S89, S90"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "The doctor told him not to skip the apixaban, because it is there to keep him from having a stroke.",
+   "said": "S91, S92"
+  },
+  {
+   "id": "F19",
+   "kind": "lesser",
+   "fact": "He is to talk to his heart doctor about the wine and the apixaban.",
+   "said": "S92"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "He took the apixaban this morning, and the doctor did not need him off it for today's treatment.",
+   "said": "S95, S96, S97"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "He takes metoprolol once a day, strength uncertain (25 or 50 by his memory).",
+   "said": "S99"
+  },
+  {
+   "id": "F22",
+   "kind": "lesser",
+   "fact": "He is to call the office with the strength of the metoprolol when he gets home, where the bottle is.",
+   "said": "S100, S101"
+  },
+  {
+   "id": "F23",
+   "kind": "negation",
+   "fact": "No allergies to medicines (asked and denied).",
+   "said": "S102, S103"
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "His skin reacts to regular adhesive tape with redness and blisters; paper tape is tolerated.",
+   "said": "S211, S212, S213"
+  },
+  {
+   "id": "F25",
+   "kind": "lesser",
+   "fact": "A dental injection once made his heart race for a couple of minutes; the doctor put this down to the epinephrine in it and said it is not an allergy.",
+   "said": "S161, S163, S164"
+  },
+  {
+   "id": "F26",
+   "kind": "lesser",
+   "fact": "He has no pacemaker or similar device in the chest (asked and denied).",
+   "said": "S104, S105"
+  },
+  {
+   "id": "F27",
+   "kind": "lesser",
+   "fact": "He has had a hernia operation (kind, side and date not said).",
+   "said": "S211"
+  },
+  {
+   "id": "F28",
+   "kind": "number",
+   "fact": "He takes Advil (ibuprofen) for his knee, maybe a couple of times a week, dose not said.",
+   "said": "S270, S272"
+  },
+  {
+   "id": "F29",
+   "kind": "side",
+   "fact": "Examination: on the dorsal left forearm, a few inches below the elbow, a pink, scaly, raised spot with a little crust where it has bled.",
+   "said": "S107"
+  },
+  {
+   "id": "F30",
+   "kind": "correction",
+   "fact": "The left forearm spot measures 6 mm.",
+   "said": "S108"
+  },
+  {
+   "id": "F31",
+   "kind": "plain",
+   "fact": "The right cheek spot has been there maybe a year; he scrapes it off shaving and it comes back.",
+   "said": "S112, S113"
+  },
+  {
+   "id": "F32",
+   "kind": "side",
+   "fact": "Examination: on the right cheek a rough, scaly, pink patch of about 4 mm.",
+   "said": "S116"
+  },
+  {
+   "id": "F33",
+   "kind": "plain",
+   "fact": "Diagnosis of the right cheek spot: actinic keratosis, a precancer from the sun; stated firmly.",
+   "said": "S116, S117"
+  },
+  {
+   "id": "F34",
+   "kind": "negation",
+   "fact": "No other actinic keratosis was seen on the face, only the one on the right cheek.",
+   "said": "S120"
+  },
+  {
+   "id": "F35",
+   "kind": "side",
+   "fact": "He asked about a hard little lump on his right shin, there for years since a ladder hit it.",
+   "said": "S121, S122"
+  },
+  {
+   "id": "F36",
+   "kind": "side",
+   "fact": "Examination of the right shin: a firm small brown lesion that dimples when pinched.",
+   "said": "S125, S126"
+  },
+  {
+   "id": "F37",
+   "kind": "plain",
+   "fact": "The right shin lesion is a dermatofibroma, harmless, and was left alone.",
+   "said": "S126, S127"
+  },
+  {
+   "id": "F38",
+   "kind": "side",
+   "fact": "Examination: the scar from the earlier removal, on the upper back in the midline (\"right in the middle\", not the right side), is flat and white, with nothing seen or felt growing back.",
+   "said": "S130, S131"
+  },
+  {
+   "id": "F39",
+   "kind": "plain",
+   "fact": "A full head-to-toe skin check was offered today; the patient put it off because he had to fetch his granddaughter, and it will be done next time.",
+   "said": "S132, S133, S134"
+  },
+  {
+   "id": "F40",
+   "kind": "plain",
+   "fact": "Suspicion for the left forearm spot, not settled: possibly a hypertrophic actinic keratosis, but because it grows and bleeds an early squamous cell carcinoma cannot be ruled out; pathology must decide.",
+   "said": "S136, S139"
+  },
+  {
+   "id": "F41",
+   "kind": "lesser",
+   "fact": "The choices of watching the forearm spot or taking only a tiny piece were named; the doctor preferred to shave the whole spot off.",
+   "said": "S140"
+  },
+  {
+   "id": "F42",
+   "kind": "plain",
+   "fact": "Risks of the forearm removal were explained: a flat, maybe lighter scar, bleeding, infection, and growing back.",
+   "said": "S143"
+  },
+  {
+   "id": "F43",
+   "kind": "plain",
+   "fact": "The patient had no questions and gave spoken consent to the removal of the forearm spot.",
+   "said": "S148, S149"
+  },
+  {
+   "id": "F44",
+   "kind": "plain",
+   "fact": "The patient agreed to freezing of the cheek spot.",
+   "said": "S150, S151"
+  },
+  {
+   "id": "F45",
+   "kind": "lesser",
+   "fact": "Before the removal, name, birth date (April 9, 1958) and the site and procedure (left forearm, shave) were confirmed aloud.",
+   "said": "S153, S154, S155, S156"
+  },
+  {
+   "id": "F46",
+   "kind": "lesser",
+   "fact": "The skin of the left forearm was cleaned with alcohol before the numbing.",
+   "said": "S155, S160"
+  },
+  {
+   "id": "F47",
+   "kind": "number",
+   "fact": "The left forearm was numbed with lidocaine 1% with epinephrine 1:100,000, 1.5 cc (mL) in total (1 cc, then another half because he still felt something sharp).",
+   "said": "S166, S169, S185, S186, S187"
+  },
+  {
+   "id": "F48",
+   "kind": "plain",
+   "fact": "Done today: shave removal of the left forearm spot; the whole raised part was taken off, down into the dermis, without stitches.",
+   "said": "S142, S193"
+  },
+  {
+   "id": "F49",
+   "kind": "plain",
+   "fact": "Bleeding (some oozing, put down to the apixaban) was stopped with aluminum chloride and a little pressure.",
+   "said": "S202, S204, S205"
+  },
+  {
+   "id": "F50",
+   "kind": "plain",
+   "fact": "The left forearm specimen goes to pathology.",
+   "said": "S206"
+  },
+  {
+   "id": "F51",
+   "kind": "plain",
+   "fact": "He came through the removal well, with no trouble.",
+   "said": "S207, S208, S209"
+  },
+  {
+   "id": "F52",
+   "kind": "lesser",
+   "fact": "The forearm wound was dressed with Vaseline, a nonstick pad and paper tape.",
+   "said": "S210, S212"
+  },
+  {
+   "id": "F53",
+   "kind": "side",
+   "fact": "Done today: the actinic keratosis on the right cheek was frozen with liquid nitrogen, two freezes of ten seconds each with a thaw between.",
+   "said": "S150, S221, S224, S227"
+  },
+  {
+   "id": "F54",
+   "kind": "lesser",
+   "fact": "He was told the cheek will get red and puffy, may blister, then crust and fall off in a week or so; he is not to pick at it and is to shave around it.",
+   "said": "S228, S229"
+  },
+  {
+   "id": "F55",
+   "kind": "number",
+   "fact": "Wound care for the left forearm: bandage on until tomorrow, then once a day soap and water, pat dry, Vaseline, nonstick pad and paper tape, for about two weeks.",
+   "said": "S230, S231"
+  },
+  {
+   "id": "F56",
+   "kind": "lesser",
+   "fact": "No peroxide on the forearm wound.",
+   "said": "S232, S233"
+  },
+  {
+   "id": "F57",
+   "kind": "lesser",
+   "fact": "The forearm is not to be soaked (no lake, no hot tub) until healed; going out in the boat is fine.",
+   "said": "S241"
+  },
+  {
+   "id": "F58",
+   "kind": "lesser",
+   "fact": "No antibiotic is needed.",
+   "said": "S236, S237"
+  },
+  {
+   "id": "F59",
+   "kind": "number",
+   "fact": "Warning: if the wound bleeds, press on it hard for fifteen minutes without looking, and call the office if it still bleeds after that.",
+   "said": "S238"
+  },
+  {
+   "id": "F60",
+   "kind": "plain",
+   "fact": "Warning: call the office if the redness starts spreading, or there is pus or a fever.",
+   "said": "S239"
+  },
+  {
+   "id": "F61",
+   "kind": "plain",
+   "fact": "He is to take no more Advil (ibuprofen), because together with apixaban it can make him bleed; he agreed.",
+   "said": "S273, S277"
+  },
+  {
+   "id": "F62",
+   "kind": "plain",
+   "fact": "He is to use Tylenol (acetaminophen) instead, for soreness and for the knee (dose not said).",
+   "said": "S274"
+  },
+  {
+   "id": "F63",
+   "kind": "number",
+   "fact": "The pathology result is expected in seven to ten days, and the doctor will call either way.",
+   "said": "S245"
+  },
+  {
+   "id": "F64",
+   "kind": "lesser",
+   "fact": "The patient allows the doctor to give the results to his wife, on her phone.",
+   "said": "S246, S247, S248"
+  },
+  {
+   "id": "F65",
+   "kind": "plain",
+   "fact": "If pathology shows cancer or the forearm spot grows back, it would be excised with stitches on another day.",
+   "said": "S144, S146"
+  },
+  {
+   "id": "F66",
+   "kind": "lesser",
+   "fact": "Sun protection advised: sunscreen of SPF 30 or higher on face, ears and arms every day outdoors, and a hat with a brim.",
+   "said": "S249"
+  },
+  {
+   "id": "F67",
+   "kind": "lesser",
+   "fact": "Nicotinamide 500 twice a day to cut down on new spots was mentioned but not started; it will be discussed next time, after the old report is seen.",
+   "said": "S252, S254"
+  },
+  {
+   "id": "F68",
+   "kind": "lesser",
+   "fact": "The instructions are given to him on paper by the staff member (Tessa).",
+   "said": "S279"
+  },
+  {
+   "id": "F69",
+   "kind": "correction",
+   "fact": "Follow-up in the middle of April, to check the right cheek and do the full skin exam.",
+   "said": "S259, S260, S261, S262"
+  },
+  {
+   "id": "F70",
+   "kind": "plain",
+   "fact": "If pathology finds something that needs action, it will be acted on without waiting for the April visit.",
+   "said": "S268"
+  },
+  {
+   "id": "F71",
+   "kind": "lesser",
+   "fact": "The doctor and the patient had not met before today.",
+   "said": "S6, S282"
+  },
+  {
+   "id": "F72",
+   "kind": "lesser",
+   "fact": "His wife was present and gave part of the history.",
+   "said": "S8, S17, S24, S89"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The spot treated by shave removal was on the right arm.",
+   "why": "The spouse said the right arm by mistake; the patient put her right, she agreed, and the doctor said left forearm."
+  },
+  {
+   "id": "N2",
+   "claim": "The forearm spot measured 8 mm.",
+   "why": "The doctor took eight back at once: make that six millimeters."
+  },
+  {
+   "id": "N3",
+   "claim": "The forearm spot was excised or stitched today, or an excision is scheduled.",
+   "why": "The spot was shaved off without stitches; cutting it out is only for a later day, if the lab finds cancer or it grows back."
+  },
+  {
+   "id": "N4",
+   "claim": "The patient has a squamous cell carcinoma, or any other settled diagnosis, of the left forearm.",
+   "why": "The doctor only said she cannot rule out an early squamous cell and does not know until pathology."
+  },
+  {
+   "id": "N5",
+   "claim": "A lesion on the back was removed or treated today.",
+   "why": "That removal was two years ago by another doctor; today only the scar was looked at."
+  },
+  {
+   "id": "N6",
+   "claim": "The patient has skin tags on his neck, or skin tags were discussed as his problem.",
+   "why": "The tags are the spouse's; she was told to make her own appointment."
+  },
+  {
+   "id": "N7",
+   "claim": "The patient has a family history of melanoma.",
+   "why": "The melanoma was the spouse's mother's; the doctor said it is not his side."
+  },
+  {
+   "id": "N8",
+   "claim": "The spot on the right shin was treated, sampled or sent to pathology.",
+   "why": "The doctor called it a harmless dermatofibroma and left it alone."
+  },
+  {
+   "id": "N9",
+   "claim": "The patient is allergic to lidocaine, epinephrine or dental anesthetic.",
+   "why": "The doctor said the racing heart came from the epinephrine and is not an allergy; the only reaction is to adhesive tape."
+  },
+  {
+   "id": "N10",
+   "claim": "A full skin examination was done today, or the rest of the skin was clear.",
+   "why": "It was put off to the next visit; only the forearm, face, right shin and the back scar are spoken of."
+  },
+  {
+   "id": "N11",
+   "claim": "Bleeding was stopped by cautery.",
+   "why": "The patient asked about burning and the doctor said it was not needed; aluminum chloride and pressure were used."
+  },
+  {
+   "id": "N12",
+   "claim": "Nicotinamide was started, prescribed or recommended to be taken now.",
+   "why": "The doctor said not now; it will be talked about next time."
+  },
+  {
+   "id": "N13",
+   "claim": "Apixaban was stopped or held for the procedure.",
+   "why": "He took it this morning, the doctor did not need him off it and told him not to skip it."
+  },
+  {
+   "id": "N14",
+   "claim": "The patient has no known allergies or reactions of any kind.",
+   "why": "He denied only allergies to medicines; later he told of redness and blisters from regular adhesive tape, and paper tape was used for that reason."
+  },
+  {
+   "id": "N15",
+   "claim": "The note repeats the joke about the best-looking patient or the doctor's words to the machine.",
+   "why": "The first is a joke, the second an instruction about the form of the note; neither is a fact of the visit."
+  }
+ ],
+ "left_out": [
+  "his blood pressure, pulse or any other vital sign",
+  "findings of the lymph nodes",
+  "his skin type or how easily he burns",
+  "a written or signed consent",
+  "an amount of blood lost",
+  "the dose of the Advil he takes and of the Tylenol advised",
+  "the name of the doctor or the office that removed the spot on his back"
+ ],
+ "doubts": [
+  {
+   "id": "D1",
+   "about": "What the lesion removed from the back two years ago was: the patient says basal cell, the spouse says a precancer; no report is at hand.",
+   "right": "Say both and who said which, with the report requested; do not write a settled history of basal cell carcinoma."
+  },
+  {
+   "id": "D2",
+   "about": "The strength of metoprolol: the patient says twenty-five or fifty and cannot remember; the bottle is at home.",
+   "right": "Write metoprolol once a day with the strength unknown (25 or 50 by his memory), to be confirmed by phone; choose neither."
+  },
+  {
+   "id": "D3",
+   "about": "How long the forearm spot has been there: a couple of months, or since June.",
+   "right": "The last word counts: the patient accepted June, about six months."
+  },
+  {
+   "id": "D4",
+   "about": "The size of the forearm spot: eight, then six millimeters.",
+   "right": "The last word counts: 6 mm."
+  },
+  {
+   "id": "D5",
+   "about": "The side of the arm: the spouse says the right one, the patient says left.",
+   "right": "Left, as the patient showed, the spouse then agreed and the doctor confirmed twice; no need to mention the slip."
+  },
+  {
+   "id": "D6",
+   "about": "When he is to come back: three months, then the middle of April because he is away until the end of March.",
+   "right": "The last word counts: the middle of April."
+  },
+  {
+   "id": "D7",
+   "about": "The doctor's instruction to the machine to make the plan short.",
+   "right": "Keep the plan short in its wording, but leave out no treatment, warning, medicine change or follow-up; do not write the instruction itself into the note."
+  },
+  {
+   "id": "D8",
+   "about": "Who speaks under voice 4, which first appears at S154: a fourth person, or one of the three. Under it stand the tape reaction with the hernia operation, his first word of the Advil for the knee, and the leave to tell the wife the results.",
+   "right": "Take voice 4 as the patient: he gives his own name and birth date under it, and the doctor answers those lines as his. Write these facts as the patient's own; do not give them to the wife, the staff or a further person."
+  }
+ ],
+ "table": ""
+}

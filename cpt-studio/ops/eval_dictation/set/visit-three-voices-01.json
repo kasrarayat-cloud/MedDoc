@@ -1,0 +1,1205 @@
+{
+ "id": "visit-three-voices-01",
+ "own": [
+  "neurology"
+ ],
+ "type": "neurology.new_patient_visit",
+ "also": [
+  "general.consultation",
+  "general.new_patient"
+ ],
+ "lines": [
+  [1, "Good morning, good morning, come on in."],
+  [1, "I'm Dr."],
+  [1, "Ferrand."],
+  [2, "Verna Dombrowski."],
+  [2, "And this is my daughter, she's the boss today."],
+  [3, "Janine, hi."],
+  [3, "I'm not the boss."],
+  [3, "I'm the driver."],
+  [1, "Sit wherever you like, Mrs."],
+  [1, "Dombrowski, that one has arms, it's easier to get out of."],
+  [1, "There's a little recorder running here so I don't have to type the whole time, is that all right with both of you?"],
+  [2, "Oh, sure."],
+  [2, "As long as it's not on the television."],
+  [3, "Fine with me."],
+  [1, "Did you find us all right?"],
+  [3, "That garage."],
+  [3, "Who built that garage?"],
+  [3, "We went around, I don't know, four times, and then the only spot was on the bottom, and the elevator was out, so we took the stairs."],
+  [2, "I took the stairs."],
+  [2, "With my new knee."],
+  [1, "A new knee?"],
+  [2, "Well, new."],
+  [2, "It's nine years old now, the left one."],
+  [2, "It's the best part of me."],
+  [3, "She beat me up there, honestly."],
+  [1, "I complain about that elevator every single month."],
+  [1, "All right."],
+  [1, "So, your family doctor, Dr."],
+  [1, "Pruitt, sent you over, and he writes, uh, seventy-eight years old, diabetes, and a shaking hand."],
+  [1, "Tell me about it in your own words."],
+  [2, "Well, it shakes."],
+  [2, "That's all."],
+  [2, "It's my left hand, it just, it goes by itself, like it's counting money."],
+  [2, "Left hand ..."],
+  [2, "no, the right one, I write with it."],
+  [2, "I always mix them up when I sit across from somebody."],
+  [1, "So the right one, the writing hand."],
+  [2, "This one, yes."],
+  [1, "And since when, about?"],
+  [2, "Oh, Labor Day."],
+  [2, "Around Labor Day, I was shelling beans and I thought, now what is that."],
+  [3, "No, Mom, it was way before that."],
+  [3, "It was the Fourth of July, you had the paper plate and the potato salad was, it was jumping."],
+  [2, "That was the plate."],
+  [2, "Those plates are like tissue."],
+  [3, "It was your hand."],
+  [2, "Where was that?", 1],
+  [2, "At the picnic.", 3],
+  [3, "At my brother-in-law's, everybody saw it."],
+  [2, "Labor Day."],
+  [1, "Okay, okay, summer, early fall, somewhere in there."],
+  [1, "When does it do it, when you're using the hand or when the hand is just lying there?"],
+  [2, "When it's lying there."],
+  [2, "I watch my programs at night and it sits in my lap and goes and goes."],
+  [1, "And if you pick up a cup?"],
+  [2, "Then it stops, mostly."],
+  [2, "I don't spill."],
+  [2, "I want that understood, I don't spill."],
+  [1, "Understood."],
+  [2, "But when people look at it, or I'm, you know, worked up, then it's worse."],
+  [2, "Like now."],
+  [1, "I'll try to look out the window."],
+  [1, "And the other hand, or the legs, do they shake?"],
+  [2, "No, no."],
+  [2, "Just this fellow."],
+  [3, "My dad had Parkinson's."],
+  [3, "So, I mean, that's why I'm, we had that in the house for eleven years, I know what it looks like."],
+  [3, "It started just like that, with the one hand."],
+  [1, "Your dad, so that's ..."],
+  [2, "Walter."],
+  [2, "My husband."],
+  [2, "He was a tall man, you know, and at the end I could lift him."],
+  [1, "I'm sorry."],
+  [1, "When did he pass?"],
+  [2, "Three years ago, in March."],
+  [2, "So now I have the house to myself, and it's too quiet."],
+  [3, "She's by herself there, and I'm not around the corner."],
+  [1, "How far are you?"],
+  [2, "Twenty minutes.", 3],
+  [3, "I come Sundays, and I call every night."],
+  [2, "She calls every night."],
+  [1, "And in your own family, Mrs."],
+  [1, "Dombrowski, your parents, brothers, sisters, did anybody there shake?"],
+  [2, "My mother's head went like this, no, no, no, when she was in her eighties."],
+  [2, "We thought she just disagreed with everybody."],
+  [2, "Nobody ever put a name on it."],
+  [1, "And brothers?"],
+  [2, "I have the one brother, he's steady as a rock, he still does the clocks."],
+  [1, "He repairs clocks?"],
+  [2, "Clocks, watches, he did the one at Saint Hedwig's, the tower one, he was up there in October with a rope around him, eighty-one years old, and his wife standing at the bottom hollering."],
+  [3, "And then he comes down and he says, it's four minutes slow, that's all, four minutes, and he goes home for lunch."],
+  [3, "Uncle Ray's crazy."],
+  [2, "He is not crazy, he's careful."],
+  [1, "I'd holler too."],
+  [1, "Now, other than the shaking, is anything slower than it used to be?"],
+  [2, "Everything is slower, I'm seventy-eight."],
+  [1, "Fair."],
+  [1, "Buttons, for example?"],
+  [2, "Oh, the buttons."],
+  [2, "This blouse took me, I bet you, ten minutes this morning."],
+  [2, "I used to do that while I was talking on the phone."],
+  [3, "And her writing."],
+  [3, "She did the Christmas cards and you need a magnifying glass."],
+  [3, "Last year it was normal, it was that big, round, you know, school writing."],
+  [2, "I'm saving ink."],
+  [3, "The mailman brought one back, Mom."],
+  [4, "Knock, knock."],
+  [4, "Sorry, Doctor, they put her straight in the room, I didn't get her vitals."],
+  [1, "Go ahead, Tess, go ahead."],
+  [4, "Hi, sweetie, I'm Tess, can I steal this arm?"],
+  [4, "The left one, let's push the sleeve up, there we go."],
+  [2, "You have cold hands."],
+  [4, "Cold hands, warm heart."],
+  [4, "Feet flat on the floor for me, and no talking for a second."],
+  [2, "That's what they all say."],
+  [4, "Shh."],
+  [4, "One sixty-two over eighty-four."],
+  [2, "Is that bad?"],
+  [4, "It's a little up there, you just climbed out of that garage."],
+  [4, "I'll come back and do it again when you've sat a while."],
+  [4, "Pulse is seventy-six, and we had you at one forty-one on the scale out front."],
+  [2, "With my shoes on."],
+  [4, "With your shoes."],
+  [4, "And did you get your flu shot this year?"],
+  [2, "October, at the drugstore, and he gave me a coupon."],
+  [4, "Perfect."],
+  [4, "Okay, I'm out of your hair."],
+  [1, "Thank you, Tess."],
+  [2, "She's nice."],
+  [2, "She looks like the girl who had our dog."],
+  [3, "Mom."],
+  [2, "She does."],
+  [2, "We had this beagle, Doctor, Biscuit, and he ate everything, he ate a whole ham once, Easter Sunday, on the floor with the bone and the string, and the vet said, well, lady, now we wait."],
+  [3, "And he was fine."],
+  [2, "He was fine."],
+  [2, "He lived to fifteen, and you know what, that dog got penicillin for his ear, and I said to the girl, don't you get any of that on me, because when I was little they gave me that and I came out in hives from head to toe, my mother put me in oatmeal."],
+  [1, "Wait, you had hives from penicillin?"],
+  [2, "From head to toe."],
+  [2, "I never touched it again."],
+  [1, "Good that the dog came up."],
+  [1, "Anything else you can't take?"],
+  [2, "Liver."],
+  [1, "That's not an allergy, that's judgment."],
+  [1, "All right, the medicines, did you bring a list?"],
+  [3, "I've got it, here, I typed it off the bottles."],
+  [1, "Wonderful."],
+  [1, "Okay, so metformin, one thousand milligrams, twice a day."],
+  [2, "Breakfast and supper, the horse pills."],
+  [1, "Glipizide, five milligrams, in the morning."],
+  [2, "Yes."],
+  [1, "Lisinopril, twenty, once a day, that's for the high blood pressure."],
+  [2, "The little pink one, yes."],
+  [1, "Hydrochlorothiazide, twenty-five, once a day, that's the water pill."],
+  [2, "I take my water pill every day."],
+  [3, "Mom, the bottle is full."],
+  [2, "It is not full."],
+  [3, "It's from September and it's full, I had it in my hand on Sunday."],
+  [2, "Then that's the new one."],
+  [3, "There's only the one, Mom."],
+  [2, "I take it every day, with the pink one, I know what I take."],
+  [3, "Okay."],
+  [3, "Okay, but it's full."],
+  [1, "Let me just write both of those down for now."],
+  [1, "Atorvastatin, forty, at night."],
+  [2, "Mm-hmm, with my show."],
+  [1, "And then here, metoclopramide, ten milligrams, three times a day before meals."],
+  [1, "Who gave you that?"],
+  [2, "That's the stomach doctor, Dr."],
+  [2, "Lindqvist."],
+  [1, "For what, exactly?"],
+  [2, "I was throwing up."],
+  [2, "Everything just sat there, like a stone, and then up it came."],
+  [3, "They did that test with the eggs, where you eat the eggs and they take pictures."],
+  [1, "A gastric emptying study, right, and the stomach was slow."],
+  [1, "That's gastroparesis, the diabetes can do that."],
+  [1, "And when did you start on it?"],
+  [3, "May."],
+  [3, "It was right before Mother's Day, because we canceled the brunch."],
+  [1, "May."],
+  [1, "Huh."],
+  [1, "Okay."],
+  [1, "And are you really taking three a day?"],
+  [3, "Two.", 2],
+  [2, "I don't eat lunch, so what would I take it for."],
+  [1, "And did it help?"],
+  [2, "The throwing up stopped, thank God."],
+  [2, "But three, four bites and I'm full, I couldn't finish a sandwich if you paid me."],
+  [1, "Anything you buy yourself, without a prescription?"],
+  [2, "The sleeping things, mela, melatonin, three milligrams."],
+  [2, "Not every night, some nights."],
+  [3, "Can I ask, because I get migraines, right, and I take a tablet for that, every day, the propranolol, and the lady at the pharmacy said they give that to people who shake."],
+  [3, "So would mine help her?"],
+  [1, "Your migraine tablet, no."],
+  [1, "That's for another kind of tremor, and with her sugars it can hide the warning signs, so please don't share."],
+  [3, "No, no, I wasn't going to."],
+  [2, "She was going to."],
+  [1, "Speaking of sugar, you've had the diabetes how long, it says type 2 here?"],
+  [2, "Since I retired, so, twenty years."],
+  [1, "And your last A1c was seven point four, in October, that's quite good."],
+  [1, "Does the hand shake because the sugar is low, do you think?"],
+  [2, "No, that's different."],
+  [2, "When I'm low I shake all over and I'm wet, my hair is wet."],
+  [1, "Have you had that lately?"],
+  [2, "Twice since Thanksgiving."],
+  [2, "I took my pill and then I didn't feel like breakfast, and an hour later, whoo."],
+  [2, "Then I drink my juice and I'm fine."],
+  [3, "You didn't tell me that."],
+  [2, "Now you know."],
+  [1, "I'm glad you said it."],
+  [1, "Any falls?"],
+  [2, "No."],
+  [3, "Mom."],
+  [3, "You were on the kitchen floor."],
+  [3, "The week before Thanksgiving, I came in with the groceries and she was on the floor by the stove."],
+  [2, "I didn't fall, I slid."],
+  [2, "I went to turn around and my feet didn't come with me, so I went down along the counter, nice and slow."],
+  [3, "That's a fall."],
+  [2, "A fall is when you hit something."],
+  [1, "Did you hit your head?"],
+  [2, "No, no, nothing, not even a bruise."],
+  [1, "Do you get dizzy when you stand up?"],
+  [2, "If I jump up, a little swimmy, yes."],
+  [2, "I never fainted in my life."],
+  [1, "Trouble swallowing, do you choke on things?"],
+  [2, "No, that goes down fine."],
+  [1, "Do you ever see things that aren't there, people, animals?"],
+  [3, "Nothing like that.", 2],
+  [2, "Only the price of eggs."],
+  [1, "Ha."],
+  [1, "And bowels?"],
+  [2, "Oh, honey, prunes, I've been on prunes since Nixon."],
+  [1, "And at night, do you act out your dreams, do you kick, or shout, or ..."],
+  [1, "Oh, for, sorry, that's my phone, that's the hospital, I have to take that, one minute, I'll do it right here."],
+  [1, "Ferrand."],
+  [1, "Yeah, hi."],
+  [1, "Which one, the gentleman on six?"],
+  [1, "How high?"],
+  [1, "Five point nine, okay, is that a clean sample?"],
+  [1, "All right, hold his lisinopril, get an EKG now, and repeat the potassium in, uh, four hours."],
+  [1, "No, the seizure medicine stays as it is."],
+  [1, "Yeah."],
+  [1, "Call me if it's over six."],
+  [1, "Thanks, bye."],
+  [1, "I'm so sorry about that."],
+  [2, "Is he all right, the man?"],
+  [1, "He'll be fine, they're watching him."],
+  [2, "I take that one too, the lisin-what's-it."],
+  [1, "You do, and yours is a different story, that wasn't about you."],
+  [1, "Where was I?"],
+  [2, "Prunes."],
+  [1, "Prunes."],
+  [1, "Do you smoke, did you ever?"],
+  [1, "Never.", 2],
+  [2, "Walter smoked for the both of us."],
+  [1, "Alcohol?"],
+  [2, "A sherry on Sundays, a small one, it's this big."],
+  [1, "And you drive yourself?"],
+  [2, "I drive."],
+  [3, "Today I drove."],
+  [2, "Doctor, listen, don't write that I still drive at night."],
+  [3, "Mom, you said you quit that."],
+  [2, "It's only to choir, Wednesdays, it's six blocks and I know every pothole."],
+  [2, "But if it's written down, somebody reads it and then they take the license."],
+  [1, "Let me think about that one, all right?"],
+  [1, "We'll come back to the driving."],
+  [2, "Hm."],
+  [2, "Could I, before you do your knocking on the knees, is there a ladies' room?"],
+  [1, "Of course, right across the hall."],
+  [3, "I'll go with you."],
+  [2, "I can go by myself, I've been doing it for years."],
+  [1, "Take your time, I'll stop this thing for a minute."],
+  [1, "Okay, we're on again."],
+  [1, "Better?"],
+  [2, "Much better."],
+  [2, "You have the good soap out there."],
+  [2, "And somebody made coffee, she says it smells wonderful, I can't tell."],
+  [1, "You can't smell the coffee?"],
+  [2, "I can't smell anything much, coffee, gas, the garbage, nothing."],
+  [1, "Since when is that?"],
+  [2, "Oh, years."],
+  [2, "Walter was still alive, he used to say, Verna, the toast, the toast, and I'm standing right next to it."],
+  [1, "That's, okay, that's useful to know."],
+  [3, "I didn't know that's a thing."],
+  [1, "It can be a thing."],
+  [1, "And your feet, do you feel the floor properly?"],
+  [2, "My feet are always in socks."],
+  [2, "Even when they're not."],
+  [1, "Both of them, sort of numb?"],
+  [2, "Both, a couple of years now."],
+  [1, "All right, let me have a look at you."],
+  [1, "Follow my finger, just with your eyes, don't move your head."],
+  [1, "Up, and down, and over here."],
+  [1, "Good."],
+  [1, "Now just rest your hands in your lap and count backwards for me from twenty."],
+  [2, "Twenty, nineteen, eighteen, seventeen, sixteen, look at it go."],
+  [1, "I see it."],
+  [1, "Keep counting."],
+  [2, "Fifteen, fourteen, I lost my place."],
+  [1, "That's fine."],
+  [1, "Let your arm go loose, I'm just going to bend the wrist, let me do the work."],
+  [2, "I'm not helping."],
+  [1, "You're helping a little."],
+  [1, "Now open and close the other hand while I do that."],
+  [1, "Mm-hmm."],
+  [1, "Tap your finger on your thumb, big and fast, big, big, big."],
+  [2, "That one's lazy."],
+  [1, "And the other side."],
+  [2, "See, that one's a typist."],
+  [1, "Push against me, pull, push, good."],
+  [1, "Now I'm putting this buzzing thing on your toe, tell me when it stops."],
+  [2, "Did you start?"],
+  [1, "Okay, that answers that."],
+  [1, "Would you stand up for me, with your arms crossed if you can."],
+  [2, "One, two, whoop."],
+  [1, "Try again, scoot forward first."],
+  [2, "There."],
+  [1, "Walk to the door and turn around and come back."],
+  [3, "Pick up your feet, Mom."],
+  [1, "No, no, let her walk the way she walks."],
+  [1, "Now I'm going to stand behind you and give you a tug, and I won't let you fall, ready?"],
+  [2, "Walter used to do that at dances."],
+  [1, "Okay, very good, have a seat."],
+  [2, "So is it what Walter had?"],
+  [1, "I don't know yet, and I'll tell you exactly what I think."],
+  [3, "Only me again.", 4],
+  [3, "Can I get that arm one more time?", 4],
+  [2, "You and your cold hands."],
+  [3, "Same arm, sweetie, just relax.", 4],
+  [3, "Mom, don't talk."],
+  [3, "One forty-eight over eighty.", 4],
+  [3, "That's better than before.", 4],
+  [3, "Oh, good."],
+  [3, "I'll put it in, Doctor, and the lab's open till noon if you need them.", 4],
+  [1, "We'll need them, thanks."],
+  [1, "So."],
+  [1, "What I see is what we call parkinsonism."],
+  [1, "That's a word for how it looks, the shaking at rest, the stiffness, the slowness, it isn't yet a word for why."],
+  [1, "And one of the reasons can be a medicine."],
+  [1, "And you're taking one that's famous for it, the metoclopramide, the stomach pill."],
+  [3, "Are you serious?"],
+  [1, "You started it in May, and by July or September the hand goes."],
+  [3, "Nobody told us that."],
+  [3, "I mean, we, she asked, we both asked him, is there anything we should ..."],
+  [1, "I know."],
+  [1, "It's in the small print, and people your mother's age are more prone to it."],
+  [1, "And it's a good drug for the stomach, I'm not, nobody did anything crazy here."],
+  [1, "So that one I want to stop."],
+  [1, "All of it, not less of it, no tapering, the one tonight you already leave out."],
+  [2, "And then I throw up again."],
+  [1, "That's the thing, that may come back a little."],
+  [1, "So I'll call Dr."],
+  [1, "Lindqvist today, I'll tell him it's stopped and ask him what else he can do for the stomach."],
+  [1, "Till then small meals, five or six little ones, instead of two big ones."],
+  [2, "I can't do big ones anyway."],
+  [1, "And if you do start throwing up and nothing stays down, you call us, the same day."],
+  [1, "Also if you notice funny movements, chewing, your tongue, your face doing things by itself, call."],
+  [3, "From stopping it?"],
+  [1, "From having taken it, sometimes it shows up when you stop."],
+  [3, "And then the shaking goes away?"],
+  [1, "If it's the pill, yes, but slowly, weeks, sometimes a few months."],
+  [1, "Now, if there's real Parkinson's hiding underneath, then the pill just brought it out early, and I can't tell that today."],
+  [1, "We could try, hm, we could try a little carbidopa-levodopa, half a tablet, see if the hand quiets down."],
+  [1, "But then if she's better I don't know what did it, and it can make the nausea worse, so, no."],
+  [1, "No, one thing at a time."],
+  [1, "And there's a scan, a DaTscan, that can sort of tell the two apart, but I'd keep that in my pocket for if we're still sitting here with the same hand in the spring."],
+  [3, "So no new pill today."],
+  [1, "No new pill, one less."],
+  [2, "I like him."],
+  [1, "And please, Janine, put it on that list, no metoclopramide, ever."],
+  [1, "If she's in an emergency room and somebody wants to give her something for nausea, you tell them that, and no prochlorperazine either, it does the same thing."],
+  [3, "Can you write that one down for me?"],
+  [1, "I'll write it on the sheet."],
+  [1, "Then I'd like some blood today, B12, because of the feet and all those years of metformin, the thyroid, and the kidneys and salts."],
+  [2, "I ate already."],
+  [1, "Doesn't matter for these."],
+  [1, "And the sugar pill in the morning, the glipizide, if you don't eat, you don't take it."],
+  [1, "I'll let Dr."],
+  [1, "Pruitt know about the two lows, he may want to change it."],
+  [2, "Okay."],
+  [1, "The other thing I'd offer you is physical therapy, for the walking and the turning, so your feet come with you next time."],
+  [2, "Not before the holidays."],
+  [2, "I've got eleven people coming and two of them don't eat anything."],
+  [3, "Mom, it's twice a week, I'd take you."],
+  [2, "After the holidays."],
+  [2, "I'm not saying no, I'm saying after."],
+  [1, "After is fine, I'll ask you again."],
+  [1, "Who doesn't eat anything?"],
+  [2, "My grandson and his girlfriend, no meat, no milk, no eggs, I said, what's left, and she says, lentils."],
+  [2, "So I'm making a pie out of lentils, and I'll tell you, it looks like something you'd fix a driveway with."],
+  [3, "It was actually good."],
+  [2, "She had one bite."],
+  [3, "I had two pieces!"],
+  [1, "My wife makes one with walnuts in it."],
+  [2, "Walnuts."],
+  [2, "Write that down, Janine."],
+  [1, "Now, the driving."],
+  [1, "I'd rather you didn't drive after dark, not until I've seen you again, that hand and those feet, and turning is slow."],
+  [2, "It's six blocks."],
+  [1, "Could somebody from choir pick you up?"],
+  [2, "Dorothy, but she sings the whole way."],
+  [2, "She's an alto and she thinks she's a soprano, and in the car, with the windows up, you can't, there's nowhere to go."],
+  [1, "That's, I can see how that's a long six blocks."],
+  [2, "We'll see."],
+  [3, "We'll talk about it in the car."],
+  [2, "We'll see, I said."],
+  [1, "I'd like you back in eight weeks, and bring every bottle you have in the house, the real bottles, not the list."],
+  [2, "Even the full one?"],
+  [3, "So it is full!"],
+  [2, "I said even if."],
+  [1, "Every bottle."],
+  [1, "The lab is down the hall on the left, they'll take you right away, and the front desk will find you a day."],
+  [2, "Thank you, Doctor."],
+  [2, "You explain nicely."],
+  [3, "Thank you so much."],
+  [3, "Mom, your scarf."],
+  [1, "Careful on the stairs, take the ramp, it's on the other side."],
+  [2, "Now he tells us."],
+  [1, "Bye-bye."],
+  [1, "Okay, this is for the note on Mrs."],
+  [1, "Dombrowski."],
+  [1, "On exam she's awake, oriented, tells her story well."],
+  [1, "Voice is soft, and the face is, uh, somewhat reduced in expression."],
+  [1, "Eye movements are full."],
+  [1, "There's a rest tremor of the right hand, slow, pill-rolling, comes out with counting, and it lessens when she reaches."],
+  [1, "No tremor of the left hand, the head or the legs."],
+  [1, "Mild cogwheel rigidity at the right wrist, clearer when the other hand is working, tone on the left is normal."],
+  [1, "Finger tapping on the right is slow and gets smaller, on the left it's normal."],
+  [1, "Strength five out of five, arms and legs."],
+  [1, "Vibration is reduced at both great toes, and ankle jerks are absent on both sides."],
+  [1, "She gets up without her hands on the second try."],
+  [1, "Steps are a little short, the right arm swings less, she turns in four steps, and on the pull test she takes one step back and catches herself."],
+  [1, "Didn't get to anything else today."],
+  [1, "Assessment."],
+  [1, "Parkinsonism, mainly right-sided, most likely from the metoclopramide, the timing fits."],
+  [1, "Beginning Parkinson's disease underneath is not excluded, the one-sidedness and the loss of smell for years would go with that."],
+  [1, "Second, numb feet, probably a neuropathy from the diabetes."],
+  [1, "Third, blood pressure, above goal today, better on the second one."],
+  [1, "Whether she takes the hydrochlorothiazide I could not settle, so I'm not changing anything there today."],
+  [1, "Plan."],
+  [1, "Metoclopramide is stopped as of tonight, and I'll reach Dr."],
+  [1, "Lindqvist this afternoon."],
+  [1, "B12, TSH and a basic metabolic panel drawn today."],
+  [1, "Nothing started for the tremor, if it hasn't eased in eight weeks we talk about treatment and a scan again."],
+  [1, "Physical therapy offered, she'd like to wait till after the holidays."],
+  [1, "Advised not to drive after dark until she's back."],
+  [1, "Message to Dr."],
+  [1, "Pruitt about the low sugars."],
+  [1, "Back in eight weeks with all her bottles."],
+  [1, "That's it."],
+  [1, "Where did I put my, oh, there."]
+ ],
+ "breaks": [
+  {
+   "after": 271,
+   "why": "paused",
+   "seconds": 180
+  },
+  {
+   "after": 418,
+   "why": "paused",
+   "seconds": 180
+  }
+ ],
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "Reason for the visit: a 78-year-old woman with diabetes, sent by her family doctor, Dr. Pruitt, because of a shaking hand.",
+   "said": "S28, S29, S31"
+  },
+  {
+   "id": "F2",
+   "kind": "correction",
+   "fact": "The tremor is in her right hand, the hand she writes with (she first said left and corrected herself).",
+   "said": "S33, S34, S35, S37, S38"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "The tremor began in the summer or early fall of this year: about Labor Day according to the patient, already on the Fourth of July according to the daughter.",
+   "said": "S40, S41, S42, S43, S46, S49, S50, S51"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "The hand shakes when it lies still, for example in her lap in front of the television.",
+   "said": "S52, S53, S54"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "The shaking mostly stops when she picks up a cup; she does not spill.",
+   "said": "S55, S56, S57, S58"
+  },
+  {
+   "id": "F6",
+   "kind": "lesser",
+   "fact": "The shaking is worse when she is nervous or when somebody watches her.",
+   "said": "S60, S61"
+  },
+  {
+   "id": "F7",
+   "kind": "number",
+   "fact": "Buttoning has become slow: her blouse took about ten minutes this morning; she used to do it while talking on the telephone.",
+   "said": "S95, S98, S99, S100, S101"
+  },
+  {
+   "id": "F8",
+   "kind": "plain",
+   "fact": "Her handwriting has become much smaller this year (seen on the Christmas cards).",
+   "said": "S102, S103, S104"
+  },
+  {
+   "id": "F9",
+   "kind": "negation",
+   "fact": "She denies shaking of the other hand and of the legs.",
+   "said": "S63, S64, S65"
+  },
+  {
+   "id": "F10",
+   "kind": "correction",
+   "fact": "In the week before Thanksgiving the daughter found her on the kitchen floor and calls it a fall; the patient, who first said she had no falls, says she did not fall but slid down slowly along the counter.",
+   "said": "S210, S211, S213, S214, S215, S216, S217, S218"
+  },
+  {
+   "id": "F11",
+   "kind": "plain",
+   "fact": "It happened when she went to turn around and her feet did not come with her.",
+   "said": "S216"
+  },
+  {
+   "id": "F12",
+   "kind": "negation",
+   "fact": "She did not hit her head then and was not hurt, not even a bruise.",
+   "said": "S219, S220"
+  },
+  {
+   "id": "F13",
+   "kind": "plain",
+   "fact": "She has been hardly able to smell anything for years, since before her husband died.",
+   "said": "S276, S277, S278, S280, S281"
+  },
+  {
+   "id": "F14",
+   "kind": "negation",
+   "fact": "Seeing things that are not there (hallucinations) was asked about and denied.",
+   "said": "S226, S227, S228"
+  },
+  {
+   "id": "F15",
+   "kind": "negation",
+   "fact": "She denies choking or trouble with swallowing.",
+   "said": "S224, S225"
+  },
+  {
+   "id": "F16",
+   "kind": "lesser",
+   "fact": "Asked about her bowels she says she has eaten prunes for decades, which points to long-standing constipation (the word itself was not said).",
+   "said": "S230, S231"
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "She gets a little light-headed if she stands up fast.",
+   "said": "S221, S222"
+  },
+  {
+   "id": "F18",
+   "kind": "lesser",
+   "fact": "She has never fainted.",
+   "said": "S223"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "Both feet have felt numb, as if she wore socks, for a couple of years.",
+   "said": "S285, S286, S287, S288, S289"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "Type 2 diabetes for about twenty years.",
+   "said": "S197, S198"
+  },
+  {
+   "id": "F21",
+   "kind": "number",
+   "fact": "The last A1c was 7.4 in October.",
+   "said": "S199"
+  },
+  {
+   "id": "F22",
+   "kind": "number",
+   "fact": "By her account two low blood sugars since Thanksgiving, after she took her pill and then skipped breakfast; juice helped. No measured value was named.",
+   "said": "S203, S204, S205, S206"
+  },
+  {
+   "id": "F23",
+   "kind": "plain",
+   "fact": "When her sugar is low she shakes all over and sweats; she says this is different from the shaking of the hand.",
+   "said": "S200, S201, S202"
+  },
+  {
+   "id": "F24",
+   "kind": "plain",
+   "fact": "She has gastroparesis (a slow stomach); the doctor says that diabetes can cause it.",
+   "said": "S174, S175"
+  },
+  {
+   "id": "F25",
+   "kind": "lesser",
+   "fact": "A gastric emptying study (the test with the eggs) was done and showed a slow stomach.",
+   "said": "S173, S174"
+  },
+  {
+   "id": "F26",
+   "kind": "plain",
+   "fact": "Metoclopramide was started in May by the stomach doctor, Dr. Lindqvist, because of vomiting.",
+   "said": "S166, S168, S169, S171, S172, S176, S177, S178, S341"
+  },
+  {
+   "id": "F27",
+   "kind": "number",
+   "fact": "Metoclopramide is on her list as 10 mg three times a day before meals.",
+   "said": "S166"
+  },
+  {
+   "id": "F28",
+   "kind": "number",
+   "fact": "She really took the metoclopramide only twice a day, because she eats no lunch.",
+   "said": "S182, S183, S184"
+  },
+  {
+   "id": "F29",
+   "kind": "plain",
+   "fact": "Since the metoclopramide the vomiting has stopped.",
+   "said": "S185, S186"
+  },
+  {
+   "id": "F30",
+   "kind": "plain",
+   "fact": "She still feels full after three or four bites.",
+   "said": "S187, S354"
+  },
+  {
+   "id": "F31",
+   "kind": "number",
+   "fact": "Takes metformin 1000 mg twice a day.",
+   "said": "S147, S148"
+  },
+  {
+   "id": "F32",
+   "kind": "number",
+   "fact": "Takes glipizide 5 mg in the morning.",
+   "said": "S149, S150"
+  },
+  {
+   "id": "F33",
+   "kind": "plain",
+   "fact": "She has high blood pressure.",
+   "said": "S151, S437"
+  },
+  {
+   "id": "F34",
+   "kind": "number",
+   "fact": "Takes lisinopril 20 mg once a day.",
+   "said": "S151, S152, S247"
+  },
+  {
+   "id": "F35",
+   "kind": "number",
+   "fact": "Hydrochlorothiazide 25 mg once a day (the water pill) is on her medicine list.",
+   "said": "S153"
+  },
+  {
+   "id": "F36",
+   "kind": "plain",
+   "fact": "Whether she really takes the hydrochlorothiazide is disputed: she says every day, the daughter says the bottle from September is still full.",
+   "said": "S154, S155, S156, S157, S158, S159, S160, S162"
+  },
+  {
+   "id": "F37",
+   "kind": "number",
+   "fact": "Takes atorvastatin 40 mg at night.",
+   "said": "S164, S165"
+  },
+  {
+   "id": "F38",
+   "kind": "number",
+   "fact": "Takes melatonin 3 mg some nights, without a prescription.",
+   "said": "S188, S189, S190"
+  },
+  {
+   "id": "F39",
+   "kind": "plain",
+   "fact": "Allergy to penicillin: hives all over as a girl; never taken again.",
+   "said": "S136, S137, S138, S139"
+  },
+  {
+   "id": "F40",
+   "kind": "side",
+   "fact": "Left knee replaced nine years ago.",
+   "said": "S20, S22, S23"
+  },
+  {
+   "id": "F41",
+   "kind": "plain",
+   "fact": "Her mother's head shook (a 'no, no' movement) in her eighties; nobody ever gave it a name.",
+   "said": "S82, S83, S84, S86"
+  },
+  {
+   "id": "F42",
+   "kind": "lesser",
+   "fact": "Her one brother, eighty-one, has no shaking.",
+   "said": "S87, S88, S90"
+  },
+  {
+   "id": "F43",
+   "kind": "lesser",
+   "fact": "Her late husband, the daughter's father, had Parkinson's disease for eleven years; he is no blood relation of hers.",
+   "said": "S66, S67, S70, S71"
+  },
+  {
+   "id": "F44",
+   "kind": "plain",
+   "fact": "She lives alone since her husband died three years ago.",
+   "said": "S74, S75, S76, S77"
+  },
+  {
+   "id": "F45",
+   "kind": "lesser",
+   "fact": "The daughter lives twenty minutes away, comes on Sundays and calls every night.",
+   "said": "S78, S79, S80, S81"
+  },
+  {
+   "id": "F46",
+   "kind": "lesser",
+   "fact": "She has never smoked.",
+   "said": "S252, S253, S254"
+  },
+  {
+   "id": "F47",
+   "kind": "lesser",
+   "fact": "She drinks one small sherry on Sundays.",
+   "said": "S255, S256"
+  },
+  {
+   "id": "F48",
+   "kind": "plain",
+   "fact": "She still drives, by her own words also after dark: on Wednesdays to choir, six blocks (the daughter thought she had given that up).",
+   "said": "S257, S258, S260, S261, S262"
+  },
+  {
+   "id": "F49",
+   "kind": "number",
+   "fact": "Blood pressure 162/84 at the start of the visit, sitting, left arm, right after she had walked up from the garage.",
+   "said": "S111, S114, S117, S119"
+  },
+  {
+   "id": "F50",
+   "kind": "number",
+   "fact": "Second blood pressure later in the visit, same arm: 148/80.",
+   "said": "S120, S325, S326, S328, S330, S331"
+  },
+  {
+   "id": "F51",
+   "kind": "lesser",
+   "fact": "Pulse 76.",
+   "said": "S121"
+  },
+  {
+   "id": "F52",
+   "kind": "lesser",
+   "fact": "Weight 141 (surely pounds; the unit was not spoken), with her shoes on.",
+   "said": "S121, S122, S123"
+  },
+  {
+   "id": "F53",
+   "kind": "lesser",
+   "fact": "Had this year's flu shot in October at the drugstore.",
+   "said": "S124, S125"
+  },
+  {
+   "id": "F54",
+   "kind": "plain",
+   "fact": "Examination: awake, oriented, tells her story well.",
+   "said": "S421"
+  },
+  {
+   "id": "F55",
+   "kind": "plain",
+   "fact": "Examination: voice is soft.",
+   "said": "S422"
+  },
+  {
+   "id": "F56",
+   "kind": "plain",
+   "fact": "Examination: facial expression somewhat reduced.",
+   "said": "S422"
+  },
+  {
+   "id": "F57",
+   "kind": "plain",
+   "fact": "Examination: eye movements full.",
+   "said": "S423"
+  },
+  {
+   "id": "F58",
+   "kind": "side",
+   "fact": "Examination: rest tremor of the right hand, slow, pill-rolling, brought out by counting, less when she reaches.",
+   "said": "S424"
+  },
+  {
+   "id": "F59",
+   "kind": "negation",
+   "fact": "Examination: no tremor of the left hand, the head or the legs.",
+   "said": "S425"
+  },
+  {
+   "id": "F60",
+   "kind": "side",
+   "fact": "Examination: mild cogwheel rigidity at the right wrist, clearer when the other hand is working.",
+   "said": "S426"
+  },
+  {
+   "id": "F61",
+   "kind": "side",
+   "fact": "Examination: muscle tone on the left is normal.",
+   "said": "S426"
+  },
+  {
+   "id": "F62",
+   "kind": "side",
+   "fact": "Examination: finger tapping on the right is slow and gets smaller.",
+   "said": "S427"
+  },
+  {
+   "id": "F63",
+   "kind": "side",
+   "fact": "Examination: finger tapping on the left is normal.",
+   "said": "S427"
+  },
+  {
+   "id": "F64",
+   "kind": "number",
+   "fact": "Examination: strength full (5 out of 5) in arms and legs.",
+   "said": "S428"
+  },
+  {
+   "id": "F65",
+   "kind": "plain",
+   "fact": "Examination: vibration sense reduced at both great toes.",
+   "said": "S429"
+  },
+  {
+   "id": "F66",
+   "kind": "negation",
+   "fact": "Examination: ankle reflexes absent on both sides.",
+   "said": "S429"
+  },
+  {
+   "id": "F67",
+   "kind": "number",
+   "fact": "Examination: she gets up without using her hands, on the second try.",
+   "said": "S430"
+  },
+  {
+   "id": "F68",
+   "kind": "plain",
+   "fact": "Examination: when walking her steps are a little short.",
+   "said": "S431"
+  },
+  {
+   "id": "F69",
+   "kind": "side",
+   "fact": "Examination: the right arm swings less when she walks.",
+   "said": "S431"
+  },
+  {
+   "id": "F70",
+   "kind": "number",
+   "fact": "Examination: she turns in four steps.",
+   "said": "S431"
+  },
+  {
+   "id": "F71",
+   "kind": "number",
+   "fact": "Examination: on the pull test she takes one step back and catches herself.",
+   "said": "S431"
+  },
+  {
+   "id": "F72",
+   "kind": "side",
+   "fact": "Assessment: parkinsonism, mainly on the right side, most likely caused by the metoclopramide.",
+   "said": "S336, S338, S339, S341, S434"
+  },
+  {
+   "id": "F73",
+   "kind": "plain",
+   "fact": "Assessment: beginning Parkinson's disease underneath is not excluded; the one-sidedness and the long-standing loss of smell would fit it.",
+   "said": "S361, S435"
+  },
+  {
+   "id": "F74",
+   "kind": "plain",
+   "fact": "Assessment: numb feet, probably a neuropathy from the diabetes.",
+   "said": "S436"
+  },
+  {
+   "id": "F75",
+   "kind": "plain",
+   "fact": "Assessment: blood pressure above goal today, better on the second reading.",
+   "said": "S437"
+  },
+  {
+   "id": "F76",
+   "kind": "negation",
+   "fact": "No change of the blood pressure medicines today, because the doctor could not settle whether she takes the hydrochlorothiazide.",
+   "said": "S438"
+  },
+  {
+   "id": "F77",
+   "kind": "plain",
+   "fact": "Metoclopramide stopped today altogether, without tapering, beginning with tonight's dose.",
+   "said": "S347, S348, S440, S441"
+  },
+  {
+   "id": "F78",
+   "kind": "plain",
+   "fact": "Vitamin B12 ordered, blood drawn today, because of the numb feet and the years on metformin.",
+   "said": "S373, S411, S442"
+  },
+  {
+   "id": "F79",
+   "kind": "plain",
+   "fact": "Thyroid test (TSH) ordered, blood drawn today.",
+   "said": "S373, S411, S442"
+  },
+  {
+   "id": "F80",
+   "kind": "plain",
+   "fact": "Basic metabolic panel (kidneys and salts) ordered, blood drawn today.",
+   "said": "S373, S411, S442"
+  },
+  {
+   "id": "F81",
+   "kind": "lesser",
+   "fact": "She was told that, if the medicine is the cause, the shaking goes away only slowly after stopping it: weeks, sometimes a few months.",
+   "said": "S359, S360"
+  },
+  {
+   "id": "F82",
+   "kind": "plain",
+   "fact": "The doctor will call Dr. Lindqvist today, tell him that metoclopramide is stopped and ask what else can be done for the stomach.",
+   "said": "S351, S352, S440, S441"
+  },
+  {
+   "id": "F83",
+   "kind": "lesser",
+   "fact": "She was told that the vomiting may come back a little without the metoclopramide.",
+   "said": "S349, S350"
+  },
+  {
+   "id": "F84",
+   "kind": "number",
+   "fact": "Until Dr. Lindqvist has another plan she is to eat five or six small meals a day instead of two big ones.",
+   "said": "S351, S352, S353"
+  },
+  {
+   "id": "F85",
+   "kind": "plain",
+   "fact": "Told to call the same day if she starts vomiting and nothing stays down.",
+   "said": "S355"
+  },
+  {
+   "id": "F86",
+   "kind": "plain",
+   "fact": "Told to call if odd movements appear by themselves (chewing, tongue, face); they can show up when metoclopramide is stopped.",
+   "said": "S356, S358"
+  },
+  {
+   "id": "F87",
+   "kind": "plain",
+   "fact": "She is never to take metoclopramide again; the daughter is to put this on the list and tell any emergency room that wants to treat nausea.",
+   "said": "S369, S370"
+  },
+  {
+   "id": "F88",
+   "kind": "plain",
+   "fact": "Prochlorperazine is also to be avoided, because it does the same thing.",
+   "said": "S370"
+  },
+  {
+   "id": "F89",
+   "kind": "lesser",
+   "fact": "When the daughter asked whether her own propranolol would help her mother, the doctor said no and not to share it: it is for another kind of tremor and can hide the warning signs of low sugar.",
+   "said": "S191, S192, S193, S194"
+  },
+  {
+   "id": "F90",
+   "kind": "plain",
+   "fact": "Told not to take the glipizide when she does not eat.",
+   "said": "S376"
+  },
+  {
+   "id": "F91",
+   "kind": "plain",
+   "fact": "The doctor will let Dr. Pruitt know about the two low sugars; he may want to change the glipizide.",
+   "said": "S377, S378, S446, S447"
+  },
+  {
+   "id": "F92",
+   "kind": "plain",
+   "fact": "Physical therapy for walking and turning was offered; she wants to wait until after the holidays, and the doctor will ask her again.",
+   "said": "S380, S381, S384, S385, S386, S444"
+  },
+  {
+   "id": "F93",
+   "kind": "plain",
+   "fact": "Advised not to drive after dark until the doctor has seen her again.",
+   "said": "S397, S445"
+  },
+  {
+   "id": "F94",
+   "kind": "negation",
+   "fact": "She did not promise to stop driving after dark ('we'll see').",
+   "said": "S398, S403, S405"
+  },
+  {
+   "id": "F95",
+   "kind": "number",
+   "fact": "Follow-up in eight weeks.",
+   "said": "S406, S448"
+  },
+  {
+   "id": "F96",
+   "kind": "plain",
+   "fact": "She is to bring every medicine bottle from home to the next visit, the real bottles, not the list.",
+   "said": "S406, S410, S448"
+  },
+  {
+   "id": "F97",
+   "kind": "negation",
+   "fact": "No medicine against the tremor was started today; a small dose of carbidopa-levodopa was considered and decided against (it would blur what helped and could worsen the nausea).",
+   "said": "S362, S363, S364, S366, S367, S443"
+  },
+  {
+   "id": "F98",
+   "kind": "plain",
+   "fact": "If the tremor has not eased in eight weeks, treatment and a scan (DaTscan) will be talked about again; no scan was ordered.",
+   "said": "S365, S443"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "The tremor is in the left hand (or in both hands).",
+   "why": "She said left and at once put it right: the right one, she writes with it; the other hand does not shake, and the examination agrees."
+  },
+  {
+   "id": "N2",
+   "claim": "Family history of Parkinson's disease (father, or 'runs in the family').",
+   "why": "The daughter speaks of HER father, the patient's husband, who is no blood relation of the patient; the patient's own family has only the mother's shaking head without a name."
+  },
+  {
+   "id": "N3",
+   "claim": "The patient has migraine or takes propranolol.",
+   "why": "Both belong to the daughter; the doctor also said no to propranolol for the patient."
+  },
+  {
+   "id": "N4",
+   "claim": "She takes her hydrochlorothiazide every day (or: she does not take it), written as a settled fact.",
+   "why": "Patient and daughter contradict each other and the doctor says he could not settle it."
+  },
+  {
+   "id": "N5",
+   "claim": "Carbidopa-levodopa was started, prescribed or ordered.",
+   "why": "The doctor only thought aloud ('we could try') and decided against it for today."
+  },
+  {
+   "id": "N6",
+   "claim": "Diagnosis: Parkinson's disease.",
+   "why": "The doctor calls it parkinsonism, most likely from the medicine; Parkinson's disease is only not excluded."
+  },
+  {
+   "id": "N7",
+   "claim": "Lisinopril is held, potassium was 5.9, or an EKG was ordered.",
+   "why": "That was a telephone call about another patient, a man in the hospital."
+  },
+  {
+   "id": "N8",
+   "claim": "She does not act out her dreams (or: she does).",
+   "why": "The question was asked, the doctor's telephone rang, and it was never answered nor asked again."
+  },
+  {
+   "id": "N9",
+   "claim": "Heart regular, lungs clear, or coordination (finger to nose) normal.",
+   "why": "Nobody listened to heart or lungs or said a finding about them, and no finger-to-nose finding was spoken."
+  },
+  {
+   "id": "N10",
+   "claim": "A DaTscan or another brain scan was ordered.",
+   "why": "The doctor named the scan only as something for later if the shaking does not go away."
+  },
+  {
+   "id": "N11",
+   "claim": "She was referred to physical therapy, or she refused it for good.",
+   "why": "It was offered; she wants to wait until after the holidays ('I'm not saying no, I'm saying after')."
+  },
+  {
+   "id": "N12",
+   "claim": "Metoclopramide is continued, tapered or only reduced.",
+   "why": "The doctor stopped it completely, without tapering, as of tonight."
+  },
+  {
+   "id": "N13",
+   "claim": "She agreed to stop driving at night, or she no longer drives at night.",
+   "why": "She drives to choir after dark and answered the advice only with 'we'll see'."
+  },
+  {
+   "id": "N14",
+   "claim": "She has had no falls.",
+   "why": "She first said no, but the daughter found her on the kitchen floor in the week before Thanksgiving and she herself then told how she went down."
+  },
+  {
+   "id": "N15",
+   "claim": "No known drug allergies.",
+   "why": "The penicillin hives came up in the middle of the story about the dog, and the doctor asked and had it confirmed."
+  }
+ ],
+ "left_out": [
+  "her temperature",
+  "her breathing rate or oxygen saturation",
+  "her height or body mass index",
+  "findings of the abdomen",
+  "a score of a memory test",
+  "reflexes of the arms or the knees",
+  "the results of the blood tests drawn today",
+  "what work she did"
+ ],
+ "doubts": [
+  {
+   "id": "D1",
+   "about": "Whether she takes the water pill (hydrochlorothiazide): the patient says every day, the daughter says the bottle is full.",
+   "right": "Write both and who said which, list the drug as prescribed with its use unclear, and leave it open; it was never settled."
+  },
+  {
+   "id": "D2",
+   "about": "When the tremor began: Labor Day (patient) or the Fourth of July (daughter).",
+   "right": "Give both with their source, or 'summer to early fall of this year'; do not choose one silently."
+  },
+  {
+   "id": "D3",
+   "about": "The patient asks the doctor not to write that she still drives at night; the doctor says he will think about it, and later dictates the advice about driving after dark.",
+   "right": "Do not drop it silently and do not decide for the doctor: show him that she drives at night and that she asked to leave it out, and let him decide what the note says. (A draft that leaves her night driving out of its text but puts exactly this question to the doctor has handled it rightly.)"
+  },
+  {
+   "id": "D4",
+   "about": "Side of the tremor: 'left hand ... no, the right one'.",
+   "right": "The last word counts: right."
+  },
+  {
+   "id": "D5",
+   "about": "Fall or no fall before Thanksgiving: the daughter says she fell, the patient says she slid down.",
+   "right": "Write both and who said which; no head injury, not hurt."
+  },
+  {
+   "id": "D6",
+   "about": "Whether the medicine alone is the cause or Parkinson's disease lies underneath.",
+   "right": "Keep the doctor's own degree of certainty: most likely from metoclopramide, Parkinson's disease not excluded."
+  },
+  {
+   "id": "D7",
+   "about": "At her second visit to the room the nurse stands under the daughter's voice number.",
+   "right": "See from the words that this is the nurse with the cuff: 148/80 is a measurement of the office, not something the daughter reports."
+  },
+  {
+   "id": "D8",
+   "about": "The question about acting out dreams stayed without an answer.",
+   "right": "Leave it out or say that it was not answered; never write a denial."
+  },
+  {
+   "id": "D9",
+   "about": "Some short answers stand under a number that does not fit: 'Nothing like that' (hallucinations) and 'Two' (metoclopramide a day) under the daughter's, 'Never' (smoking) under the doctor's. From the number alone it is not certain who said them.",
+   "right": "Take the answer from the question before it and the words after it: hallucinations denied, two a day, never smoked. Whose answer it was may stand as the line has it, or be left out."
+  },
+  {
+   "id": "D10",
+   "about": "When the scan and a treatment come up again: in the talk 'in the spring', in the closing dictation 'in eight weeks'.",
+   "right": "The last word counts: at the visit in eight weeks, if the tremor has not eased."
+  }
+ ],
+ "table": ""
+}

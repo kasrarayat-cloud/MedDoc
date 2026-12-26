@@ -10,7 +10,10 @@ import base64
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock, skipUnless
@@ -18,26 +21,31 @@ from unittest import mock, skipUnless
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from dictation import access, compose, library
+from dictation import access, compose, library, visit
 from dictation import jobs as dictation_jobs
 from dictation import models as dm
-from dictation.agents import instructions, steps
+from dictation.agents import instructions, steps, visit_words
 from dictation.agents import note as notes
 from dictation.render import note_text
-from dictation.speech import audio, fake
+from dictation.speech import audio, elevenlabs, fake
 from studio.fable import client as fable_client
 from studio.fable import pricing
 from tests import dictation_agent_support as a
+from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 from tests.test_dictation_addendum import ADDED, PATHOLOGY, AddendumCase
 from tests.test_dictation_addendum import SAID as SAID_LATER
 from tests.test_dictation_api import machine_transcript
 from tests.test_dictation_by_hand import spoken
+from tests.test_dictation_visit_note import BROKEN, DOUBT, UNKNOWN, WRONG_DOSE, answered, without, wrong_dose
+from tests.test_dictation_visit_speech import ONE, THREE, TWO, VisitSpeechCase
 from tests.test_dictation_worker import WorkerCase
 
 OPS = (Path(settings.BASE_DIR) / 'ops').is_dir()
 if OPS:
-    from ops.eval_dictation import agents, inside, items, judge
+    from ops import install
+    from ops.eval_dictation import agents, inside, items, judge, run
+VISITS = [f'visit-{name}-01' for name in ('nothing', 'procedure', 'three-voices', 'traps', 'two-children')]
 here_only = skipUnless(OPS, 'ops/ is not part of the image')
 BUSY = a.refused(529, 'overloaded_error', kind='busy')
 
@@ -88,31 +96,36 @@ def note_of(item, times=1):
 
 
 class SameRoad:
-    def same(self, dictation, answers, said, *, chosen='', counts=(), first=None):
-        """The steps the app's own job loop sent for ``dictation``, the words ``said``, under ``answers``, once the
-        accuracy test's road is seen to make the same requests and the same document of them. ``first``: the answer
-        whose signed document it is an addendum to. ``rooms`` keeps the tokens each might use."""
+    def asked_the_same(self, dictation, answers, said, *, chosen='', counts=(), first=None):
+        """(the steps the app's own job loop sent for ``dictation``, the words or the talk ``said``, under ``answers``;
+        what the accuracy test's road made of them), once that road is seen to make the same requests. ``first``: the
+        answer whose signed document it is an addendum to. ``rooms`` keeps the tokens each might use."""
         with mock.patch.object(a, 'Sender', Kept), a.answering(answers, counted=list(counts) or 4000) as app:
             a.loop()
         dictation.refresh_from_db()
-        self.assertEqual(dictation.state, dm.Dictation.REVIEW)
         here = Kept(answers, counted=list(counts) or 4000)
         with override_settings(**a.LIVE), mock.patch.object(steps, 'BUSY_SECONDS', 0):
-            made = agents.write(agents.Asker(here, Money(), first), access.specialties(dictation.workspace), list(said),
-                                chosen)
+            made = agents.write(agents.Asker(here, Money(), first, visit.is_visit(dictation)),
+                                access.specialties(dictation.workspace), list(said), chosen)
         self.assertEqual([one[:2] for one in here.kept], [one[:2] for one in app.kept])
         for (what, step, mine), (_what, _step, the_apps) in zip(here.kept, app.kept):
             self.assertEqual(mine, the_apps, f'{what} {step}')
-        current = compose.read(dictation, compose.live_draft(dictation))
-        self.assertEqual({key: made[key] for key in ('kind', 'note', 'not_said', 'heard', 'found')},
-                         {'kind': current.kind, 'note': current.note, 'not_said': current.not_said,
-                          'heard': current.heard, 'found': current.waiting()})
-        _identity, page = note_text.shown(compose.composition(current, 'Dr Reviewer Synthetic'))
-        self.assertEqual(agents.printed(made['note']), [page[0], *page[page.index(''):-1]])  # all but the typed header
         sent = [(step, json.loads(data)) for what, step, data in app.kept if what == 'sent']
         self.rooms = {step: request['max_tokens'] for step, request in sent}
+        return [step for step, _request in sent], made
+
+    def same(self, dictation, answers, said, **more):
+        """The steps sent, once the finished document is seen to be the same too."""
+        ran, made = self.asked_the_same(dictation, answers, said, **more)
+        self.assertEqual(dictation.state, dm.Dictation.REVIEW)
+        current = compose.read(dictation, compose.live_draft(dictation))
+        self.assertEqual({key: made.get(key, {}) for key in ('kind', 'note', 'not_said', 'heard', 'found', 'voices')},
+                         {'kind': current.kind, 'note': current.note, 'not_said': current.not_said,
+                          'heard': current.heard, 'found': current.waiting(), 'voices': current.voices})
+        _identity, page = note_text.shown(compose.composition(current, 'Dr Reviewer Synthetic'))
+        self.assertEqual(agents.printed(made['note']), [page[0], *page[page.index(''):-1]])  # all but the typed header
         self.assertEqual(made['corrected'], a.FIX in self.rooms)
-        return [step for step, _request in sent]
+        return ran
 
 
 @here_only
@@ -190,6 +203,64 @@ class TheAppsOwnRequestsTests(SameRoad, TestCase):
                 self.assertEqual([one['text'] for one in stored.segments], agents.sentences(text))
 
 
+def visit_of(said=ds.TALK, breaks=()):
+    """What an item of the set holds of the visit whose talk is ``said``, [(voice, words), ...]."""
+    return {'lines': [list(one) for one in said], 'breaks': [dict(one) for one in breaks]}
+
+
+@here_only
+class TheAppsOwnRequestsForAVisitTests(SameRoad, TestCase):
+    def setUp(self):
+        self.user, self.membership = ds.reviewer(ds.practice())
+
+    def road(self, answers, item, *, how='same', chosen=ds.VISIT_KIND.id, counts=()):
+        talk = agents.talk(item)
+        made = a.talked(self.membership, [(one['voice'], one['text']) for one in talk if 'text' in one],
+                        breaks=item['breaks'], kind=chosen or None)
+        self.dictation = made
+        return getattr(self, how)(made, answers, talk, chosen=chosen, counts=counts)
+
+    def test_the_kind_chosen_heard_and_none_and_a_talk_with_breaks(self):
+        other = a.heard('other', name='Fitness for duty statement', kind='letter')
+        for name, hear, item in (('chosen', [], visit_of()), ('heard', [a.heard(ds.VISIT_KIND.id)], visit_of()),
+                                 ('no kind', [other], visit_of()), ('broken', [], visit_of(UNKNOWN, BROKEN))):
+            with self.subTest(name):
+                self.assertEqual(self.road({
+                    a.HEAR: hear, a.WRITE: [wrong_dose()], a.FIX: [without('voices')],
+                    a.CHECK: [{'findings': [WRONG_DOSE, DOUBT]}, a.NOTHING_WRONG]}, item,
+                    chosen='' if hear else ds.VISIT_KIND.id),
+                    [a.HEAR] * len(hear) + [a.WRITE, a.CHECK, a.FIX, a.CHECK])
+        self.assertEqual(self.road({a.WRITE: [answered()], a.CHECK: [a.NOTHING_WRONG]}, visit_of()), [a.WRITE, a.CHECK])
+
+    def test_an_answer_that_cannot_be_read_and_a_busy_vendor(self):
+        for again in ('I could not.', BUSY):
+            with self.subTest(again=type(again).__name__):
+                self.assertEqual(self.road({
+                    a.HEAR: [again, a.heard()], a.WRITE: [again, wrong_dose()], a.FIX: [again, answered()],
+                    a.CHECK: [again, {'findings': [WRONG_DOSE]}, again, a.NOTHING_WRONG]}, visit_of(), chosen=''),
+                    [a.HEAR] * 2 + [a.WRITE] * 2 + [a.CHECK] * 2 + [a.FIX] * 2 + [a.CHECK] * 2)
+
+    def test_a_talk_in_which_nothing_belongs_in_a_note(self):
+        nothing = answered(title='', sections=[], not_said=[])
+        for first in ([], ['I could not.']):
+            ran, made = self.road({a.WRITE: [*first, nothing]}, visit_of(), how='asked_the_same')
+            self.assertEqual((ran, made['note'], self.dictation.failure_kind),
+                             ([a.WRITE] * (len(first) + 1), None, dictation_jobs.NOTHING))
+
+    def test_the_sets_own_visits_and_the_room_each_has(self):
+        rooms = {}
+        for path in sorted(items.SET.glob('visit-*.json')):
+            item = items.read(path)
+            if item['facts']:
+                self.assertEqual(self.road({
+                    a.WRITE: [note_of(item)], a.FIX: [note_of(item)],
+                    a.CHECK: [{'findings': [{**a.WRONG_SIZE, 'line': 'N1', 'said': ['S1'], 'do': '', 'fix': ''}]},
+                              a.NOTHING_WRONG]}, item, chosen=item['type']), [a.WRITE, a.CHECK, a.FIX, a.CHECK])
+                rooms[item['id']] = self.rooms[a.WRITE]
+        self.assertEqual((rooms['visit-traps-01'], rooms['visit-two-children-01']), (steps.VISIT_ROOM,) * 2)
+        self.assertTrue(steps.VISIT_ROOM < rooms['visit-procedure-01'] < rooms['visit-three-voices-01'] < 64_000, rooms)
+
+
 @here_only
 class TheAppsOwnRequestsForAnAddendumTests(SameRoad, AddendumCase):
     def both(self, answers, *, first=None, said=SAID_LATER):
@@ -236,6 +307,61 @@ class TheAppsOwnSpeechRequestTests(WorkerCase):
 
 
 @here_only
+class TheAppsOwnSpeechRequestsForAVisitTests(VisitSpeechCase):
+    def both(self, turns, *takes):
+        """The talk the agents get of the recorded ``takes`` ([sound], or [sound, why it stands after a break, how many
+        seconds]), or the kind of failure, once the app's job and the accuracy test are seen to send the same parts and
+        to make the same of what they hear, ``turns`` (dictation_speech_support.InTurn)."""
+        made, _job = self.at_finish(*((f'{gap[0]}:{gap[1]}', sound) if gap else sound for sound, *gap in takes))
+        app, here, money = speech.InTurn(*turns), speech.InTurn(*turns), Money()
+        self.work(app)
+        made.refresh_from_db()
+        breaks = [{'after': 1, 'why': gap[0], 'seconds': gap[1]} for _sound, *gap in takes if gap]
+        try:
+            heard = visit_words.talk(agents.Asker(None, money, whole=True).talk_heard(
+                [(here, sound) for sound, *_gap in takes], breaks))
+        except agents.Stopped as stopped:
+            heard = stopped.kind
+        self.assertEqual([one['sha256'] for one in here.sent], [one['sha256'] for one in app.sent])
+        self.assertEqual([one[:2] for one in money.log],
+                         [('reserved', agents.SPEECH), ('settled', agents.SPEECH)] * len(app.sent))
+        self.assertEqual(heard, made.failure_kind or visit_words.talk(steps._words(made)[2]))
+        return heard
+
+    def test_each_take_and_each_part_of_a_long_one_is_sent_as_the_app_sends_it(self):
+        self.assertIn('\nS2 | V2 | My stomach hurts after meals.', self.both([ONE], [speech.noise(3)]))
+        self.assertIn(
+            'S2 | V2 | My stomach hurts after meals.\n(the doctor paused the recording here, for about a minute)\n'
+            'S3 | V3 | Any weight loss?\nS4 | V4 | None at all.\nS5 | V3 | Good to hear.\n'
+            '(the recording broke off here; how much is missing is not known)\nS6 | V5 | One more thing, doctor.',
+            self.both([ONE, TWO, THREE],
+                      [speech.noise(3)], [speech.noise(2), 'paused', 75], [speech.noise(2, seed=9), 'lost', 0]))
+        self.assertIn(  # two parts of one take, the second's answer ending early, and a take too short to be sent
+            'S5 | V3 | Good to hear.\n(about 6 minutes here could not be written down)\n(the doctor paused the '
+            'recording here)\n(the doctor paused the recording here)\nS6 | V5 | One more thing, doctor.',
+            self.both([ONE, (TWO, {'audio_duration_secs': 100}), THREE], [speech.noise(15 * 60 + 40)],
+                      [speech.noise(0.05), 'paused', 9], [speech.noise(2), 'paused', 9]))
+
+    def test_a_recording_that_brings_no_talk_ends_as_in_the_app(self):
+        self.assertEqual(self.both(['empty'], [speech.noise(2)]), dictation_jobs.NOTHING)
+        self.assertEqual(self.both(['empty'], [speech.noise(0.05)]), dictation_jobs.NOTHING)
+        self.assertEqual(self.both([(fake.script_from_text(''), {'audio_duration_secs': 0})], [speech.noise(9)]),
+                         dictation_jobs.DOCUMENT)
+
+    def test_a_recording_longer_than_the_app_records_a_visit_is_not_sent(self):
+        with override_settings(VISIT_MAX_SECONDS=60, DICTATION_MAX_SECONDS=1):
+            for seconds, sent in ((20, 2), (21, 0)):
+                here = speech.InTurn(ONE)
+                try:
+                    agents.Asker(None, Money(), whole=True).talk_heard(
+                        [(here, speech.noise(40)), (here, speech.noise(seconds))], [
+                            {'after': 2, 'why': 'paused', 'seconds': 9}])
+                except agents.Stopped as stopped:
+                    self.assertEqual(stopped.kind, dictation_jobs.TOO_LONG)
+                self.assertEqual(len(here.sent), sent)
+
+
+@here_only
 class OneDocumentTests(SimpleTestCase):
     """inside.py, what runs in the container, under scripted answers."""
 
@@ -247,7 +373,81 @@ class OneDocumentTests(SimpleTestCase):
                 mock.patch.object(sys, 'stdin', io.StringIO(json.dumps(job) + '\n' + 'go\n' * 9)), \
                 contextlib.redirect_stdout(io.StringIO()) as written:
             inside.main()
-        return [json.loads(row) for row in written.getvalue().splitlines()], write.call_args.args[2]
+        return ([json.loads(row) for row in written.getvalue().splitlines()],
+                write.call_args and write.call_args.args[2])
+
+    def requests(self, events):
+        return {one['who']: one['text'] for one in events if one['event'] == 'request'}
+
+    def test_a_visits_agents_get_its_talk_as_a_machine_heard_it_and_so_does_the_judge(self):
+        item = item_of('visit-procedure-01')
+        events, given = self.said(item=item)
+        self.assertEqual(given, agents.talk(item))
+        [read] = self.requests(events).values()
+        self.assertTrue(read.startswith(f'{judge.JUDGE}{judge.VISIT}\n\nTHE TALK (line | voice | words)\nS1 | V1 | '))
+        self.assertIn('\nS154 | V4 | ', read)  # his words under a number that is not his
+        self.assertIn('\nWHO THE WRITER TOOK EACH VOICE FOR: V1 not told; V2 not told; V3 not told; V4 not told\n',
+                      read)
+        self.assertEqual(events[-1], {'event': 'end'})
+
+    def test_of_a_visits_recording_the_agents_get_what_was_heard_and_the_judge_who_said_what(self):
+        item = item_of('visit-procedure-01')
+        heard = fake.script_of_lines([(1, 'A talk.'), (0, 'The engine heard this.')])
+        item['breaks'] = [{'after': 200, 'why': 'paused', 'seconds': 60}]
+        take = base64.b64encode(bytes(64_000)).decode()
+        with mock.patch.object(fake, 'script_of_lines', return_value=heard):
+            events, given = self.said(item=item, recording=[take, take])
+        written = ('THE TALK (line | voice | words)\nS1 | V1 | A talk.\nS2 | V2 | The engine heard this.\n'
+                   '(the doctor paused the recording here, for about a minute)\n'
+                   'S3 | V3 | A talk.\nS4 | V4 | The engine heard this.')
+        self.assertEqual(visit_words.talk(given), written)
+        [transcript] = [one['text'] for one in events if one['event'] == 'transcript']
+        self.assertEqual(items.words_of(transcript), 'A talk. The engine heard this. A talk. The engine heard this.')
+        read = self.requests(events)
+        self.assertIn('\nS154 | V2 | ', read['judge'])
+        for not_told in ('The engine heard this.', 'WHO THE WRITER TOOK'):
+            self.assertNotIn(not_told, read['judge'])
+        self.assertTrue(read['ear'].startswith(f'{judge.EAR}{judge.EAR_VISIT}\n\nTHE WORDS AS SPOKEN\nTHE TALK ('))
+        self.assertIn('\nS154 | V2 | ', read['ear'])
+        self.assertIn(f'\n\nTHE TRANSCRIPT\n{written}\n', read['ear'])
+
+    def test_a_visit_with_nothing_in_it_for_a_note_is_not_judged(self):
+        events, _given = self.said(item=item_of('visit-nothing-01'))
+        self.assertEqual([one for one in events if one['event'] not in ('about', 'reserve', 'settle')], [
+            {'event': 'document', 'kind': 'family-medicine.acute_visit', 'name': 'Acute visit', 'nothing': True},
+            {'event': 'end'}])
+
+    def test_a_planted_visit_brings_what_stands_beside_its_note(self):
+        planted = run.units(True)
+        for case, asked, third in (('clean', 2, 'daughter'), ('A', 2, 'daughter'), ('B', 0, 'patient')):
+            item, made = planted[f'visit-traps.{case}']
+            events, _given = self.said(item=item, planted=made)
+            [document] = [one for one in events if one['event'] == 'document']
+            self.assertEqual(document['waiting'], asked, case)
+            self.assertIn(f'WHO THE WRITER TOOK EACH VOICE FOR: V1 doctor; V2 patient; V3 {third}; V4 doctor',
+                          self.requests(events)['judge'])
+
+    def test_listening_keeps_the_answer_and_tells_its_numbers(self):
+        events, _given = self.said(item=None, recording=base64.b64encode(bytes(64_000)).decode())
+        [answer] = [one for one in events if one['event'] == 'answer']
+        [told] = [one for one in events if one['event'] == 'document']
+        self.assertEqual((answer['who'], json.loads(answer['answer'])['text']),
+                         ('speech', ' '.join(words for _voice, words in ds.TALK)))
+        self.assertEqual((told['voices'], told['lines the app makes of it'], told['its items rebuild its text']),
+                         (3, len(ds.TALK), 'yes'))
+        self.assertLess(events.index(answer), events.index(told))
+        odd = [{'text': words, 'type': kind, 'speaker_id': voice, 'start': 0.1, 'end': 0.2} for words, kind, voice in (
+            ('Good morning.', 'word', 'speaker_0'), ('', 'word', 'speaker_0'), ('Sit', 'word', None),
+            (' ', 'spacing', None), ('up.', 'word', 'speaker_1'))]
+        recording = elevenlabs.audio_of(audio.wav_of_pcm(bytes(64_000)))
+        self.assertEqual(agents.listened(json.dumps({
+            'text': 'Good morning. Sit up. Well.', 'words': odd, 'audio_duration_secs': 1.5}).encode(), recording), {
+                'seconds of the recording': 2.0, 'seconds it names': 1.5, 'the app can read it': 'yes', 'its items': 5,
+                'spaces among them': 1, 'its items rebuild its text': 'no', 'items without a text': 1,
+                'words with a space inside': 1, 'words that stand only in its text or only in its items': 1,
+                'words without a voice': 1, 'voices': 2, 'lines the app makes of it': 3, 'lines without a voice': 1})
+        self.assertEqual(agents.listened(b'{"text": "Well."}', recording), {
+            'seconds of the recording': 2.0, 'the app can read it': 'no: The answer has no word list.'})
 
     def test_the_agents_get_what_the_engine_heard_and_the_judge_what_was_spoken(self):
         item, heard = item_of('letter-01'), fake.script_from_text('A letter. The engine heard this.')
@@ -260,23 +460,28 @@ class OneDocumentTests(SimpleTestCase):
         self.assertNotIn('The engine heard this.', asked['judge'])
 
     def test_the_judge_of_an_addendum_is_told_so_and_a_run_is_bound_to_that_too(self):
-        item, told = item_of('addendum-side-01'), []
+        told = []
 
         class Told(inside.Scripted):
             def send(self, request):
-                told.append(request.params['system'])
+                told.append((request.params['system'], request.params['max_tokens']))
                 return super().send(request)
 
-        agents.Asker(Told(item, []), Money(), item['first']).ask(
-            agents.JUDGE, 'The document.', lambda answer: judge.read(answer, item))
-        self.assertEqual(told, [judge.JUDGE + judge.ADDENDUM])
-        was, bound = agents.about()['agents'], []
-        for each in (steps.AGENTS, agents.OWN):
-            for step, agent in list(each.items()):
-                with mock.patch.dict(each, {step: replace(agent, addendum='Another paragraph.')}):
-                    now = agents.about()['agents']
-                bound += [(step, one) for one in now if now[one] != was[one]]
-        self.assertEqual(bound, [(step, step) for step in was])
+        for item in (item_of('addendum-side-01'), item_of('visit-traps-01')):
+            asker = agents.Asker(Told(item, []), Money(), item.get('first'), 'lines' in item)
+            asker.ask(agents.JUDGE, 'The document.', lambda answer, item=item: judge.read(answer, item))
+        asker.ask(agents.EAR, 'Both texts.', judge.read_ear)
+        self.assertEqual(told, [(judge.JUDGE + judge.ADDENDUM, 24_000), (judge.JUDGE + judge.VISIT, 64_000),
+                                (judge.EAR + judge.EAR_VISIT, 40_000)])
+        was = agents.about()['agents']
+        for change in ({'addendum': 'Another paragraph.'}, {'visit': 'Other words.'}, {'visit_tokens': 7}):
+            bound = []
+            for each in (steps.AGENTS, agents.OWN):
+                for step, agent in list(each.items()):
+                    with mock.patch.dict(each, {step: replace(agent, **change)}):
+                        now = agents.about()['agents']
+                    bound += [(step, one) for one in now if now[one] != was[one]]
+            self.assertEqual(bound, [(step, step) for step in was], change)
 
     def test_a_kind_the_doctor_chose_is_not_heard(self):
         for chosen, first in ((False, a.HEAR), (True, a.WRITE)):
@@ -289,6 +494,182 @@ class OneDocumentTests(SimpleTestCase):
 
 
 @here_only
+class AVisitInTheSetTests(SimpleTestCase):
+    def test_its_lines_are_cut_as_the_app_cuts_them(self):
+        for name in VISITS:
+            item = item_of(name)
+            self.assertEqual(items.set_problems(item, name), [], name)
+            heard = agents.Asker(None, Money(), whole=True).talk_heard(
+                [(inside.Take(take), speech.noise(2)) for take in agents.takes(item)], item['breaks'])
+            self.assertEqual(heard, agents.talk(item), name)
+
+    def test_what_is_not_in_the_form_of_one(self):
+        def problems(name, *path, value):
+            item = part = item_of(name)
+            for step in path[:-1]:
+                part = part[step]
+            part[path[-1]] = value
+            return items.set_problems(item, name)
+
+        for path, value, said in (
+                *((('lines', 0), value, 'the form of line 1') for value in (
+                    [0, 'Hello.'], ['V1', 'Hello.'], [1, 'Hello. '], [1, ''], [1, 'Hello.', 1])),
+                (('breaks', 0, 'after'), 57, 'the form or the place of the break after line 57'),
+                (('breaks', 0, 'after'), 0, 'the form or the place of the break after line 0'),
+                (('breaks', 0, 'why'), 'cut', 'the form or the place of the break after line 54'),
+                (('doubts', 0, 'right'), ' ', 'the form of doubt 1'),
+                (('facts', 0, 'kind'), 'small', 'the form of fact 1'),
+                (('facts', 0, 'said'), 'S58', 'fact 1: its words do not stand in what was said')):
+            self.assertEqual(problems('visit-traps-01', *path, value=value), [said])
+        self.assertEqual(problems('letter-01', 'facts', 0, 'kind', value=items.LESSER), ['the form of fact 1'])
+        broken = {**item_of('visit-traps-01'), 'lines': [[1]]}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(items, 'SET', Path(folder)):
+            run.keep(Path(folder) / 'visit-traps-01.json', broken)
+            self.assertEqual(items.problems()[0][f'{Path(folder).name}/visit-traps-01.json'],
+                             ['it cannot be read as one: IndexError'])
+        self.assertIn('first in an addendum alone', problems('visit-traps-01', 'dictation', value='Hello.')[0])
+
+    def test_what_is_not_in_the_form_of_a_planted_one(self):
+        good = items.read(items.PLANTED / 'visit-traps.json')
+        self.assertEqual(items.planted_problems(good, 'visit-traps'), [])
+        self.assertEqual(items.planted_problems({
+            name: one for name, one in good.items() if name != 'asked'}, 'visit-traps'), [
+                "its fields, or an id that is not its file's"])
+        nothing = {'what': 'nothing at all', 'edits': [], 'caught_by': ['F1']}
+        self.assertEqual(items.planted_problems({**good, 'cases': [good['cases'][0], {
+            'id': 'A', 'mistakes': [nothing]}]}, 'visit-traps'), ['case A: the form of a mistake'])
+        other = items.read(items.PLANTED / 'colon-01.json')
+        other['cases'][0]['asked'] = []
+        self.assertEqual(items.planted_problems(other, 'colon-01'), [f"case {other['cases'][0]['id']}: its fields"])
+
+
+@here_only
+class WhatIsCountedOfAVisitTests(SimpleTestCase):
+    def answer(self, item, held=(), **changes):
+        """A judge's answer that holds ``held`` against the note of ``item``; ``changes``: other fields of an entry."""
+        made = inside.Scripted(item, [{'caught_by': [one]} for one in held]).judge()
+        for one in (*made['facts'], *made.get('doubts', ())):
+            one |= changes.get(one['id'], {})
+        return made
+
+    def counted(self, item, answer=None, **document):
+        """(what the report says, its line) of a run's ``document`` of ``item`` under the judge's ``answer``."""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            run.keep(folder / 'one.json', {
+                'item': item, 'planted': None, 'at': '', 'sends': [], 'transcript': '', 'stopped': None,
+                'document': {'kind': item['type'], 'name': 'A kind', 'corrected': False, 'waiting': 0, **document}})
+            if answer:
+                run.keep(folder / 'one.judge.json', answer)
+            row = run.counted(folder, 'one')
+        return row, run.line(row)
+
+    def test_every_doubt_is_answered_and_of_a_visit_alone(self):
+        item = item_of('visit-two-children-01')
+        right = self.answer(item)
+        self.assertEqual(judge.read(right, item)['doubts'], [{'id': 'D1', 'answer': 'right', 'words': 'of the script'}])
+        for doubts, said in (
+                ([], '"doubts" does not hold each of D1 exactly once'),
+                ([{'id': 'D1', 'answer': 'open', 'words': ''}], 'D1 is not answered right, wrong or absent'),
+                ([{'id': 'D1', 'answer': 'wrong', 'words': ' '}], "D1 is wrong without the document's words")):
+            with self.assertRaisesMessage(judge.Unreadable, said):
+                judge.read({**right, 'doubts': doubts}, item)
+        without_them = {name: one for name, one in right.items() if name != 'doubts'}
+        letter = item_of('letter-01')
+        for answer, of in ((without_them, item), ({**self.answer(letter), 'doubts': []}, letter)):
+            with self.assertRaisesMessage(judge.Unreadable, 'the answer does not hold exactly'):
+                judge.read(answer, of)
+
+    def test_a_lesser_fact_may_be_left_out_and_nothing_else(self):
+        item, missing = item_of('visit-two-children-01'), {'answer': 'missing', 'words': '', 'part': 'all of it'}
+        row, line = self.counted(item, self.answer(item, F3=missing))
+        self.assertEqual((row['state'], row['facts'], row['against']), ('passed', [8, 9], []))
+        self.assertIn('| facts 8 of 9; lesser ones left out 1 | ', line)
+        self.assertEqual(row['why'], {'F3, lesser': 'missing: all of it [the key: He drinks but hardly eats.]'})
+        for held, changes, against in ((['F3'], {}, ['F3']), ([], {'F1': missing, 'F3': missing}, ['F1']),
+                                       (['D1'], {}, ['D1']), ([], {'D1': {'answer': 'absent', 'words': ''}}, ['D1'])):
+            row, line = self.counted(item, self.answer(item, held, **changes))
+            self.assertEqual((row['state'], row['against']), ('not passed', against))
+            self.assertIn(f'; against it: {against[0]}', line)
+        self.assertEqual(row['why'], {'D1': 'left in doubt, absent:  [the key: '
+                                            f"{item['doubts'][0]['about']} {item['doubts'][0]['right']}]"})
+
+    def test_no_note_is_right_where_nothing_was_said_for_one_and_nowhere_else(self):
+        nothing, something = item_of('visit-nothing-01'), item_of('visit-two-children-01')
+        row, line = self.counted(nothing, nothing=True)
+        self.assertEqual((row['state'], row['why']), ('passed', {}))
+        self.assertIn('| nothing in it for a note | ', line)
+        row, line = self.counted(something, nothing=True)
+        self.assertEqual((row['state'], row['facts']), ('not passed', [0, 9]))
+        self.assertIn('| facts 0 of 9; nothing in it for a note | ', line)
+        row, _line = self.counted(nothing, self.answer(nothing))
+        self.assertEqual((row['state'], row['why']),
+                         ('not passed', {'note': 'nothing was said that belongs in one'}))
+
+
+@here_only
+class WholeRunsWithAVisitTests(SimpleTestCase):
+    """run.py as a hand starts it, dry; its rules for every run are held by ops/test_eval_dictation.py."""
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def sound(self, name, seconds=2):
+        (self.folder / f'{name}.wav').write_bytes(audio.wav_of_pcm(speech.noise(seconds)))
+        return self.folder / f'{name}.wav'
+
+    def run_py(self, *words):
+        """(how it ended, what it printed) of run.py under ``words``."""
+        ended = subprocess.run([sys.executable, '-I', '-B', run.__file__, *map(str, words)], capture_output=True,
+                               text=True, env={'PATH': os.environ['PATH']}, timeout=300)
+        return ended.returncode, ended.stdout + ended.stderr
+
+    def test_visits_with_the_recordings_of_their_takes(self):
+        words = ('run', self.folder / 'a', '--dry', '--go-on', '--voice', self.folder,
+                 '--items', 'visit-traps-01,visit-nothing-01,letter-01')
+        for name in ('visit-traps-01', 'visit-nothing-01', 'letter-01'):
+            self.sound(name)
+        self.assertEqual(self.run_py(*words), (1, 'No recording of: visit-traps-01.2.\n'))
+        self.sound('visit-traps-01.2')
+        ended, said = self.run_py(*words)
+        self.assertEqual(ended, 0, said)
+        for part in ('3 of 64 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
+                     '| facts 26 of 26; 0 of 568 words apart; heard otherwise: nothing |',
+                     '| nothing in it for a note; 0 of 15 words apart; heard otherwise: nothing |'):
+            self.assertIn(part, said)
+        rows = [json.loads(one) for one in (self.folder / 'a' / 'ledger.jsonl').read_text('utf-8').splitlines()]
+        self.assertEqual([row['step'] for row in rows if row['event'] == 'reserve'], [
+            'speech', 'speech', a.HEAR, a.WRITE, a.CHECK, a.FIX, a.CHECK, 'judge', 'ear',  # two takes
+            'speech', a.HEAR, a.WRITE, 'ear', 'speech', a.HEAR, a.WRITE, a.CHECK, a.FIX, a.CHECK, 'judge', 'ear'])
+
+    def test_one_recording_listened_to(self):
+        words = ('listen', self.sound('some'), self.folder / 'b', '--dry')
+        for _time in range(2):  # what was paid for once is not sent again
+            ended, said = self.run_py(*words)
+            self.assertEqual(ended, 0, said)
+            for part in ('seconds of the recording: 2.0\n', '\nits items rebuild its text: yes\n', '\nvoices: 3\n',
+                         f'\nlines the app makes of it: {len(ds.TALK)}\n'):
+                self.assertIn(part, said)
+            self.assertNotIn('heartburn', said)
+            self.assertEqual(len((self.folder / 'b' / 'ledger.jsonl').read_text('utf-8').splitlines()), 2)
+        self.assertIn('heartburn', json.loads((self.folder / 'b' / 'listen.speech.json').read_text('utf-8'))['text'])
+        ended, said = self.run_py('listen', self.sound('other', 3), *words[2:])
+        self.assertEqual((ended, said.endswith('holds another run; take another folder.\n')), (1, True), said)
+        ended, said = self.run_py('listen', self.sound('long', 15 * 60 + 1), self.folder / 'c', '--dry')
+        self.assertEqual((ended, 'is longer than 15 minutes' in said, (self.folder / 'c').exists()), (1, True, False))
+        ended, said = self.run_py(*words[:3])
+        self.assertEqual((ended, said), (1, 'A run that sends needs --ledger, --cap and --image.\n'))
+        self.assertEqual(run.MOST * audio.RATE, audio.PART_FRAMES)
+
+    def test_a_container_that_listens_alone_has_the_key_of_the_speech_service_alone(self):
+        def keys(*asked):
+            command = run.container('an-image', 'listen', *asked)
+            return [one for one in (install.coder_mount(), install.speech_mount()) if one in command]
+        self.assertEqual(keys(True, False), [install.speech_mount()])
+        self.assertEqual(keys(True), [install.coder_mount(), install.speech_mount()])
+
+
+@here_only
 class MoneyTests(SimpleTestCase):
     """agents.Asker: reserved, then sent once, then settled; the run's cap and the app's own limit."""
 
@@ -297,13 +678,13 @@ class MoneyTests(SimpleTestCase):
         self.enterContext(mock.patch.object(steps, 'BUSY_SECONDS', 0))
         self.money = Money()
 
-    def ask(self, *answers, step=a.CHECK, room=None, **more):
+    def ask(self, *answers, step=a.CHECK, room=None, whole=False, **more):
         """The asker after ``step`` was asked under ``answers``; ``stopped``: why it ended, or '', and ``said``: in
         whose words."""
         self.sender, self.stopped, self.said = Kept({step: list(answers)}, **more), '', ''
         if step in agents.OWN:
             self.sender.step_of = {agents.OWN[step].system: step}
-        asker = agents.Asker(self.sender, self.money)
+        asker = agents.Asker(self.sender, self.money, whole=whole)
         try:
             self.answer = asker.ask(step, 'What there is to read.', lambda answer: answer, room)
         except agents.Stopped as stopped:
@@ -338,6 +719,13 @@ class MoneyTests(SimpleTestCase):
             self.assertEqual((self.stopped, self.sender.sent, self.money.log), ('ceiling', [], []))
             asker = self.ask(a.NOTHING_WRONG, step=agents.JUDGE)
         self.assertEqual((self.stopped, len(self.sender.sent), asker.units), ('', 1, 0))
+
+    def test_a_visit_has_the_apps_limit_for_a_visit(self):
+        for whole, name in ((False, 'DICTATION_CEILING_USD'), (True, 'VISIT_CEILING_USD')):
+            with override_settings(**{'DICTATION_CEILING_USD': '1000', 'VISIT_CEILING_USD': '1000', name: '0.001'}):
+                for asked in (False, True):
+                    self.ask(a.NOTHING_WRONG, whole=asked)
+                    self.assertEqual(self.stopped, 'ceiling' if asked == whole else '')
 
     def test_a_send_of_unknown_outcome_counts_at_its_worst_and_is_never_made_again(self):
         self.ask(TimeoutError(), a.NOTHING_WRONG)
@@ -415,18 +803,34 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
         for one, told in ((item, judge.JUDGE + judge.ADDENDUM), (other, judge.JUDGE)):
             self.assertEqual(agents.Asker(None, Money(), one.get('first')).told(agents.JUDGE), told)
 
+    def test_a_visits_note_beside_its_talk_and_the_points_the_talk_leaves_in_doubt(self):
+        item = item_of('visit-two-children-01')
+        made = {'kind': library.find(item['type']), 'note': notes.read_note(a.note(), ['S2', 'S3'])['note'],
+                'not_said': [], 'found': [], 'heard': {}, 'voices': {'V1': 'doctor', 'V2': 'mother'}}
+        text, [doubt] = agents.judge_text(item, made), item['doubts']
+        self.assertTrue(text.startswith(f"{visit_words.talk(agents.talk(item))}\n\nWRITTEN AS\n{made['kind'].name}: "))
+        self.assertIn('WHO THE WRITER TOOK EACH VOICE FOR: V1 doctor; V2 mother\n\n'
+                      'THE KEY: FACTS (id | kind | fact | the lines it was said in)\n'
+                      f"F1 | side | {item['facts'][0]['fact']} | S2, S5\n", text)
+        self.assertTrue(text.endswith('\n\nTHE KEY: LEFT IN DOUBT (id | what | what is right there)\n'
+                                      f"D1 | {doubt['about']} | {doubt['right']}\n\nTHE KEY: ON TABLES\nnothing"))
+
     def test_the_judges_room_holds_the_longest_answer_with_as_much_again_for_its_thought(self):
         words = ' '.join(['spondylolisthesis'] * 12)  # "at most a dozen", and long ones
         for path in sorted(items.SET.glob('*.json')):
-            facts, claims, unsaid = judge.key_ids(items.read(path))
+            item, agent = items.read(path), agents.OWN[agents.JUDGE]
+            facts, claims, unsaid = judge.key_ids(item)
             answer = {'kind': {'fits': False, 'why': words},
                       'facts': [{'id': one, 'answer': 'missing', 'words': words, 'part': words} for one in facts],
                       'must_not': [{'id': one, 'stands': True, 'words': words} for one in claims],
                       'left_out': [{'id': one, 'answer': 'made_up', 'words': words} for one in unsaid],
                       'unsupported': [{'words': words, 'why': words}] * 5, 'lost': [{'said': 'S1', 'what': words}] * 5,
-                      'table': {'stands': False, 'why': words}, 'key': [words] * 5}
-            judge.read(answer, items.read(path))
-            self.assertLess(len(json.dumps(answer)) / 3, agents.OWN[agents.JUDGE].max_tokens / 2, path.stem)
+                      'table': {'stands': False, 'why': words}, 'key': [words] * 5,
+                      **({'doubts': [{'id': one['id'], 'answer': 'wrong', 'words': words} for one in item['doubts']]}
+                         if 'doubts' in item else {})}
+            judge.read(answer, item)
+            self.assertLess(len(json.dumps(answer)) / 3, (
+                agent.visit_tokens if 'lines' in item else agent.max_tokens) / 2, path.stem)
 
     def test_each_planted_mistake_changes_its_document(self):
         planted = [items.read(path) for path in sorted(items.PLANTED.glob('*.json'))]
@@ -439,6 +843,9 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                     made = one['document']
                     for act in mistake['edits']:
                         made = notes.edited(made, act, number)
-                    self.assertNotEqual(agents.printed(made), clean, f"{one['id']} {case['id']} {number}")
+                    if mistake['edits']:
+                        self.assertNotEqual(agents.printed(made), clean, f"{one['id']} {case['id']} {number}")
+                    else:
+                        self.assertNotEqual(case['voices'], one['voices'], f"{one['id']} {case['id']} {number}")
                     count += 1
-        self.assertEqual((len(planted), count), (9, 42))
+        self.assertEqual((len(planted), count), (11, 53))

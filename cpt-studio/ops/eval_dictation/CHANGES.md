@@ -12,6 +12,12 @@ library has no kind for.
 The same day four addenda joined it, written with the app's addendum: a wrong side, a wrong dose in a table, a wrong
 date and name in the header, and a pathology result that came later.
 
+On 26 December 2026 five visits recorded whole joined it. They were written that day, each with its key, for the trial of
+the app's visits before release 6.6, where other agents stood in for the app's; the two planted visits are notes of that
+trial. The app's own code cut their talk into lines. What a note there "should" hold is of the kind `lesser` here, and
+what the doctor should be asked stands in what is right at a doubt. Two things were added by hand: the kind of each other
+fact, and the lists of what was never said.
+
 | Date | File | What was changed, and why |
 |---|---|---|
 | 25 December 2026 | `eyes-01` | On tables: it asked for the pachymetry under the right eye and the left eye. The doctor gave 542 and 538 without their eyes, and the document of 24 December rightly keeps them in a sentence and asks. Found by two of three judges by hand. |
@@ -25,3 +31,6 @@ date and name in the header, and a pathology result that came later.
 | 25 December 2026 | planted `addendum-header`, `addendum-side` | Two planted mistakes can be told in two ways, and only one counted as caught: a spelling nobody said the header gives is also "unsupported", and the wrong section is also F2. The clean text says whose last name it is. Found the same way. |
 | 25 December 2026 | `dentistry-oral-surgery-01` | F15, F16 and the sentence on tables gave the direction, distal to mesial, for the palatal readings too. The doctor said it of the buccal ones alone, and the document rightly asks for the other. Found by a judge by hand in the trial of the 41 specialties, whose 899 other facts were all in their documents. |
 | 25 December 2026 | `infectious-disease-01` | F20 named an infectious disease clinic; the doctor said only that they see her in clinic. Found in the same trial. |
+| 26 December 2026 | `visit-three-voices-01` | F50 wanted the second blood pressure "after she had sat a while"; the nurse only says early on that she will come back then. D9 forbade a note to say that the daughter gave three short answers; the talk has them under her number or the doctor's, so a note may say it or leave it out. Both found when the key was read against the talk for this set. |
+| 26 December 2026 | `visit-procedure-01` | D8 said that all words about the Advil stand under voice 4; only the first do. Found the same way. |
+| 26 December 2026 | `visit-two-children-01` | F9 had the mother call on Thursday; the talk never says who came with the children. Found the same way. |
