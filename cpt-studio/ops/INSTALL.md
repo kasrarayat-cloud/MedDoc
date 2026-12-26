@@ -2781,6 +2781,12 @@ The steps, in this order:
    read a sealed file, or while an install or a switch-back is in progress: the
    act refuses.
 
+   Run it soon after step 5. The first file that a practice stores from then on
+   waits while all that it had stored is read: about a second for 300 documents,
+   and one more for each hour of recorded visits. The web cuts off what takes two
+   minutes, and a practice with that much stores nothing until this act has run
+   with `--write`.
+
    `segment <id>: missing`, in every run, need not be a loss: a worker killed
    while it removes the pieces of a recording it has joined and stored leaves a
    row that names a piece that is gone. Whether the recording is stored:
