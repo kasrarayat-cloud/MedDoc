@@ -2496,14 +2496,12 @@ function underRow(detail, row, columns) {
   return said && `<tr class="row-said"><td colspan="${columns}">${said}</td></tr>`;
 }
 
-const brokeOffText = samples => `The recording broke off at ${durationText(samples)}. What was said after that is missing.`;
-
 // Above the note: how much of the visit it cannot hold. A pause was the doctor's own. A loss of no length stands where the
 // recording broke off: nobody knows how much is missing.
 function lostView(detail) {
   const lost = items(detail.transcript?.breaks).filter(({ why }) => why === 'lost' || why === 'unread');
   return !lost.length ? '' : `<div class="notice">${lost.map(({ why, seconds, at_ms: at }) => {
-    if (why === 'lost' && !seconds) return `<p>${brokeOffText(at * SAMPLES_PER_MS)}</p>`;
+    if (why === 'lost' && !seconds) return `<p>The recording broke off at ${durationText(at * SAMPLES_PER_MS)}. What was said after that is missing.</p>`;
     const length = lengthOf(seconds);
     const not = why === 'unread' ? 'could not be written down' : `${length.startsWith('1 ') ? 'was' : 'were'} not recorded`;
     return `<p>${length} of this visit ${not}, after ${durationText(at * SAMPLES_PER_MS)}.</p>`;
@@ -3044,7 +3042,7 @@ function dictationGone(id) {
     page.dictationId = '';
     page.screen = 'message';  // R3AP-4: its own box says a loss kept for the screen he is on
     draw(messageView(`${either(was, 'Dictation', 'Visit')} removed`, either(was, GONE_TEXT, VISIT_GONE_TEXT)));
-  }
+  } else if (page.screen === 'list') refreshList();  // its row goes too
 }
 
 function studioGone() {
@@ -3172,7 +3170,7 @@ async function openDictation(id, { poll = false, adding = false, free = false } 
   if (here?.holds) showKnown(here);  // however slow the server is
   let detail;
   try {
-    detail = await api(`${API}/${id}`, { poll, giveUp: Boolean(here) });
+    detail = await api(`${API}/${id}`, { poll, giveUp: Boolean(here) || page.screen === 'visit' });  // also after its Finish
   } catch (error) {
     if (page.nav !== nav || read !== page.reads || error.status === 401 || error.status === 404) return;
     const stays = STAYS_DRAWN.has(page.screen) && page.dictation?.id === id;
@@ -3889,17 +3887,13 @@ const notSent = visit => (!visit.behind || !visit.queue.length ? ''
 
 // The last line under the sign changes by the minute, so it stands outside of what a screen reader says by itself: what
 // waits while it records, or when the last sound of one that stands still came. Of one this page has recorded nothing of
-// the server knows it, and whether its recording broke off: a page cuts a take into whole pieces, and only its end makes a
-// smaller one.
+// the server knows it, and nobody whether it broke off there: another device may be recording it now.
 function lastLine(visit, detail) {
   if (!visit.still) return visit.state === 'recording' ? notSent(visit) : '';
   const ago = Math.floor((env.wall() - visit.heard) / 60000);
   if (visit.heard) return visit.chosen || visit.wentOn || ago < 1 ? '' : `Its last sound came ${minutesText(ago)} ago.`;
   const last = text(timesOf(detail).last_sound);
-  const pieces = items(detail?.segments);
-  const broke = pieces.at(-1)?.size === SEGMENT_SAMPLES * 2 && pieces.length < page.shell.visit.pieces
-    && visit.offset < visit.capSamples;
-  return last && `${broke ? `${brokeOffText(visit.offset)} ` : ''}Its last sound came ${last}.`;
+  return last && `What was sent of this visit ends at ${durationText(visit.offset)} (${last}). What was said after that is not in it.`;
 }
 
 // The lines under the sign, each only while it is so.
@@ -4035,7 +4029,7 @@ async function startVisit(visit) {
     const { id } = await api(API, { method: 'POST', json: body, giveUp: true });
     if (!UUID.test(id)) throw new ApiError(UNREADABLE_TEXT);
     if (visit.wiped) {
-      dropStart(null, id);
+      discardLate({ discarded: true }, id);
       return;
     }
     Object.assign(page, { dictationId: id, said: '', dictation: { id, state: 'recording', recorded_as: 'visit',
@@ -4048,7 +4042,7 @@ async function startVisit(visit) {
     if (!visit.node) visit.lose(MIC_LOST_TEXT);
     else if (visit.ready) visit.press();
   } catch (error) {
-    if (body && (retryable(error) || error.message === UNREADABLE_TEXT)) dropStart(body, '');
+    if (body && retryable(error)) discardLate({ startBody: body, discarded: true }, '');  // an answer without its number is none
     if (visit.wiped) return;
     visit.releaseMic();
     visit.startKey = env.uuid();
@@ -4059,11 +4053,6 @@ async function startVisit(visit) {
     env.clearTimeout(slow);
     visit.starting = false;
   }
-}
-
-// A list read meanwhile has its row, which goes with it.
-function dropStart(startBody, id) {
-  discardLate({ startBody, discarded: true }, id).then(() => { if (page.screen === 'list') refreshList(); });
 }
 
 // A visit still in recording is opened: one that another tab holds is left to that tab; else it stands as this page knows
@@ -4957,7 +4946,6 @@ async function discardDictation() {
       say('');
       openDictation(id);
     }
-    if (ofVisit && page.screen === 'list') refreshList();  // its row says what is no longer so
   }
   // carried out, or the dictation is gone anyway (a 404 has drawn "Dictation removed"); R4B-PG-6: an answer that never
   // came - or a proxy's page in place of lane A's - is no refusal: whether it was carried out is read from the server
@@ -4972,6 +4960,7 @@ async function discardDictation() {
   }
   if (ofVisit && page.dictationId === id) page.said = '';
   if (visit && !visit.wiped) visit.turn(...stood);  // with its buttons
+  if (ofVisit && page.screen === 'list') refreshList();  // whose row says that it is being discarded
   const said = lost ? `${refusal.message} ${DISCARD_LOST_TEXT}` : refusal.message;
   const sayIt = () => {
     if (refusal.status === 401) return;
