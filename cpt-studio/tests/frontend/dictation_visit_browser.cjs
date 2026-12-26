@@ -19,10 +19,10 @@ const AT = { list: '#listTitle', title: '#visitTitle', patient: '#typed-patient'
   sign: '#visitSign', clock: '#clock', level: '#visitLevel', why: '#visitWhy', lines: '#visitLines', steps: '#statusWords', note: '#noteTitle',
   failed: '#failedTitle', signed: '#signedTitle', quotes: '.said[data-said] li', talk: '#conversation', talkLines: '#conversationLines li',
   gap: '#conversationLines li.break' };
-const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording' };
+const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording', elsewhere: 'Open in another tab', over: 'Sign in again' };
 const DO = { visit: 'visit', start: 'visit-start', pause: 'visit-pause', resume: 'visit-resume', finish: 'visit-finish', say: 'show-said',
   play: 'play-line', find: 'in-conversation', back: 'to-note', hearAgain: 'transcribe-again', writeAgain: 'try-again', open: 'conversation',
-  discard: 'discard', keep: 'discard-cancel', anew: 'rewrite' };
+  discard: 'discard', keep: 'discard-cancel', anew: 'rewrite', enter: 'open' };
 const button = (action, within = '#main') => `${within} [data-action="${action}"]`;
 
 // --- the microphone -------------------------------------------------------------------------------------------------------
@@ -203,29 +203,32 @@ async function finished(tab) {
   await tab.waitForSelector(AT.steps);
 }
 
-// Another tab of the same browser.
-async function nextTab(tab, { errors }) {
-  const next = await tab.context().newPage();
+// Another tab of the same browser: a new one, or the one that a press opens.
+async function nextTab(tab, { errors }, press = null) {
+  const [next] = press ? await Promise.all([tab.context().waitForEvent('page'), press()]) : [await tab.context().newPage()];
   next.setDefaultTimeout(WAIT_MS);
   watch(next, { requests: [], errors });
   return next;
 }
 
-async function signsIn(tab, who) {
-  await tab.goto(`${base}/login/?next=/dictation/`);
-  await tab.fill('input[name="username"]', who);
-  await tab.fill('input[name="password"]', process.env.DICTATION_WALK_PASSWORD);
-  await tab.click('form.login-form button[type="submit"]');
-  await tab.waitForSelector(AT.list);
-}
-
 // The page of a visit whose sign-in is over: when it said so.
 async function signedOut(tab, name) {
-  await signs(tab, 'Sign in again');
+  await signs(tab, SIGN.over);
   const at = Date.now();
-  step(name, { ...await micNow(tab), main: (await tab.innerText('#main')).trim(), tones: await tab.evaluate(() => window.mic.tones) });
+  step(name, { ...await micNow(tab), main: (await tab.innerText('#main')).split('\n').filter(Boolean), colour: await colour(tab),
+    link: await tab.$$eval('#main a', all => all.map(each => [each.getAttribute('href'), each.target])), tones: await tones(tab) });
   await look(tab, name);
   return at;
+}
+
+// "Sign in" pressed on that page: the tab which it opens, once `who` has signed in there.
+async function signsIn(tab, seen, who) {
+  const next = await nextTab(tab, seen, () => tab.click('#main a'));
+  await next.fill('input[name="username"]', who);
+  await next.fill('input[name="password"]', process.env.DICTATION_WALK_PASSWORD);
+  await next.click('form.login-form button[type="submit"]');
+  await next.waitForSelector(AT.list);
+  return next;
 }
 
 // How far a place moves in the window when `draw` puts something above it, and how much longer the screen becomes by that. (Some
@@ -256,11 +259,19 @@ const styled = tab => tab.evaluate(([lines, pressed]) => {
 
 const sent = tab => tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
 
+// The colour of the sign's box, by which it is known from two metres; the tones by which the page called so far.
+const colour = tab => tab.$eval(AT.sign, sign => getComputedStyle(sign).backgroundColor);
+const tones = tab => tab.evaluate(() => window.mic.tones);
+
 // What the screen of a visit that is not finished says and offers, what it has of the microphone, and how much it has recorded.
 const stands = async tab => ({ sign: await tab.innerText(AT.sign), title: await tab.title(), clock: await tab.innerText(AT.clock),
   level: await tab.$$eval(AT.level, all => all.map(each => each.value)), why: await textsOf(tab, AT.why),
-  lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'),
+  lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'), colour: await colour(tab),
   samples: await tab.evaluate(() => page.visit.offset), ...await micNow(tab) });
+
+// What a tab says and offers of a visit that is open in another one.
+const heldOff = async tab => ({ sign: await tab.innerText(AT.sign), title: await tab.title(), why: await textsOf(tab, AT.why),
+  pressed: await textsOf(tab, '#main button, #main a'), tones: await tones(tab), ...await micNow(tab) });
 
 // The lines of the conversation; not by innerText, which Safari's engine leaves empty for a line it has not drawn yet.
 const talkLines = tab => tab.$$eval(AT.talkLines, all => all.map(each => each.textContent.replace(/\s+/g, ' ').trim()));
@@ -368,8 +379,12 @@ const SCENARIOS = {
     step('said', { under: rests, ...talk, played: await tab.evaluate(() => window.mic.heard),
       back: await tab.evaluate(() => document.activeElement.dataset.label) });
 
-    // the first thing to check: its correction used; the second kept as it stands; then a line changed by hand
-    await act(tab, () => tab.click('.finding [data-action="use-fix"]'));
+    // the first two things to check: their corrections used, that which puts a line in before any other (one change, and it is
+    // offered no more); the third kept as it stands; then a line changed by hand
+    for (let n = 0; n < 2; n += 1) {
+      await act(tab, () => tab.click('.finding [data-action="use-fix"]'));
+      await tab.waitForTimeout(600);  // the second button stands where the first did: sooner it is a double click's second press
+    }
     await act(tab, () => tab.click('.finding [data-action="keep-line"]'));
     await tab.click('.paper .line');
     await tab.fill('#edit0', INPUT.line);
@@ -460,7 +475,7 @@ const SCENARIOS = {
     await look(tab, 'recording');
     await clockAt(tab, 3);
     const gone = Date.now();
-    step('lost', { after: await pulled(tab, false), ...await stands(tab), tones: await tab.evaluate(() => window.mic.tones) });
+    step('lost', { after: await pulled(tab, false), ...await stands(tab), tones: await tones(tab) });
     await look(tab, 'microphone-gone');
     await tab.waitForTimeout(3000);  // the length of the break is told afterwards
     await pluggedIn(tab);
@@ -501,8 +516,9 @@ const SCENARIOS = {
     step('first', { seconds: (to - from) / 1000, ...await stands(tab) });
     step('second', await stands(second));
     await look(tab, 'paused-by-another-tab');
+    await clockAt(second, 22);  // a loss would be called out once more by then
+    step('called', await tones(tab));
     await finished(tab);
-    await clockAt(second, 3);
     await paused(second);
     await finished(second);
   },
@@ -510,7 +526,7 @@ const SCENARIOS = {
   // The doctor's sign-in ends on the server while the visit records without a connection. They sign in again in another tab,
   // and the visit goes on to its note.
   async signin(tab, seen) {
-    const [second, asked] = [await nextTab(tab, seen), []];
+    const asked = [];
     tab.on('request', request => asked.push([Date.now(), new URL(request.url()).pathname, request.headers()['x-cpt-poll']]));
     const from = await started(tab);
     await clockAt(tab, 3);
@@ -522,10 +538,11 @@ const SCENARIOS = {
     const since = () => asked.filter(([at]) => at > over);
     while (!since().length) await tab.waitForTimeout(200);  // a page that went on sending its pieces would do so sooner
     step('meanwhile', since().map(([, ...what]) => what));
-    await signsIn(second, INPUT.username);
+    await signsIn(tab, seen, INPUT.username);
     await signs(tab, SIGN.paused);
+    const again = Date.now();
     await sent(tab);
-    step('back', { seconds: (over - from) / 1000, ...await stands(tab) });
+    step('back', { seconds: (over - from) / 1000, waited: (Date.now() - again) / 1000, ...await stands(tab) });
     await look(tab, 'signed-in-again');
     const seconds = (await resumed(tab) - over) / 1000;
     await clockAt(tab, 25);
@@ -538,7 +555,6 @@ const SCENARIOS = {
   // The sign-in ends once more, and somebody else signs in. Later they sign out by hand in that other tab, while a visit of
   // theirs records in the first.
   async stranger(tab, seen) {
-    const second = await nextTab(tab, seen);
     await started(tab);
     await clockAt(tab, 3);
     await ask({ ask: 'sign_in_over', by: 'longest' });
@@ -551,7 +567,7 @@ const SCENARIOS = {
       window.addEventListener('pagehide', () => { sessionStorage.after = JSON.stringify(sounds()); });
     });
     const before = seen.requests.length;
-    await signsIn(second, INPUT.other);
+    const second = await signsIn(tab, seen, INPUT.other);
     await tab.waitForURL('**/login/**');
     const [waited, left] = await tab.evaluate(() => [sessionStorage.before, sessionStorage.after].map(JSON.parse));
     const gone = { waited, left, at: tab.url(), says: await tab.innerText('body'), sent: seen.requests.slice(before) };
@@ -561,9 +577,63 @@ const SCENARIOS = {
 
     await started(tab, INPUT.second);
     await clockAt(tab, 2);
+    await tab.evaluate(() => {  // what the tab says from now until it is left, and for how long
+      const said = [];
+      new MutationObserver(() => said.push([document.title, performance.now()])).observe(document.querySelector('title'), { childList: true });
+      window.addEventListener('pagehide', () => {
+        const [[title, at]] = said;
+        sessionStorage.last = JSON.stringify({ title, stood: Math.round(performance.now() - at), tones: window.mic.tones });
+      });
+    });
     await second.goto(`${base}/`);
     await second.click('button[form="signoutForm"]');
     await tab.waitForURL('**/login/**');
+    step('ended', await tab.evaluate(() => JSON.parse(sessionStorage.last)));
+  },
+
+  // The sign-in ends in mid-visit once more, and this time the doctor goes on in the tab in which they sign in again, while the
+  // first one, whose answers are slow, still holds the sound. Once all of it is sent the visit is finished in that second tab;
+  // or (INPUT.then) resumed there first.
+  async elsewhere(tab, seen) {
+    const from = await started(tab);
+    await clockAt(tab, 3);
+    await tab.context().setOffline(true);
+    await clockAt(tab, INPUT.until);
+    await ask({ ask: 'sign_in_over', by: 'idle' });
+    await tab.context().setOffline(false);
+    const over = await signedOut(tab, 'over');
+    let send;
+    const slow = new Promise(resolve => { send = resolve; });
+    await tab.route('**/segments', async route => { await slow; await route.continue(); });
+    const second = await signsIn(tab, seen, INPUT.username);
+    await second.click(button(DO.enter));
+    await signs(second, SIGN.elsewhere);
+    await look(second, 'open-in-another-tab');
+    await second.waitForTimeout(3000);  // it looks again every second
+    step('elsewhere', await heldOff(second));
+    step('first', { seconds: (over - from) / 1000, ...await stands(tab) });
+    const at = Date.now();
+    send();
+    await signs(second, SIGN.paused);
+    step('free', { waited: (Date.now() - at) / 1000, ...await stands(second) });
+    await look(second, 'free');
+    if (INPUT.then === 'resume') {
+      const seconds = (await resumed(second) - over) / 1000;
+      await signs(tab, SIGN.elsewhere);
+      step('handed', { seconds, ...await heldOff(tab) });
+      await tab.bringToFront();  // Firefox draws no tab that stands behind another one
+      await look(tab, 'handed-over');
+      await second.bringToFront();
+      await clockAt(second, INPUT.until + 5);
+      await paused(second);
+      await signs(tab, SIGN.paused);
+      step('returned', await stands(tab));
+    }
+    step('end', await stands(second));
+    await finished(second);
+    await tab.waitForSelector(AT.steps);  // the first tab says by itself what became of the visit
+    await written(second);
+    step('talk', await talkOf(second));
   },
 
   // Two visits that come to no note: on the first nobody spoke; of the second one part comes back unreadable, twice, and in
