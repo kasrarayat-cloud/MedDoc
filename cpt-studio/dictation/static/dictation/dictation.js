@@ -3118,9 +3118,7 @@ async function showList(again = false) {
     page.screen = 'list';
     draw(listView(data));
     if (page.notice) showError('listError', page.notice);
-    if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) {
-      page.poll = env.setTimeout(() => { if (page.screen === 'list') refreshList(); }, POLL_MS);
-    }
+    if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) listAgain(POLL_MS);
   } catch (error) {
     // PG2-6: a list read the doctor has left (Back to his recording) draws nothing over the screen he is on
     if (page.nav === nav && page.screen === stands && error.status !== 401 && error.status !== 404) {
@@ -3145,12 +3143,17 @@ async function refreshList() {
     if (page.screen !== 'list') return;
     draw(listView(data));
     if (page.notice) showError('listError', page.notice);
-    if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) {
-      page.poll = env.setTimeout(() => { if (page.screen === 'list') refreshList(); }, POLL_MS);
-    }
-  } catch {
+    if (items(data.dictations).some(row => row.state === 'transcribing' || row.state === 'writing')) listAgain(POLL_MS);
+  } catch (error) {
     // the list stands; a 401 has already ended the page
+    if (page.screen === 'list' && retryable(error)) listAgain(POLL_MS * 4);
   }
+}
+
+// The list on the screen is read again by itself, one read after another however many ask for it.
+function listAgain(after) {
+  stopPolling();
+  page.poll = env.setTimeout(() => { if (page.screen === 'list') refreshList(); }, after);
 }
 
 // The screens on which a dictation that could not be read again stays as it was drawn, with why said in its box.
@@ -3713,6 +3716,8 @@ const visitsRest = () => [...page.visits.values()].every(visit => !RUNNING.has(v
 // link that signs in beside this page: any other way out of it would let go of the sound.
 // The take ends too: nobody could pause it on such a page. A Discard that is not answered yet goes out again then.
 function keepVisits() {
+  // one that is lost with nothing left to send ends as it stands, and is heard (Visit.end)
+  for (const visit of page.visits.values()) if (RUNNING.has(visit.state) && !visit.unsent) visit.end('signed-out');
   const kept = [...page.visits.values()].filter(visit => visit.busy);
   if (!kept.length) return false;
   for (const visit of kept) if (RUNNING.has(visit.state)) visit.halt('paused', SIGN_IN_OVER_TEXT);
