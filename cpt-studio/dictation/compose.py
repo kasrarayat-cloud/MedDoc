@@ -123,6 +123,17 @@ def kind_of(dictation):
     return library.other(heard.get('name'), heard.get('kind'))
 
 
+def was_heard(dictation, kind) -> bool:
+    """Whether ``kind`` is what the hearing agent took ``dictation`` for, and so none the doctor chose, nor an addendum: its
+    name may say more than the doctor did."""
+    return heard_type(dictation).get('type') == kind.id
+
+
+def first_title(dictation, kind) -> str:
+    """The title of a note that was given none, by the writer or because the doctor writes it themself (library.title_of)."""
+    return own_title(dictation) or library.title_of(kind, was_heard(dictation, kind))
+
+
 def read(dictation, draft) -> Current:
     answer = draft.answer
     made, typed, first = answer['type'], dictation.typed or {}, first_document(dictation)

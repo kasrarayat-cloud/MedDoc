@@ -1220,7 +1220,12 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against the confirmed words, FIX what
   the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
   table (`steps.AGENTS`). No code reads what was said: an answer is taken as a note only in its form
-  (`dictation/agents/note.py`), and one of another form is asked for once more.
+  (`dictation/agents/note.py`), and one of another form is asked for once more. The name of a kind that was heard may say
+  more than the doctor did: "New patient visit" is a type, and a new and a returning patient are coded differently. So the
+  other three are told under such a name that it is no source (`instructions.HEARD`, `HEARD_CHECK`; of a kind the doctor
+  chose, nothing): what it says of the patient, the place or the service stands in the document only where the doctor
+  said it, in whatever words, and is named as not said where they did not - but for the place's name, which the header
+  has.
 - *The library* (`dictation/library.py`, `dictation/notetypes/*.json`): for each of 49 specialties the ten documents
   doctors make most, with ten general documents and ten schedules every practice shares - each an outline of what it
   usually holds, its tables' columns included, which the writer leaves out where nothing was said. Any doctor may
@@ -1233,10 +1238,10 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   code each put a statement behind the wrong line, so after any change the finding stays open without its correction
   and the page offers to hand all that is open to the correcting agent, which reads the document as it stands. The
   doctor answers a finding by the correction, by an edit opened from it or by keeping the line; any other edit of that
-  line leaves it open. What they decided is told to every later check, and a doubt only they can settle goes with each
-  new draft until they answer it. An act, a
-  signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of the
-  text, and the server signs only that.
+  line leaves it open. What they decided is told to every later check, what they wrote in the box for a change too, also
+  where the document stayed as it was, and a doubt only they can settle goes with each new draft until they answer it. An
+  act, a signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of
+  the text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
   stays the document until the new one is kept; only a note that was never written has failed. The page says why
@@ -1244,8 +1249,9 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   whose outcome is not known waits for an operator: until they settle it the page offers nothing that would send
   (`processing.waits`), and after it what it always does.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
-  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
-  is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
+  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Its title
+  is the name of the kind they chose; of one that was heard, only what sort of document it is ("Visit note"). Nothing is
+  sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
 - *A signature is the doctor's own act* (V1-D-11; `dictation/passkeys.py`): once real patients are allowed, every Sign
   asks for a passkey (WebAuthn) that checks the person: a fingerprint, a face or a PIN. Before that it asks from the day
   the doctor has set one up, and once that one was removed the next is set up first. The question is bound to the
@@ -1457,7 +1463,13 @@ no meaning and never holds or changes a code.
   the coding files' blob ids (`tests/test_request_identity.py`, R2-3). Synthetic text only; nothing is sent.
 - CI (`scripts/ci/verify-cpt-studio.sh`): checks, migration drift, the Django suite, the ops unit suites (the bench's
   own tests, `ops/test_bench.py`, among them), the browser walk's own tests (`ops/test_walk.cjs`) and a dependency
-  audit. Since release 2 the request identity pin also runs on its own, and each of its named tests must run and pass
+  audit. GitHub runs it on seven machines at the same time (`CPT_STUDIO_CI_PART`, `.github/workflows/cpt-studio.yml`):
+  six share the Django suite and one does the rest; run by hand, without that variable, the script does everything.
+  Each of the six finds the whole suite and runs the modules that a rule over the test files gives it
+  (`tests/support/parts.py`; no list to keep: a new module has its part by itself), and prints one line: its part, how
+  many tests of how many, and its modules' names. `tests/test_suite_parts.py` holds that every test found is in exactly
+  one part and that the workflow runs every part, and the machine that does the rest runs those two tests by name.
+  Since release 2 the request identity pin also runs on its own, and each of its named tests must run and pass
   with none skipped (R2-3); the walk's tests must show at least 59 passing, none failed or todo, and every skip's reason
   must begin `no Playwright at` (R2-1). CI installs no Playwright, so it runs none of the
   browser tests: the walk's browser subtests (every quote of the dev preview's synthetic documents chosen in Chromium and

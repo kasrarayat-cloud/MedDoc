@@ -37,9 +37,14 @@ function ask(question) {
 
 // --- the browser ------------------------------------------------------------------------------------------------------------
 // What the page asked of Dictation's routes, each with its answer's status, and every error the page raised: not what the
-// browser says of an address that failed, nor what Playwright's own part of Firefox ("juggler") writes there.
+// browser says of an address that failed, nor what Playwright's own part of Firefox ("juggler") writes there, nor what
+// Safari's engine now and then raises for a read of the page's own server that the next page or a download ended.
+const ENDED = `Fetch API cannot load http: /${new URL(base || 'http://none').host}/`;
 function watch(tab, seen) {
-  tab.on('pageerror', error => seen.errors.push(String(error)));
+  tab.on('pageerror', error => {
+    const said = String(error);
+    if (!(said.startsWith(ENDED) && said.endsWith(' due to access control checks.'))) seen.errors.push(said);
+  });
   tab.on('console', message => {
     if (message.type() === 'error' && !/Failed to load resource|chrome:\/\/juggler/.test(message.text())) {
       seen.errors.push(message.text());

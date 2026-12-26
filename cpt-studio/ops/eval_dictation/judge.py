@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from .items import UNSUPPORTED, key_ids
 
-VERSION = 'dictation-judge@2'  # raised with each change of an instruction or of the counting
+VERSION = 'dictation-judge@3'  # raised with each change of an instruction or of the counting
 RIGHT, WRONG, MISSING = 'right', 'wrong', 'missing'
 MADE_UP, NAMED, ABSENT = 'made_up', 'named', 'absent'
 HEARD_OTHERWISE = ('number', 'drug', 'side', 'negation', 'other')
@@ -69,6 +69,12 @@ THIS DOCUMENT IS AN ADDENDUM to a document the doctor signed earlier, which stay
 - What stands in the signed document and the doctor did not speak of is not "lost".
 - The page gives the addendum its title, after the signed document's.'''
 
+# a line under the kind of a document whose kind was heard, as the app's own agents read one (instructions.HEARD)
+HEARD = ('Another agent picked this kind from the dictation, the doctor did not choose it, so its name supports nothing: '
+         'where the title or a line says more of the patient, the place or the service than the doctor did (new or '
+         'returning, a consultation, critical care, for Medicare, screening, or any other such thing), that is '
+         '"unsupported".')
+
 EAR = '''A doctor's words were spoken aloud, and a speech engine wrote them down. You get the words as they were spoken and the engine's transcript. Name every place where the transcript would tell a doctor something else than was said: another number, drug, side or date, a negative lost or added, another site, finding, diagnosis or name, a clinical statement left out.
 
 No difference: how a number, a unit or an abbreviation is written ("eight millimeters", "8 mm"), spelling, capitals, punctuation, and fillers or repeats left out. A transcript with nothing to name is a usual result; never invent one.
@@ -87,14 +93,14 @@ def _part(title, lines) -> str:
     return '\n'.join((title, *(lines or ['nothing'])))
 
 
-def judge_text(item, sentences, kind, right_kinds, document, beside, signed='') -> str:
+def judge_text(item, sentences, kind, right_kinds, document, beside, signed='', heard=False) -> str:
     """``sentences``: the dictation's, as spoken; ``kind``: the kind it was written as and ``right_kinds`` the key's, each
     in words; ``document``: its printed lines; ``beside``: what the doctor is shown beside it; ``signed``: the text of the
-    signed document an addendum adds to."""
+    signed document an addendum adds to; ``heard``: whether an agent picked the kind."""
     return '\n\n'.join((
         *([_part('THE SIGNED DOCUMENT', [signed])] if signed else []),
         _part('THE DICTATION', [f'S{number} | {text}' for number, text in enumerate(sentences, 1)]),
-        _part('WRITTEN AS', [kind]), _part('THE KINDS THE KEY NAMES', right_kinds),
+        _part('WRITTEN AS', [kind, *([HEARD] if heard else [])]), _part('THE KINDS THE KEY NAMES', right_kinds),
         _part('THE DOCUMENT', document), _part('SHOWN TO THE DOCTOR BESIDE THE DOCUMENT', beside),
         _part('THE KEY: FACTS (id | kind | fact | the words it was said in)',
               [f"{one['id']} | {one['kind']} | {one['fact']} | {one['said']}" for one in item['facts']]),

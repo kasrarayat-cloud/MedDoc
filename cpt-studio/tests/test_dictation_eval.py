@@ -281,6 +281,8 @@ class OneDocumentTests(SimpleTestCase):
             events, words = self.said(chosen=chosen)
             self.assertEqual(words, agents.sentences(item_of('letter-01')['dictation']))
             self.assertEqual(next(one['step'] for one in events if one['event'] == 'reserve'), first)
+            [read] = [one['text'] for one in events if one['event'] == 'request' and one['who'] == agents.JUDGE]
+            self.assertEqual(judge.HEARD in read, not chosen)
             self.assertEqual(events[-1], {'event': 'end'})
 
 
@@ -391,6 +393,11 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                      "Waits for the doctor's answer: The shape of the sigmoid polyp was not said.",
                      "Heard for the page's header: date of birth 1970-01-01"):
             self.assertIn(part, text)
+        for picked in (False, True):  # the name of a kind the doctor did not choose supports nothing
+            self.assertIn(f'WRITTEN AS\na document the library has no kind for, called: Fitness statement'
+                          f"{f'{chr(10)}{judge.HEARD}' if picked else ''}\n\nTHE KINDS THE KEY NAMES\n",
+                          agents.judge_text(item, {**made, 'picked': picked}))
+        self.assertEqual(text, agents.judge_text(item, {**made, 'picked': False}))
 
     def test_an_addendum_beside_its_signed_document_and_nothing_of_it_with_any_other(self):
         item, other = item_of('addendum-side-01'), item_of('colon-01')

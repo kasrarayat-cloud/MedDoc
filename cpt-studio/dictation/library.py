@@ -24,6 +24,8 @@ KINDS = ('visit', 'procedure', 'report', 'letter', 'schedule')
 NEVER_CODED = ('letter', 'schedule')
 OTHER = 'other'  # the id of a document no type fits: its name and kind are the hearing agent's
 OTHER_NAME = 'Medical note'
+SORTS = {'visit': 'Visit note', 'procedure': 'Procedure note', 'report': 'Report', 'letter': 'Letter',
+         'schedule': 'Schedule'}  # {kind: a title that says no more than it}
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,12 @@ def types() -> dict:
 def find(type_id):
     """The type ``type_id``, or None."""
     return types().get(type_id) if isinstance(type_id, str) else None
+
+
+def title_of(kind, heard) -> str:
+    """The title of a document of ``kind`` that nobody gave one: the type's name, or where the type was only ``heard``, what
+    sort of document it is: the name may say more than the doctor did."""
+    return SORTS[kind.kind] if heard else kind.name
 
 
 def ordered(own) -> list:

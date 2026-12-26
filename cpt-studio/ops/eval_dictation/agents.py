@@ -181,12 +181,15 @@ def _heard(answer):
 
 def write(asker, own, texts, chosen='') -> dict:
     """The finished document of the dictation ``texts`` in a practice of the specialties ``own``, written as the type
-    ``chosen`` where the doctor chose one: {'kind', 'note', 'not_said', 'heard', 'found', 'corrected'}, ``found`` being
-    what the doctor is asked and told beside it. An addendum's kind is not heard and its title is the page's."""
+    ``chosen`` where the doctor chose one: {'kind', 'picked', 'note', 'not_said', 'heard', 'found', 'corrected'},
+    ``picked`` where an agent heard the kind, ``found`` what the doctor is asked and told beside it. An addendum's kind is
+    not heard and its title is the page's."""
     labels, room, signed = steps._labels(texts), steps._room(*texts), asker.signed
     own_title = f"{library.ADDENDUM.name}: {signed[0].splitlines()[0]}" if signed else ''  # compose.own_title
-    kind = library.ADDENDUM if signed else library.find(chosen) or asker.ask(
-        Job.PICK_TYPE, instructions.hear_text(own, texts), _heard)
+    kind = library.ADDENDUM if signed else library.find(chosen)
+    picked = kind is None  # compose.was_heard
+    if picked:
+        kind = asker.ask(Job.PICK_TYPE, instructions.hear_text(own, texts), _heard)
 
     def as_note(answer, before):  # steps._note_of
         return note.read_note({**answer, 'title': ''} if signed else answer, labels, before)
@@ -198,10 +201,10 @@ def write(asker, own, texts, chosen='') -> dict:
 
     def checked(made, doubts=(), last=0):
         return note.with_doubts(asker.ask(Job.CHECK_NOTE, instructions.check_text(
-            kind, texts, made['note'], made['not_said'], [], [one['note'] for one in doubts], signed),
+            kind, texts, made['note'], made['not_said'], [], [one['note'] for one in doubts], signed, picked),
             lambda answer: note.read_findings(answer, made['note'], labels)), doubts, last + 1)
 
-    made = noted(Job.WRITE_NOTE, instructions.write_text(kind, texts, signed), kind.name)
+    made = noted(Job.WRITE_NOTE, instructions.write_text(kind, texts, signed, picked), library.title_of(kind, picked))
     found = checked(made)
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
     corrected = bool(wrong or compose.problems(made['note']))
@@ -209,11 +212,11 @@ def write(asker, own, texts, chosen='') -> dict:
         before = made['note']
         written = [note.said(section, item) for section, item in note.lines(before)]
         made = noted(Job.FIX_NOTE, instructions.fix_text(
-            kind, texts, before, wrong + compose.print_findings(before), '', [], signed), before['title'], before,
+            kind, texts, before, wrong + compose.print_findings(before), '', [], signed, picked), before['title'], before,
             max(room, steps._room(*written, '')))
         doubts = note.carried([one for one in found if one['kind'] == note.UNCLEAR], before, made['note'])
         found = checked(made, doubts, max((int(one['id'][1:]) for one in found), default=0))
-    return {'kind': kind, 'found': found, 'corrected': corrected, **made}
+    return {'kind': kind, 'picked': picked, 'found': found, 'corrected': corrected, **made}
 
 
 # --- what the judge is given of a document ----------------------------------------------------------------------------
@@ -252,4 +255,4 @@ def judge_text(item, made) -> str:
     return judge.judge_text(item, sentences(item['dictation']), in_words(made['kind'].id, made['kind']),
                             [in_words(one) for one in (item['type'], *item['also'])], printed(made['note']),
                             beside(made['not_said'], made['found'], made['heard']),
-                            signed_text(item['first']) if 'first' in item else '')
+                            signed_text(item['first']) if 'first' in item else '', made.get('picked', False))
