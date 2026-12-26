@@ -1449,7 +1449,13 @@ no meaning and never holds or changes a code.
   the coding files' blob ids (`tests/test_request_identity.py`, R2-3). Synthetic text only; nothing is sent.
 - CI (`scripts/ci/verify-cpt-studio.sh`): checks, migration drift, the Django suite, the ops unit suites (the bench's
   own tests, `ops/test_bench.py`, among them), the browser walk's own tests (`ops/test_walk.cjs`) and a dependency
-  audit. Since release 2 the request identity pin also runs on its own, and each of its named tests must run and pass
+  audit. GitHub runs it on seven machines at the same time (`CPT_STUDIO_CI_PART`, `.github/workflows/cpt-studio.yml`):
+  six share the Django suite and one does the rest; run by hand, without that variable, the script does everything.
+  Each of the six finds the whole suite and runs the modules that a rule over the test files gives it
+  (`tests/support/parts.py`; no list to keep: a new module has its part by itself), and prints one line: its part, how
+  many tests of how many, and its modules' names. `tests/test_suite_parts.py` holds that every test found is in exactly
+  one part and that the workflow runs every part, and the machine that does the rest runs those two tests by name.
+  Since release 2 the request identity pin also runs on its own, and each of its named tests must run and pass
   with none skipped (R2-3); the walk's tests must show at least 59 passing, none failed or todo, and every skip's reason
   must begin `no Playwright at` (R2-1). CI installs no Playwright, so it runs none of the
   browser tests: the walk's browser subtests (every quote of the dev preview's synthetic documents chosen in Chromium and
