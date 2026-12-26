@@ -39,6 +39,7 @@ GOLDEN_STORED = {
              'bytes': 64044},
 }
 GOLDEN_REQUEST_SHA256 = 'd03ef652637c491a508194e8569e102b2d9b689f44ec8d94b69f0b80abe56daf'
+GOLDEN_VISIT_SHA256 = 'e5a18565e906e41acfcf5a38e20f5a8aadc68641265cd9e1ded595411ab36d80'  # diarize true, all else the same
 GOLDEN_DELETE_ID = 'synthABCDEFGHIJ01234'
 GOLDEN_DELETE = {'method': 'DELETE', 'transcription_id': GOLDEN_DELETE_ID,
                  'url': 'https://api.elevenlabs.io/v1/speech-to-text/transcripts/synthABCDEFGHIJ01234'}
@@ -82,6 +83,17 @@ class GoldenRequestTests(SimpleTestCase):
                          ('file', 'dictation.wav', 'audio/wav'))
         self.assertEqual(request.data, golden_wav())  # the stored WAV as is: never trimmed, gained or re-encoded
         self.assertEqual(request.data[:4], b'RIFF')
+
+    def test_a_part_of_a_visit_asks_for_its_voices_and_differs_in_nothing_else(self):
+        recording = elevenlabs.audio_of(golden_wav())
+        request = elevenlabs.build(recording, contract.Options(voices=True))
+        fields = [[name, 'true' if name == 'diarize' else value] for name, value in GOLDEN_STORED['fields']]
+        self.assertEqual(request.stored, {**GOLDEN_STORED, 'fields': fields})
+        self.assertEqual(request.sha256, GOLDEN_VISIT_SHA256)
+        self.assertEqual(list(map(list, request.fields)), fields)
+        self.assertEqual(request.data, golden_wav())
+        self.assertEqual(set(FORBIDDEN_FIELDS) & set(dict(request.fields)), set())
+        self.assertEqual(elevenlabs.build(recording).sha256, GOLDEN_REQUEST_SHA256)  # and a dictation after it does not
 
     def test_the_vendor_copy_delete_is_pinned_method_path_and_id_only(self):
         request = elevenlabs.delete_request(GOLDEN_DELETE_ID)
@@ -364,6 +376,114 @@ class ParserTests(SimpleTestCase):
                                                     duration_ms=3000).text)
 
 
+class VisitAnswerTests(SimpleTestCase):
+    """What came back for a part of a visit: its voices are read, and only its words are required."""
+
+    def setUp(self):
+        self.value = ok_body(fake.script_from_text('a b c d e f'))
+
+    def parse(self, **changes):
+        return elevenlabs.transcript(body({**self.value, **changes}), duration_ms=10_000, visit=True)
+
+    def with_words(self, **changes):
+        """The answer's items, the first word's changed so."""
+        return [{**self.value['words'][0], **changes}, *self.value['words'][1:]]
+
+    def test_a_words_voice_is_the_vendors_own_name_for_it_and_never_a_guess(self):
+        named = ('speaker_1', None, 7, '', ['speaker_2'], 'speaker_0')
+        for item, voice in zip(self.value['words'][::2], named):
+            item['speaker_id'] = voice
+        self.assertEqual([word.voice for word in self.parse().words], ['speaker_1', None, None, None, None, 'speaker_0'])
+
+    def test_no_voice_enters_a_dictations_stored_transcript(self):
+        plain = elevenlabs.transcript(body(self.value), duration_ms=10_000)
+        named = elevenlabs.transcript(body({**self.value, 'words': self.with_words(speaker_id='speaker_0')}),
+                                      duration_ms=10_000)
+        self.assertEqual((named.words[0].voice, plain.words[0].voice), ('speaker_0', None))
+        self.assertEqual((named.stored(), named.sha256()), (plain.stored(), plain.sha256()))
+
+    def test_what_is_wrong_beside_the_words_loses_none_of_them(self):
+        whole = self.parse()
+        for label, change in (
+                ('no id', {'transcription_id': None}), ('an id no path may carry', {'transcription_id': 'a/b'}),
+                ('a language as a number', {'language_code': 1}), ('one no database stores', {'language_code': 'e\x00'}),
+                ('a duration as a string', {'audio_duration_secs': '2'}),
+                ('a time as a string', {'words': self.with_words(start='0.1')}),
+                ('a logprob as a string', {'words': self.with_words(logprob='high')})):
+            with self.subTest(label):
+                parsed = self.parse(**change)
+                self.assertEqual((parsed.text, [word.text for word in parsed.words]),
+                                 (whole.text, [word.text for word in whole.words]))
+                with self.assertRaises(elevenlabs.Unreadable):  # a dictation's is refused, as it was
+                    elevenlabs.transcript(body({**self.value, **change}), duration_ms=10_000)
+        self.assertIsNone(self.parse(audio_duration_secs='2').vendor_duration_ms)
+        self.assertEqual(self.parse(audio_duration_secs=12.5).vendor_duration_ms, 12_500)
+
+    def test_a_time_outside_the_recording_is_none_and_every_other_is_kept(self):
+        for given, kept in ((0, 0), (0.5, 500), (11, 11_000), (11.001, None), (-0.001, None), ('0.5', None), (True, None),
+                            (None, None), ([], None), (float('nan'), None), (float('inf'), None), (10 ** 400, None)):
+            with self.subTest(given=str(given)[:8]):
+                parsed = self.parse(words=self.with_words(start=given, end=given))
+                self.assertEqual((parsed.words[0].start_ms, parsed.words[0].end_ms), (kept, kept))
+                self.assertEqual(parsed.words[1].start_ms, round(self.value['words'][2]['start'] * 1000))
+
+    def test_without_its_words_it_is_unreadable_as_a_dictations_is(self):
+        for label, change in (
+                ('no text', {'text': None}), ('a text no database stores', {'text': 'a\x00'}), ('no words', {'words': None}),
+                ('an item that is none', {'words': ['a']}), ('an item without a text', {'words': self.with_words(text=None)}),
+                ('an unknown item type', {'words': self.with_words(type='phoneme')})):
+            with self.subTest(label):
+                with self.assertRaises(elevenlabs.Unreadable):
+                    self.parse(**change)
+        for raw in (b'{"text": "a', b'[]', b''):
+            with self.subTest(raw=raw), self.assertRaises(elevenlabs.Unreadable):
+                elevenlabs.transcript(raw, duration_ms=10_000, visit=True)
+
+
+class VisitLinesTests(SimpleTestCase):
+    """The lines of a visit (contract.lines_of): a segment, ended besides where the voice changes."""
+
+    def lines(self, *said, text=None):
+        """[(voice, words)] of an answer in which ``said`` was heard, (who or None, the words); each line's times are its
+        first and its last word's."""
+        value = fake.vendor_body(fake.script_of_lines(said), duration_ms=60_000, transcription_id='', voices=True)
+        parsed = elevenlabs.transcript(body({**value, 'text': text or value['text']}), duration_ms=60_000, visit=True)
+        found = contract.lines_of(parsed.text, parsed.words)
+        placed = [word for word in parsed.words if word.char_start is not None]
+        for line, _ in found:
+            words = [word for word in placed if line.char_start <= word.char_start < line.char_end]
+            self.assertEqual((line.start_ms, line.end_ms), (words[0].start_ms, words[-1].end_ms))
+        self.assertEqual([line.label for line, _ in found], [f'S{n}' for n in range(1, len(found) + 1)])
+        return [(voice, parsed.text[line.char_start:line.char_end]) for line, voice in found]
+
+    def test_a_line_ends_with_its_sentence_and_where_another_voice_begins(self):
+        self.assertEqual(self.lines((0, 'Two a day. With food.'), (1, 'And at'), (0, 'night none.'), (1, 'Fine.')), [
+            ('speaker_0', 'Two a day.'), ('speaker_0', 'With food.'), ('speaker_1', 'And at'),
+            ('speaker_0', 'night none.'), ('speaker_1', 'Fine.')])
+
+    def test_a_word_without_a_voice_ends_no_line_and_is_of_the_one_it_stands_in(self):
+        self.assertEqual(self.lines((0, 'I took'), (None, 'it'), (0, 'yesterday.'), (None, 'Well'), (1, 'yes.')),
+                         [('speaker_0', 'I took it yesterday.'), ('speaker_1', 'Well yes.')])
+        self.assertEqual(self.lines((0, 'Did you'), (None, 'ever'), (1, 'no never.')),
+                         [('speaker_0', 'Did you ever'), ('speaker_1', 'no never.')])
+
+    def test_a_line_of_which_no_word_has_a_voice_has_none(self):
+        self.assertEqual(self.lines((0, 'Sit down.'), (None, 'Thank you.'), (0, 'So.')),
+                         [('speaker_0', 'Sit down.'), (None, 'Thank you.'), ('speaker_0', 'So.')])
+
+    def test_a_line_break_ends_a_line_and_a_word_that_is_not_in_the_text_is_not_asked(self):
+        self.assertEqual(self.lines((0, 'one two three'), text='one\ntwo three'),
+                         [('speaker_0', 'one'), ('speaker_0', 'two three')])
+        self.assertEqual(self.lines((0, 'one'), (1, 'lost'), (0, 'three'), text='one three'), [('speaker_0', 'one three')])
+        self.assertEqual(contract.lines_of(''), [])
+
+    def test_without_voices_the_lines_are_a_dictations_segments(self):
+        script = fake.load_script('colonoscopy_short')
+        parsed = elevenlabs.transcript(body(ok_body(script)), duration_ms=60_000)
+        self.assertGreater(len(parsed.segments), 3)
+        self.assertEqual(contract.lines_of(parsed.text, parsed.words), [(line, None) for line in parsed.segments])
+
+
 class D454ReplayTests(SimpleTestCase):
     """D454's 16 stored answers, with synthetic 20-character transcription ids (D-DB-21), from the lead's file list
     after reading them (D-DB-27). Lane W never opens HARNESS's folders: until the lead's list arrives the folder is
@@ -415,6 +535,13 @@ class LiveGateTests(TestCase):
         self.assertEqual(client.live_gate(self.dictation, self.user), client.NOT_AUTHORIZED)
         with override_settings(AUTHORIZATION_REF='docs/coder-ref.md'):  # the coder's authority covers no new vendor
             self.assertEqual(client.live_gate(self.dictation, self.user), client.NOT_AUTHORIZED)
+
+    @override_settings(SPEECH_AUTHORIZATION_REF='docs/foundation/rulings/synthetic-speech-go.md', SYNTHETIC_ONLY=True)
+    def test_the_gate_refuses_a_visit_to_which_not_everybody_in_the_room_has_agreed(self):
+        made = ds.visit(self.membership)
+        self.assertEqual(client.live_gate(made, self.user), '')
+        made.agreed_at = None
+        self.assertEqual(client.live_gate(made, self.user), client.NOT_AGREED)
 
     @override_settings(SPEECH_AUTHORIZATION_REF='docs/foundation/rulings/synthetic-speech-go.md', SYNTHETIC_ONLY=True)
     def test_the_gate_refuses_an_unattested_dictation_an_agent_a_viewer_and_a_stranger(self):

@@ -18,10 +18,13 @@ transcript with segments_of); nothing here sends.
   in the text ('.', '?' or '!' followed by white space, or a line break); a segment never holds a line break; labels
   S1..Sn in text order; times from its first word's start to its last word's end. Characters and positions only: no
   word of the text is read for its meaning.
+- lines_of(text, words): the lines of a visit, whose service tells the voices apart (Options.voices): its segments, each
+  also ended where the voice changes. The voice is the service's own name for it, never read or guessed here.
 """
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 from dataclasses import dataclass, field
 from typing import Optional
@@ -53,9 +56,10 @@ class Audio:
 
 @dataclass(frozen=True)
 class Options:
-    """What a send may vary: today nothing but the language (US English only in v1). The engine is
-    settings.SPEECH_ENGINE, which the adapter checks again (V1-D-7)."""
+    """What a send may vary: the language (US English only in v1), and whether the voices are told apart (a visit's). The
+    engine is settings.SPEECH_ENGINE, which the adapter checks again (V1-D-7)."""
     language: str = 'en'
+    voices: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,7 @@ class Word:
     start_ms: Optional[int]  # None when the engine gave no time
     end_ms: Optional[int]
     logprob: Optional[float]  # the engine's natural-log probability as given; None when absent or not finite
+    voice: Optional[str] = None  # the engine's name for who said it, asked for a visit alone; its lines keep it
 
     def stored(self) -> dict:
         return {'i': self.i, 'text': self.text, 'kind': self.kind, 'char_start': self.char_start,
@@ -173,12 +178,12 @@ def _sentence_cuts(text: str) -> list:
     return cuts
 
 
-def segments_of(text: str, words=(), boundaries_ms=()) -> tuple:
+def segments_of(text: str, words=(), boundaries_ms=(), cuts=()) -> tuple:
     """segments@1 over ``text`` (see the module): ``words`` are Word rows with offsets into ``text`` (their times give
     each segment its range); ``boundaries_ms`` are the starts of the takes after the first, in the recording's ms (a
-    word belongs to the take its start falls in). White space at a segment's ends stays outside it, a line break is
-    never inside one, and an empty stretch makes no segment."""
-    cut_points = set(_sentence_cuts(text))
+    word belongs to the take its start falls in); ``cuts`` are positions where one ends besides (lines_of). White space
+    at a segment's ends stays outside it, a line break is never inside one, and an empty stretch makes no segment."""
+    cut_points = {*_sentence_cuts(text), *cuts}
     located = [word for word in words if word.char_start is not None and word.char_end is not None]
     for boundary in sorted(set(int(value) for value in boundaries_ms if value is not None and value > 0)):
         # the first located word that starts at or after the boundary opens a new segment
@@ -211,3 +216,16 @@ def segments_of(text: str, words=(), boundaries_ms=()) -> tuple:
                                        end_ms=inside[-1].end_ms if inside and ends else None))
                 part_start = position + 1
     return tuple(out)
+
+
+def lines_of(text: str, words=()) -> list:
+    """What was said in ``text``, line by line: [(Segment, its voice or None), ...]. A line is a segment that also ends
+    between two words of different voices. A word without a voice ends none and is of its line's; a line of which no
+    word has one has none."""
+    heard = [word for word in words if word.voice is not None and word.char_start is not None]
+
+    def inside(segment):
+        return [word for word in heard if segment.char_start <= word.char_start and word.char_end <= segment.char_end]
+    cuts = [word.char_start for segment in segments_of(text)
+            for before, word in itertools.pairwise(inside(segment)) if word.voice != before.voice]
+    return [(line, next((word.voice for word in inside(line)), None)) for line in segments_of(text, words, cuts=cuts)]
