@@ -347,7 +347,7 @@ class VisitWalkTests(walk.LiveDictation):
         shown = self.walk('tabs', second='ZZPATIENTZZ Second')
         first, second = shown['first'], shown['second']
         self.assertEqual((first['sign'], first['live']), ('Paused - not recording', 0))
-        self.assertEqual(first['why'], ['Another tab records now, so this visit was paused.'])
+        self.assertEqual(first['why'], ['Another tab began to record, so this visit was paused.'])
         self.assertRegex(first['title'], r'(?i)^(paused - )?not recording - ')
         self.assertEqual((second['sign'], second['live']), ('Recording', 1))
         made, later = dm.Dictation.objects.order_by('created_at')
@@ -361,7 +361,7 @@ class VisitWalkTests(walk.LiveDictation):
         first, end = shown['first'], shown['end']
         self.assertEqual(shown['open']['sign'], 'Recording', 'the form of a dictation alone stops nothing')
         self.assertEqual((first['sign'], first['why'], first['live'], first['dictates']), (
-            'Paused - not recording', ['Another tab records now, so this visit was paused.'], 0, 'true'))
+            'Paused - not recording', ['Another tab began to record, so this visit was paused.'], 0, 'true'))
         self.assertEqual(shown['called'], [880] * 3, 'told aloud once: they pressed the button over there')
         made, dictated = dm.Dictation.objects.order_by('created_at')
         rows = self.pieces(made)
@@ -383,7 +383,7 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual((refused['sign'], refused['why'], refused['pressed'], refused['live']), ('NOT RECORDING', [
             'This visit went on from another device, so what this page still holds cannot be added to it.'],
             ['Your dictations'], 0))
-        self.assertIn('1 minute of this visit is not sent.', refused['lines'])
+        self.assertEqual(refused['lines'], ['1 minute of this visit is not sent.'], 'its last sound came elsewhere')
         self.assertEqual(shown['asks']['says'], [
             'A part of this visit could not be sent. It is deleted when you leave this screen.'])
         [row] = self.pieces(dm.Dictation.objects.get())
@@ -439,7 +439,9 @@ class VisitWalkTests(walk.LiveDictation):
                 for whose in ('ZZPATIENTZZ', str(one.pk)):
                     self.assertNotIn(whose, tab['told'])
         self.assertIn('Not recording - ', shown['ended']['told'])
-        self.assertNotIn('ZZPATIENTZZ', shown['back'], "nor after a press on the browser's Back")
+        self.assertNotIn('ZZPATIENTZZ', shown['back']['says'], "nor after a press on the browser's Back")
+        self.assertEqual([at for at in shown['back']['asked'] if str(made.pk) in at], [],
+                         'nobody else asks for it by its number')
 
     def assertHeldOff(self, tab):
         """A tab that shows a visit which another one holds says so and offers nothing to press but the way out."""

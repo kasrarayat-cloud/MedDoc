@@ -660,8 +660,8 @@ const SCENARIOS = {
     await tab.click('#main a');
     await tab.waitForURL('**/login/**');
     await tab.goBack();
-    await tab.waitForSelector('#main h1');
-    step('back', await tab.innerText('body'));
+    await tab.waitForSelector(AT.list);  // the next doctor's own
+    step('back', { says: await tab.innerText('body'), asked: seen.requests.slice(before).map(({ path: at }) => at) });
 
     const signsOut = async () => {  // there, and back to this tab
       await second.bringToFront();
