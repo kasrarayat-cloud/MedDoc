@@ -159,8 +159,8 @@ HELD_ANCHOR = dm.Dictation.STAND_IN  # the state of an anchor (keep_runs): no au
 
 def keep_runs(locked, now, *, out=False) -> int:
     """Before ``locked`` (a dictation, locked, not an anchor) is deleted: when a hold one of its runs set still stands,
-    or a send of it is ``out``, its runs - scrubbed (jobs.SCRUBBED) - and so their holds move to a new anchor of its
-    practice (see the module), and the count moved is returned; 0, nothing written, when neither is so. The job that
+    or a send of it is ``out``, its runs - scrubbed (jobs.SCRUBBED) - and so their standing holds move to a new anchor of
+    its practice (see the module), and the count moved is returned; 0, nothing written, when neither is so. The job that
     runs goes with them: the stale sweep knows by it that the send is alive. In the caller's transaction, after its
     vendor copies are queued (their rows name the dictation and the runs by id)."""
     held = standing_holds([locked.pk])
@@ -174,6 +174,11 @@ def keep_runs(locked, now, *, out=False) -> int:
         mic_settings={}, last_change_at=now if held else now - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS))
     dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.RUNNING).update(
         dictation=anchor, params={}, requested_by=None)
+    # a hold that was released holds nothing back, and its release has an operator's words
+    ended = list(dm.DictationHold.objects.filter(run__dictation_id=locked.pk, release__isnull=False)
+                 .values_list('pk', flat=True))
+    delete_rows(dm.DictationHoldRelease, 'hold', ended)
+    delete_rows(dm.DictationHold, 'pk', ended)
     return dm.DictationRun.objects.filter(dictation_id=locked.pk).update(dictation=anchor, **jobs.SCRUBBED)
 
 

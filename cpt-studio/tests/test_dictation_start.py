@@ -83,6 +83,9 @@ class StartTests(DictationCase):
             self.assertRefusedWith(self.post_json('/api/dictations', start_body(client_key=first), client=doctor_client(user)),
                                    409, 'client_key_used')
         self.assertEqual(dm.Dictation.objects.count(), 1)
+        stranger, _ = ds.reviewer(ds.practice(), name_to_print='Dr Stranger Synthetic')
+        self.assertEqual(self.post_json('/api/dictations', start_body(client_key=first), client=doctor_client(stranger))
+                         .status_code, 201)  # and is told nothing of it
 
     def test_the_other_template_and_an_empty_insurance_start_too(self):
         response = self.post_json('/api/dictations', start_body(template_id=EGD['id'], typed=typed(insurance='')))

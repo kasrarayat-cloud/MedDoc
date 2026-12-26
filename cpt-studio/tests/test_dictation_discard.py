@@ -179,6 +179,23 @@ class SpeechTests(DiscardCase):
         self.assertEqual(Run.objects.get(pk=lost.pk).reconciled_at, lost.reconciled_at, 'that it was settled stays')
         self.gone_after(made)
 
+    def test_what_an_operator_wrote_when_a_hold_was_released_goes_too(self):
+        made = self.visit()
+        self.work(speech.InTurn('hold_auth', bills=True))
+        jobs.release_holds(Run.ELEVENLABS, by=ds.OPERATOR, note=f'{WORD}: the key was replaced.')
+        self.again(made, speech.InTurn('hold_auth', before_send=lambda _request: self.discard(made)))
+        self.stands_in(made, held={'DictationHold'})
+        self.assertEqual(jobs.standing_holds(Run.ELEVENLABS).count(), 1, 'the first does not stand again')
+
+    def test_what_an_operator_wrote_about_the_hold_of_another_stays(self):
+        other = self.visit()
+        self.work(speech.InTurn('hold_auth', bills=True))
+        jobs.release_holds(Run.ELEVENLABS, by=ds.OPERATOR, note='The key was replaced.')
+        made = self.visit()
+        self.work(speech.InTurn('hold_auth', before_send=lambda _request: self.discard(made)))
+        self.taken(made)
+        self.assertEqual(dm.DictationHoldRelease.objects.get().hold.run.dictation_id, other.pk)
+
     def test_a_visit_however_the_send_of_its_part_ends(self):
         """No other part is sent, nor that one again. The copy the send may have left is named by its id, and where nobody
         told that, by its run; a hold it set stands until it is released."""
