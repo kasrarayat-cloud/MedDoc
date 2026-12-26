@@ -123,17 +123,18 @@ const centred = (tab, at) => tab.evaluate(async where => {
   }
 }, at);
 
-// A screen as it stands, at a phone's width and then at the desktop's: what does not fit it, its words, its picture (the whole
-// page from its top, or what the window shows with the place `at` in its middle).
+// A screen as it stands, at a phone's width and then at the desktop's: what does not fit it, how high its first button stands,
+// its words, its picture (the whole page from its top, or what the window shows with the place `at` in its middle).
 let pictures = 0;
 async function look(tab, name, at = '') {
-  const wide = {};
+  const [wide, first] = [{}, {}];
   pictures += 1;
   for (const size of [PHONE, DESK]) {
     await tab.setViewportSize(size);
     if (at) await centred(tab, at);
     await tab.waitForTimeout(100);
     wide[size.width] = [...await tooWide(tab), ...await talkTooWide(tab)];
+    first[size.width] = await tab.$$eval('#main .actions button', ([one]) => one && one.getBoundingClientRect().top + window.scrollY);
     if (INPUT.shots) {
       const file = `${INPUT.scenario}_${String(pictures).padStart(2, '0')}_${name}_${size.width}.png`;
       const top = await tab.evaluate(up => { const was = window.scrollY; if (up) window.scrollTo(0, 0); return was; }, !at);
@@ -141,7 +142,7 @@ async function look(tab, name, at = '') {
       await tab.evaluate(was => window.scrollTo(0, was), top);
     }
   }
-  step(`screen:${name}`, { wide, title: await tab.title(), text: await tab.innerText('body') });
+  step(`screen:${name}`, { wide, first, title: await tab.title(), text: await tab.innerText('body') });
 }
 
 // A press on one of a visit's buttons. One within 0.7 s after the press before it does nothing (the page's own rule, so that a
@@ -425,6 +426,7 @@ const SCENARIOS = {
   // The microphone is gone in mid-visit and comes back, later in the same moment; then another one is there in its place.
   async microphone(tab) {
     await started(tab);
+    await look(tab, 'recording');
     await clockAt(tab, 3);
     const gone = Date.now();
     step('lost', { after: await pulled(tab, false), ...await stands(tab), tones: await tab.evaluate(() => window.mic.tones) });

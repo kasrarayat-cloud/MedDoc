@@ -299,6 +299,8 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual(lost['why'], ['The microphone stopped: unplugged, muted or taken by a call. '
                                        'It goes on by itself if the same microphone is back within a minute.'])
         self.assertRegex(lost['title'], '^Not recording - ')
+        self.assertEqual(self.screens['microphone-gone']['first'], self.screens['recording']['first'],
+                         'Pause stays where it is')
         self.assertEqual((back['sign'], back['live']), ('Recording', 1), 'the same microphone goes on by itself')
         self.assertGreater(back['moves'][1] - back['moves'][0], 5)
         self.assertEqual((loose['sign'], loose['live'], loose['asked']), ('Recording', 1, back['asked'] + 1),
