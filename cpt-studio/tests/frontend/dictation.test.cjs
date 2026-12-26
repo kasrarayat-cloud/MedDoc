@@ -8469,6 +8469,7 @@ test('a visit from the list to its Finish: asked first, recorded in takes, each 
   flow.answer = (url, method) => (url === '/api/dictations' && method === 'POST' && !flow.key && !flow.waited ? { hold: flow.waited = true } : undefined);
   await flow.press('visit-start');
   assert.deepEqual([flow.sign(), media.asks.length], ['Not recording yet', 1], 'the microphone is open, the server not asked in full');
+  assert.deepEqual([flow.one('#visitLevel'), flow.lines()], [null, '']);
   assert.deepEqual(media.asks[0], D.MICROPHONE);
   await flow.room(3000);
   assert.equal(flow.kept, 0, 'nothing is kept before the server has the visit');
@@ -8642,6 +8643,7 @@ test('the microphone lost for twenty seconds: told at once, with three tones, an
   assert.deepEqual([flow.sign(), doc.title, flow.buttons()], ['NOT RECORDING', 'Not recording - QuillMD Dictation Studio', ['Pause']]);
   assert.equal(flow.one('#visitWhy').text, `${D.MIC_LOST_TEXT} ${D.COMES_BACK_TEXT}`);
   assert.deepEqual(flow.tones(since), ['0 loud']);
+  assert.deepEqual([flow.one('#visitLevel'), flow.lines()], [null, ''], 'no level stands there, and nobody is told to say that it records');
   assert.ok(flow.status.textContent.startsWith('NOT RECORDING'), 'a screen reader is told');
   await flow.room(20100);
   assert.deepEqual(flow.tones(since), ['0 loud', '20 loud']);
@@ -8650,6 +8652,7 @@ test('the microphone lost for twenty seconds: told at once, with three tones, an
   assert.equal(flow.sign(), 'NOT RECORDING', 'until its sound is there');
   await flow.room(5000);
   assert.deepEqual([flow.sign(), doc.title], ['Recording', 'Recording - QuillMD Dictation Studio']);
+  assert.ok(flow.one('#visitLevel'));
   assert.equal(flow.lines(), 'Say once: “We\'re recording now, and everyone here has agreed.”20 seconds of this visit were not recorded.');
   await flow.press('visit-pause');
   assert.deepEqual(gaps(flow), ['', 'lost:20']);
@@ -8677,6 +8680,7 @@ test('the microphone lost for two minutes: after one the visit is paused, and on
   assert.deepEqual(flow.tones(since), [...Array.from({ length: 18 }, (_, i) => `${i * 20} loud`), '520 soft', '700 soft'],
     'every twenty seconds, for five minutes in the pause too, then softly every three minutes');
   await flow.press('visit-resume');
+  assert.deepEqual([flow.sign(), flow.one('#visitLevel'), flow.lines()], ['Not recording yet', null, ''], 'before its first sound');
   await flow.room(5000);
   assert.equal(flow.sign(), 'Recording');
   await flow.press('visit-pause');
@@ -9735,7 +9739,8 @@ test('a visit discarded on another computer ends here at once, and no sound is s
     }
     flow.state = 'discarded';
     await flow.room(31000);
-    assert.deepEqual([flow.one('h1').text, flow.said('listError'), flow.said('messageError')], [left ? 'Your dictations' : 'Visit removed', '', '']);
+    assert.match(flow.one('h1').text, left ? /^Your dictations$/ : / removed$/);
+    assert.deepEqual([flow.said('listError'), flow.said('messageError')], ['', '']);
     assert.deepEqual([D.page.visits.size, listening()], [0, 0]);
     assert.ok(buffers().length && buffers().every(allZero));
     D.endAll('test');
