@@ -8661,6 +8661,12 @@ test('the microphone lost for twenty seconds: told at once, with three tones, an
   D.endAll('test');
 });
 
+test('the sign is as high whatever it says, so Pause stays under the hand as a loss is told', () => {
+  const [, ...states] = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8').match(/^\.visit-sign.*$/gm);
+  assert.ok(states.length);
+  for (const rule of states) assert.doesNotMatch(rule, /[{;](?:padding|margin|border|font|line-height)(?:-(?:block|top|bottom|width|size))?:/);
+});
+
 test('the microphone lost for two minutes: after one the visit is paused, and only Resume goes on', async () => {
   const flow = await visiting();
   await flow.start();
@@ -9026,6 +9032,16 @@ test('Discard in mid-visit with forty pieces waiting: asked first, nothing sent 
     assert.ok(buffers().length > 40 && buffers().every(allZero), 'every buffer is zero');
     D.endAll('test');
   }
+});
+
+test('Pause is never refused, whatever else is out about the visit', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(3000);
+  D.page.discardsOut = new Map([[flow.id, 1]]);
+  await flow.press('visit-pause');
+  assert.equal(flow.sign(), 'Paused - not recording');
+  D.endAll('test');
 });
 
 // --- a visit: what the server says to it ---
@@ -10256,6 +10272,7 @@ class SampleContext extends FakeContext {
 // beside #main, gives the focus to or takes away is met as in a browser. It starts as the page's own template.
 const { El, selectorSteps, matchSteps } = require('./mini_dom.cjs');
 const PAGE_HTML = fs.readFileSync(path.join(ROOT, 'dictation', 'templates', 'dictation', 'page.html'), 'utf8');
+const shownIn = el => el.children.filter(each => each instanceof El && !Object.hasOwn(each.attrs, 'hidden')).flatMap(each => [each, ...shownIn(each)]);
 class Face {
   constructor(el, page) { Object.assign(this, { el, page, scrollTop: 0, filled: 0 }); }
   get id() { return this.el.attrs.id || ''; }
@@ -10309,6 +10326,12 @@ class Face {
     face.el.parent = parent;
   }
   remove() { this.el.parent.children = this.el.parent.children.filter(each => each !== this.el); }
+  // its place in the window: each element that is shown takes ten pixels, one below the other, less what was scrolled
+  getBoundingClientRect() {
+    const at = shownIn(this.page.root).indexOf(this.el);
+    const [top, bottom] = at < 0 ? [0, 0] : [at, at + 1 + shownIn(this.el).length].map(place => place * 10 - this.page.scrolled);
+    return { top, bottom };
+  }
   showModal() { this.open = true; }
   close() { this.open = false; }
   addEventListener() {}
@@ -10323,9 +10346,10 @@ for (const [name, attribute] of [['hidden', 'hidden'], ['disabled', 'disabled'],
 async function afterFinish(t, detail = finishedVisit()) {
   reset();
   Object.assign(D.page, { conversation: null, tab: '' });
-  D.env.AudioContext = () => SampleContext;
+  const { height, scrollBy } = D.env;
+  Object.assign(D.env, { AudioContext: () => SampleContext, height: () => 800, scrollBy: (x, y) => { page.scrolled += y; } });
   const faces = new Map();
-  const page = { root: dom(PAGE_HTML), active: null, focused: [], detail, given: [], answer: () => ({ status: 200, body: {} }),
+  const page = { root: dom(PAGE_HTML), active: null, focused: [], scrolled: 0, detail, given: [], answer: () => ({ status: 200, body: {} }),
     words: () => talked(), sound: part => ({ status: 200, bytes: pieceOf(part) }) };
   page.face = el => {
     if (el && !faces.has(el)) faces.set(el, new Face(el, page));
@@ -10341,14 +10365,16 @@ async function afterFinish(t, detail = finishedVisit()) {
     D.onClick({ detail: 1, target: face });
   };
   page.act = async selector => { page.press(selector); await settle(20); };
-  // the lines of the conversation shown under the line `id` of the note, or in the finding `id`; null where no place stands for them
-  page.under = id => {
+  // the lines of the conversation shown under the line `id` of the note, or in the finding `id`, or what else `what` is of their
+  // place; null where none stands for them
+  page.under = (id, what = 'li') => {
     const beside = (page.one(`#line-${id}`) || { parent: { children: [] } }).parent.children.filter(each => each instanceof El);
     const next = beside[beside.indexOf(page.one(`#line-${id}`)) + 1];
     const place = page.one(`#finding-${id} .said`) || (/^(said|row-said)$/.test(next?.attr('class')) ? next : null);
-    return place && textsOf(place.all('li'));
+    return place && textsOf(place.all(what));
   };
   page.conversation = () => (page.one('#conversation') ? textsOf(page.all('#conversationLines li')) : null);
+  page.told = () => ['#noteError', '#conversationError'].map(box => (page.at(box).hidden ? '' : page.one(box).text));  // why an act failed
   page.asked = what => requests.filter(({ url }) => url.includes(what)).map(({ url }) => url.split(what)[1]);
   page.buttons = (place = '#main') => textsOf(page.all(`${place} button`));
   doc = { hidden: false, cookie: '', title: page.one('title').text, body: page.at('body'), addEventListener() {},
@@ -10369,7 +10395,7 @@ async function afterFinish(t, detail = finishedVisit()) {
   };
   t.after(() => {
     D.endAll('test');
-    D.env.AudioContext = () => FakeContext;
+    Object.assign(D.env, { AudioContext: () => FakeContext, height, scrollBy });
   });
   await at(`#d/${DICTATION_ID}`);
   return page;
@@ -10407,18 +10433,21 @@ test("what these tests answer for a finished visit has the shapes of the server'
   }
 });
 
+// the lines of the conversation as they stand under a line of the note
+const QUOTED = { S1: 'voice 1 (doctor): What brings you in? Play Show in the conversation',
+  S2: 'voice 2 (patient): My stomach burns at night. Play Show in the conversation',
+  S3: 'voice 3: He takes ibuprofen every day. Play Show in the conversation', S4: 'Since the summer. Show in the conversation',
+  S5: 'voice 1 (doctor): Stop it, and take omeprazole. Play Show in the conversation' };
+
 test('under each line of a visit\'s note stand the lines of the conversation it rests on, with their voices, once the doctor asks for them', async t => {
   const page = await afterFinish(t);
   assert.deepEqual([page.all('.said').length, page.asked('/words').length], [0, 0], 'nothing is read before it is wanted');
   await page.act(doing('show-said'));
-  const burns = 'voice 2 (patient): My stomach burns at night. Play Show in the conversation';
-  const takes = 'voice 3: He takes ibuprofen every day. Play Show in the conversation';
-  const stop = 'voice 1 (doctor): Stop it, and take omeprazole. Play Show in the conversation';
-  assert.deepEqual(page.under('N1'), [burns]);
-  assert.deepEqual(page.under('N2'), [burns, takes, 'Since the summer. Show in the conversation'],
+  assert.deepEqual(page.under('N1'), [QUOTED.S2]);
+  assert.deepEqual(page.under('N2'), [QUOTED.S2, QUOTED.S3, QUOTED.S4],
     'three lines: a voice with its name, one without, and none known, whose time is not known either');
-  assert.deepEqual(page.under('N5'), [takes, stop], 'under a row of a table');
-  assert.deepEqual(['N6', 'N3', 'N4', 'N7'].map(page.under), [[stop], null, null, null], 'and none under what was not said on the visit');
+  assert.deepEqual(page.under('N5'), [QUOTED.S3, QUOTED.S5], 'under a row of a table');
+  assert.deepEqual(['N6', 'N3', 'N4', 'N7'].map(id => page.under(id)), [[QUOTED.S5], null, null, null], 'and none under what was not said on the visit');
   assert.deepEqual(['N3', 'N4', 'N6'].map(id => page.one(`#line-${id} .tag`).text), ['Not heard in the conversation', 'Typed by you', 'From the change you asked for']);
   assert.equal(page.one('.said q').text, 'My stomach burns at night.', 'the words themselves are marked as a quotation');
   assert.equal(page.one(`.said ${doing('play-line', { label: 'S2' })}`).attr('aria-label'), 'Play: My stomach burns at night.');
@@ -10426,6 +10455,84 @@ test('under each line of a visit\'s note stand the lines of the conversation it 
   assert.equal(doc.activeElement.dataset.action, 'show-said', 'the focus stays on the button');
   await page.act(doing('show-said'));
   assert.deepEqual([page.all('.said').length, page.asked('/words').length], [0, 1]);
+});
+
+test('a line that rests on the tenth line of the conversation shows that one alone, whether the conversation is there or comes later', async t => {
+  const page = await afterFinish(t);
+  page.words = () => ({ hold: true });
+  const [history, , plan] = page.detail.review.note.sections;
+  [history.lines[0].from, history.lines[1].from, plan.lines[0].from] = [['S10'], ['S11', 'S12'], ['S1']];
+  await at(`#d/${DICTATION_ID}`);
+  await page.act(doing('show-said'));
+  heldOut(url => url.endsWith('/words')).release(talked({ lines: Array.from({ length: 12 }, (_, at) => talkLine(`S${at + 1}`, null, `The ${at + 1}. sentence`)) }));
+  await settle(20);
+  const numbers = () => ['N1', 'N2', 'N6'].map(id => page.under(id).map(words => parseInt(words.slice(4), 10)));
+  assert.deepEqual(numbers(), [[10], [11, 12], [1]]);
+  await page.act(doing('show-said'));
+  await page.act(doing('show-said'));  // hidden, and drawn again
+  assert.deepEqual(numbers(), [[10], [11, 12], [1]]);
+  await page.act(`.said ${doing('in-conversation', { label: 'S10' })}`);
+  assert.equal(doc.activeElement.id, 'said-S10');
+});
+
+test('under a line that was changed stand also the words it was changed for, and under words of the doctor\'s that they are not their source', async t => {
+  const page = await afterFinish(t);
+  // the note with these findings of its check, and with these changes of its lines
+  const shows = async (findings, changes) => {
+    page.detail = finishedVisit({ check: { state: 'done', compared: false, findings } });
+    const { sections } = page.detail.review.note;
+    for (const line of sections.flatMap(({ lines, rows }) => [...lines, ...rows])) Object.assign(line, changes[line.id]);
+    assert.deepEqual(misfits(page.detail.review, CONTRACT.types.review), []);
+    await at(`#d/${DICTATION_ID}`);
+    await page.act(doing('show-said'));
+  };
+  const stands = id => [page.under(id), page.under(id, 'p')];
+  const used = (id, line, said, fix, more) => findingOf(id, 'changed', 'T1', line, 'Is this so?', said, 'replace', fix, { answered: 'used', ...more });
+  const daily = 'Epigastric burning every day.';
+  const halved = ['Ibuprofen', 'Halved'];
+  const findings = [used('F1', 'N1', ['S3', 'S2'], daily), used('F2', 'N3', ['S5'], 'He lost weight.'), used('F3', 'N5', ['S1'], halved),
+    used('F4', 'N2', ['S1'], 'No.', { answered: 'kept' }), used('F5', 'N2', ['S1'], 'No.', { answered: '' }),
+    used('F6', '', ['S4'], 'It began in summer.', { do: 'add' })];
+  const doubt = used('F7', 'N2', ['S5', 'S3'], '', { kind: 'unclear', do: '', answered: 'edited' });
+  const theirs = more => ({ by: 'doctor', ...more });
+  await shows(findings, { N1: theirs({ text: daily }), N3: theirs({ text: 'He lost weight.' }), N5: theirs({ cells: halved }),
+    N6: theirs({ text: 'It began in summer.', from: ['S4'] }), N7: theirs({ text: 'Review soon.', from: ['S99'] }) });
+  assert.deepEqual(stands('N1'), [[QUOTED.S2, QUOTED.S3], []], 'those it rested on and those it was corrected by, each once, in the order of the talk');
+  assert.deepEqual(stands('N5'), [[QUOTED.S1, QUOTED.S3, QUOTED.S5], []], 'in a table too');
+  assert.deepEqual(stands('N2'), [[QUOTED.S2, QUOTED.S3, QUOTED.S4], []], 'and none of a correction that was not used');
+  assert.deepEqual(stands('N6'), [[QUOTED.S4], []], 'a line that a correction put in is AI\'s own');
+  assert.deepEqual([stands('N3'), page.all('#line-N3 .tag').length], [[[QUOTED.S5], []], 0], 'one that nobody had said until it was corrected');
+  assert.deepEqual(stands('N7'), [[], []], 'nothing is said of a line that is not in the conversation');
+  // the doctor then typed over them, or changed a line that the check was in doubt about
+  await shows([...findings, doubt], { N1: theirs({ text: 'Burning.' }), N2: theirs({ text: 'He takes ibuprofen.' }), N3: theirs({ text: 'He lost some.' }),
+    N5: theirs({ cells: ['Ibuprofen', 'Stopped today'] }) });
+  const line = 'You changed this line. What was said about the one before it:';
+  assert.deepEqual(stands('N1'), [[QUOTED.S2, QUOTED.S3], [line]]);
+  assert.deepEqual(stands('N2'), [[QUOTED.S2, QUOTED.S3, QUOTED.S4, QUOTED.S5], [line]], 'the words that the doubt named among them');
+  assert.deepEqual([stands('N3'), page.one('#line-N3 .tag').text], [[[QUOTED.S5], [line]], 'Typed by you']);
+  assert.deepEqual(stands('N5'), [[QUOTED.S1, QUOTED.S3, QUOTED.S5], ['You changed this row. What was said about the one before it:']]);
+  assert.deepEqual([page.under('N4'), page.under('F5', 'p')], [null, []], 'none where they wrote a line of their own, nor at a finding');
+  // the next check forgets what the one before it found: a corrected line keeps its own source alone, and the sentence is true of it too
+  await shows([], { N1: theirs({ text: daily }) });
+  assert.deepEqual(stands('N1'), [[QUOTED.S2], [line]]);
+  // it is said with the quotes, and never before they are there
+  page.words = () => ({ hold: true });
+  await shows(findings, { N1: theirs({ text: 'Burning.' }) });
+  assert.deepEqual(stands('N1'), [[], []]);
+  heldOut(url => url.endsWith('/words')).release(talked());
+  await settle(20);
+  assert.deepEqual([stands('N1'), stands('N2')], [[[QUOTED.S2, QUOTED.S3], [line]], [[QUOTED.S2, QUOTED.S3, QUOTED.S4], []]]);
+});
+
+test('a row of a visit\'s table is marked as a line of its text is, and what was said under it stands over the whole table', async t => {
+  const page = await afterFinish(t);
+  const { rows } = page.detail.review.note.sections[1];
+  rows.push(rowOf('N8', ['Aspirin', 'Kept'], []), { ...rowOf('N9', ['Omeprazole', 'Started'], []), by: 'doctor' });
+  await at(`#d/${DICTATION_ID}`);
+  await page.act(doing('show-said'));
+  assert.deepEqual(['N5', 'N8', 'N9'].map(id => textsOf(page.all(`#line-${id} .tag`))), [[], ['Not heard in the conversation'], ['Typed by you']]);
+  assert.deepEqual(['N5', 'N8', 'N9'].map(id => page.under(id)?.length), [2, undefined, undefined]);
+  assert.equal(Number(page.one('.row-said td').attr('colspan')), page.all('#line-N5 > td').length);
 });
 
 test('what was said and the names of the voices are drawn as text, whatever is in them', async t => {
@@ -10528,6 +10635,21 @@ test('a conversation on its way says so, one that cannot be had says why and is 
   assert.deepEqual([page.under('N1').length, page.conversation().length, page.asked('/words').length], [1, 5, 3]);
 });
 
+test('at a finding whose quotes are asked for again there the focus stays, on its way and once they are there', async t => {
+  const page = await afterFinish(t);
+  const which = findingOf('F1', 'unclear', 'T1', 'N1', 'Which one?', ['S2'], '', '');
+  page.detail = finishedVisit({ check: { state: 'done', compared: false, findings: [which] }, open: { findings: ['F1'] }, can_sign: false });
+  page.words = () => ({ status: 503, body: { error: 'This could not be recorded. Try again.' } });
+  await at(`#d/${DICTATION_ID}`);
+  page.words = () => ({ hold: true });
+  await page.act(`#finding-F1 ${doing('conversation-again')}`);
+  const place = page.at('#finding-F1 .said');
+  assert.deepEqual([place.textContent, doc.activeElement === place], [D.CONVERSATION_COMES_TEXT, true]);
+  heldOut(url => url.endsWith('/words')).release(talked());
+  await settle(20);
+  assert.deepEqual([page.under('F1'), doc.activeElement === place], [[QUOTED.S2], true]);
+});
+
 test('a conversation that comes after the doctor went elsewhere is not drawn, there or in another visit, nor kept', async t => {
   const page = await afterFinish(t);
   const others = talked({ id: OTHER_ID, machine_sha256: 'e'.repeat(64), lines: [talkLine('S2', 1, 'The other patient.')] });
@@ -10602,6 +10724,99 @@ test('the conversation stands in a place of its own, which no drawing of the not
   assert.deepEqual(names.map(name => name.filled), [1, 1, 2, 0, 1], 'and nothing is written that did not change: what the doctor marked there stays marked');
   await page.act('#conversationOpen');
   assert.deepEqual([page.conversation(), place.hidden, page.asked('/words').length], [[], true, 1]);
+});
+
+test('what the doctor reads keeps its place in the window when the note, or the quotes under it, are drawn above it', async t => {
+  const page = await afterFinish(t);
+  const top = selector => page.at(selector).getBoundingClientRect().top;
+  // the conversation is opened while the note is being written; `goes`: what the doctor does then; the note comes by itself
+  const comes = async (goes = () => {}) => {
+    page.detail = visitAt('writing', 'check_note');
+    await at('');
+    page.scrolled = 0;
+    await at(`#d/${DICTATION_ID}`);
+    await page.act('#conversationOpen');
+    page.scrolled = 50;
+    await goes();
+    const read = top('#conversationLines');
+    page.detail = finishedVisit();
+    timers.advance(3000);
+    await settle(20);
+    assert.equal(page.one('h1').attr('id'), 'noteTitle');
+    return [top('#conversationLines') - read, page.scrolled - 50];
+  };
+  const [stays, moved] = await comes();
+  assert.ok(stays === 0 && moved > 300, 'the window follows what is read');
+  const asInSafari = () => ['#main h1', '#conversation'].forEach(each => page.at(each).focus());
+  assert.deepEqual(await comes(asInSafari), [0, moved], 'also where a button that is pressed takes no focus');
+  // and the note comes from its beginning for a doctor who is not reading there
+  assert.deepEqual(await comes(() => page.at('#main h1').focus()), [moved, 0]);
+  assert.deepEqual((await comes(() => page.act('#conversationOpen')))[1], 0, 'it was closed again');
+  assert.deepEqual(await comes(() => { D.env.height = () => 100; }), [moved, 0], 'it is below what the window shows');
+  D.env.height = () => 800;
+  // the quotes come late: the first line that shows under the bar stays, or the conversation where no line of the note shows any
+  // more, or where that is read
+  const press = () => page.act('#conversationOpen');
+  for (const [read, goes, first = read] of [['#line-N2', () => {}], ['#line-N2', () => press().then(press)], ['#conversation', () => {}],
+    ['#conversationLines', press, '#line-N6']]) {
+    await at('');
+    page.scrolled = 0;
+    page.words = () => ({ hold: true });
+    await at(`#d/${DICTATION_ID}`);
+    await page.act(doing('show-said'));
+    await goes();
+    page.scrolled = top(first) - 95;
+    const [before, { scrolled }] = [top(read), page];
+    assert.ok(before < 800, 'it is in view');
+    heldOut(url => url.endsWith('/words')).release(talked());
+    await settle(20);
+    assert.deepEqual([top(read), page.scrolled > scrolled, page.under('N1').length], [before, true, 1], read);
+  }
+});
+
+// a note with these doubts of its check still open: F1 at its first line, F2 at its second
+const DOUBTS = [findingOf('F1', 'unclear', 'T1', 'N1', 'Is this so?', ['S2'], '', ''), findingOf('F2', 'unclear', 'T1', 'N2', 'And this?', ['S3'], '', '')];
+const doubtful = (...ids) => finishedVisit({ open: { findings: ids }, can_sign: false,
+  check: { state: 'done', compared: false, findings: DOUBTS.filter(({ id }) => ids.includes(id)) } });
+
+test('the answer to an act leaves the doctor in the conversation if they went there meanwhile, and else takes them on', async t => {
+  const page = await afterFinish(t);
+  page.answer = () => ({ hold: true });
+  for (const goes of [true, false]) {
+    page.detail = doubtful('F1', 'F2');
+    await at(`#d/${DICTATION_ID}`);
+    await page.act(`#finding-F1 ${doing('keep-line')}`);
+    if (goes) await page.act(`#finding-F2 ${doing('in-conversation')}`);
+    page.detail = doubtful('F2');
+    heldOut(url => url.endsWith('/note')).release({ status: 200, body: {} });
+    await settle(20);
+    assert.deepEqual([page.all('#finding-F1').length, doc.activeElement.id], [0, goes ? 'said-S3' : 'finding-F2']);
+  }
+});
+
+test('why an act failed is told in the conversation too where the doctor went there meanwhile, until the next press', async t => {
+  const page = await afterFinish(t, doubtful('F1', 'F2'));
+  const away = { status: 503, body: { error: 'This could not be recorded. Try again.' } };
+  const words = away.body.error;
+  const others = respond;
+  page.answer = () => ({ hold: true });
+  const keeps = [`#finding-F1 ${doing('keep-line')}`];
+  const discards = [doing('discard'), '#discardDialog [data-action="discard-go"]'];
+  // the act is refused; it is taken, but the note cannot be read again; Discard is refused
+  for (const [presses, answer, read] of [[keeps, away], [keeps, { status: 200, body: {} }, away], [discards, away]]) {
+    for (const goes of [true, false]) {
+      respond = others;
+      await at(`#d/${DICTATION_ID}`);
+      for (const press of presses) await page.act(press);
+      if (goes) await page.act(`#finding-F2 ${doing('in-conversation')}`);
+      if (read) respond = (url, init) => (init.method === 'POST' ? others(url, init) : read);
+      heldOut((url, method) => method === 'POST').release(answer);
+      await settle(20);
+      assert.deepEqual([page.told(), page.at('#conversation').contains(doc.activeElement)], [[words, goes ? words : ''], goes]);
+      await page.act('#conversationOpen');
+      assert.deepEqual(page.told(), ['', '']);
+    }
+  }
 });
 
 test('a quote is shown in the conversation, and from there the doctor goes back to where they were', async t => {
@@ -10679,6 +10894,20 @@ test('a pause, a loss and a part that could not be written down stand in the con
   page.detail.transcript.breaks = [breaks[0], breaks[1]];
   await at(`#d/${DICTATION_ID}`);
   assert.deepEqual(textsOf(page.all('#main .notice p')), [], 'the doctor paused it themself');
+  // of a visit on which nothing was said for a note, what is missing is told too: it may have been said there. Of no other failure
+  const failed = async (missing, failure_kind = 'nothing', more = {}) => {
+    page.detail = visitAt('failed', 'write_note', { failure_kind, transcript: { ...page.detail.transcript, breaks: missing }, ...more });
+    await at(`#d/${DICTATION_ID}`);
+    return textsOf(page.all('#main .notice, #main .refusal'));
+  };
+  const nothing = 'Nothing was said that belongs in a note. Try again, or dictate the note in a new dictation.';
+  assert.deepEqual(await failed(breaks), ['2 minutes of this visit were not recorded, after 0:01.1 minute of this visit was not recorded, after 0:03.'
+    + '3 minutes of this visit could not be written down, after 0:03.', nothing]);
+  assert.deepEqual([await failed(breaks.slice(0, 2)), await failed([])], [[nothing], [nothing]]);
+  for (const kind of Object.keys(D.VISIT_NOTE_FAILURES).filter(each => each !== 'nothing')) {
+    assert.deepEqual(await failed(breaks, kind), [D.VISIT_NOTE_FAILURES[kind][0]], kind);
+  }
+  assert.deepEqual(await failed([], 'nothing', { transcript: { ...NO_TALK, breaks } }), [D.VISIT_TRANSCRIPTION_FAILURES.nothing[0]], 'nor before it was written down');
   assert.deepEqual([0, 1, 59, 60, 89, 90, 3600].map(D.lengthOf), ['1 second', '1 second', '59 seconds', '1 minute', '1 minute', '2 minutes', '60 minutes']);
 });
 
@@ -10714,8 +10943,8 @@ test('a line of a visit is played from the pieces it spans alone, half a second 
 
 test('a piece that cannot be fetched is said where the doctor pressed, and only that one is fetched again', async t => {
   const page = await afterFinish(t);
+  const { told } = page;
   page.words = () => talked({ lines: [...TALKED.lines, talkLine('S6', 1, 'Behind the end.', 99000, 99500)] });
-  const told = () => ['#noteError', '#conversationError'].map(box => (page.at(box).hidden ? '' : page.one(box).text));
   const refused = 'This could not be recorded. Try again.';
   await page.act(doing('show-said'));
   page.sound = part => (part === 1 ? { status: 503, body: { error: refused } } : { status: 200, bytes: pieceOf(part) });
@@ -10770,6 +10999,67 @@ test('of two lines pressed one after the other the last is played, and none once
   assert.equal(page.one('#listError').attr('hidden'), '', 'nothing is said of it on the list');
 });
 
+test('of a line that another press followed no failure is told, of the last one it is', async t => {
+  const page = await afterFinish(t);
+  await page.act(doing('show-said'));
+  await page.act('#conversationOpen');
+  page.sound = part => (part === 2 ? { hold: true } : { status: 200, bytes: pieceOf(part) });
+  const lost = 'The server could not be reached. Check the connection and try again.';
+  for (const [place, told] of [['#main', [lost, '']], ['#conversation', ['', lost]]]) {
+    const play = label => page.act(`${place} ${doing('play-line', { label })}`);
+    const fails = async () => {
+      heldOut(url => url.endsWith('part=2')).release('offline');
+      await settle(20);
+      return page.told();
+    };
+    await play('S5');  // its last piece is on its way
+    await play('S2');
+    assert.deepEqual([await fails(), SampleContext.made[0].heard.at(-1)], [['', ''], [3200, 33600, 1, 16000]]);
+    await play('S5');
+    assert.deepEqual(await fails(), told);
+  }
+});
+
+test('sound that breaks off on its way is told as a lost connection, a visit\'s and a dictation\'s, and is asked for again', async t => {
+  const page = await afterFinish(t);
+  const lost = 'The server could not be reached. Check the connection and try again.';
+  const broken = { get buffer() { throw new TypeError('Load failed'); } };
+  const play = async bytes => {
+    page.sound = () => ({ status: 200, bytes });
+    await page.act(`#conversation ${doing('play-line', { label: 'S1' })}`);
+    return [page.told()[1], SampleContext.made[0].heard.length, page.asked('/audio?part=')];
+  };
+  await page.act('#conversationOpen');
+  assert.deepEqual(await play(broken), [lost, 0, ['0']]);
+  const short = pieceOf(0).slice(0, 30000);
+  assert.deepEqual([await play(short), allZero(short)], [[lost, 0, ['0', '0']], true]);
+  assert.deepEqual(await play(pieceOf(0)), ['', 1, ['0', '0', '0']]);
+  page.detail = needsYou();
+  page.sound = () => ({ status: 200, bytes: broken });
+  await at(`#d/${DICTATION_ID}`);
+  await page.act(doing('play-all'));
+  assert.equal(page.one('#noteError').text, lost);
+});
+
+test('why a line could not be played goes with the conversation it was said in, and never stands over another visit', async t => {
+  const page = await afterFinish(t);
+  page.sound = () => ({ status: 503, body: { error: 'This could not be recorded. Try again.' } });
+  const fails = async () => {
+    await page.act(`#conversation ${doing('play-line', { label: 'S1' })}`);
+    assert.deepEqual(page.told(), ['', 'This could not be recorded. Try again.']);
+  };
+  await page.act('#conversationOpen');
+  await fails();
+  for (const state of ['closed', 'opened again']) {
+    await page.act('#conversationOpen');
+    assert.deepEqual(page.told(), ['', ''], state);
+  }
+  await fails();
+  page.detail = finishedVisit({}, { id: OTHER_ID });
+  await at(`#d/${OTHER_ID}`);  // by its address, not by way of the list
+  assert.deepEqual([page.told(), page.conversation(), doc.activeElement.id], [['', ''], [], 'noteTitle'], 'nor is the focus lost with it');
+});
+
 test('a visit is played line by line only, and nothing offers to play what was deleted', async t => {
   const page = await afterFinish(t);
   const plays = () => page.buttons('body').filter(words => /^Play/.test(words)).length;
@@ -10780,6 +11070,33 @@ test('a visit is played line by line only, and nothing offers to play what was d
   await D.openDictation(DICTATION_ID);
   await settle(20);
   assert.deepEqual([plays(), page.conversation().length, page.under('N2').length], [0, 5, 3], 'its words stay');
+});
+
+// The sentences of the design for a visit whose note was not written, each with whether it can be tried again; and, over a note that
+// stands, for a visit that has reached its limit.
+const INTERRUPTED = ['Writing the note was interrupted, and whether it finished is not known. Try again.', true];
+const NOT_WRITTEN = {
+  ceiling: ['This visit has reached its limit, so nothing more can be done with it. Dictate the note in a new dictation.', false],
+  hold: ['Writing notes is paused on this installation. Try again later.', true],
+  busy: ['Writing the note is busy. Try again in a few minutes.', true],
+  document: ['The note was not written from this visit. Try again, or dictate it in a new dictation.', true],
+  declined: ['The note was not written from this visit. Try again, or dictate it in a new dictation.', true],
+  unreadable: ['The note that came back could not be read. Try again.', true],
+  unknown: INTERRUPTED, reconcile: INTERRUPTED, settled: INTERRUPTED,
+  failed: ['The note could not be written from this visit. Try again.', true],
+  unavailable: ['Writing the note is not available right now. Try again later.', true],
+  too_long: ['The note could not be finished because it became too long. Try again, or dictate it in a new dictation.', true],
+  nothing: ['Nothing was said that belongs in a note. Try again, or dictate the note in a new dictation.', true],
+};
+const NO_MORE = {
+  write_note: 'This visit has reached its limit, so nothing more can be written from it.',
+  check_note: 'This visit has reached its limit, so its note cannot be checked for you.',
+  fix_note: 'This visit has reached its limit, so changes can no longer be made for you. You can change the note yourself.',
+};
+
+test('a visit\'s sentences for its note, for its limit and for its end are those of the design, word for word', () => {
+  assert.deepEqual([D.VISIT_NOTE_FAILURES, D.VISIT_LIMIT_REACHED], [NOT_WRITTEN, NO_MORE]);
+  assert.equal(D.VISIT_GONE_TEXT, 'This visit was discarded or deleted, so it is no longer here.');
 });
 
 test('why a visit\'s note is not there is said in a sentence of its own, and the way on asks for what is missing', async t => {
@@ -10821,6 +11138,46 @@ test('why a visit\'s note is not there is said in a sentence of its own, and the
   assert.equal(hash.value, '#new', 'the way to the new dictation the sentence speaks of');
 });
 
+test('"Try again" of a transcription reads the recording again whatever came of the press, and says an error only where it still stands as failed', async t => {
+  const page = await afterFinish(t);
+  const lost = 'The server could not be reached. Check the connection and try again.';
+  const refused = { status: 409, body: { error: 'This recording cannot be transcribed again now.' } };
+  const done = { status: 200, body: {} };
+  const dictation = (state, job) => ({ ...needsYou(), state, failure_kind: job === 'failed' ? 'busy' : '', review: null, transcript: NO_TALK,
+    ...stepOf('transcribe', job) });
+  const visit = (state, job) => ({ ...dictation(state, job), recorded_as: 'visit' });
+  for (const [failed, running, ready] of [[visit('failed', 'failed'), visit('transcribing', 'running'), finishedVisit()],
+    [dictation('failed', 'failed'), dictation('transcribing', 'running'), needsYou()]]) {
+    const press = async (answer, after) => {
+      page.detail = failed;
+      await at('');
+      await at(`#d/${DICTATION_ID}`);
+      requests.length = 0;
+      page.answer = () => {
+        page.detail = after;
+        return answer;
+      };
+      await page.act(doing('transcribe-again'));
+      return [D.page.screen, textsOf(shownIn(page.root).filter(el => el.attr('class') === 'form-error')).join(''), sent().length, reads()];
+    };
+    assert.deepEqual(await press(done, running), ['status', '', 1, 1]);
+    assert.deepEqual(sent(), [['transcribe-again', {}]]);
+    assert.deepEqual(await press('offline', running), ['status', '', 1, 1], 'the answer alone was lost');
+    assert.deepEqual(await press({ status: 502, html: true }, ready), ['note', '', 1, 1]);
+    assert.deepEqual(await press(refused, ready), ['note', '', 1, 1], 'it was tried again in another window');
+    assert.deepEqual(await press('offline', failed), ['failed', lost, 1, 1]);
+    assert.deepEqual(await press(refused, failed), ['failed', refused.body.error, 1, 1]);
+    assert.ok(!page.at(doing('transcribe-again')).disabled, 'and it can be pressed again');
+    page.answer = () => ({ hold: true });
+    requests.length = 0;
+    page.press(doing('transcribe-again'));
+    await page.act(doing('transcribe-again'));
+    assert.equal(sent().length, 1, 'but not while the answer is out');
+    heldOut(url => url.endsWith('/transcribe-again')).release(done);
+    await settle(20);
+  }
+});
+
 test('a refused step over a visit\'s note says why, and that nothing more can be written, checked or changed once its limit is reached', async t => {
   const page = await afterFinish(t);
   const draws = async (kind, failure_kind, review = {}) => {
@@ -10828,13 +11185,21 @@ test('a refused step over a visit\'s note says why, and that nothing more can be
     await at(`#d/${DICTATION_ID}`);
     return textsOf(page.all('#main .notice'));
   };
-  for (const [kind, [sentence]] of Object.entries(D.VISIT_NOTE_FAILURES)) {
-    const why = kind === 'ceiling' ? D.VISIT_LIMIT_REACHED.write_note : sentence;
-    assert.deepEqual(await draws('write_note', kind), [`It could not be written again. ${why} This is the document you had.`], kind);
+  // true beside the note they stand over: that nothing can be done, was said or was written of this visit would not be
+  const refused = 'It could not be written again: the AI did not write it this time.';
+  const own = { ceiling: `It could not be written again. ${NO_MORE.write_note}`, document: refused, declined: refused,
+    nothing: 'It could not be written again: the AI found nothing in the conversation that belongs in a note.' };
+  for (const [kind, [sentence]] of Object.entries(NOT_WRITTEN)) {
+    const why = own[kind] || `It could not be written again. ${sentence}`;
+    assert.deepEqual(await draws('write_note', kind), [`${why} This is the document you had.`], kind);
   }
+  const panel = () => textsOf(page.all('.panel > p'));
+  const anew = 'It is written anew from the conversation. The changes you made to this one are lost.';
+  await page.act('#rewrite-again');
+  assert.deepEqual(panel(), [anew]);
   await draws('write_note', 'ceiling');
   await page.act('#rewrite-again');
-  assert.ok(page.one('.panel').text.includes(D.VISIT_LIMIT_REACHED.write_note));
+  assert.deepEqual(panel(), [anew, NO_MORE.write_note]);
   assert.deepEqual([page.buttons('.panel'), page.all('#rewrite-other').length], [['Keep this one'], 0]);
   const unchecked = { check: { state: 'failed', compared: false, findings: [] }, open: { check: ['none'] }, can_sign: false };
   const not = 'Not checked against the conversationThe check of this document against the conversation was not made. ';
@@ -10847,6 +11212,9 @@ test('a refused step over a visit\'s note says why, and that nothing more can be
   assert.ok(page.one('.ask').text.endsWith(D.VISIT_LIMIT_REACHED.fix_note) && !page.buttons('.ask').includes('Make the change'));
   await draws('check_note', '', { check: { state: 'failed', compared: true, findings: [] } });
   assert.equal(page.one('#checkDone').text, 'You compared it with the conversation yourself.');
+  page.detail = { ...needsYou(), failure_kind: 'ceiling', ...stepOf('write_note', 'failed') };
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(page.one('#main .notice').text, `It could not be written again. ${D.NOTE_FAILURES.ceiling[0]} This is the document you had.`, 'a dictation\'s own');
 });
 
 test('that AI wrote the note and checked it is said over it only where it was checked, with things left to check or none', async t => {
@@ -10864,8 +11232,9 @@ test('that AI wrote the note and checked it is said over it only where it was ch
 
 test('the steps of a visit are named as what is done with it, and the browser\'s tab says which one it is at, never whose visit it is', async t => {
   const page = await afterFinish(t);
-  const title = words => `${words} - QuillMD Dictation Studio`;
-  assert.deepEqual([doc.title, D.TAB_TITLE], [title('Ready to review'), page.one('title').text]);
+  const own = page.one('title').text;
+  const title = words => `${words} - ${own}`;
+  assert.deepEqual([own, doc.title], ['QuillMD Dictation Studio', title('Ready to review')]);
   const steps = async (state, job, more = {}) => {
     page.detail = visitAt(state, job, more);
     await at(`#d/${DICTATION_ID}`);
@@ -10906,13 +11275,16 @@ test('the steps of a visit are named as what is done with it, and the browser\'s
     assert.equal(doc.title, title(words));
   }
   await at('');
-  assert.equal(doc.title, D.TAB_TITLE, 'the page\'s own again');
+  assert.equal(doc.title, own, 'the page\'s own again');
   page.detail = needsYou();
   await at(`#d/${DICTATION_ID}`);
-  assert.equal(doc.title, D.TAB_TITLE, 'a dictation\'s tab is what it was');
-  doc.title = 'Recording';  // another screen's own is not taken away
+  assert.equal(doc.title, own, 'a dictation\'s tab is what it was');
+  page.detail = finishedVisit();
   await at('');
-  assert.equal(doc.title, 'Recording');
+  await at(`#d/${DICTATION_ID}`);
+  doc.title = `Recording - ${doc.title}`;  // the sign of a visit that records, put there before its screen is drawn
+  await at('');
+  assert.equal(doc.title, title('Recording'), 'another\'s sign stays, and the step is not left behind it');
 });
 
 test('while a visit\'s note is written its conversation can be read, and the read every three seconds touches nothing of it', async t => {
@@ -11054,9 +11426,12 @@ test('a signed visit shows neither its conversation nor its sound', async t => {
   Object.assign(page.detail, { state: 'signed', files: { pdf: true, docx: true }, times: { started: '14 Jan 2027, 9:02 PM PST', ...SIGNED },
     review: { schema: 'dictation-review@1', dictation: DICTATION_ID, signed: true, signature: 'x', type } });
   assert.deepEqual(misfits(page.detail.review, CONTRACT.types.review_signed), []);
+  page.scrolled = page.at('#conversationLines').getBoundingClientRect().top - 95;
+  const { scrolled } = page;
   await D.openDictation(DICTATION_ID);
   await settle(20);
   assert.deepEqual([page.one('h1').text, page.conversation(), page.all('.said').length, page.all(doing('play-line')).length], ['Office visit', null, 0, 0]);
+  assert.equal(page.scrolled, scrolled, 'nor is the window moved for what is gone');
   assert.ok(!/voice \d|stomach|conversation/i.test(page.one('body').text), 'none of it stands on the page');
   assert.ok(conversation && D.page.conversation === null && page.given.every(allZero) && SampleContext.made[0].state === 'closed');
   assert.match(page.one('#main').text, /The recording is deleted on 13 Feb 2027\./);
@@ -11078,6 +11453,52 @@ test('a visit that is gone, or is being discarded, is spoken of as a visit', asy
   await at(`#d/${DICTATION_ID}`);
   D.dictationGone(DICTATION_ID);
   assert.equal(page.one('h1').text, 'Dictation removed');
+});
+
+test('a visit opened from the list that is gone, or cannot be read, is called a visit, and a dictation a dictation', async t => {
+  const page = await afterFinish(t);
+  const others = respond;
+  const row = more => ({ id: OTHER_ID, state: 'review', failure_kind: '', template: OFFICE, times: { started: '14 Jan 2027, 9:02 PM PST' }, ...more });
+  const opens = async (more, answer) => {
+    page.rows = [row(more)];
+    await at('');
+    respond = (url, init) => (url === `/api/dictations/${OTHER_ID}` ? answer : others(url, init));
+    await at(`#d/${OTHER_ID}`);
+    respond = others;
+    return [page.one('#main h1').text, page.one('#main p').text];
+  };
+  const away = { status: 503, body: { error: 'This could not be recorded. Try again.' } };
+  const gone = { status: 404, body: { error: 'Not found.' } };
+  const visit = { recorded_as: 'visit', visit: { patient: '', ms: 5 } };
+  const lost = 'The server could not be reached. Check the connection and try again.';
+  assert.deepEqual(await opens(visit, gone), ['Visit removed', D.VISIT_GONE_TEXT]);
+  assert.deepEqual([await opens(visit, away), await opens(visit, 'offline')], [['Visit', away.body.error], ['Visit', lost]]);
+  for (const recorded_as of ['dictation', undefined]) {
+    assert.deepEqual(await opens({ recorded_as }, gone), ['Dictation removed', 'This dictation was discarded or deleted, so it is no longer here.']);
+    assert.deepEqual(await opens({ recorded_as }, away), ['Dictation', away.body.error]);
+  }
+});
+
+test('the warning before the sign-out speaks of no microphone and no button over a visit, and of both over a dictation', async t => {
+  const page = await afterFinish(t);
+  const warned = async detail => {
+    page.detail = detail;
+    await at(`#d/${DICTATION_ID}`);
+    D.showIdleWarning(60000);
+    const words = page.one('#idleText').text;
+    D.hideIdleWarning();
+    return words;
+  };
+  const off = 'You will be signed out after a while without activity. The microphone is off; press the button again when you are back.';
+  for (const detail of [finishedVisit(), visitAt('writing', 'write_note'), visitAt('failed', 'transcribe', { failure_kind: 'busy', transcript: NO_TALK })]) {
+    assert.equal(await warned(detail), 'You will be signed out after a while without activity.');
+  }
+  assert.equal(await warned(needsYou()), off);
+  await warned(finishedVisit());
+  await at('#new');
+  D.showIdleWarning(60000);
+  assert.equal(page.one('#idleText').text, off, 'nor is a new dictation taken for the visit that was open before it');
+  D.hideIdleWarning();
 });
 
 test('an addendum to a visit\'s note is dictated, and its screens speak of a dictation', async t => {
@@ -11152,6 +11573,7 @@ async function everyVisitScreen(page) {
   const findings = crowd.check.findings.map(finding => ({ ...finding, note: 'Is this so?' }));  // the checking agent's own words
   for (const type of [OFFICE_VISIT, { ...OFFICE_VISIT, sure: false }]) {
     const { note, voices } = finishedVisit().review;
+    note.sections[0].lines[0].by = 'doctor';
     await open('review', finishedVisit({ ...crowd, asked: '', type, note, voices, check: { ...crowd.check, findings, compared: true } }, { transcript: talk }));
     for (const selector of [doing('show-said'), '#rewrite-other', doing('rewrite', { as: '' }), doing('edit', { what: 'line', id: 'N1' }), doing('cancel-edit'),
       '#field-patient', doing('cancel-edit'),
@@ -11169,6 +11591,9 @@ async function everyVisitScreen(page) {
   for (const coded of [true, false]) {
     await open('signed', finishedVisit({ type: { ...OFFICE_VISIT, coded } }, { state: 'signed', times: { started: 'now', ...SIGNED } }));
   }
+  D.showIdleWarning(60000);
+  keep('the warning before the sign-out');
+  D.hideIdleWarning();
   page.rows = ['recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed', 'choosing'].map((state, at) =>
     ({ ...finishedVisit({}, { state }), id: `00000000-0000-4000-8000-00000000000${at}`, visit: { patient: '', ms: 5 } }));
   await at('');
@@ -11184,11 +11609,14 @@ test('no screen of a finished visit, each failed one among them, says what is tr
   shown.push(['texts', [D.VISIT_GONE_TEXT, D.VISIT_OVER_TEXT, ...Object.values(D.VISIT_LIMIT_REACHED)].join(' ')]);
   assert.ok(shown.length > 180 && new Set(shown.map(([, words]) => words)).size > 90, `${shown.length} screens were drawn`);
   for (const [where, words] of shown) {
-    assert.doesNotMatch(words, /\bhold|press and|fifteen|15 minutes|your words|you said|you say|you did not say|dictated|record it again|write it yourself/i, where);
+    assert.doesNotMatch(words, /\bhold|press and|press the button|microphone|fifteen|15 minutes/i, where);
+    assert.doesNotMatch(words, /your words|you said|you say|you did not say|dictated|record it again|write it yourself/i, where);
     // the word itself stands only where a new dictation, the list of them or the product's own name is spoken of
     const left = words.replace(/new dictation|Your dictations|Dictation Studio|the dictation service|CPT Studio/gi, '');
     assert.doesNotMatch(left, /dictation/i, `${where}: ${left.slice(Math.max(0, left.search(/dictation/i) - 60)).slice(0, 120)}`);
     assert.doesNotMatch(words, /\b(job|draft|revision|findings?|payload|template|agent|server's|model|refusal|transcript)\b|\u2014|undefined|null|NaN|\[object/i, where);
   }
-  for (const drawn of [D.VISIT_NOTE_FAILURES.nothing[0], 'voice 2 (patient)']) assert.ok(shown.some(([, words]) => words.includes(drawn)), drawn);
+  for (const drawn of [D.VISIT_NOTE_FAILURES.nothing[0], 'voice 2 (patient)', 'You changed this line.']) {
+    assert.ok(shown.some(([, words]) => words.includes(drawn)), drawn);
+  }
 });
