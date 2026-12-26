@@ -228,6 +228,32 @@ async function signedOut(tab, name) {
   return at;
 }
 
+// How far a place moves in the window when `draw` puts something above it, and how much longer the screen becomes by that. (Some
+// browsers put it back by themselves, a moment later.)
+async function drawnAbove(tab, place, draw) {
+  const now = async () => {
+    await tab.waitForTimeout(300);
+    return [await place.evaluate(one => one.getBoundingClientRect().top), await tab.$eval('#main', main => main.offsetHeight)];
+  };
+  const [was, short] = await now();
+  await draw();
+  const [is, long] = await now();
+  return { moved: is - was, longer: long - short };
+}
+
+// What rests on the page's style alone, as the browser has it: how the bar with Sign stands, and how far below the note's last
+// line; how far the conversation scrolls in its box, how far the window goes with it, and the box's share of the window; what is
+// done with a line far below; how high the lowest is of all that is pressed in the quotes and in the conversation.
+const styled = tab => tab.evaluate(([lines, pressed]) => {
+  const [bar, box, page] = [document.querySelector('#main .bar'), document.querySelector(lines), window.scrollY];
+  const heights = [...document.querySelectorAll(pressed)].map(one => one.getBoundingClientRect().height);
+  box.scrollTop = 700;
+  return { bar: getComputedStyle(bar).position,
+    below: bar.getBoundingClientRect().top - [...document.querySelectorAll('.paper .line')].at(-1).getBoundingClientRect().bottom,
+    scrolled: [box.scrollTop, window.scrollY - page], share: box.clientHeight / window.innerHeight,
+    far: getComputedStyle(box.querySelector('li:last-child')).contentVisibility, pressed: heights.length, lowest: Math.min(...heights) };
+}, ['#conversationLines', '.said button, .said a, #conversation button, #conversation a']);
+
 const sent = tab => tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
 
 // What the screen of a visit that is not finished says and offers, what it has of the microphone, and how much it has recorded.
@@ -575,6 +601,37 @@ const SCENARIOS = {
     await look(tab, 'note');
   },
 
+  // What the doctor reads while something is drawn above it, on a desktop and on a phone: the conversation, as the note arrives over
+  // it; a line of the note, the first below the page's bar, as what was said comes in under those before it.
+  async reading(tab) {
+    const places = {};
+    for (const size of [DESK, PHONE]) {
+      await tab.setViewportSize(size);
+      const { id } = await ask({ ask: 'visit' });
+      await tab.goto(`${base}/dictation/?${size.width}#d/${id}`);
+      await tab.waitForSelector(AT.steps);
+      await tab.click(button(DO.open, AT.talk));
+      await tab.waitForSelector(AT.talkLines);
+      await centred(tab, '#said-S12');
+      places[`talk-${size.width}`] = await drawnAbove(tab, tab.locator('#conversationLines'), () => written(tab));
+
+      let come;
+      const read = new Promise(resolve => { come = resolve; });
+      await tab.route('**/words', async route => { await read; await route.continue(); });
+      await tab.reload();
+      await tab.waitForSelector(AT.note);
+      await tab.click(button(DO.say));
+      const line = tab.locator('.paper .line').nth(5);
+      await line.evaluate(one => window.scrollBy(0, one.getBoundingClientRect().top - 90));
+      places[`note-${size.width}`] = await drawnAbove(tab, line, async () => {
+        come();
+        await tab.waitForSelector(`.paper ${AT.quotes}`);
+      });
+      await tab.unroute('**/words');
+    }
+    step('places', places);
+  },
+
   // Visits with as much in them as there may be: INPUT.opened names each by the state it is in.
   async full(tab) {
     const { review, choosing, failed, recording } = INPUT.opened;
@@ -596,6 +653,10 @@ const SCENARIOS = {
     const said = await timed(DO.say, '#main', `.paper ${AT.quotes}`);
     for (const [name, at] of INPUT.under) await look(tab, name, at);
     const talk = await timed(DO.find, `#main ${AT.quotes}`, AT.talkLines);
+    for (const size of [PHONE, DESK]) {
+      await tab.setViewportSize(size);
+      step(`style-${size.width}`, await styled(tab));
+    }
     for (const [name, at] of INPUT.lines) await look(tab, name, at);
     step('full', { said, talk, lines: await tab.$$eval(AT.talkLines, all => all.length), quotes: await tab.$$eval(`.paper ${AT.quotes}`, all => all.length) });
     await tab.keyboard.press('Escape');

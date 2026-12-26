@@ -123,6 +123,10 @@ class VisitWalkTests(walk.LiveDictation):
         """The pieces stored so far came this much earlier: the page was gone for so long."""
         return {'pieces': dm.AudioSegment.objects.update(created_at=F('created_at') - timedelta(seconds=seconds))}
 
+    def ask_visit(self):
+        """A visit whose talk has just been written down: the loop's next job writes its note."""
+        return {'id': str(agents.talked(self.membership).pk)}
+
     def ask_sign_in_over(self, by):
         """By the server's clock the sign-in is over: nobody did anything for too long, or its longest time is past."""
         key, most = {'idle': (request_meta.SESSION_LAST_ACTIVE, settings.SESSION_IDLE_MEMBER_SECONDS),
@@ -398,6 +402,15 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual(shown['note']['notices'],
                          [f'{seconds} seconds of this visit could not be written down, after 0:02.'])
 
+    def test_what_the_doctor_reads_keeps_its_place_while_something_is_drawn_above_it(self):
+        shown = self.walk('reading', answers={agents.WRITE: [visit_note()] * 2,
+                                              agents.CHECK: [agents.NOTHING_WRONG] * 2})
+        self.assertEqual(set(shown['places']), {'talk-1280', 'note-1280', 'talk-360', 'note-360'})
+        for name, place in shown['places'].items():
+            with self.subTest(name):
+                self.assertGreater(place['longer'], 1000, 'much was drawn')
+                self.assertLess(abs(place['moved']), 5)
+
     def test_every_screen_fits_however_much_was_said(self):
         """An hour of 23 voices, one of them breathless; a note whose every line rests on ten lines of it."""
         said = [(number % 23 + 1, f'This is line {number} of a long visit, of the heartburn and the tablets.')
@@ -440,6 +453,15 @@ class VisitWalkTests(walk.LiveDictation):
         full = shown['full']
         self.assertEqual((full['lines'], full['quotes']), (1252, 190))
         self.assertLess(max(full['said'], full['talk']), 5000)
+        for width in (360, 1280):
+            style = shown[f'style-{width}']
+            for rule, holds in (
+                    ('Sign stands after the last line, over nothing', style['bar'] == 'static' and style['below'] > 0),
+                    ('the conversation scrolls by itself', style['scrolled'] == [700, 0] and style['share'] <= 0.7),
+                    ('a line far below is not laid out', style['far'] == 'auto'),
+                    ('what is pressed is as high as a finger', style['pressed'] > 1600 and style['lowest'] >= 44)):
+                with self.subTest(rule, width=width):
+                    self.assertTrue(holds, style)
         self.assertEqual(shown['escape'], ['in-conversation', 'S621'])
         self.assertIn(voices['V3'], self.screens['long-name']['text'])
 
