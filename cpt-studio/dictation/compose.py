@@ -229,9 +229,9 @@ def apply(current, op) -> None:
         if op['as'] == 'kept':
             current.decided.append(f"Left as it stands, though it was pointed out: {found['note']}")
         else:
-            if found['do'] == notes.MOVE and not found['fix']:  # it moved as it stood: those are the correction's words
-                found['fix'] = next(item.get('cells', item.get('text')) for _section, item in notes.lines(note)
-                                    if item['id'] == found['line'])
+            if found['do'] == notes.MOVE and not found['fix']:  # it moved as it stood: the correction's words, unless typed
+                found['fix'] = next('' if item['by'] == notes.DOCTOR else item.get('cells', item.get('text'))
+                                    for _section, item in notes.lines(current.note) if item['id'] == found['line'])
             _changed(current, note, found['line'])
     elif act == 'compared':
         current.compared = True
