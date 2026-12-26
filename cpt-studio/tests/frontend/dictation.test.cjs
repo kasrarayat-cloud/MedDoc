@@ -5159,6 +5159,13 @@ test('the document is drawn as it prints: its header, its title, sections, parag
     await D.openDictation(DICTATION_ID);
     assert.match(textsOf([typed.one('#line-N7')])[0], words);
   }
+  // and so is one as a correction they used left it, whatever that correction names
+  Object.assign(line, { by: 'doctor', from: [] });
+  Object.assign(typed.detail.review.check.findings[1], { answered: 'used', said: ['S2'], fix: line.text });
+  await D.openDictation(DICTATION_ID);
+  assert.deepEqual(textsOf([typed.one('#line-N7')]), ['Start omeprazole 20 mg daily. Typed by you, not dictated']);
+  Object.assign(line, { by: 'agent', from: ['S2', 'DOCTOR'] });
+  await D.openDictation(DICTATION_ID);
   press(typed, '#line-N7');
   assert.deepEqual(typed.all('.editor q').map(said => said.text), ['Six millimeter polyp in the ascending colon, cold snare.'], 'only what he dictated is quoted');
   D.endAll('test');
@@ -12368,6 +12375,15 @@ test('under a line that was changed stand also the words it was changed for, and
     await page.act(doing('show-said'));
   };
   const stands = id => [page.under(id), page.under(id, 'p')];
+  const editing = () => ['li', 'p'].map(what => textsOf(page.all(`.editor .said ${what}`)));
+  const alike = async ids => {
+    for (const id of ids) {
+      const under = stands(id);
+      await page.act(doing('edit', { what: 'line', id }));
+      assert.deepEqual(editing(), under, `the open editor of ${id} says the same`);
+      await page.act(doing('cancel-edit'));
+    }
+  };
   // as the server gives one that was used: its words alone are left of its correction (tests.test_dictation_visit_note)
   const used = (id, line, said, fix, more) => findingOf(id, 'changed', 'T1', line, 'Is this so?', said, '', fix, { answered: 'used', ...more });
   const daily = 'Epigastric burning every day.';
@@ -12385,25 +12401,43 @@ test('under a line that was changed stand also the words it was changed for, and
   assert.deepEqual(stands('N6'), [[QUOTED.S4], []], 'a line that a correction put in is AI\'s own');
   assert.deepEqual([stands('N3'), page.all('#line-N3 .tag').length], [[[QUOTED.S5], []], 0], 'one that nobody had said until it was corrected');
   assert.deepEqual(stands('N7'), [[], []], 'nothing is said of a line that is not in the conversation');
+  await alike(['N1', 'N2', 'N3', 'N5', 'N6', 'N7']);
   // the doctor then typed over them, or changed a line that the check was in doubt about
   await shows([...findings, doubt], { N1: theirs({ text: 'Burning.' }), N2: theirs({ text: 'He takes ibuprofen.' }), N3: theirs({ text: 'He lost some.' }),
     N5: theirs({ cells: ['Ibuprofen', 'Stopped today'] }) });
-  const line = 'You changed this line. What was said about the one before it:';
+  const line = 'You changed this line. What was said about it, or about the one it replaced:';
   assert.deepEqual(stands('N1'), [[QUOTED.S2, QUOTED.S3], [line]]);
   assert.deepEqual(stands('N2'), [[QUOTED.S2, QUOTED.S3, QUOTED.S4, QUOTED.S5], [line]], 'the words that the doubt named among them');
   assert.deepEqual([stands('N3'), page.one('#line-N3 .tag').text], [[[QUOTED.S5], [line]], 'Typed by you']);
-  assert.deepEqual(stands('N5'), [[QUOTED.S1, QUOTED.S3, QUOTED.S5], ['You changed this row. What was said about the one before it:']]);
+  assert.deepEqual(stands('N5'), [[QUOTED.S1, QUOTED.S3, QUOTED.S5], ['You changed this row. What was said about it, or about the one it replaced:']]);
   assert.deepEqual([page.under('N4'), page.under('F5', 'p')], [null, []], 'none where they wrote a line of their own, nor at a finding');
-  // the next check forgets what the one before it found: a corrected line keeps its own source alone, and the sentence is true of it too
-  await shows([], { N1: theirs({ text: daily }) });
-  assert.deepEqual(stands('N1'), [[QUOTED.S2], [line]]);
-  // it is said with the quotes, and never before they are there
+  await alike(['N1', 'N2', 'N3', 'N5']);
+  // a correction that names nothing said leaves a line as unheard as it was: the doctor typed none of it
+  await shows([used('F1', 'N3', [], 'No fever or weight loss.')], { N3: theirs({ text: 'No fever or weight loss.' }) });
+  assert.deepEqual([page.under('N3'), textsOf(page.all('#line-N3 .tag'))], [null, ['Not heard in the conversation']]);
+  // the next check forgets what the one before it found: a line keeps its own source alone, and the sentence is true of one that a
+  // correction replaced and of one that it put in
+  await shows([], { N1: theirs({ text: daily }), N6: theirs({ text: 'It began in summer.', from: ['S4'] }) });
+  assert.deepEqual([stands('N1'), stands('N6')], [[[QUOTED.S2], [line]], [[QUOTED.S4], [line]]]);
+  // it is said with the quotes, and never before they are there: an open editor says that they are on their way
   page.words = () => ({ hold: true });
   await shows(findings, { N1: theirs({ text: 'Burning.' }) });
   assert.deepEqual(stands('N1'), [[], []]);
+  await page.act(doing('edit', { what: 'line', id: 'N1' }));
+  assert.deepEqual(editing(), [[], [D.CONVERSATION_COMES_TEXT]]);
   heldOut(url => url.endsWith('/words')).release(talked());
   await settle(20);
+  assert.deepEqual(editing(), [[QUOTED.S2, QUOTED.S3], [line]]);
+  await page.act(doing('cancel-edit'));
   assert.deepEqual([stands('N1'), stands('N2')], [[[QUOTED.S2, QUOTED.S3], [line]], [[QUOTED.S2, QUOTED.S3, QUOTED.S4], []]]);
+  // or why they cannot be had, and a press there asks for them again
+  page.words = () => NO_ANSWER;
+  await shows(findings, { N1: theirs({ text: 'Burning.' }) });
+  await page.act(doing('edit', { what: 'line', id: 'N1' }));
+  assert.deepEqual(editing(), [[], [`${D.CONVERSATION_FAILED_TEXT} The server could not do this just now. Try again in a moment. Try again`]]);
+  page.words = () => talked();
+  await page.act(`.editor ${doing('conversation-again')}`);
+  assert.deepEqual(editing(), [[QUOTED.S2, QUOTED.S3], [line]]);
 });
 
 test('a row of a visit\'s table is marked as a line of its text is, and what was said under it stands over the whole table', async t => {
@@ -12546,15 +12580,20 @@ test('a conversation that comes after the doctor went elsewhere is not drawn, th
   assert.deepEqual(page.under('N1'), ['voice 1 (doctor): The other patient. Show in the conversation']);
   await at('');
   assert.deepEqual([D.page.conversation, page.conversation()], [null, null], 'the list shows none, and nothing of it stays in memory');
-  // nor is a late failure told there
-  page.detail = finishedVisit();
-  page.words = () => ({ hold: true });
-  await at(`#d/${DICTATION_ID}`);
-  await page.act('#conversationOpen');
-  await at('');
-  heldOut(url => url.endsWith('/words')).release('offline');
-  await settle(20);
-  assert.doesNotMatch(page.one('body').text, /The conversation/);
+  // nor is a late failure told there, or over another visit that has its own open
+  const another = page.detail;
+  for (const to of ['', `#d/${OTHER_ID}`]) {
+    page.detail = finishedVisit();
+    await at(`#d/${DICTATION_ID}`);
+    await page.act('#conversationOpen');
+    page.detail = another;
+    await at(to);
+    if (to) await page.act('#conversationOpen');
+    heldOut(url => url.includes(DICTATION_ID)).release('offline');
+    await settle(20);
+    assert.ok(!page.one('body').text.includes(D.CONVERSATION_FAILED_TEXT));
+    assert.deepEqual(page.conversation(), to ? ['voice 1 (doctor) The other patient.'] : null);
+  }
 });
 
 test('every end of the page lets the conversation go, from the page and from its memory', async t => {
@@ -13215,18 +13254,38 @@ test('while a visit\'s note is written its conversation can be read, and the rea
   assert.deepEqual([main.filled, page.at('#edit0').value, page.under('N2').length], [typing, 'Epigastric burn', 3]);
 });
 
+test('what was typed over a line of a note that was written anew meanwhile is said, and never put to the line that has its number now', async t => {
+  const page = await afterFinish(t);
+  for (const made of [finishedVisit, needsYou]) {
+    for (const [draft, words, said] of [[2, ['Typed by the doctor.'], ''], [3, [], `${D.EDIT_LOST_TEXT} “Typed by the doctor.”`]]) {
+      page.detail = made();
+      await at(`#d/${DICTATION_ID}`);
+      await page.act('#line-N1');
+      D.onInput({ target: Object.assign(page.at('#edit0'), { value: 'Typed by the doctor.' }) });
+      await at('');
+      page.detail.review.draft = draft;
+      await at(`#d/${DICTATION_ID}`);
+      assert.deepEqual([textsOf(page.all('#edit0')), page.one('#noteError').text], [words, said], `${made.name}, draft ${draft}`);
+      if (words.length) await page.act(doing('cancel-edit'));
+      await at('');
+    }
+  }
+});
+
 test('the day of the visit is offered as its date of service under a name of its own, and a value that was heard as one that was heard', async t => {
   const page = await afterFinish(t);
   const field = (heard, more = {}) => ({ name: 'date_of_service', label: 'Date of service', value: '', shown: '', required: true, problem: 'empty',
     heard, heard_shown: '14 Jan 2027', ...more });
-  const row = async each => {
-    page.detail = finishedVisit({ fields: [each], can_sign: false, open: { fields: ['date_of_service'] } });
+  const row = async (each, more) => {
+    page.detail = finishedVisit({ fields: [each], can_sign: false, open: { fields: ['date_of_service'] } }, more);
     await at(`#d/${DICTATION_ID}`);
     return page.one('.heard').text;
   };
   assert.equal(await row(field('2027-01-14')), 'Heard: 14 Jan 2027 Use it');
-  assert.equal(await row(field('2027-01-14', { heard_day: true })), 'The day of this visit: 14 Jan 2027 Use it');
+  assert.equal(await row(field('2027-01-14', { heard_day: true }), { times: {} }), 'The day of this visit: 14 Jan 2027 Use it');
+  assert.equal(await row(field('2027-01-14', { heard_day: true })), 'The day of this visit: 14 Jan 2027, 9:02 PM PST Use it', 'the clock it is the day by');
   assert.deepEqual(misfits(page.detail.review, CONTRACT.types.review), []);
+  assert.equal(page.one(doing('use-heard')).attr('aria-label'), 'Use it: 14 Jan 2027', 'the day alone is entered');
   await page.act(doing('use-heard'));
   assert.deepEqual(sent(), [['note', { draft: 2, revision: 5, op: { op: 'field', field: 'date_of_service', value: '2027-01-14' } }]]);
 });
@@ -13256,6 +13315,49 @@ test('the list names a visit by its kind, its patient as typed, its day and its 
     `Visit No name typed${day} 21 minutesNeeds your action`,
     `Visit No name typed${day} 21 minutesChoose the kind of document`,
     `Office visit No name typed${day} 21 minutesSigned`]);
+});
+
+test('the list asks for Finish only where it was not pressed: once it was, the row says that the rest is being sent, until it is or is refused', async () => {
+  const asks = 'Not finished: open it and press Finish to have the note written.';
+  for (const refused of [false, true]) {
+    const flow = await visiting();
+    const row = () => ({ id: flow.id, state: flow.state, failure_kind: '', recorded_as: 'visit', template: NO_KIND, adds_to: null, addenda: [],
+      times: { started: STARTED, signed: null, deletion: '' }, visit: { patient: '', ms: 6000 } });
+    let answers = { segments: NO_ANSWER };
+    flow.answer = (url, method) => {
+      if (url === '/api/dictations' && method === 'GET') return { status: 200, body: { dictations: [row()], more: false, held: false } };
+      const answer = answers[url.split('/').pop()];
+      if (answer && url.endsWith('/finish')) flow.state = 'transcribing';  // taken, and its answer lost
+      return answer;
+    };
+    const said = () => [D.page.screen, [...D.page.visits.values()][0]?.state, flow.one('.row-state').text];
+    const listed = async () => {
+      await at('');
+      await flow.press('visit-leave');
+      await at(hash.value);
+      return said();
+    };
+    await flow.start();
+    await flow.room(5000);
+    await flow.press('visit-pause');
+    assert.deepEqual(await listed(), ['list', 'paused', asks]);
+    await at(`#d/${flow.id}`);
+    await flow.press('visit-finish');
+    assert.deepEqual(await listed(), ['list', 'sending', 'Finished. What is left of it is being sent: keep this page open.']);
+    answers = refused ? { segments: CONFLICT } : { finish: NO_ANSWER };
+    await flow.room(31000);
+    if (refused) {
+      assert.deepEqual([...said(), flow.said('listError')], ['list', undefined, asks, `${D.WENT_ON.get(CONTRACT.sentences.segment_conflict)} ${D.VISIT_LOST_TEXT}`]);
+    } else {
+      await D.showList();
+      assert.deepEqual(said(), ['list', 'sending', 'Writing down what was said'], 'the server has all of it, and knows more than this page');
+      answers = {};
+      await flow.room(31000);
+      assert.deepEqual(said(), ['list', undefined, 'Writing down what was said']);
+      flow.whole();
+    }
+    D.endAll('test');
+  }
 });
 
 test('the choosing and the failed screen of a visit show its conversation where there is one, and offer nobody to write it by hand', async t => {
