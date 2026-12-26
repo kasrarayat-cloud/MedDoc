@@ -125,8 +125,9 @@ class AudioSegment(models.Model):
     index, size and sha256 after a dictation's transcription job joins the segments into the WAV and removes their files
     (`removed_at`); a visit's files stay. `presses`, `prerolls` and `releases` are V1-D-24's sample offsets, digits and
     commas only, as the page sent them in X-Dictation-Presses, -Prerolls and -Releases (lane A refuses any other shape).
-    `gap` stands on the first piece of a visit's later take, as the page sent it in X-Dictation-Gap: `paused:<seconds>`
-    or `lost:<seconds>`, how long nothing was recorded before it and why; '' on every other."""
+    `gap` stands on the first piece of each take of a visit, as the page sent it in X-Dictation-Gap: `paused:<seconds>`
+    or `lost:<seconds>`, how long nothing was recorded before it and why (before the visit's first take only a loss);
+    '' where nothing was missing, and on every other piece."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='segments')
     index = models.PositiveSmallIntegerField()
     client_key = models.UUIDField()
