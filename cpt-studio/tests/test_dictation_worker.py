@@ -413,6 +413,7 @@ class NoIdRowTests(WorkerCase):
                 dictation, runs = self.settle_with(behaviour)  # each case its own dictation and its own rows
                 self.assertEqual(len(runs), 1)
                 self.assertEqual((runs[0].state, dictation.failure_kind), (state, kind))
+                self.assertEqual(Job.objects.get(dictation=dictation).error, jobs.TRANSCRIPTION_TEXT[kind], 'not a visit\'s')
                 self.assert_one_no_id(dictation, runs[0])
 
     def test_a_drift_that_keeps_the_id_writes_none_and_stores_the_id(self):
