@@ -43,8 +43,9 @@ class Dictation(models.Model):
     note draft, signed once (SPEC 3.2-3.9). Only its author reads or acts on it (DS-D-36). `typed` holds the Dictate
     screen's six typed fields as started (V1-D-3: patient, date of birth, date of service, place of service, insurance,
     referring clinician); an [Edit] of them is a NoteEdit, never a change here. `last_change_at` is the last write (a
-    segment, a confirmed transcript, an edit, a resolution; never a read): an unsigned dictation is deleted
-    DICTATION_UNSIGNED_KEEP_DAYS after it (DS-7). The capture counts are V1-D-24's two numbers, sent at Finish.
+    segment, a dictation's words confirmed or a visit's written down, an edit, a resolution; never a read): an unsigned
+    dictation is deleted DICTATION_UNSIGNED_KEEP_DAYS after it (DS-7). The capture counts are V1-D-24's two numbers,
+    sent at Finish.
 
     `choose_mode` says how the kind of document is chosen: by the doctor at the Dictate screen (DOCTOR, the database's own
     default too, so a row an older release inserts is one), or from what was said (AUTO, the page's first choice). An Auto
@@ -54,11 +55,18 @@ class Dictation(models.Model):
 
     `adds_to` makes it an addendum (library.ADDENDUM): a document of its own, dictated, read and signed as any other,
     that stands beside the signed document it names - the same doctor's in the same practice, never an addendum
-    itself. That document never changes, and is never destroyed without its addenda (studio.disposal)."""
+    itself. That document never changes, and is never destroyed without its addenda (studio.disposal).
+
+    `recorded_as` says what was recorded: the doctor's own dictation (DICTATED, the database's default too), or a whole
+    visit, doctor and patient together (VISIT), which never changes after the start. Of a visit `agreed_at` is when the
+    doctor confirmed that everybody in the room was asked and said yes, and `agreed_words` the name of the wording they
+    confirmed; its recording stays in its segments (no WAV is built), and its transcript is the machine's alone.
+    dictation.visit holds what is true of a visit and not of a dictation."""
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
     CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it
     DOCTOR, AUTO = 'doctor', 'auto'  # choose_mode: who chooses the kind of document
+    DICTATED, VISIT = 'dictation', 'visit'  # recorded_as: what was recorded
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey('studio.Workspace', on_delete=models.PROTECT, related_name='+')
     author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
@@ -74,6 +82,10 @@ class Dictation(models.Model):
     # a doctor's (ops/install.py migration_verdict reads it safe)
     choose_mode = models.CharField(max_length=10, default=DOCTOR, db_default=DOCTOR)
     adds_to = models.ForeignKey('self', null=True, on_delete=models.PROTECT, related_name='addenda')
+    # migration 0012, each null or with a DATABASE default, so an older release's insert is a dictation's
+    recorded_as = models.CharField(max_length=10, default=DICTATED, db_default=DICTATED)
+    agreed_at = models.DateTimeField(null=True)
+    agreed_words = models.CharField(max_length=40, default='', db_default='')
     typed = models.JSONField(default=dict)
     state = models.CharField(max_length=20, default=RECORDING)
     failure_kind = models.CharField(max_length=30, blank=True)
@@ -110,9 +122,12 @@ class Dictation(models.Model):
 
 class AudioSegment(models.Model):
     """One uploaded segment of raw 16 kHz mono PCM (SPEC 3.2-3.3): no audit row per segment (DS-D-48); the row keeps
-    index, size and sha256 after the transcription job joins the segments into the WAV and removes their files
-    (`removed_at`). `presses`, `prerolls` and `releases` are V1-D-24's sample offsets, digits and commas only, as the
-    page sent them in X-Dictation-Presses, -Prerolls and -Releases (lane A refuses any other shape)."""
+    index, size and sha256 after a dictation's transcription job joins the segments into the WAV and removes their files
+    (`removed_at`); a visit's files stay. `presses`, `prerolls` and `releases` are V1-D-24's sample offsets, digits and
+    commas only, as the page sent them in X-Dictation-Presses, -Prerolls and -Releases (lane A refuses any other shape).
+    `gap` stands on the first piece of each take of a visit, as the page sent it in X-Dictation-Gap: `paused:<seconds>`
+    or `lost:<seconds>`, how long nothing was recorded before it and why (before the visit's first take only a loss);
+    '' where nothing was missing, and on every other piece."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='segments')
     index = models.PositiveSmallIntegerField()
     client_key = models.UUIDField()
@@ -123,6 +138,7 @@ class AudioSegment(models.Model):
     presses = models.TextField(blank=True)
     prerolls = models.TextField(blank=True)
     releases = models.TextField(blank=True)
+    gap = models.CharField(max_length=16, default='', db_default='')
     created_at = models.DateTimeField(auto_now_add=True)
     removed_at = models.DateTimeField(null=True, blank=True)
 
@@ -174,11 +190,12 @@ class DictationJob(models.Model):
 
 class DictationRun(models.Model):
     """One paid send, speech or note, reserved before any network traffic (SPEC 3.4's send discipline, copied from the
-    coder's, studio/jobs.py `_send`). `request_body` is exactly what was (or would be) sent, with the audio and the text
-    named by their sha256 (`audio_sha256`, `text_sha256`), never their bytes; `response_bytes` is the vendor's answer as
-    received. Money is whole units of $0.00000001 (DS-D-43): `worst_case_units` reserved, `cost_units` once priced. An
-    `unknown` run blocks every new send of its dictation until `dictation_reconcile` settles it (`reconciled_*`; `by` a
-    label, as the installer's --by names a person). `purpose` is the kind of the job that sent it (DictationJob)."""
+    coder's, studio/jobs.py `_send`). `request_body` is exactly what was (or would be) sent: a recording's bytes are named
+    by their sha256 (`audio_sha256`), an agent's request stands whole, with what was said and the note in it;
+    `response_bytes` is the vendor's answer as received. Money is whole units of $0.00000001 (DS-D-43): `worst_case_units`
+    reserved, `cost_units` once priced. An `unknown` run blocks every new send of its dictation, though not of a recorded
+    visit (ruling DA-21), until `dictation_reconcile` settles it (`reconciled_*`; `by` a label, as the installer's --by
+    names a person). `purpose` is the kind of the job that sent it (DictationJob)."""
     TRANSCRIBE, PICK_TYPE, WRITE_NOTE = 'transcribe', 'pick_type', 'write_note'
     CHECK_NOTE, FIX_NOTE = 'check_note', 'fix_note'
     ELEVENLABS, ANTHROPIC = 'elevenlabs', 'anthropic'
@@ -263,7 +280,11 @@ class DictationHoldRelease(ImmutableModel):
 class TranscriptVersion(ImmutableModel):
     """A transcript, stored once (SPEC 3.5): `machine` as the vendor answered (from `run`), shown character for
     character, never cleaned; `doctor` as the doctor confirmed it, canonical, segmented again. `sha256` is of its canonical
-    JSON. `counts` holds counts only (words changed, plays), never text."""
+    JSON. `counts` holds counts only (words changed, plays), never text.
+
+    A visit's is `machine` alone, made from several runs (`run` none) with no words kept: `segments` are its lines, each
+    with the number of its voice, and `counts` also names where the recording broke off (dictation.visit.breaks: places,
+    seconds and fixed words)."""
     MACHINE, DOCTOR = 'machine', 'doctor'
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='transcripts')
     kind = models.CharField(max_length=10)
@@ -282,9 +303,10 @@ class TranscriptVersion(ImmutableModel):
 
 
 class NoteDraft(models.Model):
-    """A note of one confirmed transcript: `answer` is dictation.agents.note's stored form, never changed once made; what
-    happens to it since is NoteEdit's. A newer draft replaces it (`replaced_at`). `run` is the send it was made from: an
-    agent's that wrote or corrected it, or, where the doctor writes it themself (`answer.by_hand`), the transcription."""
+    """A note of one transcript (a dictation's confirmed words, a visit's talk): `answer` is dictation.agents.note's
+    stored form, never changed once made; what happens to it since is NoteEdit's. A newer draft replaces it
+    (`replaced_at`). `run` is the send it was made from: an agent's that wrote or corrected it, or, where the doctor
+    writes it themself (`answer.by_hand`), the transcription."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='drafts')
     run = models.ForeignKey(DictationRun, on_delete=models.PROTECT, related_name='+')
     transcript = models.ForeignKey(TranscriptVersion, on_delete=models.PROTECT, related_name='+')

@@ -440,14 +440,19 @@ class AccessCommandTests(TestCase):
         with override_settings(DICTATION='off'):
             said = self.act(self.ws.pk, 'on')
         self.assertIn('The global switch is off', said)
-        for item in owed.OWED:
-            self.assertIn(f'- {item}', said)
+        for item in (*owed.OWED, *owed.VISIT):
+            self.assertIn(f'- {item}\n', said)
+        self.assertIn(f'Recording a whole visit still owes its real-patient release {len(owed.VISIT)} item(s):\n', said)
         self.assertNotIn('stays dark', said)
+        self.assertNotIn('no visit can be started', said)
         with override_settings(SYNTHETIC_ONLY=False, DICTATION='on'):
             said = self.act(self.ws.pk, 'off')
         self.assertIn('SYNTHETIC_ONLY is off, so Dictation stays dark for every member', said)
+        self.assertIn('SYNTHETIC_ONLY is off, so no visit can be started until each is settled:', said)
         self.assertNotIn('global switch is off', said)
         self.assertNotIn('Ticket', said)
+        with mock.patch.object(owed, 'VISIT', ()):
+            self.assertNotIn('whole visit', self.act(self.ws.pk, 'off'))
 
     def test_refusals_write_nothing(self):
         from django.core.management.base import CommandError

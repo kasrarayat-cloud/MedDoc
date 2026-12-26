@@ -3,11 +3,12 @@ installer's `--phase manage --command dictation-reconcile`, as a ruled act.
 
     manage.py dictation_reconcile --run-id <uuid> --reason-file <path> --by <person>
 
-An `unknown` speech or note run blocks every new send of its dictation until an operator has looked: this records who
-(--by, a person's name, never a role), when, and what they found (the note, read from the reason file, never argv; at
-least 12 characters), with an audit row `dictation.reconciled` (ids only). It sends and queues nothing; it writes no
-VendorCopyDeletionDone row and leaves every no_id row as it is (a copy no id names stays counted). A run that is not an
-unreconciled unknown run is refused and nothing is recorded.
+An `unknown` speech or note run blocks every new send of its dictation until an operator has looked (of a recorded visit
+none: its doctor may try again): this records who (--by, a person's name, never a role), when, and what they found (the
+note, read from the reason file, never argv; at least 12 characters), with an audit row `dictation.reconciled` (ids only).
+It sends and queues nothing, and gives nothing of the limit back: the run counts at its worst case, before and after. It
+writes no VendorCopyDeletionDone row and leaves every no_id row as it is (a copy no id names stays counted). A run that is
+not an unreconciled unknown run is refused and nothing is recorded.
 """
 import uuid
 

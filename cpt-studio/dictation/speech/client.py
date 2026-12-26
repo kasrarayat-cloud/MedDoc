@@ -8,8 +8,9 @@
 - live_gate(dictation, requester): '' when a live send may go, else the refusal (fixed words; the stage fails
   `unavailable` and nothing is sent). A live send needs ALL of: settings.SYNTHETIC_ONLY true (V1-D-23: the gate refuses
   every send while it is false, until Dictation's real-patient work exists - read at call time, never cached); the
-  dictation attested synthetic; SPEECH_AUTHORIZATION_REF set (the owner's recorded go for live speech sends: never the
-  coder's AUTHORIZATION_REF, which covers no new vendor); and a requester who may dictate in the dictation's practice
+  dictation attested synthetic; for a visit, that everybody in the room said yes (dictation.visit.agreed);
+  SPEECH_AUTHORIZATION_REF set (the owner's recorded go for live speech sends: never the coder's AUTHORIZATION_REF, which
+  covers no new vendor); and a requester who may dictate in the dictation's practice
   (an active owner or reviewer whose account is a person: dictation.access.may_dictate). The fake and the replay call
   nothing, so the gate is the live send's alone.
 """
@@ -19,9 +20,12 @@ from django.conf import settings
 
 from studio import models as house
 
+from .. import visit
+
 LIVE, FAKE, REPLAY, DISABLED = 'live', 'fake', 'replay', 'disabled'
 NOT_SYNTHETIC_ONLY = 'Transcription needs this installation to hold synthetic data only.'
 NOT_ATTESTED = 'Transcription needs a dictation attested as synthetic.'
+NOT_AGREED = 'Transcription of a visit needs everybody in the room to have agreed.'
 NOT_AUTHORIZED = 'Transcription is not authorized on this installation.'
 NOT_A_DOCTOR = 'Only a doctor of this practice who may dictate can start transcription.'
 
@@ -49,6 +53,8 @@ def live_gate(dictation, requester) -> str:
         return NOT_SYNTHETIC_ONLY
     if dictation.attested_at is None:
         return NOT_ATTESTED
+    if not visit.agreed(dictation):
+        return NOT_AGREED
     if not settings.SPEECH_AUTHORIZATION_REF:
         return NOT_AUTHORIZED
     if requester is None:

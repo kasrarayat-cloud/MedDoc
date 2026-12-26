@@ -31,9 +31,9 @@ FILES = ('dictation.js', 'dictation-worklet.js', 'dictation.css', 'signed.js')
 SCRIPTS = ('dictation.js', 'dictation-worklet.js', 'signed.js')
 NODE_FILE = ROOT / 'tests' / 'frontend' / 'dictation.test.cjs'
 RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
-# the tests the node file declared when the page began to draw the document its agents write (2026-12-24): an emptied or
-# thinned file fails here, whatever node reports
-MIN_DECLARED = 141
+# the tests the node file declared when the page began to record a whole visit (2026-12-26): an emptied or thinned file
+# fails here, whatever node reports
+MIN_DECLARED = 475
 NAMED_TESTS = (
     # the recording: nothing said is lost, nothing kept outlives its end
     'every end of the wipe list ends every track and zeroes every buffer',
@@ -87,6 +87,33 @@ NAMED_TESTS = (
     'it is answered',
     'a document opened again whose read is still out when its Sign answers shows the signature, never the older read',
     "every text of the server's is escaped wherever it is drawn, in a text and in an attribute",
+    # a whole visit: nothing said is lost without a word, and what was said is shown to its doctor alone
+    'a visit from the list to its Finish: asked first, recorded in takes, each request as the contract takes it',
+    "sixty minutes through the page's own code: the pieces, the clock, ten minutes left, the limit, and every byte at "
+    'the server',
+    'without a connection it records on, says how much waits, and sends it in order once the server is back',
+    'the microphone lost for two minutes: after one the visit is paused, and only Resume goes on',
+    'zeros alone for a minute are no recording: paused, and the gap begins with them',
+    'a computer asleep: three seconds are a gap that is told, ten minutes a pause; whichever wakes first',
+    'a page loaded again shows the visit paused, asks for no microphone, and goes on behind the last piece the server '
+    'has',
+    'the idle warning never comes over a visit that records, and the usual sign-out comes in a pause once all of it '
+    'is sent',
+    'Discard in mid-visit with forty pieces waiting: asked first, nothing sent meanwhile, everything zero; refused, '
+    'all of it goes on',
+    'Finish with sound still to send: how much, and that the page must stay; tried until it is answered',
+    "every end of the wipe list ends a visit's microphone and zeroes every buffer of it",
+    "a dictation's own requests carry nothing of a visit's",
+    'no screen of a finished visit, each failed one among them, says what is true of a dictation alone',
+    'a conversation that comes after the doctor went elsewhere is not drawn, there or in another visit, nor kept',
+    'every end of the page lets the conversation go, from the page and from its memory',
+    'a line of a visit is played from the pieces it spans alone, half a second before to half a second after, each '
+    'piece fetched once',
+    'of two lines pressed one after the other the last is played, and none once the doctor has left; what comes late '
+    'is zeroed',
+    "why a visit's note is not there is said in a sentence of its own, and the way on asks for what is missing",
+    'a signed visit shows neither its conversation nor its sound',
+    'the styles of a finished visit touch nothing that a dictation shows, and hide nothing that may hold the focus',
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

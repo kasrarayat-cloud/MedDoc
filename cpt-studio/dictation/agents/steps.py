@@ -3,6 +3,10 @@
     pick_type (HEAR) -> write_note (WRITE) -> check_note (CHECK) -> fix_note (FIX), when CHECK found something to
     correct -> check_note once more -> the doctor's review
 
+A visit recorded whole goes the same way with instructions of its own (visit_words): its agents read what everybody in the
+room said, line by line with its voice, and the writer says who it takes each voice for. That claim is kept beside the
+note, for the check, the correction and the doctor; no code asks who speaks.
+
 The dictation is `writing` throughout. A step stores what it made, ends its own job and queues the next step in ONE
 transaction under the dictation's lock (_ending), so a worker that dies never leaves half a step and nothing is sent
 twice: a job sends once.
@@ -12,11 +16,11 @@ live gate, the free token count, the worst case inside the dictation's ceiling, 
 audit row, sent once, settled once.
 
 A step that gets no answer never loses what there is: without HEAR's the doctor chooses the kind; without WRITE's the
-dictation fails with its reason and can be tried again, or keeps the note it had; without CHECK's or FIX's the note is
-shown as it stands with what was found before, and says that it was not checked or not changed. What stopped the step is
-the dictation's `failure_kind` until the doctor's next act. An answer whose shape cannot be read, and a vendor too busy to
-answer, are tried once more by a second job (params `again`: why, which the agent is told); nothing else is ever sent
-again by itself.
+dictation fails with its reason and can be tried again, or keeps the note it had (so too where the writer of a visit says
+that nothing in it belongs in a note); without CHECK's or FIX's the note is shown as it stands with what was found before,
+and says that it was not checked or not changed. What stopped the step is the dictation's `failure_kind` until the doctor's
+next act. An answer whose shape cannot be read, and a vendor too busy to answer, are tried once more by a second job (params
+`again`: why, which the agent is told); nothing else is ever sent again by itself.
 
 A doubt CHECK raised that only the doctor can settle ("unclear") goes with the note into its next draft until it is
 answered, and what the doctor decided is told to every later check and correction.
@@ -45,17 +49,18 @@ from studio.fable import client as fable_client
 from studio.fable import result as fable_result
 from studio.models import Membership
 
-from .. import access, compose, library
+from .. import access, compose, library, visit
 from .. import jobs as dictation_jobs
-from ..models import Dictation, DictationJob, DictationRun, NoteEdit, TranscriptVersion
+from ..models import Dictation, DictationJob, DictationRun, NoteEdit
 from ..render import note_text
-from . import instructions, note
+from . import instructions, note, visit_words
 
 log = logging.getLogger(__name__)
 
 Job, Run = DictationJob, DictationRun
-VERSION = 'dictation-agents@3'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
+VERSION = 'dictation-agents@4'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
 BUSY_SECONDS = 15  # the wait before a busy vendor is asked once more
+VISIT_ROOM = 16_000  # the least a visit's writer and corrector may use: how long they think of one was never measured
 OPUS = 'claude-opus-5-6'
 HAIKU = 'claude-haiku-5-5'
 
@@ -67,13 +72,18 @@ class Agent:
     max_tokens: int
     model: str = OPUS
     addendum: str = ''  # what its instruction says besides, of an addendum to a signed document alone
+    visit: str = ''  # its whole instruction for a visit recorded whole, in the place of `system`
+    visit_tokens: int = 0  # the most it may use for one; 0: as many as for a dictation
 
 
 # HEAR reads the whole library and answers one name: the small model hears it as well at a fortieth of the price (D1305)
-AGENTS = {Job.PICK_TYPE: Agent(instructions.HEAR, 'low', 8_000, HAIKU),
-          Job.WRITE_NOTE: Agent(instructions.WRITE, 'high', 24_000, addendum=instructions.WRITE_ADDENDUM),
-          Job.CHECK_NOTE: Agent(instructions.CHECK, 'high', 12_000, addendum=instructions.CHECK_ADDENDUM),
-          Job.FIX_NOTE: Agent(instructions.FIX, 'medium', 24_000, addendum=instructions.WRITE_ADDENDUM)}
+AGENTS = {Job.PICK_TYPE: Agent(instructions.HEAR, 'low', 8_000, HAIKU, visit=visit_words.HEAR),
+          Job.WRITE_NOTE: Agent(instructions.WRITE, 'high', 24_000, addendum=instructions.WRITE_ADDENDUM,
+                                visit=visit_words.WRITE, visit_tokens=64_000),
+          Job.CHECK_NOTE: Agent(instructions.CHECK, 'high', 12_000, addendum=instructions.CHECK_ADDENDUM,
+                                visit=visit_words.CHECK, visit_tokens=40_000),
+          Job.FIX_NOTE: Agent(instructions.FIX, 'medium', 24_000, addendum=instructions.WRITE_ADDENDUM,
+                              visit=visit_words.FIX, visit_tokens=64_000)}
 
 # DictationJob.error: fixed words only, one sentence per way a step ends without an answer
 ERRORS = {
@@ -87,6 +97,7 @@ ERRORS = {
     UNKNOWN: 'The outcome of a send of this dictation is not known; it waits for an operator.',
     dictation_jobs.RECONCILE: 'An earlier send of this dictation waits for an operator; nothing was sent.',
     FAILED: 'The send failed.',
+    dictation_jobs.NOTHING: 'The writer found nothing in the talk that belongs in a note.',
 }
 ASKED_AGAIN = {UNREADABLE: 'The answer could not be read; it is asked for once more.',
                BUSY: 'The vendor was busy; it is asked once more.'}
@@ -246,14 +257,15 @@ def request_of(agent, content) -> fable_client.Request:
 
 
 def _allowed(job, dictation, mode) -> bool:
-    """The doctor's own job, Dictation still on for them and, live, the live gate: synthetic patients only, attested by the
-    doctor, under the owner's recorded go (NOTE_AUTHORIZATION_REF)."""
+    """The doctor's own job, Dictation still on for them, of a visit their confirmation that everybody on it had agreed,
+    and, live, the live gate: synthetic patients only, attested by the doctor, under the owner's recorded go
+    (NOTE_AUTHORIZATION_REF)."""
     author = dictation.author_id
     if author is None or job.requested_by_id != author:
         return False
     membership = (Membership.objects.filter(user_id=author, workspace_id=dictation.workspace_id, active=True)
                   .select_related('user', 'workspace').first())
-    if membership is None or not access.on_for(membership):
+    if membership is None or not access.on_for(membership) or not visit.agreed(dictation):
         return False
     return mode != 'live' or bool(settings.SYNTHETIC_ONLY and settings.NOTE_AUTHORIZATION_REF
                                   and dictation.attested_at is not None and dictation.attested_by_id == author)
@@ -276,9 +288,10 @@ def _settled_as(outcome, model) -> dictation_jobs.Outcome:
 
 
 def _room(*texts) -> int:
-    """The tokens the writer or the corrector may use, thinking among them, for as many words as ``texts`` hold: notes
-    took 5 to 11 tokens a word and at most 1,900 of thinking (measured 2026-12-24). A room no larger than the words need
-    keeps a send whose outcome is never known, which counts at its worst case, from using up the dictation's limit."""
+    """The tokens the writer or the corrector may use, thinking among them, for as many words as ``texts`` hold: the notes of
+    dictations took 5 to 11 tokens a word and at most 1,900 of thinking (measured 2026-12-24). A room no larger than the
+    words need keeps a send whose outcome is never known, which counts at its worst case, from using up the dictation's
+    limit. Of a visit it is never under VISIT_ROOM (_ask)."""
     return max(8_000, 5_000 + 12 * sum(len(text.split()) for text in texts))
 
 
@@ -286,8 +299,10 @@ def _ask(job, dictation, transcript, content, room=None):
     """The answer of ``job``'s agent to ``content``: (its run, the JSON object it ends with). ``room``: the tokens it may
     use where it needs fewer than its most. Stopped, Gone or note.Unreadable otherwise."""
     agent, workspace, using = AGENTS[job.kind], dictation.workspace, sender()
-    agent = replace(agent, max_tokens=min(agent.max_tokens, room or agent.max_tokens),
-                    system=agent.system + agent.addendum if dictation.adds_to_id else agent.system)
+    most, told = agent.max_tokens, agent.system + agent.addendum if dictation.adds_to_id else agent.system
+    if visit.is_visit(dictation):
+        most, told, room = agent.visit_tokens or most, agent.visit, room and max(room, VISIT_ROOM)
+    agent = replace(agent, max_tokens=min(most, room or most), system=told)
     if job.params.get('again') not in (None, BUSY):
         content = instructions.once_more(content, job.params['again'])
     names = {'dictation': str(dictation.pk), 'job': job.pk, 'read': job.kind}
@@ -343,12 +358,17 @@ def _ask(job, dictation, transcript, content, room=None):
 # --- the steps ----------------------------------------------------------------------------------------------------------------
 
 def _words(dictation):
-    """(the doctor's confirmed transcript, its lines' texts); Stopped without one."""
-    transcript = (TranscriptVersion.objects.filter(dictation_id=dictation.pk, kind=TranscriptVersion.DOCTOR)
-                  .order_by('-id').first())
-    if transcript is None or not transcript.segments:
+    """(the transcript the note is written from, its lines (visit.words_of), what an agent is given of them: a dictation's
+    words, a visit's lines with its breaks between them); Stopped without one."""
+    transcript, lines = visit.words_of(dictation)
+    if not lines:
         raise Stopped(UNAVAILABLE)
-    return transcript, [segment['text'] for segment in transcript.segments]
+    return transcript, lines, (visit_words.with_breaks(lines, visit.breaks(transcript)) if visit.is_visit(dictation)
+                               else _texts(lines))
+
+
+def _texts(lines) -> list:
+    return [one['text'] for one in lines]
 
 
 def _signed(dictation) -> list:
@@ -356,10 +376,21 @@ def _signed(dictation) -> list:
     return [note_text.without_header(text) for text in compose.signed_beside(dictation)]
 
 
-def _note_of(dictation, answer, known, before=None) -> dict:
-    """The note an agent answered (note.read_note). An addendum's title is not the agent's to give (compose.own_title): one
-    given all the same is not read, so no answer is refused for it."""
-    return note.read_note({**answer, 'title': ''} if dictation.adds_to_id else answer, known, before)
+def _note_of(dictation, answer, lines, before=None) -> dict:
+    """The note an agent answered (note.read_note), from ``lines`` or as a correction of the one ``before``
+    (compose.Current), which may also name the doctor's request as a source; beside a visit's, who it took each voice for
+    (visit_words.read_voices). A voice that a correction does not name, and a field of the header it leaves empty, stay as
+    ``before`` had them. An addendum's title is not the agent's to give (compose.own_title): one given all the same is not
+    read, so no answer is refused for it."""
+    known = [*_labels(lines), *([note.BY_REQUEST] if before is not None and before.asked else [])]
+    made = note.read_note({**answer, 'title': ''} if dictation.adds_to_id else answer, known,
+                          *(() if before is None else (before.note, before.heard)))
+    if visit.is_visit(dictation):
+        said = answer.get('voices')
+        made['voices'] = visit_words.read_voices(
+            {**({} if before is None else before.voices), **(said if isinstance(said, dict) else {})},
+            sorted({one['voice'] for one in lines} - {None}))
+    return made
 
 
 def _labels(texts) -> list:
@@ -367,9 +398,9 @@ def _labels(texts) -> list:
 
 
 def _hear(job, dictation):
-    transcript, texts = _words(dictation)
-    _run, answer = _ask(job, dictation, transcript,
-                        instructions.hear_text(access.specialties(dictation.workspace), texts))
+    transcript, _lines, given = _words(dictation)
+    words = visit_words if visit.is_visit(dictation) else instructions
+    _run, answer = _ask(job, dictation, transcript, words.hear_text(access.specialties(dictation.workspace), given))
     kind = library.find(answer.get('type'))
     if kind is None:
         name = note.words(answer.get('name', ''), note.TITLE_CHARS, "the document's name")
@@ -406,12 +437,16 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
 
 
 def _write(job, dictation):
-    transcript, texts = _words(dictation)
-    kind = compose.kind_of(dictation)
+    transcript, lines, given = _words(dictation)
+    kind, whole = compose.kind_of(dictation), visit.is_visit(dictation)
     draft = compose.live_draft(dictation)  # one asked for anew: the doctor has not settled what was said by asking for it
-    run_, answer = _ask(job, dictation, transcript, instructions.write_text(
-        kind, texts, _signed(dictation), compose.was_heard(dictation, kind)), _room(*texts))
-    _store(job, dictation, run_, transcript, kind, _note_of(dictation, answer, _labels(texts)), checks=2,
+    heard = compose.was_heard(dictation, kind)
+    content = (visit_words.write_text(kind, given, heard) if whole
+               else instructions.write_text(kind, given, _signed(dictation), heard))
+    run_, answer = _ask(job, dictation, transcript, content, _room(*_texts(lines)))
+    if whole and answer.get('sections') == []:  # an answer it was told to give: asked again, it could give no other
+        raise Stopped(dictation_jobs.NOTHING)
+    _store(job, dictation, run_, transcript, kind, _note_of(dictation, answer, lines), checks=2,
            before=compose.read(dictation, draft) if draft is not None else None)
 
 
@@ -424,12 +459,14 @@ def _draft_of(job, dictation):
 
 def _check(job, dictation):
     """``checks`` counts the checks this note may still have: with one more left, what is found goes to FIX first."""
-    transcript, texts = _words(dictation)
+    transcript, lines, given = _words(dictation)
     draft, current = _draft_of(job, dictation)
-    _run, answer = _ask(job, dictation, transcript, instructions.check_text(
-        current.kind, texts, current.note, current.not_said, current.decided, [one['note'] for one in current.doubts()],
-        _signed(dictation), compose.was_heard(dictation, current.kind)))
-    found = note.with_doubts(note.read_findings(answer, current.note, _labels(texts)), current.doubts(), current.last + 1)
+    heard = compose.was_heard(dictation, current.kind)
+    read = current.note, current.not_said, current.decided, [one['note'] for one in current.doubts()]
+    content = (visit_words.check_text(current.kind, given, current.voices, *read, heard) if visit.is_visit(dictation)
+               else instructions.check_text(current.kind, given, *read, _signed(dictation), heard))
+    _run, answer = _ask(job, dictation, transcript, content)
+    found = note.with_doubts(note.read_findings(answer, current.note, _labels(lines)), current.doubts(), current.last + 1)
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
     correct = job.params.get('checks', 1) > 1 and bool(wrong or compose.problems(current.note))
     with _ending(job) as locked:
@@ -444,15 +481,17 @@ def _check(job, dictation):
 
 
 def _fix(job, dictation):
-    transcript, texts = _words(dictation)
+    transcript, lines, given = _words(dictation)
     _draft, current = _draft_of(job, dictation)
+    heard = compose.was_heard(dictation, current.kind)
+    read = (current.note, current.not_said, current.wrong() + compose.print_findings(current.note), current.asked,
+            current.decided)
+    content = (visit_words.fix_text(current.kind, given, current.voices, *read, heard) if visit.is_visit(dictation)
+               else instructions.fix_text(current.kind, given, *read, _signed(dictation), heard))
     written = [note.said(section, item) for section, item in note.lines(current.note)]
-    run_, answer = _ask(job, dictation, transcript, instructions.fix_text(
-        current.kind, texts, current.note, current.wrong() + compose.print_findings(current.note), current.asked,
-        current.decided, _signed(dictation), compose.was_heard(dictation, current.kind)),
-        max(_room(*texts), _room(*written, current.asked)))
-    known = [*_labels(texts), *([note.BY_REQUEST] if current.asked else [])]
-    _store(job, dictation, run_, transcript, current.kind, _note_of(dictation, answer, known, current.note), checks=1,
+    run_, answer = _ask(job, dictation, transcript, content,
+                        max(_room(*_texts(lines)), _room(*written, current.asked)))
+    _store(job, dictation, run_, transcript, current.kind, _note_of(dictation, answer, lines, current), checks=1,
            before=current, corrects=True)
 
 

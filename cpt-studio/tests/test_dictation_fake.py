@@ -8,6 +8,7 @@ send happens).
 import ast
 import json
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -152,6 +153,40 @@ class ScriptTests(SimpleTestCase):
         first, again = fake.script_from_text('one three'), fake.script_from_text('one three')
         self.assertEqual(first, again)
         self.assertEqual(first.words, (('one', 300, 465, -0.05), ('three', 585, 860, -0.05)))
+
+
+class VoiceTests(SimpleTestCase):
+    """Who says each word of a visit is told only where the request asked for it: every other answer stays, to the byte,
+    what it was."""
+
+    def test_a_visits_script_names_who_says_each_word(self):
+        script = fake.load_script('visit_short')
+        self.assertEqual(len(script.voices), len(script.words))
+        self.assertEqual(set(script.voices), {0, 1, 2})
+        self.assertEqual(fake.script_of_lines([(0, 'one two'), (None, 'three')]).voices, (0, 0, None))
+        self.assertEqual(fake.load_script('egd_short').voices, ())
+
+    def test_the_answer_names_the_speakers_only_when_asked(self):
+        script = fake.script_of_lines([(0, 'Good morning.'), (1, 'Morning.'), (None, 'Yes.')])
+        request = request_of(10)
+        asked = replace(request, fields=tuple(
+            (name, 'true' if name == 'diarize' else value) for name, value in request.fields))
+        self.assertNotEqual(asked.fields, request.fields)
+        for behaviour in ('ok', 'event_tag'):
+            with self.subTest(behaviour=behaviour):
+                transport = fake.FakeTransport(behaviour, script=script, transcription_id='synthVOICES000000001')
+                plain, told = (json.loads(transport.send(one).body) for one in (request, asked))
+                self.assertFalse(any('speaker_id' in item for item in plain['words']))
+                self.assertEqual([item['speaker_id'] for item in told['words'] if item['type'] == 'word'],
+                                 ['speaker_0', 'speaker_0', 'speaker_1', None])
+                self.assertEqual({**told, 'words': [{key: value for key, value in item.items() if key != 'speaker_id'}
+                                                    for item in told['words']]}, plain)
+                self.assertTrue(all('speaker_id' in item for item in told['words']))
+
+    def test_one_persons_script_has_one_speaker(self):
+        body = fake.vendor_body(fake.script_from_text('Only one person.'), duration_ms=9000, voices=True,
+                                transcription_id='synthVOICES000000002')
+        self.assertEqual({item['speaker_id'] for item in body['words']}, {'speaker_0'})
 
 
 class ReplayTests(SimpleTestCase):

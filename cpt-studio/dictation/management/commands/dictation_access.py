@@ -15,7 +15,8 @@ library holds documents for every one of them and any doctor may dictate any of 
 
 What it prints is ids, states and counts, and the items Dictation still owes its real-patient release
 (dictation.owed.OWED, V1-D-23): while SYNTHETIC_ONLY is false and that list is not empty, Dictation stays dark for every
-member whatever this row says. The global switch is reported through dictation.access.global_on, its one reader.
+member whatever this row says. Those owed beside them for a visit recorded whole follow (dictation.owed.VISIT): until each
+is settled no visit starts then. The global switch is reported through dictation.access.global_on, its one reader.
 """
 import hashlib
 import uuid
@@ -78,10 +79,12 @@ class Command(BaseCommand):
         self.stdout.write(f'Dictation for practice {workspace.pk}: {options["access"]} (row {row.pk}; {was}).')
         if not access.global_on():
             self.stdout.write('The global switch is off: no member uses Dictation until a reviewed release turns it on.')
-        if owed.OWED:
-            dark = not settings.SYNTHETIC_ONLY
-            self.stdout.write(f'Dictation still owes its real-patient release {len(owed.OWED)} item(s)'
-                              + (', and SYNTHETIC_ONLY is off, so Dictation stays dark for every member until each '
-                                 'is settled:' if dark else ':'))
-            for item in owed.OWED:
+        for items, owes, without in (
+                (owed.OWED, 'Dictation still owes its real-patient release', 'Dictation stays dark for every member'),
+                (owed.VISIT, 'Recording a whole visit still owes its real-patient release', 'no visit can be started')):
+            if items:
+                self.stdout.write(f'{owes} {len(items)} item(s)' + (
+                    ':' if settings.SYNTHETIC_ONLY else
+                    f', and SYNTHETIC_ONLY is off, so {without} until each is settled:'))
+            for item in items:
                 self.stdout.write(f'- {item}')

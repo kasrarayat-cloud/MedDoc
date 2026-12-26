@@ -8,7 +8,8 @@ manifest.json - and the practice's manifest in JSON and CSV (documents, codes, d
 audit trail, the sha256 of every file; release 3, R3-17: the diagnoses with their official-list notes and decisions, and
 the answers found in the document with their passages, readings and acts), NOTICE.txt (release 3.1, R4-7: the AMA's
 line, which the manifest and every record.json carry too) and SHA256SUMS, into a folder that must not exist yet, and one
-folder per signed dictation (dictation.export: its files, its text, the words the doctor confirmed; no recording):
+folder per signed dictation (dictation.export: its files, its text, the words the doctor confirmed or, of a visit
+recorded whole, the conversation as the machine wrote it down; no recording):
 made 0700, every file 0600, written once. One DisposalEvent 'exported' records the documents, the counts and the
 manifest's sha256. The output is counts and digests only, never a title or a file name. An export never stays without its record: one that fails, and one whose
 DisposalEvent cannot be written, is removed (record_bundle.discard_export) and the command says nothing was kept - or, when

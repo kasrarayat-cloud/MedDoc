@@ -22,7 +22,8 @@ from .access import dictation_view
 
 def _api(view, *methods, contract=True):
     """``view`` behind the gate, allowing ``methods`` only, inside studio.api.api_view (``contract`` False for a browser
-    download, which sends no header of the page's)."""
+    download, which sends no header of the page's, and for a recording's pieces and its Finish: a page loaded before
+    CPT Studio was updated still brings home what it has recorded, so every release understands the last one's pieces)."""
     return dictation_view(require_http_methods(list(methods))(api_view(view, contract=contract)))
 
 
@@ -30,8 +31,9 @@ urlpatterns = [
     path('dictation/', dictation_view(require_GET(page.page))),
     path('api/dictations', _api(views.dictations, 'GET', 'POST')),
     path('api/dictations/<uuid:dictation_id>', _api(views.detail, 'GET')),
-    path('api/dictations/<uuid:dictation_id>/segments', _api(views.segments, 'POST')),
-    path('api/dictations/<uuid:dictation_id>/finish', _api(views.finish, 'POST')),
+    path('api/dictations/<uuid:dictation_id>/words', _api(views.words, 'GET')),
+    path('api/dictations/<uuid:dictation_id>/segments', _api(views.segments, 'POST', contract=False)),
+    path('api/dictations/<uuid:dictation_id>/finish', _api(views.finish, 'POST', contract=False)),
     path('api/dictations/<uuid:dictation_id>/audio', _api(views.audio, 'GET')),
     path('api/dictations/<uuid:dictation_id>/transcript', _api(views.transcript, 'POST')),
     path('api/dictations/<uuid:dictation_id>/transcribe-again', _api(views.transcribe_again, 'POST')),

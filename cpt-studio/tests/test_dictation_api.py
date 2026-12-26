@@ -21,7 +21,7 @@ from unittest import mock
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import URLPattern
 
-from dictation import access, audio_store, compose, library, reads, sweeps
+from dictation import access, audio_store, compose, library, reads, sweeps, visit
 from dictation import models as dm
 from dictation import views
 from studio import client_contract, models, read_audit
@@ -257,9 +257,13 @@ class ContractTests(DictationCase):
         headers = CONTRACT['capture_headers']
         self.assertEqual(headers['X-Dictation-Segment']['pattern'], f'^{views._SEGMENT_INDEX.pattern}$')
         self.assertEqual(headers['X-Dictation-Capture']['pattern'], f'^{views._CAPTURE.pattern}$')
+        self.assertEqual(headers['X-Dictation-Gap']['pattern'], f'^{views._GAP.pattern}$')
+        self.assertEqual(contract_route('segments')['request']['visit_headers'], ['X-Dictation-Gap'])
         for name in views.OFFSET_HEADERS:
             self.assertEqual(headers[name]['pattern'], f'^{views._OFFSETS.pattern}$', name)
         self.assertEqual(CONTRACT['limits']['segment_bytes'], views.SEGMENT_MAX_BYTES)
+        self.assertEqual(CONTRACT['limits']['recording_pieces'], f"{visit.DICTATION_PIECES} segments, a visit's "
+                                                                 f'{visit.VISIT_PIECES} (dictation.visit.max_pieces)')
         self.assertEqual(CONTRACT['limits']['audio_part_bytes'], views.AUDIO_PART_BYTES)
         self.assertEqual(CONTRACT['limits']['list_rows'], views.LIST_ROWS)
         self.assertEqual(CONTRACT['limits']['transcript_chars'], views.TRANSCRIPT_CHARS)
@@ -298,15 +302,15 @@ class ContractTests(DictationCase):
         the type, and auto - and the server takes exactly it."""
         route = contract_route('start')
         self.assertEqual(list(route['request_auto']['keys']),
-                         ['client_key', 'auto', 'typed', 'synthetic_attestation', 'mic_settings'])
+                         ['client_key', 'auto', 'typed', 'synthetic_attestation', 'mic_settings', 'recorded_as',
+                          'everyone_agreed'])
         self.assertEqual(route['request_auto']['content_type'], 'application/json')
-        self.assertTrue(route['request_auto']['keys']['mic_settings'].startswith('optional'))
-        for key in ('client_key', 'auto', 'typed', 'synthetic_attestation'):
-            self.assertFalse(route['request_auto']['keys'][key].startswith('optional'), key)
+        needed = {key for key, about in route['request_auto']['keys'].items() if not about.startswith('optional')}
+        self.assertEqual(needed, {'client_key', 'auto', 'typed', 'synthetic_attestation'})
         self.assertEqual({'template_id', 'template_version'} - set(route['request']['keys']), set())
         body = {'client_key': str(uuid.uuid4()), 'auto': True, 'typed': typed(), 'synthetic_attestation': True,
                 'mic_settings': {'sampleRate': 48000, 'channelCount': 1}}
-        self.assertEqual(set(body), set(route['request_auto']['keys']))
+        self.assertEqual(set(body), needed | {'mic_settings'})
         response = self.post_json('/api/dictations', body)
         self.assertEqual(response.status_code, 201, response.content[:300])
         self.assertEqual(answer_problems(response.json(), 'start'), [])
@@ -337,6 +341,7 @@ class ScopeTests(DictationCase):
 
     def reads(self, dictation):
         return ((f'/api/dictations/{dictation.pk}', read_audit.DICTATION_DETAIL),
+                (f'/api/dictations/{dictation.pk}/words', read_audit.DICTATION_DETAIL),
                 (f'/api/dictations/{dictation.pk}/audio?part=0', read_audit.DICTATION_AUDIO),
                 (f'/api/dictations/{dictation.pk}/files/pdf', read_audit.DICTATION_FILE),
                 (f'/api/dictations/{dictation.pk}/files/docx', read_audit.DICTATION_FILE))
@@ -365,10 +370,10 @@ class ScopeTests(DictationCase):
         refused = self.records(outcome=read_audit.REFUSED, filters__dictation=str(self.foreign.pk))
         self.assertEqual(sorted(row.view for row in refused),
                          sorted([read_audit.DICTATION_DETAIL, read_audit.DICTATION_AUDIO, read_audit.DICTATION_FILE,
-                                 read_audit.DICTATION_FILE] + [read_audit.DICTATION_DETAIL] * 4))
+                                 read_audit.DICTATION_FILE] + [read_audit.DICTATION_DETAIL] * 5))
         self.assertEqual({row.workspace_id for row in refused}, {self.other_ws.pk})
         self.assertEqual(sorted(row.filters.get('route', '') for row in refused if row.filters.get('route')),
-                         ['discard', 'finish', 'segments', 'transcript'])
+                         ['discard', 'finish', 'segments', 'transcript', 'words'])
         self.assertEqual(self.records(outcome=read_audit.SERVED), [])
         self.assertEqual(self.records(filters__dictation=str(missing)), [])  # a missing id has nothing to name
         # nothing of the other practice's dictation changed, and nothing was stored or discarded
@@ -389,7 +394,7 @@ class ScopeTests(DictationCase):
                 with self.subTest(dictation=dictation.state, route=route):
                     self.assertEqual(act(colleague).status_code, 404)
         refused = self.records(outcome=read_audit.REFUSED)
-        self.assertEqual(len(refused), 2 * (4 + 4))
+        self.assertEqual(len(refused), 2 * (5 + 4))
         self.assertEqual({row.actor_id for row in refused}, {self.colleague.pk})
         self.assertEqual({row.workspace_id for row in refused}, {self.ws.pk})
         self.assertEqual(self.records(outcome=read_audit.SERVED), [])
@@ -428,25 +433,33 @@ class ScopeTests(DictationCase):
         self.assertEqual(self.records(), [])
         self.assertFalse(dm.PrintName.objects.filter(membership=viewer_membership).exists())
 
-    def test_an_old_build_gets_409_on_every_route_but_the_two_downloads(self):
-        outdated = doctor_client(self.user)
-        outdated.defaults[client_contract.WSGI_KEY] = 'customer-2000-01-01'
-        for path, _ in self.reads(self.signed):
-            with self.subTest(path=path):
-                response = outdated.get(path)
-                if '/files/' in path:
-                    self.assertEqual(response.status_code, 200)  # a download is outside the contract
-                else:
+    def outdated(self):
+        client = doctor_client(self.user)
+        client.defaults[client_contract.WSGI_KEY] = 'customer-2000-01-01'
+        return client
+
+    def test_an_old_build_gets_409_on_every_route_the_contract_holds_and_on_no_other(self):
+        outdated, outside = self.outdated(), []
+        for route in CONTRACT['routes']:
+            path = route['path'].replace('<id>', str(self.signed.pk)).replace('<n>', '0')
+            with self.subTest(route=route['name']):
+                response = outdated.get(path) if route['method'] == 'GET' else self.post_json(path, {}, client=outdated)
+                if route['contract']:
                     self.assertEqual((response.status_code, response.json()['error_code']), (409, 'client_outdated'))
-        for route, act in self.acts(self.unsigned):
-            with self.subTest(route=route):
-                self.assertEqual(act(outdated).status_code, 409)
-        self.assertEqual(self.post_json('/api/dictations', start_body(), client=outdated).status_code, 409)
-        self.assertEqual(outdated.get('/api/dictations').status_code, 409)
-        self.assertEqual(self.post_json('/api/dictation-print-name', {'name': 'Dr Anyone'}, client=outdated).status_code,
-                         409)
+                    continue
+                outside.append(f"{route['method']} {route['path']}")
+                if route['method'] == 'GET':
+                    self.assertEqual(response.status_code, 200)  # a download sends no header of the page's
+                else:
+                    self.assertNotIn('error_code', response.json())
+        self.assertEqual(sorted(outside), sorted(CONTRACT['client_contract']['outside_the_contract']))
         self.assertEqual(dm.Dictation.objects.filter(author=self.user).count(), 2)
 
+    def test_a_page_loaded_before_an_update_still_brings_its_recording_home(self):
+        outdated, running = self.outdated(), ds.dictation(self.membership)
+        self.assertEqual(self.segment(running, 1, pcm(1600), client=outdated).status_code, 201)
+        finished = self.finish(running, 1, 3200, client=outdated)
+        self.assertEqual((finished.status_code, finished.json()['state']), (200, dm.Dictation.TRANSCRIBING))
 
 
 class CanaryTests(DictationCase):

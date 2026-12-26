@@ -299,7 +299,8 @@
 
       send(minimum) {
         const out = this.recorder.drain(minimum);
-        if (out) this.port.postMessage(out, [out.audio.buffer]);
+        // when it was heard, by the clock of the wall: a visit's page sees there what a sleeping device missed
+        if (out) this.port.postMessage({ ...out, at: Date.now() }, [out.audio.buffer]);
         if (this.recorder.state === 'stopped') this.resampler.wipe();
       }
 

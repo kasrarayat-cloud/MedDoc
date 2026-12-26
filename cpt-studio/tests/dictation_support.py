@@ -19,7 +19,9 @@ from django.utils import timezone
 
 from dictation import library
 from dictation import models as dm
+from dictation import visit as visits
 from dictation.agents import note as notes
+from dictation.speech import fake
 from studio import client_contract, models, request_meta
 from tests.support import operator as ops
 
@@ -58,6 +60,13 @@ def answer_as(type_id) -> dict:
 
 EVERY_STATE = (dm.Dictation.RECORDING, dm.Dictation.TRANSCRIBING, dm.Dictation.TRANSCRIBED, dm.Dictation.WRITING,
                dm.Dictation.REVIEW, dm.Dictation.SIGNED, dm.Dictation.FAILED)
+# a visit is never `transcribed`: nobody confirms its words
+VISIT_STATES = (dm.Dictation.RECORDING, dm.Dictation.TRANSCRIBING, dm.Dictation.CHOOSING, dm.Dictation.WRITING,
+                dm.Dictation.REVIEW, dm.Dictation.SIGNED, dm.Dictation.FAILED)
+VISIT_KIND = library.find('gastroenterology.office_follow_up')
+# what was said on a visit, synthetic: (its voice's number, one sentence) line by line, as the speech fake says it
+TALK = tuple((speaker + 1, said) for speaker, said in json.loads(
+    (fake.scripts_dir() / 'visit_short.json').read_text(encoding='utf-8'))['lines'])
 
 
 def sha(text: str | bytes) -> str:
@@ -150,14 +159,16 @@ def practice_details(membership, address='', phone='', fax=''):
 
 
 def dictation(membership, *, state=dm.Dictation.RECORDING, template_id=TEMPLATE_ID, template_version=TEMPLATE_VERSION,
-              typed=None, now=None, signed_at=None):
-    """A dictation of ``membership``'s doctor in its practice, in ``state``; its times at ``now``. A dictation in state
-    `signed` gets its whole chain (signed_chain); every other state gets the rows that state implies, no files."""
+              typed=None, now=None, signed_at=None, **more):
+    """A dictation of ``membership``'s doctor in its practice, in ``state``; its times at ``now``; ``more`` columns as
+    given. A dictation in state `signed` gets its whole chain (signed_chain); every other state gets the rows that state
+    implies, no files."""
     now = now or timezone.now()
     made = dm.Dictation.objects.create(
         workspace=membership.workspace, author=membership.user, attested_by=membership.user, client_key=uuid.uuid4(),
-        attested_at=now, template_id=template_id, template_version=template_version, template_sha256=TEMPLATE_SHA256,
-        typed=dict(TYPED if typed is None else typed), state=state, last_change_at=now)
+        attested_at=now, template_id=template_id, template_version=template_version,
+        typed=dict(TYPED if typed is None else typed), state=state, last_change_at=now,
+        **{'template_sha256': TEMPLATE_SHA256, **more})
     dm.Dictation.objects.filter(pk=made.pk).update(created_at=now)
     made.refresh_from_db()
     if state in (dm.Dictation.TRANSCRIBING, dm.Dictation.TRANSCRIBED, dm.Dictation.WRITING, dm.Dictation.REVIEW,
@@ -167,6 +178,45 @@ def dictation(membership, *, state=dm.Dictation.RECORDING, template_id=TEMPLATE_
     if state == dm.Dictation.SIGNED:
         signed_chain(made, membership, now=signed_at or now)
     return made
+
+
+def talk(visit_row, said=TALK, breaks=()):
+    """The machine's transcript of a visit, as the worker stores it (dictation.visit.transcript_row): ``said`` line by
+    line, (voice or None, words), a second to each line; ``breaks`` as dictation.visit.breaks answers them."""
+    text, segments = '', []
+    for number, (voice, words) in enumerate(said, 1):
+        start = len(text) + bool(text)
+        text = f'{text} {words}' if text else words
+        segments.append({'label': f'S{number}', 'char_start': start, 'char_end': len(text), 'start_ms': 1000 * number,
+                         'end_ms': 1000 * number + 900, 'voice': voice})
+    return dm.TranscriptVersion.objects.create(dictation=visit_row, **visits.transcript_row(
+        text, segments, [dict(one) for one in breaks], parts=1))
+
+
+def visit(membership, *, state=dm.Dictation.RECORDING, kind=VISIT_KIND, now=None, signed_at=None, said=TALK, breaks=(),
+          **more):
+    """A visit recorded whole of ``membership``'s doctor, who confirmed at ``now`` that everybody agreed, of ``kind`` (None:
+    still to be heard) and otherwise as ``dictation`` makes one. From `choosing` on it has the machine's transcript of
+    ``said`` (talk); a signed one its whole chain, written from that transcript."""
+    now = now or timezone.now()
+    known = {'template_id': '', 'template_version': 0, 'template_sha256': '', 'choose_mode': dm.Dictation.AUTO} \
+        if kind is None else {'template_id': kind.id, 'template_version': kind.version, 'template_sha256': kind.sha256}
+    signed = state == dm.Dictation.SIGNED
+    made = dictation(membership, state=dm.Dictation.REVIEW if signed else state, now=now, **{
+        'recorded_as': dm.Dictation.VISIT, 'agreed_at': now, 'agreed_words': visits.AGREED, **known, **more})
+    if state not in (dm.Dictation.RECORDING, dm.Dictation.TRANSCRIBING, dm.Dictation.FAILED):
+        talk(made, said, breaks)
+    if state != dm.Dictation.RECORDING:
+        made.segment_count, made.byte_total, made.finished_at = 1, 32000, now
+        made.save(update_fields=['segment_count', 'byte_total', 'finished_at'])
+    if signed:
+        signed_chain(made, membership, now=signed_at or now)
+    return made
+
+
+def visit_in_each_state(membership, *, now=None):
+    """{state: a visit of ``membership`` in that state}, one per state of VISIT_STATES."""
+    return {state: visit(membership, state=state, now=now) for state in VISIT_STATES}
 
 
 def speech_run(dictation_row, *, state=dm.DictationRun.SUCCEEDED, transcription_id=None, now=None):
@@ -182,16 +232,20 @@ def speech_run(dictation_row, *, state=dm.DictationRun.SUCCEEDED, transcription_
 
 
 def signed_chain(dictation_row, membership, *, now):
-    """The rows a signed dictation holds: a speech run and its machine transcript, the confirmed transcript, a note run
-    and its draft, the name to print in force, the signature (no NoteFile rows and no files: a test that needs them
-    stores them through dictation.audio_store itself). Returns the NoteSignature."""
+    """The rows a signed dictation holds: a speech run and its machine transcript, the confirmed transcript (a visit has
+    none: its note is written from the machine's, which stands already), a note run and its draft, the name to print in
+    force, the signature (no NoteFile rows and no files: a test that needs them stores them through dictation.audio_store
+    itself). Returns the NoteSignature."""
     author = dictation_row.author
     run = speech_run(dictation_row, now=now)
-    text = 'The colonoscope was advanced to the cecum.'
-    dm.TranscriptVersion.objects.create(dictation=dictation_row, kind=dm.TranscriptVersion.MACHINE, run=run,
-                                        text=text, sha256=sha(text))
-    confirmed = dm.TranscriptVersion.objects.create(dictation=dictation_row, kind=dm.TranscriptVersion.DOCTOR,
-                                                    text=text, sha256=sha(text + ' confirmed'), created_by=author)
+    if visits.is_visit(dictation_row):
+        confirmed = dictation_row.transcripts.get()
+    else:
+        text = 'The colonoscope was advanced to the cecum.'
+        dm.TranscriptVersion.objects.create(dictation=dictation_row, kind=dm.TranscriptVersion.MACHINE, run=run,
+                                            text=text, sha256=sha(text))
+        confirmed = dm.TranscriptVersion.objects.create(dictation=dictation_row, kind=dm.TranscriptVersion.DOCTOR,
+                                                        text=text, sha256=sha(text + ' confirmed'), created_by=author)
     note_run = dm.DictationRun.objects.create(
         dictation=dictation_row, purpose=dm.DictationRun.WRITE_NOTE, account=dm.DictationRun.ANTHROPIC,
         state=dm.DictationRun.SUCCEEDED, sent=True, request_sha256=sha(uuid.uuid4().hex), requested_by=author,

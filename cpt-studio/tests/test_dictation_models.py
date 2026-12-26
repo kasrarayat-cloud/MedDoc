@@ -30,7 +30,7 @@ from tests import dictation_support as ds
 
 CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link',
          '0007_choose_mode', '0008_recording_key', '0009_signature_passkey', '0010_dictation_adds_to',
-         '0011_practice_details']
+         '0011_practice_details', '0012_visit']
 APPEND_ONLY = {'DictationAccess', 'DictationHold', 'DictationHoldRelease', 'TranscriptVersion', 'NoteEdit',
                'NoteDecision', 'PrintName', 'NoteSignature', 'NoteFile', 'DictationLink', 'VendorCopyDeletion',
                'VendorCopyDeletionDone', 'RecordingKey', 'PracticeDetails'}

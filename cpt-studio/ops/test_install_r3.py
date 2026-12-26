@@ -923,6 +923,14 @@ class InstallDocR3Tests(unittest.TestCase):
                        'a unique column (`unique`, a primary key or a one-to-one field) added to an existing table'):
             self.says(phrase)
 
+    def test_what_a_switch_back_does_to_recorded_visits_is_documented(self):
+        for phrase in ('When the last piece came does not tell it', '`last_change_at` says when each had its last piece',
+                       "Do not let such a release serve with Dictation's sends on", 'no voice told from another',
+                       'fails once the new web serves goes back by itself and starts the old worker as it was, its sends '
+                       'on; so does `rollback-app` after such a failure',
+                       "take the export of a practice that leaves from this revision's checkout"):
+            self.says(phrase)
+
 
 if __name__ == '__main__':
     unittest.main()

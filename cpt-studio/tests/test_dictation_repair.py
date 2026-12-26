@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -220,6 +221,22 @@ class TranscribeAgainTests(TestCase):
         self.assertEqual(dictation.state, dm.Dictation.TRANSCRIBED)
         self.assertEqual(len(paid.sent), 1, 'the paid answer is reused, never resent')
 
+    def test_a_stage_that_kills_the_worker_each_time_ends_failed_and_try_again_reuses_the_answer(self):
+        dictation, job = self.recorded()
+        paid = fake.FakeTransport('ok', bills=True)
+        for state in (dm.DictationJob.QUEUED, dm.DictationJob.QUEUED, dm.DictationJob.FAILED):
+            with mock.patch.object(worker, '_transcribed', side_effect=KeyboardInterrupt), \
+                    self.assertRaises(KeyboardInterrupt):
+                self.tick(paid)
+            worker.mark_stale(now=timezone.now(), startup=True)
+            self.assertEqual(dm.DictationJob.objects.get(pk=job.pk).state, state)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.FAILED, jobs.FAILED_KIND))
+        self.assertEqual(self.again(dictation).status_code, 200)
+        self.tick(paid)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, len(paid.sent)), (dm.Dictation.TRANSCRIBED, 1))
+
 
 # --- FAIL-3: an answered overload holds nothing against the ceiling ---------------------------------------------------
 
@@ -291,13 +308,36 @@ class ConfirmLineBreakTests(DictationCase):
 # --- PAGE-7: the page shows lane W's own words for a failed transcription ---------------------------------------------
 
 class SentenceParityTests(TestCase):
-    def test_every_transcription_sentence_of_lane_w_is_the_pages_own(self):
+    def rows(self, name):
+        """{kind: (its sentence, whether Try again is offered)} of the page's table ``name``."""
         source = (ROOT / 'dictation' / 'static' / 'dictation' / 'dictation.js').read_text(encoding='utf-8')
-        start = source.index('const TRANSCRIPTION_FAILURES = {')
-        block = source[start:source.index('};', start)]
+        start = source.index(f'const {name} = {{')
+        found = re.findall(r"^  ([a-z_]+): \['(.*)', (true|false)\],", source[start:source.index('};', start)], re.M)
+        return {kind: (sentence, again == 'true') for kind, sentence, again in found}
+
+    def test_every_transcription_sentence_of_lane_w_is_the_pages_own(self):
+        rows = self.rows('TRANSCRIPTION_FAILURES')
         for kind, sentence in jobs.TRANSCRIPTION_TEXT.items():
             with self.subTest(kind=kind):
-                self.assertIn(f"  {kind}: ['{sentence}',", block)
+                self.assertEqual(rows[kind][0], sentence)
+
+    def test_a_visits_sentences_are_the_same_on_both_sides_and_say_what_the_button_does(self):
+        rows = self.rows('VISIT_TRANSCRIPTION_FAILURES')
+        settled = rows.pop('settled')  # the page's own: an outcome nobody knew, looked at since
+        self.assertEqual(settled, rows[jobs.UNKNOWN_KIND])
+        self.assertEqual({kind: sentence for kind, (sentence, _again) in rows.items()}, jobs.VISIT_TRANSCRIPTION_TEXT)
+        self.assertEqual(set(rows), set(jobs.FAILURE_KINDS) - {jobs.DECLINED})  # only the note's writer declines
+        for kind, (sentence, again) in rows.items():
+            with self.subTest(kind=kind):
+                self.assertEqual(jobs.transcription_text(kind, visit=True), sentence)
+                self.assertEqual(again, kind not in (jobs.CEILING, jobs.NOTHING))
+                if not again:  # what cannot be tried again says what to do instead
+                    self.assertIn('Dictate the note in a new dictation.', sentence)
+                    self.assertNotIn('Try again', sentence)
+                # nobody can record a visit again, and nothing in it is a doctor's dictation
+                self.assertNotRegex(sentence.lower(), r'record (?:it|the|again)|this dictation|your words')
+        self.assertEqual(jobs.transcription_text('a kind nobody knows', visit=True),
+                         jobs.VISIT_TRANSCRIPTION_TEXT[jobs.FAILED_KIND])
 
 
 class WaitingFairnessTests(TestCase):

@@ -1,10 +1,10 @@
 """The recording's upload and its Finish (lane A; DS-11; revision 5's V1-D-24): an odd byte count, an empty body, a body
-over 480,000 bytes, a segment past the recording's length, an index outside 1-60 or missing, a segment after Finish, the
-same index with other bytes and the same key on another index are each refused and store nothing; a true repeat answers
-the stored row; V1-D-24's offset headers are digits and commas only, press and pre-roll lists of equal length, stored on
-the segment verbatim; the member's segment limit answers 429; Finish needs the count and the byte total of the stored
-segments, numbered 1 to the count, and X-Dictation-Capture's two counts, and queues the transcription. Synthetic PCM only
-(a sawtooth, no voice)."""
+over 480,000 bytes, a segment past the recording's length or its 60 pieces, an index that is missing or no number, a
+segment after Finish, the same index with other bytes and the same key on another index are each refused and store
+nothing; a true repeat answers the stored row; V1-D-24's offset headers are digits and commas only, press and pre-roll
+lists of equal length, stored on the segment verbatim; the member's segment limit answers 429; Finish needs the count and
+the byte total of the stored segments, numbered 1 to the count, and X-Dictation-Capture's two counts, and queues the
+transcription. Synthetic PCM only (a sawtooth, no voice)."""
 from __future__ import annotations
 
 import hashlib
@@ -78,11 +78,14 @@ class SegmentTests(SegmentCase):
         self.assertStoredNothing(writes)
         self.assertEqual(self.segment(self.dictation, 1, b'\x00\x01' * 240_000).status_code, 201)  # 480,000 exactly
 
-    def test_an_index_outside_1_to_60_or_missing_and_a_key_that_is_no_uuid_are_refused(self):
+    def test_an_index_that_is_no_number_or_past_the_last_piece_and_a_key_that_is_no_uuid_are_refused(self):
         writes = len(self.store.writes)
-        for index in ('', '0', '61', '01', '+1', '-1', 'one', '1.0', ' 1', '1 ', '١', '600'):
+        for index in ('', '0', '01', '+1', '-1', 'one', '1.0', ' 1', '1 ', '١', '1000'):
             with self.subTest(index=repr(index)):
                 self.assertRefusedWith(self.segment(self.dictation, index, pcm(10)), 400, 'segment_index_required')
+        for index in (61, 480, 999):
+            with self.subTest(index=index):
+                self.assertRefusedWith(self.segment(self.dictation, index, pcm(10)), 409, 'recording_full')
         missing = self.client.post(f'/api/dictations/{self.dictation.pk}/segments', pcm(10),
                                    content_type='application/octet-stream',
                                    HTTP_X_DICTATION_KEY='0f8fad5b-d9cb-469f-a165-70867728950e')

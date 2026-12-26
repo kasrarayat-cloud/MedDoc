@@ -128,8 +128,10 @@ class TheAppsOwnRequestsTests(SameRoad, TestCase):
         self.assertEqual(self.both({a.WRITE: [a.note()], a.CHECK: [a.NOTHING_WRONG]}), [a.WRITE, a.CHECK])
 
     def test_with_a_correction(self):
-        self.assertEqual(self.both({a.WRITE: [a.wrong_note()], a.CHECK: [{'findings': [a.WRONG_SIZE]}, a.NOTHING_WRONG],
-                                    a.FIX: [a.note(title='')]}), [a.WRITE, a.CHECK, a.FIX, a.CHECK])
+        for said in ('', 'Jane Synthetic'):  # which the corrector is not told, and does not say again
+            wrong = {**a.wrong_note(), 'heard': {**a.NOTE['heard'], 'patient': said}}
+            self.assertEqual(self.both({a.WRITE: [wrong], a.CHECK: [{'findings': [a.WRONG_SIZE]}, a.NOTHING_WRONG],
+                                        a.FIX: [a.note(title='')]}), [a.WRITE, a.CHECK, a.FIX, a.CHECK])
 
     def test_the_kind_heard_the_kind_chosen_and_a_document_of_no_kind(self):
         answers = {a.HEAR: [a.heard(a.LETTER)], a.WRITE: [a.note(title='')], a.CHECK: [a.NOTHING_WRONG]}

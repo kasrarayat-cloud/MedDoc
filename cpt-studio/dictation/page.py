@@ -10,10 +10,10 @@ another practice's and a signed-out visitor's answers included, and CPT Studio's
 The shell holds no PHI: the page timer's seconds and the session's tag (request.cpt_page, studio/sessions.py), the
 library as this practice sees it (dictation.library.ordered: every type by name; the speaking cues of the practice's own
 specialties and of the general documents and schedules), the two lines of the Dictate screen, the doctor's own name to
-print, whether the practice must keep all its records now (a legal hold: no Discard is offered), the two rolls' lengths
-and the worklet's address. Everything about a dictation reaches the page through
-Dictation's recorded API reads. The page keeps the site's Content-Security-Policy: playback decodes the fetched recording
-with the Web Audio API, so no media source is needed.
+print, whether the practice must keep all its records now (a legal hold: no Discard is offered), what it needs to offer
+the recording of a whole visit (dictation.visit.page_data), the two rolls' lengths and the worklet's address. Everything
+about a dictation reaches the page through Dictation's recorded API reads. The page keeps the site's
+Content-Security-Policy: playback decodes the fetched recording with the Web Audio API, so no media source is needed.
 """
 import json
 
@@ -23,7 +23,7 @@ from django.shortcuts import render
 
 from studio import legal_hold
 
-from . import access, library
+from . import access, library, visit
 from .models import PrintName
 
 PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()'
@@ -66,6 +66,7 @@ def page(request):
         'library_json': json.dumps(library_groups(access.specialties(membership.workspace)), ensure_ascii=False,
                                    separators=(',', ':')),
         'lines_json': json.dumps(SPEAKING_LINES, ensure_ascii=False, separators=(',', ':')),
+        'visit_json': json.dumps(visit.page_data(), ensure_ascii=False, separators=(',', ':')),
         'print_name': name or '',
         'held': legal_hold.is_held(membership.workspace_id),
         'preroll_ms': settings.DICTATION_PREROLL_MS,

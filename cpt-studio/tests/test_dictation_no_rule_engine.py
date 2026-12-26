@@ -29,9 +29,9 @@ from tests import test_no_rule_engine
 from tests.test_no_rule_engine import code_number
 
 DICTATION = Path(settings.BASE_DIR) / 'dictation'
-# Modules every Dictation tree has from lane F's contract commit on: the scan must have read each of them.
-KNOWN = ('access.py', 'agents/instructions.py', 'agents/note.py', 'agents/steps.py', 'apps.py', 'compose.py', 'library.py',
-         'models.py', 'printzone.py', 'views.py', 'views_note.py', 'worker.py')
+# Modules of Dictation: the scan must have read each of them.
+KNOWN = ('access.py', 'agents/instructions.py', 'agents/note.py', 'agents/steps.py', 'agents/visit_words.py', 'apps.py',
+         'compose.py', 'library.py', 'models.py', 'printzone.py', 'views.py', 'views_note.py', 'visit.py', 'worker.py')
 CODE = re.compile(r'\b(?:\d{5}|[A-Z]\d{4}|\d{4}[A-Z])\b')  # the shape of a CPT or an HCPCS code
 PLANTED = {
     'planted_tools.py': 'COLD_FORCEPS_SNARE_ABLATION = (45380, 45385, 45388)\n',

@@ -65,3 +65,18 @@ D448, 2026-11-26 (the vendor and its newest model; the BAA comes before real pat
 
 In the ElevenLabs account: switch "Data use" off, and narrow the key (speech-to-text only, a credit limit, this
 server's address). Both become gates before any real patient's audio is sent.
+
+## Added 2026-12-26: a recorded visit
+
+The owner's go of 2026-12-26 (DA-21 in `2026-12-24-cpt-studio-dictation-by-agents.md`), verbatim: "i approve your idea", to
+this: "today the note comes from what the doctor dictates. It could also listen to the whole visit, doctor and patient
+together. That's a bigger step: the patient has to agree to be recorded, and each visit would cost more."
+
+- **Speech sends** (point 1) cover the recording of a whole visit too, everybody in the room who agreed to it: the same
+  vendor, model, key and address, in parts of about fifteen minutes at most, with the voices told apart (`diarize`).
+- **Note sends** (point 2) cover what was said in that visit as the machine wrote it down, with the voices' numbers: no
+  confirmation of the words stands before them. The doctor reads the note, corrects it and signs it, as ever.
+- **Money and length**, for a visit: at most $12 of speech and note sends (`VISIT_CEILING_USD`) and 60 minutes
+  (`VISIT_MAX_SECONDS`). A dictation keeps its $3 and 15 minutes. Four of either are worked on at once, no longer two.
+- **Unchanged:** made-up patients only, here a role play in which everybody who can be heard agreed to be recorded; every
+  other bound above. Before a real patient's visit the list `dictation.owed.VISIT` must be empty as well as `OWED`.

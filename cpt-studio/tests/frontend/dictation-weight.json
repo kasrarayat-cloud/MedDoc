@@ -1,40 +1,40 @@
 {
-  "about": "The size gates of Dictation's static files: each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (what collectstatic serves; tests/test_dictation_assets.py) and node's gzip at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate moves only in the open, with this record and a reason. dictation.js and dictation-worklet.js were measured on 2026-12-25 because the page now records in any current browser, on a phone too: it opens the button with the first sound, notices a microphone that is taken away, gives nothing or is not given, says so in a place of its own, and goes on after what is stored. dictation.css was measured on 2026-12-24, when the page began to set up a doctor's passkey, and signed.js, the script of the practice's page of signed documents, on 2026-12-25, when it was made.",
+  "about": "The size gates of Dictation's static files: each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (what collectstatic serves; tests/test_dictation_assets.py) and node's gzip at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate moves only in the open, with this record and a reason. dictation.js, dictation-worklet.js and dictation.css were measured on 2026-12-26 because the page now records a whole visit, doctor and patient together: its own recorder, which says what stops it and goes on after it, the talk with its voices behind every line of the note, and the player of its pieces; and signed.js, the script of the practice's page of signed documents, on 2026-12-25, when it was made.",
   "files": {
     "dictation.js": {
       "measured": {
-        "raw": 231724,
-        "whitenoise_gzip": 68932,
-        "node_gzip9": 69102
+        "raw": 328409,
+        "whitenoise_gzip": 98848,
+        "node_gzip9": 99148
       },
       "gate": {
-        "raw": 254897,
-        "whitenoise_gzip": 75826,
-        "node_gzip9": 76013
+        "raw": 361250,
+        "whitenoise_gzip": 108733,
+        "node_gzip9": 109063
       }
     },
     "dictation-worklet.js": {
       "measured": {
-        "raw": 14081,
-        "whitenoise_gzip": 4385,
-        "node_gzip9": 4389
+        "raw": 14216,
+        "whitenoise_gzip": 4459,
+        "node_gzip9": 4460
       },
       "gate": {
-        "raw": 15490,
-        "whitenoise_gzip": 4824,
-        "node_gzip9": 4828
+        "raw": 15638,
+        "whitenoise_gzip": 4905,
+        "node_gzip9": 4906
       }
     },
     "dictation.css": {
       "measured": {
-        "raw": 16238,
-        "whitenoise_gzip": 4992,
-        "node_gzip9": 4994
+        "raw": 20597,
+        "whitenoise_gzip": 6223,
+        "node_gzip9": 6225
       },
       "gate": {
-        "raw": 17862,
-        "whitenoise_gzip": 5492,
-        "node_gzip9": 5494
+        "raw": 22657,
+        "whitenoise_gzip": 6846,
+        "node_gzip9": 6848
       }
     },
     "signed.js": {

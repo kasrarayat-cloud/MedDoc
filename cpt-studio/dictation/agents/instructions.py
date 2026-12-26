@@ -3,7 +3,7 @@
 The instructions carry the whole of the clinical judgment: no code decides what a note may say. Everything sent is the
 library's outline and the doctor's confirmed words; the typed header (the patient's name, the dates) is never sent.
 For an addendum there is one paragraph more in each instruction, and the signed documents it is read beside, without
-their headers.
+their headers. A visit recorded whole has instructions of its own (dictation.agents.visit_words).
 """
 from __future__ import annotations
 
@@ -95,7 +95,7 @@ FIX = f'''You correct a medical document that was written from a doctor's dictat
 - A second reader's findings: read each against the dictation yourself. Where it is right, correct the document. Where it is wrong, leave the line as it is.
 - What the doctor asks for: do it, whatever the outline says. What they tell you in the request goes in as told, with "DOCTOR" in the line's "from".
 - What the doctor has decided stands, also where the dictation says otherwise: what they deleted stays out, what they kept or typed stays as it is, unless their request changes it.
-- Change nothing else. Every other line stays word for word, in its place, with its "from".
+- Change nothing else. Every other line stays word for word, in its place, with its "from". What is named as not said stays in "not_said", unless it now stands in the document.
 - Return the whole document, not only what changed.
 
 {_NOTE_RULES}
@@ -216,6 +216,11 @@ def _listed(title, sentences) -> str:
     return '\n'.join((f'\n\n{title}', *(f'- {one}' for one in sentences))) if sentences else ''
 
 
+def _not_said(named) -> str:
+    """What a note names as not said, for the agents that read the note; its corrector answers the list anew."""
+    return f"\n\nNAMED AS NOT SAID: {'; '.join(named) or 'nothing'}"
+
+
 def _decided(sentences) -> str:
     return _listed('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)', sentences)
 
@@ -244,13 +249,12 @@ def check_text(kind, texts, note, not_said, decided, waiting, signed=(), heard=F
     """``waiting``: the doubts the doctor has not answered yet, in words."""
     named = f'Document: {kind.name}' + (f'\n{HEARD_CHECK}' if heard else '')
     return (f'{named}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
-            f'THE DOCUMENT\n{printed(note)}\n\n'
-            f"NAMED AS NOT SAID: {'; '.join(not_said) or 'nothing'}{_decided(decided)}"
+            f'THE DOCUMENT\n{printed(note)}' + _not_said(not_said) + _decided(decided)
             + _listed("ALREADY WAITING FOR THE DOCTOR'S ANSWER", waiting))
 
 
-def fix_text(kind, texts, note, found, asked, decided, signed=(), heard=False) -> str:
+def fix_text(kind, texts, note, not_said, found, asked, decided, signed=(), heard=False) -> str:
     return (f'{outline(kind, heard)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
-            f'THE DOCUMENT AS IT STANDS\n{printed(note)}'
-            + _decided(decided) + (f"\n\nTHE SECOND READER'S FINDINGS\n{findings(found)}" if found else '')
+            f'THE DOCUMENT AS IT STANDS\n{printed(note)}' + _not_said(not_said) + _decided(decided)
+            + (f"\n\nTHE SECOND READER'S FINDINGS\n{findings(found)}" if found else '')
             + (f'\n\nTHE DOCTOR ASKS\n{asked}' if asked else ''))

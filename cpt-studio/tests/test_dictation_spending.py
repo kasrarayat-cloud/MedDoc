@@ -1,6 +1,6 @@
 """What Dictation costs, on the operator's Spending page: the speech and the agents apart, each practice since the start,
-and one dictation's cost, from the sends' own recorded costs (dictation.jobs.sent_record), kept when a dictation is
-deleted. Synthetic data only."""
+and one dictation's cost and, apart from it, one visit's recorded whole, from the sends' own recorded costs
+(dictation.jobs.sent_record), kept when a dictation is deleted. Synthetic data only."""
 from __future__ import annotations
 
 import re
@@ -25,8 +25,8 @@ def cents(number) -> int:
 
 
 class DictationSpendingTests(ConsoleCase):
-    def dictation(self, workspace=None):
-        return ds.dictation(ds.reviewer(workspace or ds.practice())[1], typed={**ds.TYPED, 'patient': 'Synthetic Spoken'})
+    def dictation(self, workspace=None, make=ds.dictation):
+        return make(ds.reviewer(workspace or ds.practice())[1], typed={**ds.TYPED, 'patient': 'Synthetic Spoken'})
 
     def sent(self, dictation, purpose, cost=None, *, days=0, **fields):
         """One send of ``dictation``, ``cost`` cents (None: not known, at most 50 cents), made ``days`` ago."""
@@ -130,7 +130,7 @@ class DictationSpendingTests(ConsoleCase):
         for range_, _days in console.RANGES:
             figures = console.spending(range_=range_)['dictation']
             lines = self.ops.get(f'/ops/spending/export.csv?range={range_}').content.decode().split('\r\n')
-            shown[range_] = (self.rows(range_), figures['each'], figures['left_out'],
+            shown[range_] = (self.rows(range_), figures['each'], figures['left_out'], figures['visits'],
                              [line for line in lines if line.startswith('Dictation.')])
         return shown
 
@@ -169,6 +169,56 @@ class DictationSpendingTests(ConsoleCase):
         self.assertFalse(Run.objects.exists())
         self.assertEqual(self.everything(), before)
 
+    def test_a_visit_has_a_figure_of_its_own_before_and_after_it_is_deleted(self):
+        practice = ds.practice('Synthetic practice')
+        dictations = [self.dictation(practice) for _ in range(2)]
+        visits = [self.dictation(practice, ds.visit) for _ in range(4)]
+        for made, speech, agents in zip((*dictations, *visits), (1, 1, 7, 7, 7, 7), (5, 7, 90, 60, 70, 40)):
+            self.sent(made, Run.TRANSCRIBE, speech)
+            self.sent(made, Run.WRITE_NOTE, agents)
+        self.sent(visits[3], Run.CHECK_NOTE)  # its outcome is not known
+        before = self.everything()
+        figures = console.spending()['dictation']
+        self.assertEqual((figures['each'], figures['left_out']),
+                         ({'count': 2, 'low': '0.06', 'high': '0.08', 'median': '0.07'}, 0))
+        self.assertEqual(figures['visits'], {'left_out': 1, 'each': {'count': 3, 'low': '0.67', 'high': '0.97',
+                                                                    'median': '0.77'}})
+        self.assertIn(('30 days: both', '', 6, 13, '3.02', 1, '0.50'), self.rows())
+        self.assertIn('One dictation, over the same days: $0.06 at the lowest, $0.07 in the middle, $0.08 at the '
+                      'highest.</p>\n  <p class="muted">One visit recorded whole, over the same days: $0.67 at the '
+                      'lowest, $0.77 in the middle, $0.97 at the highest; 1 with a send of unknown cost left out.</p>',
+                      text(self.ops.get('/ops/spending')))
+        for made, how in ((visits[0], 'discarded'), (visits[1], 'expired'), (visits[3], 'discarded'),
+                          (dictations[0], 'discarded')):
+            self.deleted(made, how)
+            told = models.AuditEvent.objects.get(event=f'dictation.{how}', data__dictation=str(made.pk)).data
+            self.assertEqual(told.get('recorded_as'), 'visit' if made in visits else None)
+            self.assertEqual(self.everything(), before)
+
+    def test_a_deleted_visit_whose_runs_stay_for_a_hold_is_a_visit_all_the_while(self):
+        gone = self.dictation(make=ds.visit)
+        self.sent(gone, Run.TRANSCRIBE, 7)
+        refused = self.sent(gone, Run.WRITE_NOTE, state=Run.FAILED, http_status=401, usage={})
+        hold = dm.DictationHold.objects.create(account=Run.ANTHROPIC, reason='auth', http_status=401, run=refused)
+        before = self.everything()
+        self.assertEqual(console.spending()['dictation']['visits']['each']['count'], 1)
+        self.deleted(gone, 'discarded')
+        self.assertEqual(self.everything(), before)
+        dm.DictationHoldRelease.objects.create(hold=hold, released_by=ds.OPERATOR, note='synthetic release')
+        self.deleted(dm.Dictation.objects.get(runs=refused), 'expired')
+        self.assertFalse(Run.objects.exists())
+        self.assertEqual(self.everything(), before)
+
+    def test_only_a_visit_is_named_in_the_trail_the_console_shows(self):
+        for event in ('dictation.started', 'dictation.discarded', 'dictation.expired'):
+            self.assertEqual(console.EVENT_DETAIL_KEYS[event], ('recorded_as',))
+        practice = ds.practice('Synthetic practice')
+        for make in (ds.dictation, ds.visit):
+            self.deleted(self.dictation(practice, make), 'discarded')
+        body = text(self.ops.get('/ops/activity'))
+        self.assertEqual((body.count('dictation.discarded'), body.count('recorded_as'), body.count('recorded_as visit')),
+                         (2, 1, 1))
+
     def test_a_dictation_discarded_between_the_two_reads_is_counted_once(self):
         gone = self.dictation(ds.practice('Synthetic practice'))
         self.sent(gone, Run.TRANSCRIBE, 2)
@@ -199,6 +249,7 @@ class DictationSpendingTests(ConsoleCase):
             console.dictation_spending(None, 'Since the start')
         self.assertEqual(len(asked.captured_queries), 2)
         columns = set(re.findall(r'"(dictation_[a-z]+)"\."([a-z_]+)"', asked.captured_queries[0]['sql'].split(' FROM ')[0]))
-        self.assertEqual({column for table, column in columns if table == 'dictation_dictation'}, {'id', 'workspace_id'})
+        self.assertEqual({column for table, column in columns if table == 'dictation_dictation'},
+                         {'id', 'workspace_id', 'recorded_as'})
         for path in ('/ops/spending', '/ops/spending/export.csv'):
             self.assertNotIn('Synthetic Spoken', self.ops.get(path).content.decode())

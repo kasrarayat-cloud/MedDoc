@@ -1,11 +1,11 @@
 {
   "schema": "dictation-api-contract@1",
-  "about": "Dictation Studio's API as lane A ships it (SPEC 3.2-3.3 and 3.10 as revision 5 amends them: no dictation-settings route; POST /api/dictation-print-name added; the two files as literal routes; V1-D-24's four capture headers; V1-D-3's print-zone times). Lane P's page builds against this file; tests/test_dictation_api.py holds every answer of dictation/views.py to it, every route of dictation/urls.py to the routes listed here, and every sentence here to the constant views.py answers. Types use ops/scan_customer.py's shape language (a scalar name, '?' for nullable, {keys}, {items}, {enum}, {ref}). A key the server adds, or a sentence it changes, fails those tests until this file is consciously extended. Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence of the note or the name to print. Text reaches the page only through the recorded reads (GET /api/dictations and GET /api/dictations/<id>).",
+  "about": "Dictation Studio's API as lane A ships it (SPEC 3.2-3.3 and 3.10 as revision 5 amends them: no dictation-settings route; POST /api/dictation-print-name added; the two files as literal routes; V1-D-24's four capture headers; V1-D-3's print-zone times). Lane P's page builds against this file; tests/test_dictation_api.py holds every answer of dictation/views.py to it, every route of dictation/urls.py to the routes listed here, and every sentence here to the constant views.py answers. Types use ops/scan_customer.py's shape language (a scalar name, '?' for nullable, {keys}, {items}, {enum}, {ref}). A key the server adds, or a sentence it changes, fails those tests until this file is consciously extended. Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence of the note or the name to print. Text reaches the page only through the recorded reads (GET /api/dictations, GET /api/dictations/<id> and, of a recorded visit, GET /api/dictations/<id>/words).",
   "client_contract": {
     "header": "X-CPT-Studio-Client",
     "value": "the customer page's build value (studio/client_contract.py VERSION); dictation.js holds its own copy (VERSION_COPIES, lane P)",
     "outdated": {"status": 409, "answer": {"error": "CPT Studio was updated. Reload this page to continue.", "error_code": "client_outdated"}},
-    "outside_the_contract": ["GET /api/dictations/<id>/files/pdf", "GET /api/dictations/<id>/files/docx"]
+    "outside_the_contract": ["GET /api/dictations/<id>/files/pdf", "GET /api/dictations/<id>/files/docx", "POST /api/dictations/<id>/segments", "POST /api/dictations/<id>/finish"]
   },
   "gate": "Every route below and the page sit behind dictation.access.dictation_view (lane F): a request that is not signed in with an active membership for which dictation.access.on_for holds (an owner or reviewer who is a person, in an open practice switched on) gets exactly what an unknown URL gets, Django's own HTML 404, before the sign-in check, the client contract, the CSRF check or the method is read. Inside it, studio.api.api_view answers 401 JSON {error}, 409 client_outdated and JSON 404 {error: 'Not found.'}. Every POST needs the CSRF token (X-CSRFToken).",
   "who_may_read": "Every route that names a dictation answers only the doctor who started it (Dictation.author, in his active practice; DS-D-36). Another doctor's dictation, another practice's and a missing one all answer the same JSON 404 {error: 'Not found.'}; when the dictation exists, a refused AccessRecord is written first (kind dictation.detail for an act, the route's own kind for a read), naming the dictation in filters.",
@@ -23,11 +23,12 @@
     "state": {"enum": ["recording", "transcribing", "transcribed", "writing", "review", "signed", "failed", "choosing"]},
     "insurance": {"enum": ["medicare", "medicaid", "commercial", "unknown"]},
     "template": {"keys": {"id": "string", "version": "integer", "name": "string"}},
-    "times": {"keys": {"started": "string", "signed": "string?", "deletion": "string"}},
+    "recorded_as": {"enum": ["dictation", "visit"]},
+    "times": {"keys": {"started": "string", "signed": "string?", "deletion": "string"}, "optional": {"last_sound": "string", "last_sound_ago": "integer"}},
     "typed": {"keys": {"patient": "string", "date_of_birth": "string", "date_of_service": "string", "place_of_service": "string", "insurance": {"ref": "insurance"}, "referring_clinician": "string"}},
     "print_name": {"keys": {"set": "boolean", "name": "string?", "printable": "boolean"}},
     "passkey": {"keys": {"id": "string", "label": "string", "added": "string", "used": "string"}},
-    "list_row": {"keys": {"id": "string", "state": {"ref": "state"}, "failure_kind": "string", "template": {"ref": "template"}, "adds_to": {"nullable": true, "keys": {"id": "string", "name": "string", "signed": "string"}}, "addenda": {"items": {"ref": "addendum"}}, "times": {"ref": "times"}}},
+    "list_row": {"keys": {"id": "string", "state": {"ref": "state"}, "failure_kind": "string", "recorded_as": {"ref": "recorded_as"}, "template": {"ref": "template"}, "adds_to": {"nullable": true, "keys": {"id": "string", "name": "string", "signed": "string"}}, "addenda": {"items": {"ref": "addendum"}}, "times": {"ref": "times"}}, "optional": {"visit": {"keys": {"patient": "string", "ms": "integer"}}}},
     "addendum": {"keys": {"id": "string", "signed": "string"}},
     "document": {"nullable": true, "keys": {"id": "string", "title": "string", "reference": "string", "signed": "string", "fields": {"items": {"ref": "header_field"}}, "addenda": {"items": {"ref": "addendum"}}}, "optional": {"begun": {"items": {"keys": {"id": "string", "begun": "string"}}}}},
     "segment_row": {"keys": {"index": "integer", "size": "integer"}},
@@ -36,6 +37,9 @@
     "transcript_word": {"keys": {"text": "string", "segment": "string", "start_ms": "integer?", "end_ms": "integer?"}},
     "machine_transcript": {"nullable": true, "keys": {"text": "string", "words": "any", "segments": "any", "sha256": "string"}},
     "doctor_transcript": {"nullable": true, "keys": {"text": "string", "words": {"items": {"ref": "transcript_word"}}, "segments": {"items": {"ref": "transcript_segment"}}, "sha256": "string"}},
+    "talk_line": {"keys": {"label": "string", "text": "string", "voice": "integer?", "start_ms": "integer?", "end_ms": "integer?"}},
+    "break": {"keys": {"after": "integer", "why": {"enum": ["paused", "lost", "unread"]}, "seconds": "integer", "at_ms": "integer"}},
+    "visit_page": {"keys": {"open": "boolean", "seconds": "integer", "pieces": "integer", "agreed": "string", "agreed_text": "string", "say_first": "string", "if_asked": "string", "if_asked_held": "string", "say_on": "string", "tips": {"items": "string"}}},
     "job": {"nullable": true, "keys": {"kind": {"enum": ["transcribe", "pick_type", "write_note", "check_note", "fix_note"]}, "state": "string"}},
     "run": {"nullable": true, "keys": {"state": "string", "outcome": "string"}},
     "processing": {"keys": {"job": {"ref": "job"}, "speech_run": {"ref": "run"}, "note_run": {"ref": "run"}, "waits": "boolean", "responding": "boolean?"}},
@@ -43,13 +47,13 @@
     "files": {"keys": {"pdf": "boolean", "docx": "boolean"}},
     "note_type": {"keys": {"id": "string", "name": "string", "kind": {"enum": ["visit", "procedure", "report", "letter", "schedule"]}, "coded": "boolean", "auto": "boolean", "sure": "boolean"}},
     "header_field": {"keys": {"name": "string", "label": "string", "value": "string", "shown": "string"}},
-    "note_field": {"keys": {"name": "string", "label": "string", "value": "string", "required": "boolean", "shown": "string", "problem": "string", "heard": "string", "heard_shown": "string"}},
+    "note_field": {"keys": {"name": "string", "label": "string", "value": "string", "required": "boolean", "shown": "string", "problem": "string", "heard": "string", "heard_shown": "string"}, "optional": {"heard_day": "boolean"}},
     "note_line": {"keys": {"id": "string", "text": "string", "from": {"items": "string"}, "by": {"enum": ["agent", "doctor"]}, "para": "boolean"}},
     "note_row": {"keys": {"id": "string", "cells": {"items": "string"}, "from": {"items": "string"}, "by": {"enum": ["agent", "doctor"]}}},
     "note_section": {"keys": {"id": "string", "title": "string", "heading": "string", "as": {"enum": ["text", "list", "table"]}, "columns": {"items": "string"}, "rows": {"items": {"ref": "note_row"}}, "lines": {"items": {"ref": "note_line"}}}},
     "note": {"keys": {"title": "string", "sections": {"items": {"ref": "note_section"}}}},
     "finding": {"keys": {"id": "string", "kind": {"enum": ["changed", "added", "missing", "misplaced", "unclear"]}, "line": "string", "section": "string", "after": "string", "said": {"items": "string"}, "note": "string", "do": {"enum": ["", "replace", "remove", "add", "move"]}, "fix": "any", "answered": {"enum": ["", "used", "kept", "edited"]}, "earlier": "boolean"}},
-    "review": {"keys": {"schema": {"enum": ["dictation-review@1"]}, "dictation": "string", "signed": "boolean", "draft": "integer", "revision": "integer", "type": {"ref": "note_type"}, "print_name": "string", "clinician": "string", "adds_to": {"nullable": true, "keys": {"label": "string", "text": "string"}}, "fields": {"items": {"ref": "note_field"}}, "note": {"ref": "note"}, "by_hand": "boolean", "not_said": {"items": "string"}, "changed": {"nullable": true, "keys": {"asked": "string", "title": "boolean", "lines": {"items": "string"}, "gone": {"items": "string"}, "moved": "boolean"}}, "asked": "string", "check": {"keys": {"state": {"enum": ["", "done", "failed"]}, "compared": "boolean", "findings": {"items": {"ref": "finding"}}}}, "open": {"map": "any"}, "can_sign": "boolean", "passkey": {"enum": ["", "use", "set_up"]}, "letterhead": {"ref": "letterhead"}, "shown_sha256": "string"}},
+    "review": {"keys": {"schema": {"enum": ["dictation-review@1"]}, "dictation": "string", "signed": "boolean", "draft": "integer", "revision": "integer", "type": {"ref": "note_type"}, "print_name": "string", "clinician": "string", "adds_to": {"nullable": true, "keys": {"label": "string", "text": "string"}}, "fields": {"items": {"ref": "note_field"}}, "note": {"ref": "note"}, "by_hand": "boolean", "not_said": {"items": "string"}, "changed": {"nullable": true, "keys": {"asked": "string", "title": "boolean", "lines": {"items": "string"}, "gone": {"items": "string"}, "moved": "boolean"}}, "asked": "string", "check": {"keys": {"state": {"enum": ["", "done", "failed"]}, "compared": "boolean", "findings": {"items": {"ref": "finding"}}}}, "open": {"map": "any"}, "can_sign": "boolean", "passkey": {"enum": ["", "use", "set_up"]}, "letterhead": {"ref": "letterhead"}, "shown_sha256": "string"}, "optional": {"voices": {"map": "string"}}},
     "review_signed": {"keys": {"schema": {"enum": ["dictation-review@1"]}, "dictation": "string", "signed": "boolean", "signature": "string", "type": {"keys": {"id": "string", "name": "string", "kind": {"enum": ["visit", "procedure", "report", "letter", "schedule"]}, "coded": "boolean"}}}},
     "note_file": {"keys": {"id": "string", "fmt": {"enum": ["pdf", "docx"]}, "sha256": "string", "size": "integer"}}
   },
@@ -63,22 +67,26 @@
       "signed, recording deleted": "'The recording was deleted on <day month year>', the print-zone date of audio_deleted_at",
       "the practice under a legal hold": "'Kept for now: your practice must keep all its records', in place of the first two: nothing is deleted while the hold stands"
     },
+    "last_sound": "in a visit's detail alone, while it is recording and once a piece of it is stored: printzone.stamp of the moment the last sound the server has was recorded (dictation.visit.last_sound: a piece may come long after its sound), so a page that did not record it can say until when there is sound",
+    "last_sound_ago": "in a visit's detail alone, while it is recording: how many whole seconds ago by the server's clock its last sound was recorded, or, while no piece is stored, it was started; what a page that goes on with a visit it did not record names as lost before its first piece (X-Dictation-Gap)",
     "example": "a note signed at 21:30 America/Los_Angeles on 14 Jan 2027 (05:30 UTC on 15 Jan) reads 'Signed 14 Jan 2027, 9:30 PM PST' and 'The recording is deleted on 13 Feb 2027'; the stored value's own UTC date would give 14 Feb"
   },
   "capture_headers": {
-    "X-Dictation-Segment": {"route": "segments", "required": true, "pattern": "^(?:[1-9]|[1-5][0-9]|60)$", "meaning": "the segment's index, 1 to 60, digits only (no sign, no leading zero)"},
+    "X-Dictation-Segment": {"route": "segments", "required": true, "pattern": "^[1-9][0-9]{0,2}$", "meaning": "the segment's index, from 1, digits only (no sign, no leading zero); one above limits.recording_pieces is refused, recording_full"},
     "X-Dictation-Key": {"route": "segments", "required": true, "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "meaning": "a UUID per segment, the same on every resend of that segment"},
-    "X-Dictation-Presses": {"route": "segments", "required": false, "pattern": "^(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?$", "meaning": "V1-D-24: for every take whose press is in this segment, its press as a sample offset into this segment's PCM (0-based; each below the segment's sample count); absent or empty for none. DICT-R-7 (laneINT2/WALK-REPAIR.md): a take is listed with the segment that holds its press, so its pre-roll may begin in the segment before (press less pre-roll below 0 here), as dictation.worker.take_starts_ms reads it"},
+    "X-Dictation-Presses": {"route": "segments", "required": false, "pattern": "^(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?$", "meaning": "V1-D-24: for every take whose press is in this segment, its press as a sample offset into this segment's PCM (0-based; each below the segment's sample count); absent or empty for none. DICT-R-7 (laneINT2/WALK-REPAIR.md): a take is listed with the segment that holds its press, so its pre-roll may begin in the segment before (press less pre-roll below 0 here), as dictation.worker.take_starts_ms reads it. A visit's segment holds at most one: 0, a take's beginning at its first sample, with pre-roll 0; a take runs from Start or Resume to the next pause or loss"},
     "X-Dictation-Prerolls": {"route": "segments", "required": false, "pattern": "^(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?$", "meaning": "V1-D-24: the pre-roll each of those takes applied, in samples (at most DICTATION_PREROLL_MS x 16); exactly as many as X-Dictation-Presses"},
     "X-Dictation-Releases": {"route": "segments", "required": false, "pattern": "^(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?$", "meaning": "V1-D-24: for every take released in this segment, its last release as a sample offset into this segment's PCM (at most the segment's sample count). DICT-R-7: a release is listed with the segment that holds it, though the take's post-roll may run on into the next segment"},
+    "X-Dictation-Gap": {"route": "segments", "required": false, "pattern": "^(?:(?:paused|lost):[0-9]{1,5})?$", "meaning": "of a visit alone (a dictation's is not read): on the first segment of every take, the whole seconds in which nothing was recorded before it, and why: paused by the doctor, or lost (no sound could be recorded; also after a reload, when the page does not know); of the first take only what was lost since the start"},
     "X-Dictation-Start": {"route": "segments", "required": true, "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "meaning": "PAGE-1 (laneINT2/REVIEW-REPAIR-1.md): the start key of the dictation the take was recorded for - the start's client_key, or the detail's client_key for a reopened dictation - on every segment and on Finish, so a take recorded on one Dictate screen is never stored in another dictation: absent or not a UUID 400 start_key_required, another dictation's 409 start_key_other, nothing stored"},
     "X-Dictation-Capture": {"route": "finish", "required": true, "pattern": "^[0-9]{1,6},[0-9]{1,6}$", "meaning": "V1-D-24's two counts: the takes whose sample count differs by more than 1% from their own clock plus their rolls as applied, then the takes with 0.1% or more of their samples at full scale"},
-    "stored": "each segment's three offset headers verbatim on its AudioSegment (presses, prerolls, releases); the two capture counts on the Dictation (capture_drift_takes, capture_clipped_takes); never audio"
+    "stored": "each segment's three offset headers verbatim on its AudioSegment (presses, prerolls, releases), and a visit's gap; the two capture counts on the Dictation (capture_drift_takes, capture_clipped_takes); never audio"
   },
   "limits": {
     "segment_bytes": 480000,
-    "recording_bytes": "DICTATION_MAX_SECONDS x 32,000 (28,800,000 at the shipped 900 s): a segment that would pass it is refused whole, never cut",
-    "segment_rate": "studio.api._limited, scope dictation.segments, per account, settings.DICTATION_SEGMENT_LIMIT_PER_MEMBER ((120, 600) shipped); over it 429 rate_limited and one SecurityEvent dictation.rate_limited at the window's first refusal",
+    "recording_bytes": "DICTATION_MAX_SECONDS x 32,000 (28,800,000 at the shipped 900 s), a visit's VISIT_MAX_SECONDS x 32,000 (115,200,000 at the shipped 3,600 s): a segment that would pass it is refused whole, never cut",
+    "recording_pieces": "60 segments, a visit's 480 (dictation.visit.max_pieces)",
+    "segment_rate": "studio.api._limited, scope dictation.segments, per account, settings.DICTATION_SEGMENT_LIMIT_PER_MEMBER ((300, 600) shipped); over it 429 rate_limited and one SecurityEvent dictation.rate_limited at the window's first refusal",
     "audio_part_bytes": 4194304,
     "list_rows": 100,
     "transcript_chars": 65536,
@@ -86,7 +94,7 @@
     "typed_field_chars": 200,
     "edge": "nginx: the segment route alone takes 512k (location ~ ^/api/dictations/[0-9a-f-]+/segments$); every other route keeps 64k; the audio and both file routes are in the download class $cpt_bytes_key (deploy/nginx/cpt-quillmd-https.conf)"
   },
-  "page": {"method": "GET", "path": "/dictation/", "view": "dictation.page.page", "owner": "P", "wrapped": "dictation_view(require_GET(view)); no api_view: a page navigation"},
+  "page": {"method": "GET", "path": "/dictation/", "view": "dictation.page.page", "owner": "P", "wrapped": "dictation_view(require_GET(view)); no api_view: a page navigation", "visit": "the shell carries, as data-visit-json, dictation.visit.page_data (types.visit_page): whether a visit may be recorded, its limits, and the sentences its start screen shows, drawn as they are sent"},
   "routes": [
     {
       "name": "start", "method": "POST", "path": "/api/dictations", "view": "dictation.views.dictations", "owner": "A", "contract": true,
@@ -97,51 +105,58 @@
         "typed": "object: the six keys of types.typed, each a string (empty allowed; dates '' or YYYY-MM-DD; insurance one of types.insurance or '' for unknown; at most 200 characters; no NUL or lone surrogate); no other key",
         "synthetic_attestation": "true (the ticked box); anything else is refused",
         "mic_settings": "optional object of getUserMedia's applied settings: echoCancellation, noiseSuppression, autoGainControl (booleans), sampleRate, channelCount, sampleSize (whole numbers), latency (a number); no other key",
-        "auto": "optional: true for an Automatic start, which sends no template_id and no template_version (its body is request_auto); any other value is a start by hand; a repeat of an Automatic start is the same key, author, mode and typed fields, whatever type it holds since"
+        "auto": "optional: true for an Automatic start, which sends no template_id and no template_version (its body is request_auto); any other value is a start by hand; a repeat of an Automatic start is the same key, author, mode and typed fields, whatever type it holds since",
+        "recorded_as": "optional: visit records the whole visit, doctor and patient together; absent or dictation the doctor's own dictation; anything else is refused (recorded_as_unreadable). It never changes after the start",
+        "everyone_agreed": "optional: a visit's start must name the wording its doctor confirmed, that everyone in the room was asked and said yes (types.visit_page's agreed), else agreement_required; a dictation's is not read"
       }},
       "request_auto": {"content_type": "application/json", "keys": {
         "client_key": "string (as request's: a UUID made by the page per start; a repeat answers the stored dictation, 200)",
         "auto": "true: an Automatic start - it names no template_id and no template_version (a body naming either is refused, auto_and_template); the hearing agent reads the kind of document from the confirmed words, or the doctor chooses it (choose_type)",
         "typed": "object: as request's (the six keys of types.typed)",
         "synthetic_attestation": "true (the ticked box), as request's",
-        "mic_settings": "optional object: as request's"
+        "mic_settings": "optional object: as request's",
+        "recorded_as": "optional: visit records the whole visit, doctor and patient together; absent or dictation the doctor's own dictation; anything else is refused (recorded_as_unreadable). It never changes after the start",
+        "everyone_agreed": "optional: a visit's start must name the wording its doctor confirmed, that everyone in the room was asked and said yes (types.visit_page's agreed), else agreement_required; a dictation's is not read"
       }},
       "request_addendum": {"content_type": "application/json", "keys": {
         "client_key": "string (as request's: a UUID made by the page per start; a repeat for the same document answers the stored dictation, 200)",
-        "adds_to": "string: the id of the signed document the addendum adds to, the doctor's own and no addendum itself (else addendum_to_signed; another's or a missing one is the 404 of every route that names a dictation). Its kind and typed fields are not asked: a body that also names typed, auto, template_id or template_version is refused (addendum_alone)",
+        "adds_to": "string: the id of the signed document the addendum adds to, the doctor's own and no addendum itself (else addendum_to_signed; another's or a missing one is the 404 of every route that names a dictation). Its kind and typed fields are not asked: a body that also names typed, auto, template_id, template_version, recorded_as or everyone_agreed is refused (addendum_alone)",
         "synthetic_attestation": "true (the ticked box), as request's",
         "mic_settings": "optional object: as request's"
       }},
       "answer": {"status": [201, 200], "keys": {"id": "string", "state": {"ref": "state"}}},
       "refusals": [
-        [400, "attestation_required"], [400, "template_required"], [400, "auto_and_template"], [400, "template_unavailable"], [400, "client_key_required"],
+        [400, "attestation_required"], [400, "recorded_as_unreadable"], [400, "agreement_required"], [400, "template_required"], [400, "auto_and_template"], [400, "template_unavailable"], [400, "client_key_required"],
         [409, "client_key_used"], [400, "typed_unreadable"], [400, "date_of_birth_form"], [400, "date_of_service_form"],
         [400, "insurance_choice"], [400, "typed_too_long"], [400, "typed_unstorable"], [400, "mic_unreadable"],
-        [400, "addendum_alone"], [409, "addendum_to_signed"],
+        [400, "addendum_alone"], [409, "addendum_to_signed"], [409, "visit_not_open"],
         [409, "name_unset"], [409, "name_not_printable"], [409, "practice_name_not_printable"], [503, "zone_unavailable"]
       ],
-      "writes": "Dictation (state recording; choose_mode doctor, or for an Auto start choose_mode auto and template '', 0, '') and AuditEvent dictation.started {dictation, template, version} (an Auto start's also auto: true, its template '' and version 0; an addendum's also adds_to, its template addendum, version 1 and its typed fields those the first document was signed with); a refusal writes nothing"
+      "writes": "Dictation (state recording; choose_mode doctor, or for an Auto start choose_mode auto and template '', 0, '') and AuditEvent dictation.started {dictation, template, version} (an Auto start's also auto: true, its template '' and version 0; an addendum's also adds_to, its template addendum, version 1 and its typed fields those the first document was signed with; a visit's also recorded_as and agreed, the wording confirmed, both kept on the Dictation with the time); a refusal writes nothing"
     },
     {
       "name": "list", "method": "GET", "path": "/api/dictations", "view": "dictation.views.dictations", "owner": "A", "contract": true, "read": "dictation.list",
       "answer": {"status": [200], "keys": {"dictations": {"items": {"ref": "list_row"}}, "more": "boolean", "held": "boolean", "print_name": {"ref": "print_name"}}},
+      "visit": "a visit's row names its patient as typed by now, at the start or in its note ('' for none), and how many milliseconds of it are recorded",
       "order": "unsigned first, newest first; then signed, newest signed first; at most 100 rows (more is true when a signed row was left out)",
       "records": "one AccessRecord dictation.list before the answer, naming the dictations shown (filters.dictations, in order) and their count - at most one a minute per sign-in for the same dictations in the same order, on the same UTC day"
     },
     {
       "name": "detail", "method": "GET", "path": "/api/dictations/<id>", "view": "dictation.views.detail", "owner": "A", "contract": true, "read": "dictation.detail",
       "answer": {"status": [200], "keys": {
-        "id": "string", "state": {"ref": "state"}, "failure_kind": "string", "client_key": "string", "template": {"ref": "template"},
+        "id": "string", "state": {"ref": "state"}, "failure_kind": "string", "recorded_as": {"ref": "recorded_as"}, "agreed": "string?",
+        "client_key": "string", "template": {"ref": "template"},
         "choose_mode": {"enum": ["doctor", "auto"]},
         "typed_as_started": {"ref": "typed"}, "times": {"ref": "times"}, "held": "boolean", "segments": {"items": {"ref": "segment_row"}},
         "audio": {"ref": "audio"},
-        "transcript": {"keys": {"machine": {"ref": "machine_transcript"}, "doctor": {"ref": "doctor_transcript"}, "machine_sha256": "string?"}},
+        "transcript": {"keys": {"machine": {"ref": "machine_transcript"}, "doctor": {"ref": "doctor_transcript"}, "machine_sha256": "string?"}, "optional": {"breaks": {"items": {"ref": "break"}}}},
         "document": {"ref": "document"}, "review": "any", "processing": {"ref": "processing"}, "files": {"ref": "files"}, "coded_document": "string?",
         "coding_waits": "boolean", "print_name": {"ref": "print_name"}
       }},
-      "review": "dictation.compose.review_payload(dictation), null while there is no draft; the shape language has no union, so the key reads 'any' above: types.review_signed when signed is true, else types.review. `note` is the document as it stands, every line with the labels of the sentences said it comes from (transcript.doctor.segments' labels; DOCTOR for the change the doctor asked for in words); by 'doctor' is a line they typed or whose correction they used; a section's `heading` is its title as it prints. A finding names a `line` (a line or row, a section's id for its heading, 'title', or '' for what is not in the document) and what its correction does (`do`): replace (`fix`: the text, or all the row's cells), remove, add (`fix` in `section` after `after`, '' its end, the section's own id its beginning), move (`line` there, `fix` its words there or '' as they are), '' for none; `earlier`: made before the last change at its place, which no check has read since. `answered`: used or kept by the doctor, or edited: they opened that finding to make the edit, or took its line out; any other edit there leaves it open, `earlier`, without its correction. `open` names what keeps it from being signed, {} when nothing does: fields, problems (what the files cannot print: code character or too_wide, part title, heading, columns or line, section, line, what), findings, check, name, empty, passkey (one must be set up first). `passkey` is what Sign asks of the doctor: use (one of theirs, sign_options), set_up (one first, passkey_options) or '' (none). `letterhead` is what prints at the top of page 1 of both files and in no signed text: the practice's name and the lines under it. `shown_sha256` is the sha256 of the text as it will be signed, under the letterhead's lines where there are any (dictation.render.note_text.shown_digest), '' while something is open. In `changed`, what came of the last change asked for in words, `lines` are those that did not stand there, in this order, under their heading, and `moved` is true when every line stands as it did and they are laid out otherwise (numbered, or in other paragraphs). In state review a failure_kind says why the latest step (processing.job.kind) gave no answer, until the doctor's next act: write_note, the document was asked for anew and could not be made, and the one shown is the one there was; check_note, it was not checked; fix_note, it was not changed",
+      "review": "dictation.compose.review_payload(dictation), null while there is no draft; the shape language has no union, so the key reads 'any' above: types.review_signed when signed is true, else types.review. `note` is the document as it stands, every line with the labels of the sentences said it comes from (transcript.doctor.segments' labels; DOCTOR for the change the doctor asked for in words); by 'doctor' is a line they typed or whose correction they used; a section's `heading` is its title as it prints. A finding names a `line` (a line or row, a section's id for its heading, 'title', or '' for what is not in the document) and what its correction does (`do`): replace (`fix`: the text, or all the row's cells), remove, add (`fix` in `section` after `after`, '' its end, the section's own id its beginning), move (`line` there, `fix` its words there or '' as they are), '' for none, as of one that is answered (of a visit one that was used keeps its `fix`); `earlier`: made before the last change at its place, which no check has read since. `answered`: used or kept by the doctor, or edited: they opened that finding to make the edit, or took its line out; any other edit there leaves it open, `earlier`, without its correction. `open` names what keeps it from being signed, {} when nothing does: fields, problems (what the files cannot print: code character or too_wide, part title, heading, columns or line, section, line, what), findings, check, name, empty, passkey (one must be set up first). `passkey` is what Sign asks of the doctor: use (one of theirs, sign_options), set_up (one first, passkey_options) or '' (none). `letterhead` is what prints at the top of page 1 of both files and in no signed text: the practice's name and the lines under it. `shown_sha256` is the sha256 of the text as it will be signed, under the letterhead's lines where there are any (dictation.render.note_text.shown_digest), '' while something is open. In `changed`, what came of the last change asked for in words, `lines` are those that did not stand there, in this order, under their heading, and `moved` is true when every line stands as it did and they are laid out otherwise (numbered, or in other paragraphs). In state review a failure_kind says why the latest step (processing.job.kind) gave no answer, until the doctor's next act: write_note, the document was asked for anew and could not be made, and the one shown is the one there was; check_note, it was not checked; fix_note, it was not changed",
       "transcript": "machine_sha256: the machine transcript's sha256 (transcript.machine.sha256, null while there is none) under the key the confirmation sends it back by, so the page's source never names the bare word the hygiene scan of the page bundle refuses (DICT-R-10; DS-32). machine: as lane W stored it (TranscriptVersion kind machine: text, words, segments in W's shape, sha256); doctor: as POST transcript stored it (segments@1: a new segment after each '.', '?' or '!' followed by a space and at each line break, labels S1..Sn, each with the time range of the machine words a word-level alignment maps into it or null; words are each segment's text split on white space, in label order, with their aligned times or null)",
       "document": "the signed document this page is about: the one an addendum adds to, or the dictation itself once it is signed; null for any other. Its title as printed, its reference, when it was signed, its typed header as signed (shown: as it prints), and its signed addenda, oldest first. On the page of a signed one, `begun` names the addenda to it its doctor has begun and not signed, oldest first, each with the day it was begun: the key is there only when there are any (`optional`: a key a value may also carry). An addendum is started for document.id (request_addendum), on a page of the document and on one of its addenda alike; in the review of an addendum, adds_to is the line that names it, printed last in the header, and neither the title nor a typed field can be changed",
+      "visit": "Of a visit: agreed is when its doctor confirmed that everyone in the room had said yes, as times print (null for a dictation). transcript is {machine: null, doctor: null, machine_sha256, breaks}: nobody confirms the words of a visit, they travel by the route words alone, and machine_sha256 tells the page whether there are any and whether it holds them already. audio is null until it is finished and once the sound is deleted, else {parts: the number of its segments, bytes: their sizes together, ms}. review.voices names who each voice is as the agents told them apart, V1, V2 and so on, each a word or two, '' where it was not told; in review.fields a heard_day that is true says that heard is the day of the recording: of a visit it is offered wherever no day is typed, whatever was said of the day",
       "typed_as_started": "the Dictate screen's six typed fields as the start stored them; once a draft exists, the review part's identity and header lines (with every [Edit] applied) are what prints",
       "held": "whether the practice must keep all its records now (a legal hold): times.deletion names no date then, and the page offers no Discard",
       "segments": "the stored segments' indexes and sizes, so a reloaded page resumes the recording",
@@ -152,20 +167,28 @@
       "records": "one AccessRecord dictation.detail before the answer, naming the dictation in filters - at most one a minute per sign-in and dictation, polled (X-CPT-Poll: 1) or not: a read within READ_AUDIT_DETAIL_DEDUPE_SECONDS of this sign-in's last served row for it, on the same UTC day, writes none"
     },
     {
-      "name": "segments", "method": "POST", "path": "/api/dictations/<id>/segments", "view": "dictation.views.segments", "owner": "A", "contract": true,
-      "request": {"content_type": "application/octet-stream", "body": "raw 16 kHz mono signed 16-bit little-endian PCM, at most 480,000 bytes, an even count, with a declared length", "headers": ["X-Dictation-Segment", "X-Dictation-Key", "X-Dictation-Start", "X-Dictation-Presses", "X-Dictation-Prerolls", "X-Dictation-Releases"]},
+      "name": "words", "method": "GET", "path": "/api/dictations/<id>/words", "view": "dictation.views.words", "owner": "A", "contract": true, "read": "dictation.detail",
+      "answer": {"status": [200], "keys": {"id": "string", "machine_sha256": "string", "lines": {"items": {"ref": "talk_line"}}, "breaks": {"items": {"ref": "break"}}}},
+      "refusals": [[409, "talk_not_ready"], [503, "not_recorded"]],
+      "talk": "what was said on a visit, as the machine wrote it down and told the voices apart: lines S1 to Sn, voice their number or null where none is known, times places in the recorded sound (the segments one after another, no gap counted). breaks: where the recording stopped, each after so many lines, for how many seconds and why (paused by the doctor, lost, unread: a part of the sound that could not be written down); two may stand at one place; a lost one of 0 seconds after the last line says that the recording broke off there, and nobody knows how much is missing. A dictation, whose words its doctor confirms, answers the 404 of a missing one",
+      "records": "one AccessRecord dictation.detail for every read, before the answer (filters: dictation, words: true)"
+    },
+    {
+      "name": "segments", "method": "POST", "path": "/api/dictations/<id>/segments", "view": "dictation.views.segments", "owner": "A", "contract": false,
+      "request": {"content_type": "application/octet-stream", "body": "raw 16 kHz mono signed 16-bit little-endian PCM, at most 480,000 bytes, an even count, with a declared length", "headers": ["X-Dictation-Segment", "X-Dictation-Key", "X-Dictation-Start", "X-Dictation-Presses", "X-Dictation-Prerolls", "X-Dictation-Releases"], "visit_headers": ["X-Dictation-Gap"]},
       "answer": {"status": [201, 200], "keys": {"id": "integer", "index": "integer", "size": "integer", "sha256": "string"}},
       "repeat": "the same index, key and bytes answer the stored row (200); the same index with other bytes or another key, or the same key on another index, is refused (409)",
+      "outside": "this route and finish are not held to the client contract: a page loaded before CPT Studio was updated still brings home what it has recorded",
       "refusals": [
         [400, "segment_raw_only"], [400, "segment_index_required"], [400, "segment_key_required"], [400, "start_key_required"],
         [409, "start_key_other"], [400, "segment_empty"],
         [400, "segment_not_whole"], [413, "segment_too_large"], [400, "segment_timing_unreadable"], [409, "dictation_finished"],
-        [409, "recording_full"], [409, "segment_conflict"], [503, "segment_not_stored"], [429, "rate_limited"]
+        [409, "visit_not_open"], [409, "recording_full"], [409, "segment_conflict"], [503, "segment_not_stored"], [429, "rate_limited"]
       ],
-      "writes": "the bytes through dictation.audio_store.store_segment, then an AudioSegment row (index, key, size, sha256, request id, stored name, presses, prerolls, releases); Dictation.last_change_at; no audit row per segment (DS-D-48); a refusal stores nothing"
+      "writes": "the bytes through dictation.audio_store.store_segment, then an AudioSegment row (index, key, size, sha256, request id, stored name, presses, prerolls, releases, gap); Dictation.last_change_at; no audit row per segment (DS-D-48); a refusal stores nothing"
     },
     {
-      "name": "finish", "method": "POST", "path": "/api/dictations/<id>/finish", "view": "dictation.views.finish", "owner": "A", "contract": true,
+      "name": "finish", "method": "POST", "path": "/api/dictations/<id>/finish", "view": "dictation.views.finish", "owner": "A", "contract": false,
       "request": {"content_type": "application/json", "keys": {"segment_count": "integer: the segments the page sent", "byte_total": "integer: their bytes"}, "headers": ["X-Dictation-Capture", "X-Dictation-Start"]},
       "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "segment_count": "integer", "byte_total": "integer", "segments_sha256": "string", "job": "integer?"}},
       "segments_sha256": "sha256 of the stored segments' sha256 values (lowercase hex) in index order, joined by one line feed, as ASCII",
@@ -175,7 +198,7 @@
     },
     {
       "name": "audio", "method": "GET", "path": "/api/dictations/<id>/audio?part=<n>", "view": "dictation.views.audio", "owner": "A", "contract": true, "read": "dictation.audio",
-      "answer": {"status": [200], "content_type": "application/octet-stream", "body": "bytes n x 4 MiB to (n + 1) x 4 MiB of the stored WAV, opened by its format (part 0 starts with RIFF and holds the 44-byte header); the page fetches parts 0 to audio.parts - 1 in order and joins them"},
+      "answer": {"status": [200], "content_type": "application/octet-stream", "body": "bytes n x 4 MiB to (n + 1) x 4 MiB of the stored WAV, opened by its format (part 0 starts with RIFF and holds the 44-byte header); the page fetches parts 0 to audio.parts - 1 in order and joins them. A visit has no WAV: its part n is segment n + 1 as it was sent, raw samples (see segments) with no header, size / 32 milliseconds long"},
       "refusals": [[400, "audio_part_required"], [409, "audio_not_ready"], [409, "audio_deleted"], [409, "audio_unreadable"], [503, "not_recorded"]],
       "records": "one AccessRecord dictation.audio per part, before any byte (filters: dictation, part)"
     },
@@ -183,6 +206,7 @@
       "name": "transcript", "method": "POST", "path": "/api/dictations/<id>/transcript", "view": "dictation.views.transcript", "owner": "A", "contract": true,
       "request": {"content_type": "application/json", "keys": {"text": "string: the confirmed words as the doctor left them", "machine_sha256": "string: transcript.machine_sha256 of the detail the page showed (equal to transcript.machine.sha256; DICT-R-10, laneINT2/WALK-REPAIR.md)", "plays": "optional whole number: words and segments played"}},
       "answer": {"status": [201, 200], "keys": {"id": "string", "state": {"ref": "state"}, "transcript": "integer", "sha256": "string", "words": "integer", "words_changed": "integer", "job": "integer?"}},
+      "visit": "a visit's words are nobody's to confirm: words_not_ready",
       "stored": "canonical_text(text) (CRLF and CR to LF, NFC; text the database cannot store is refused, never changed) as TranscriptVersion kind doctor, segmented by segments@1 (see detail), sha256 of its canonical JSON {kind, segments, text, words} (sort_keys, no spaces, UTF-8)",
       "repeat": "the same words confirmed again answer the stored version (200, job null)",
       "refusals": [[400, "transcript_unreadable"], [400, "words_required"], [400, "words_unstorable"], [400, "words_too_long"], [400, "words_line_break"], [400, "plays_unreadable"], [409, "words_not_ready"], [409, "words_changed"], [409, "words_already_confirmed"]],
@@ -193,7 +217,7 @@
       "request": {"content_type": "application/json or none", "keys": {}},
       "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "job": "integer"}},
       "refusals": [[400, "transcribe_again_not_now"], [409, "transcribe_again_not_now"], [409, "transcribe_again_operator"], [409, "transcribe_again_held"]],
-      "writes": "FAIL-5 (laneINT2/REVIEW-REPAIR-1.md; SPEC 3.4: busy is offered to the doctor as Try again, a new run): for a failed dictation with no transcript whose failure_kind is busy, failed, unknown, reconcile, hold, unavailable or storage, under its lock, with no job queued or running and no run reserved or sending: one DictationJob transcribe (queued), Dictation state transcribing, failure_kind '' and last_change_at, AuditEvent dictation.transcribe_again {dictation, job}; refused, writing nothing, while an unknown run waits for an operator or a speech hold stands. Lane W's stage reuses a paid answer of the same request, never resent (FAIL-6)"
+      "writes": "FAIL-5 (laneINT2/REVIEW-REPAIR-1.md; SPEC 3.4: busy is offered to the doctor as Try again, a new run): for a failed dictation with no transcript whose failure_kind is busy, failed, unknown, reconcile, hold, unavailable or storage, under its lock, with no job queued or running and no run reserved or sending: one DictationJob transcribe (queued), Dictation state transcribing, failure_kind '' and last_change_at, AuditEvent dictation.transcribe_again {dictation, job}; refused, writing nothing, while an unknown run waits for an operator or a speech hold stands. Lane W's stage reuses a paid answer of the same request, never resent (FAIL-6). A visit is tried again also from too_long, unreadable and document, and an earlier send of it whose outcome is unknown never holds its doctor's own act back: only the parts without an answer are sent"
     },
     {
       "name": "choose_type", "method": "POST", "path": "/api/dictations/<id>/choose-type", "view": "dictation.views.choose_type", "owner": "A", "contract": true,
@@ -224,7 +248,7 @@
       "name": "by_hand", "method": "POST", "path": "/api/dictations/<id>/by-hand", "view": "dictation.views_note.by_hand", "owner": "N", "contract": true,
       "request": {"content_type": "application/json", "keys": {"template": "string: the id of the type the doctor writes it as: the one it has, or another of the library", "draft": "integer or null: review.draft of the detail the page drew, null where it has no review", "revision": "integer or null: review.revision, null with a null draft"}},
       "answer": {"status": [200], "keys": {"dictation": "string", "state": {"ref": "state"}, "draft": "integer"}},
-      "refused": "400 with the shape sentence for any other body; 409 {error, details: {refusal}}, writing nothing: state, transcript, draft, changed, template, writing; never for a limit reached or a send whose outcome is not known, for it sends nothing",
+      "refused": "400 with the shape sentence for any other body; 409 {error, details: {refusal}}, writing nothing: not_for_a_visit (before anything else is read: the talk of a visit is not the doctor's own text), state, transcript, draft, changed, template, writing; never for a limit reached or a send whose outcome is not known, for it sends nothing",
       "writes": "the type stored, one NoteDraft of the doctor's confirmed words (every one of them, a line for each sentence; review.by_hand true, not checked), the draft in force replaced, a doubt still open about what was said carried along, Dictation state review (from review, failed or choosing), AuditEvent dictation.by_hand {dictation, draft, template, version, same_template, replaced}"
     },
     {
@@ -238,14 +262,14 @@
       "name": "sign_options", "method": "POST", "path": "/api/dictations/<id>/sign-options", "view": "dictation.views_note.sign_options", "owner": "N", "contract": true,
       "request": {"content_type": "application/json", "keys": {"draft": "integer: review.draft of the detail the page drew", "revision": "integer: review.revision of it", "shown_sha256": "string: review.shown_sha256 of it, 64 lower-case hex; no other key"}},
       "answer": {"status": [200], "keys": {"options": {"map": "any", "nullable": true}}},
-      "refused": "as sign refuses the same drawing (state, attestation, draft, name_to_print, open, changed, identity: what only printing it tells is sign's), and passkey_gone when the doctor has no passkey; 429 over the doctor's own limit (settings.DICTATION_PASSKEY_LIMIT_PER_MEMBER)",
+      "refused": "as sign refuses the same drawing (state, attestation, agreement, draft, name_to_print, open, changed, identity: what only printing it tells is sign's), and passkey_gone when the doctor has no passkey; 429 over the doctor's own limit (settings.DICTATION_PASSKEY_LIMIT_PER_MEMBER)",
       "writes": "one challenge, bound to this dictation's drawing, which one Sign of that drawing uses up; it stands for settings.SECOND_FACTOR_PENDING_SECONDS, one asked for before it too. options: what navigator.credentials.get takes as publicKey, its bytes base64url; userVerification required. options null, and nothing written, for the drawing that is signed already: sign then answers its signature, with passkey null"
     },
     {
       "name": "sign", "method": "POST", "path": "/api/dictations/<id>/sign", "view": "dictation.views_note.sign", "owner": "N", "contract": true,
       "request": {"content_type": "application/json", "keys": {"draft": "integer: review.draft of the detail the page drew", "revision": "integer: review.revision of it", "shown_sha256": "string: review.shown_sha256 of it, 64 lower-case hex", "passkey": "object or null: what the browser's passkey answered sign_options' challenge with (navigator.credentials.get, its bytes base64url), null when review.passkey is '' or its options were null; no other key"}},
       "answer": {"status": [200], "keys": {"dictation": "string", "signature": "string", "state": {"ref": "state"}, "text_sha256": "string", "files": {"items": {"ref": "note_file"}}}},
-      "refused": "400 with the shape sentence for any other body; 409 {error, details: {refusal}}, writing nothing: state, attestation, draft, name_to_print, open (with the parts still open), changed (the note, or the letterhead over it, is not the one drawn; on a signed note, not the drawing that was signed), zone, identity (a line reads exactly like the patient or date of birth line, which the coding text may not hold), adds_to (the signed document an addendum adds to is not there), too_long (over 30 pages, or over the longest text a paste may hold), passkey (it asks for one and none was sent), passkey_expired, passkey_not_verified, passkey_gone (removed since the page was drawn); 429 as every counted route; 503 not_signed when printing or the hand-off fails",
+      "refused": "400 with the shape sentence for any other body; 409 {error, details: {refusal}}, writing nothing: state, attestation, agreement (a visit without its doctor's confirmation that everyone had said yes), draft, name_to_print, open (with the parts still open), changed (the note, or the letterhead over it, is not the one drawn; on a signed note, not the drawing that was signed), zone, identity (a line reads exactly like the patient or date of birth line, which the coding text may not hold), adds_to (the signed document an addendum adds to is not there), too_long (over 30 pages, or over the longest text a paste may hold), passkey (it asks for one and none was sent), passkey_expired, passkey_not_verified, passkey_gone (removed since the page was drawn); 429 as every counted route; 503 not_signed when printing or the hand-off fails",
       "writes": "the challenge used up, whatever comes of it, unless the answer was made in another page's frame and refused for that; then in one transaction: NoteSignature (text: the coding text, the shown text less its identity lines, then the signature line; text_sha256; shown_sha256; the passkey it was approved with; the letterhead's PracticeDetails it printed, if any), both files through dictation.audio_store with their NoteFile rows, CPT Studio's encounter, revision 1 (a paste of the signed text) and coding round, and the one DictationLink (none of these for a letter or a schedule, never coded); Dictation signed; AuditEvent dictation.signed and dictation.handed_off (dictation.coding_waits instead while its practice's uploads are paused; neither when it is not coded); a second Sign of the drawing that was signed answers the first signature"
     },
     {
@@ -265,7 +289,7 @@
       "request": {"content_type": "application/json or none", "keys": {}},
       "answer": {"status": [200], "keys": {"id": "string", "discarded": "boolean"}},
       "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"], [409, "discard_while_picking"], [409, "discard_on_hold"]],
-      "writes": "under the dictation's lock: refused, writing nothing, while the practice is under a legal hold (discard_on_hold), else while a run of it is reserved or sending (a transcription: discard_while_sending; the hearing agent's: discard_while_picking; any other agent's: discard_while_writing); else dictation.sweeps.discard(dictation, user) and one AuditEvent dictation.discarded {dictation, sends: what each cost}. A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (dictation.sweeps.keep_holds)"
+      "writes": "under the dictation's lock: refused, writing nothing, while the practice is under a legal hold (discard_on_hold), else while a run of it is reserved or sending (a transcription: discard_while_sending; the hearing agent's: discard_while_picking; any other agent's: discard_while_writing); else dictation.sweeps.discard(dictation, user) and one AuditEvent dictation.discarded {dictation, sends: what each cost, and of a visit recorded_as}. A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (dictation.sweeps.keep_holds)"
     },
     {
       "name": "print_name", "method": "POST", "path": "/api/dictation-print-name", "view": "dictation.views.print_name", "owner": "A", "contract": true,
@@ -310,6 +334,10 @@
   ],
   "sentences": {
     "attestation_required": "Confirm that the dictation is synthetic and contains no real patient information.",
+    "recorded_as_unreadable": "How this is recorded could not be read. Reload the page and start again.",
+    "agreement_required": "Confirm that everyone in the room knows about the recording and said yes.",
+    "visit_not_open": "Recording a visit is not open yet. Dictate the note instead.",
+    "talk_not_ready": "The conversation has not been written down yet.",
     "template_required": "Choose the kind of document before you dictate.",
     "template_unavailable": "That kind of document is not available. Choose another.",
     "auto_and_template": "Choose Automatic or one kind of document, not both. Reload the page and start again.",
@@ -330,19 +358,19 @@
     "name_not_printable": "Your name to print cannot be printed on a document. Change it before you dictate.",
     "practice_name_not_printable": "This practice's name cannot be printed, so a dictation cannot start. Ask CPT Studio to correct it.",
     "segment_raw_only": "Send each piece of the recording as raw audio.",
-    "segment_index_required": "Each piece of the recording must carry its number, 1 to 60.",
+    "segment_index_required": "Each piece of the recording must carry its number.",
     "segment_key_required": "Each piece of the recording must carry its key.",
     "segment_empty": "A piece of the recording cannot be empty.",
     "segment_not_whole": "A piece of the recording must hold whole 16-bit samples.",
     "segment_too_large": "A piece of the recording can be at most 480,000 bytes.",
     "segment_timing_unreadable": "The recording's timing could not be read. Reload the page.",
     "dictation_finished": "This dictation is finished. Nothing more can be added to it.",
-    "recording_full": "The recording has reached its length limit. Finish this dictation and start a new one for the rest.",
+    "recording_full": "The recording has reached its length limit. Finish it.",
     "segment_not_stored": "This piece of the recording could not be stored. Try again.",
     "segment_conflict": "Another piece of the recording was already stored under this number or key. Reload the page.",
     "finish_counts_required": "Send the number of pieces and the bytes recorded.",
     "capture_unreadable": "The recording's capture counts could not be read. Reload the page.",
-    "nothing_recorded": "Nothing was recorded. Hold to talk, then press Finish.",
+    "nothing_recorded": "Nothing was recorded.",
     "recording_incomplete": "Not every piece of the recording has been stored yet. Reload the page and press Finish again.",
     "already_finished": "This dictation is already finished.",
     "audio_part_required": "Name the part of the recording to fetch.",
@@ -363,7 +391,7 @@
     "signed_not_discarded": "A signed document cannot be discarded.",
     "discard_while_sending": "Transcribing. You can discard it when this ends.",
     "discard_while_writing": "Writing the document. You can discard it when this ends.",
-    "discard_while_picking": "The kind of document is being heard from what you said. You can discard it when this ends.",
+    "discard_while_picking": "The kind of document is being worked out. You can discard it when this ends.",
     "discard_on_hold": "Your practice must keep all its records for now, so nothing can be discarded.",
     "start_key_required": "The recording must name the dictation it was made for. Reload the page.",
     "start_key_other": "This recording was made for another dictation, so it was not stored. Reload the page.",
@@ -384,16 +412,16 @@
   },
   "read_kinds": {
     "dictation.list": "GET /api/dictations",
-    "dictation.detail": "GET /api/dictations/<id> (and the refused row of an act on a dictation that is not the caller's)",
+    "dictation.detail": "GET /api/dictations/<id>, and GET /api/dictations/<id>/words (and the refused row of an act on a dictation that is not the caller's)",
     "dictation.audio": "GET /api/dictations/<id>/audio?part=<n>, one row per part",
     "dictation.file": "GET /api/dictations/<id>/files/pdf and .../docx"
   },
   "audit_events": {
-    "dictation.started": {"writer": "A", "data": ["dictation", "template", "version", "auto", "adds_to"]},
+    "dictation.started": {"writer": "A", "data": ["dictation", "template", "version", "auto", "adds_to", "recorded_as", "agreed"]},
     "dictation.finished": {"writer": "A", "data": ["dictation", "count", "bytes", "segments_sha256"]},
     "dictation.transcript_confirmed": {"writer": "A", "data": ["dictation", "transcript", "words", "words_changed", "plays", "segments"]},
     "dictation.type_chosen": {"writer": "A", "data": ["dictation", "job", "template", "version"]},
-    "dictation.discarded": {"writer": "A", "data": ["dictation", "sends"]},
+    "dictation.discarded": {"writer": "A", "data": ["dictation", "sends", "recorded_as"]},
     "dictation.transcribe_again": {"writer": "A", "data": ["dictation", "job"]},
     "dictation.print_name_set": {"writer": "A", "data": ["print_name"]},
     "dictation.speech_sending": {"writer": "W"}, "dictation.speech_finished": {"writer": "W"},

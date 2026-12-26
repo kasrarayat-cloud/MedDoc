@@ -97,6 +97,7 @@ class InstallCountsTests(DictationRows):
         self.assertEqual(install.counts_problem(answer), '')
         report = ' | '.join(install.counts_report(answer))
         for words in ('1 dictation send(s) whose outcome is still unknown', '0 dictation send(s) reserved and 1 sending',
+                      "until dictation_reconcile settles it (a recorded visit's blocks nothing)",
                       '1 dictation hold(s) standing', '1 vendor cop(ies) of a dictation that we cannot name'):
             with self.subTest(words=words):
                 self.assertIn(words, report)

@@ -57,7 +57,7 @@
 <section class="card" aria-labelledby="dictation-title">
   <h2 id="dictation-title">Dictation</h2>
 {% if dictation.rows %}
-  <p class="muted">What turning the recordings into words, and the AI agents that write and check the documents, have cost, from each finished send's recorded usage. A dictation that was discarded or deleted still counts. One that is destroyed, with its document or its whole practice, does not, and neither does its coding. None of it is in the figures above or in the tables below.</p>
+  <p class="muted">What turning the recordings into words, and the AI agents that write and check the documents, have cost, from each finished send's recorded usage. In this table a visit recorded whole counts as a dictation. A dictation that was discarded or deleted still counts. One that is destroyed, with its document or its whole practice, does not, and neither does its coding. None of it is in the figures above or in the tables below.</p>
   <div class="scroll"><table>
     <thead><tr><th>What</th><th class="num">Dictations</th><th class="num">Sends</th><th class="num">Cost (USD, estimated)</th><th class="num">Not priced</th></tr></thead>
     <tbody>
@@ -68,6 +68,7 @@
     </tbody>
   </table></div>
   {% if dictation.each.count %}<p class="muted">One dictation, over the same days: ${{ dictation.each.low }} at the lowest, ${{ dictation.each.median }} in the middle, ${{ dictation.each.high }} at the highest{% if dictation.left_out %}; {{ dictation.left_out }} with a send of unknown cost left out{% endif %}.</p>{% endif %}
+  {% if dictation.visits.each.count %}<p class="muted">One visit recorded whole, over the same days: ${{ dictation.visits.each.low }} at the lowest, ${{ dictation.visits.each.median }} in the middle, ${{ dictation.visits.each.high }} at the highest{% if dictation.visits.left_out %}; {{ dictation.visits.left_out }} with a send of unknown cost left out{% endif %}.</p>{% endif %}
 {% else %}
   <p class="muted">Nothing has been sent for a dictation yet.</p>
 {% endif %}
