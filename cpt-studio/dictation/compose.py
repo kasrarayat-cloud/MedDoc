@@ -179,6 +179,15 @@ def signed_fields(dictation, signature) -> dict:
     return fields
 
 
+def patient_names(dictations) -> dict:
+    """The patient's name of each of ``dictations`` as it is typed by now, '' for none: at its start, or in its note since,
+    whose newest draft holds every such act (keep)."""
+    names = {one.pk: str((one.typed or {}).get('patient', '')) for one in dictations}
+    acts = dm.NoteEdit.objects.filter(draft__dictation__in=names, op__op='field', op__field='patient').order_by('id')
+    names.update((pk, op.get('value', '')) for pk, op in acts.values_list('draft__dictation', 'op'))
+    return names
+
+
 def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decided=()):
     """``made`` (agents.note.read_note's, with what else is stored beside the note) kept as the live draft of ``dictation``,
     which the caller holds locked: the older draft is replaced, and the edits of its typed header go along (an addendum's

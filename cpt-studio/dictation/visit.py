@@ -21,6 +21,7 @@ from django.conf import settings
 
 from . import owed
 from .models import Dictation, TranscriptVersion
+from .speech.audio import BYTES_PER_SECOND
 
 PAUSED, LOST, UNREAD = 'paused', 'lost', 'unread'  # why the recording stopped: the first two also in AudioSegment.gap
 DICTATION_PIECES, VISIT_PIECES = 60, 480  # the most pieces a recording is sent in
@@ -76,6 +77,12 @@ def max_pieces(dictation) -> int:
 def ceiling_usd(dictation) -> str:
     """The most its speech and note sends may cost, in US dollars as the setting is written."""
     return settings.VISIT_CEILING_USD if is_visit(dictation) else settings.DICTATION_CEILING_USD
+
+
+def sound_ms(dictation):
+    """How long a visit's sound is, in milliseconds; None before its Finish. Reckoned from the bytes that Finish counts, which
+    an earlier release stores too, though it knows no visit and says nowhere how long one is."""
+    return None if dictation.byte_total is None else dictation.byte_total * 1000 // BYTES_PER_SECOND
 
 
 # --- what was said ----------------------------------------------------------------------------------------------------------

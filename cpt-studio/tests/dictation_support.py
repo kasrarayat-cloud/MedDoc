@@ -207,8 +207,8 @@ def visit(membership, *, state=dm.Dictation.RECORDING, kind=VISIT_KIND, now=None
     if state not in (dm.Dictation.RECORDING, dm.Dictation.TRANSCRIBING, dm.Dictation.FAILED):
         talk(made, said, breaks)
     if state != dm.Dictation.RECORDING:
-        made.segment_count, made.byte_total, made.finished_at, made.audio_ms = 1, 32000, now, 1000
-        made.save(update_fields=['segment_count', 'byte_total', 'finished_at', 'audio_ms'])
+        made.segment_count, made.byte_total, made.finished_at = 1, 32000, now
+        made.save(update_fields=['segment_count', 'byte_total', 'finished_at'])
     if signed:
         signed_chain(made, membership, now=signed_at or now)
     return made
