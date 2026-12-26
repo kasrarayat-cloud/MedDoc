@@ -2931,7 +2931,7 @@ class Visit extends Recorder {
 
   // After a loss: at once, when a device comes or goes, and when the page is shown again.
   async again() {
-    if (!this.asking && this.device?.[0]) await this.open(true).catch(() => {});
+    if (this.state === 'lost' && !this.asking && this.device?.[0]) await this.open(true).catch(() => {});
   }
 
   shown() {

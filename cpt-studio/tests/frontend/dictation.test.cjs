@@ -9542,6 +9542,21 @@ test('a microphone the browser holds back is asked for once, taken for what the 
   D.endAll('test');
 });
 
+test('devices that come and go while a visit records leave its microphone alone', async () => {
+  const flow = await visiting();
+  await flow.start();
+  const { live } = media;
+  const settings = live.getSettings();
+  live.getSettings = () => ({ ...settings, groupId: 'told otherwise by now' });
+  await plug('a headset');
+  D.onVisibility();
+  await flow.room(6000);
+  assert.deepEqual([flow.sign(), media.live === live, live.readyState, media.asks.length], ['Recording', true, 'live', 1]);
+  await flow.press('visit-pause');
+  flow.whole();
+  D.endAll('test');
+});
+
 test('an audio thread that stands still: Pause is a pause at once, its take ends at its last sound, and Resume opens one microphone', async () => {
   const flow = await visiting();
   await flow.start();
