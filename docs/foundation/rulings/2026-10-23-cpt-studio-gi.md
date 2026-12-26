@@ -11284,3 +11284,16 @@ written, and stay in force for a dictation. For a visit, and for a visit alone, 
 
 What a page of the release before may still do is changed for both: it can send the pieces of the recording it is making, and finish it
 (`segments` and `finish` stand outside the client contract), because an update in the middle of a recording must not cost it.
+
+### Session record, 2026-12-26 — Dictation Studio: a Discard no longer waits for a send (DA-22)
+
+V1-D-22's "no deletion meets a run in flight" stays as it was written for the two sweeps, which leave such a dictation for a later pass. For
+the doctor's Discard it is amended, of a dictation and of a visit: it takes the same lock and is taken at once.
+
+- A run that is `reserved` goes with its dictation: `sending` is written under that lock, so it is never sent.
+- Where a run is `sending`, all runs of the dictation move, emptied of every word, to a row like the one that keeps a standing hold of a
+  deleted dictation (`Dictation.state` `held`, no author, never shown), and the job that sends moves with them. The outcome is recorded there
+  without the answer. The stage then ends and queues nothing.
+- The `no_id` row, the queue row of the speech company's copy and the trail's `dictation.expired` name the dictation that was discarded, not
+  the row that stood in for it; the first pass of the unsigned sweep after the send's end takes that row away.
+- "Transcribing. You can discard it when this ends." and its two like are no longer answered.

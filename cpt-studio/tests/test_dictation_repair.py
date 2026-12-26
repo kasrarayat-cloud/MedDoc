@@ -102,15 +102,6 @@ class HeldDiscardTests(DictationCase):
         self.assertEqual(self.client.get(f'/api/dictations/{anchor.pk}',
                                          HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).status_code, 404)
 
-    def test_a_note_run_in_flight_is_refused_in_its_own_words(self):
-        dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING)
-        run = ds.speech_run(dictation, state=dm.DictationRun.SENDING)
-        dm.DictationRun.objects.filter(pk=run.pk).update(purpose=dm.DictationRun.WRITE_NOTE, account='anthropic')
-        response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
-        self.assertRefusedWith(response, 409, 'discard_while_writing')
-        self.assertEqual(views.SENTENCES['discard_while_writing'], 'Writing the document. You can discard it when this ends.')
-        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
-
     def test_the_unsigned_sweep_deletes_a_held_dictation_at_its_window(self):
         dictation, run, hold = self.held(purpose=dm.DictationRun.WRITE_NOTE, account='anthropic')
         dm.Dictation.objects.filter(pk=dictation.pk).update(last_change_at=timezone.now() - timedelta(days=31))

@@ -65,6 +65,7 @@ class Dictation(models.Model):
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
     CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it
+    STAND_IN = 'held'  # no dictation: what stands in for a deleted one while its runs are needed (sweeps.keep_runs)
     DOCTOR, AUTO = 'doctor', 'auto'  # choose_mode: who chooses the kind of document
     DICTATED, VISIT = 'dictation', 'visit'  # recorded_as: what was recorded
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

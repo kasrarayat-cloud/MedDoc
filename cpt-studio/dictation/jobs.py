@@ -10,12 +10,13 @@ The agents' steps (dictation.agents.steps) call these too, so one ceiling covers
   vendor account stands (HoldStands), or when the spend so far plus ``worst`` passes the ceiling (ceiling_units;
   CeilingReached); else the DictationRun written `reserved` with its worst case, before any network traffic;
 - mark_sending(run): under the dictation's lock (select_for_update, as studio/jobs.py `_locked`), the dictation and the
-  run read again, then `sending` (V1-D-22: a Discard takes the same lock and is refused while a run is reserved or
-  sending), with the stage's audit row in the same transaction; a reservation that cannot be marked is settled
+  run read again, then `sending` (V1-D-22: a Discard takes the same lock, so nothing more of a discarded dictation is
+  sent), with the stage's audit row in the same transaction; a reservation that cannot be marked is settled
   `not_sent`;
 - settle(run, outcome): the outcome (an Outcome, below) recorded in one transaction, with any hold it sets and the
   `no_id` VendorCopyDeletion row V1-D-22 asks for; when that write fails, the run is settled `unknown` (or `not_sent`)
-  with small fields and, for a speech run, its `no_id` row, in a transaction of its own.
+  with small fields and, for a speech run, its `no_id` row, in a transaction of its own. Of a dictation deleted while
+  the send was out (dictation.sweeps.keep_runs) the answer is not kept.
 
 THE no_id ROW (V1-D-22): this module and dictation.worker are its only writers, at the four places the coder settles a
 send (studio/jobs.py `_finish_run`, `_settle_unrecorded`, `_settle_in_flight`, mark_stale's orphans; copied, never edited
@@ -36,6 +37,7 @@ from typing import Optional
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Case, F, UUIDField, When
 from django.utils import timezone
 
 from studio import audit
@@ -72,6 +74,13 @@ FAILURE_KINDS = (UNREADABLE, CEILING, HOLD, BUSY, DOCUMENT, TOO_LONG, UNKNOWN_KI
 AUTH, QUOTA, PERMISSION, REFUSED = dm.DictationHold.AUTH, dm.DictationHold.QUOTA, dm.DictationHold.PERMISSION, \
     dm.DictationHold.REFUSED
 HOLD_REASONS = (AUTH, QUOTA, PERMISSION, REFUSED)
+# What of a run may hold what was dictated or written (a note request holds the confirmed words; an answer the
+# transcript or the note) or free words, and whose it was: empty once its dictation is deleted.
+SCRUBBED = {'request_body': {}, 'response_bytes': b'', 'error': '', 'usage': {}, 'usage_basis': '', 'job': None,
+            'requested_by': None}
+# The dictation a run was made for: of one on a stand-in, the one that was deleted (dictation.sweeps.keep_runs).
+MADE_FOR = Case(When(dictation__state=dm.Dictation.STAND_IN, then=F('dictation__client_key')),
+                default=F('dictation_id'), output_field=UUIDField())
 
 ACCOUNT_OF = {Run.TRANSCRIBE: Run.ELEVENLABS, Run.PICK_TYPE: Run.ANTHROPIC, Run.WRITE_NOTE: Run.ANTHROPIC,
               Run.CHECK_NOTE: Run.ANTHROPIC, Run.FIX_NOTE: Run.ANTHROPIC}
@@ -434,10 +443,10 @@ def write_no_id(run):
     found = dm.VendorCopyDeletion.objects.filter(run_id=run.pk).first()
     if found is not None:
         return found
-    workspace_id = dm.Dictation.objects.filter(pk=run.dictation_id).values_list('workspace_id', flat=True).first()
+    made_for, workspace_id = Run.objects.values_list(MADE_FOR, 'dictation__workspace_id').get(pk=run.pk)
     return dm.VendorCopyDeletion.objects.create(
         account=Run.ELEVENLABS, transcription_id='', no_id=True, workspace_id=workspace_id,
-        dictation_id=run.dictation_id, run_id=run.pk, origin=dm.VendorCopyDeletion.WORKER)
+        dictation_id=made_for, run_id=run.pk, origin=dm.VendorCopyDeletion.WORKER)
 
 
 def _record_hold(run, outcome):
@@ -458,7 +467,8 @@ def settle(run, outcome):
     """``run`` (sending) settled with ``outcome`` in one transaction (site 1, the coder's `_finish_run`): the outcome,
     the raw answer and its sha256, latency, usage and its priced cost, the vendor's ids, any hold it sets, and the no_id
     row where leaves_unnamed_copy says so. When that write fails, _settle_unrecorded (site 2). A run no longer
-    `sending` (settled meanwhile) is left as it is. Returns the run as now stored."""
+    `sending` (settled meanwhile) is left as it is. One whose dictation was deleted meanwhile is recorded without what
+    SCRUBBED names; the run returned then names another dictation, and its stage ends. Returns the run as now stored."""
     if not isinstance(outcome, Outcome) or outcome.state not in OUTCOME_STATES:
         raise ValueError('settle takes an Outcome whose state is succeeded, failed, unknown or not_sent.')
     try:
@@ -487,6 +497,9 @@ def settle(run, outcome):
             current.hold_reason = (outcome.hold if outcome.hold in HOLD_REASONS else '')[:20]
             current.error = outcome.error or ''
             current.finished_at = timezone.now()
+            if dm.Dictation.objects.filter(pk=current.dictation_id, state=dm.Dictation.STAND_IN).exists():
+                for name, empty in SCRUBBED.items():
+                    setattr(current, name, empty)
             current.save()
             _record_hold(current, outcome)
             if leaves_unnamed_copy(current.purpose, current.state, current.http_status, transcription_id):

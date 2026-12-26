@@ -261,7 +261,8 @@ EVENT_LABELS = {
     'dictation.signed': 'Dictated note signed',
     'dictation.handed_off': 'Dictated note sent for coding',
     'dictation.discarded': 'Dictation discarded',
-    'dictation.expired': 'Unsigned dictation deleted after its window',
+    # ... or, of one deleted before (dictation.sweeps.keep_runs), what was kept until its last send had ended
+    'dictation.expired': "Unsigned dictation deleted after its window, or a deleted one's last send recorded",
     'dictation.audio_deleted': 'Dictation recording deleted after its window',
     'dictation.vendor_copy_deleted': "Transcription service's copy deleted",
     'dictation.print_name_set': 'Name to print set (Dictation Studio)',
@@ -1108,12 +1109,12 @@ def _dictation_sends():
     that reached a vendor: from its own row, and once its dictation was discarded, or deleted unsigned at its window, from
     that act's audit row."""
     runs = (dictation_jobs.Run.objects.filter(sent=True).select_related('dictation__workspace')
-            .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name', 'dictation__recorded_as')
-            .order_by('created_at', 'pk'))
+            .annotate(made_for=dictation_jobs.MADE_FOR).order_by('created_at', 'pk')
+            .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name', 'dictation__recorded_as'))
     read = set()
     for run in runs.iterator(chunk_size=500):
-        read.add(str(run.dictation_id))
-        yield (run.dictation.workspace, str(run.dictation_id), visit.is_visit(run.dictation),
+        read.add(str(run.made_for))
+        yield (run.dictation.workspace, str(run.made_for), visit.is_visit(run.dictation),
                dictation_jobs.sent_record(run))
     gone = (models.AuditEvent.objects.filter(event__in=('dictation.discarded', 'dictation.expired'))
             .select_related('workspace').only('data', 'workspace__name').order_by('created_at', 'pk'))

@@ -1344,7 +1344,9 @@ until `dictation/owed.py` is empty.
   anything new, and the document is charged once. Each addendum taken in then has a `DictationLink` of its own, to the
   revision it first came in with: wherever codes are said to be made with an addendum or without it, that link says so.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
-  dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
+  dictation 30 days after its last change, what a doctor discards at once, whatever step of it is under way: a send that
+  is out goes on without it, its answer is not kept, and nothing more is sent. Only the bare record of its sends stays
+  until the last has ended (`sweeps.keep_runs`). A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
   row names, not by a disposal or by its replay after a restore, not the speech vendor's copy; its doctors read that
   their records are kept, and no Discard is offered. Whatever deletes takes one lock first, shared with every other

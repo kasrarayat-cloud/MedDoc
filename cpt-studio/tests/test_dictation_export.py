@@ -239,7 +239,7 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         dictation = self.in_review(kind=a.LETTER)
         dm.DictationHold.objects.create(account='anthropic', reason='auth', http_status=401, run=dictation.runs.latest('id'))
         self.assertEqual(self.export()[1]['unsigned_dictations'], 1)
-        self.assertTrue(sweeps.discard(dictation, dictation.author)['runs_kept_for_holds'])
+        self.assertTrue(sweeps.discard(dictation, dictation.author)['runs_kept'])
         self.assertEqual(dm.Dictation.objects.get().state, sweeps.HELD_ANCHOR, 'the control: a row stands in for it')
         _, manifest, receipt = self.export(name='after')
         self.assertEqual(manifest['unsigned_dictations'], 0)

@@ -543,6 +543,8 @@ def _send(job, dictation, engine, request, recording, requester, *, now):
                      vendor_duration_ms=elevenlabs._ms(seconds) if seconds is not None else None)
     except Exception:  # noqa: BLE001 - logged; the run's row holds the outcome
         log.exception('the speech_finished record of dictation run %s could not be written', run.pk)
+    if run.dictation_id != dictation.pk:
+        raise jobs.StageCancelled('The dictation was discarded while it was sent; its answer was not kept.')
     return run
 
 
@@ -772,6 +774,9 @@ def mark_stale(*, now=None, startup=False) -> dict:
                             or job.started_at >= now - timedelta(seconds=STALE_JOB_SECONDS)):
             continue
         with transaction.atomic():
+            # the dictation first, as a Discard locks it: neither ever waits for what the other holds
+            if dm.Dictation.objects.select_for_update().filter(pk=job.dictation_id).first() is None:
+                continue  # discarded since the jobs were read: its job went too, or is read on the stand-in next time
             since = job.started_at or now
             runs = Run.objects.filter(Q(job_id=job.pk) | Q(job__isnull=True, dictation_id=job.dictation_id,
                                                          state__in=(Run.RESERVED, Run.SENDING), created_at__gte=since))
