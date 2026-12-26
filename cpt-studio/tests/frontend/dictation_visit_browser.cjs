@@ -20,7 +20,7 @@ const AT = { list: '#listTitle', title: '#visitTitle', patient: '#typed-patient'
   sign: '#visitSign', clock: '#clock', level: '#visitLevel', why: '#visitWhy', lines: '#visitLines', steps: '#statusWords', note: '#noteTitle',
   failed: '#failedTitle', signed: '#signedTitle', quotes: '.said[data-said] li', talk: '#conversation', talkLines: '#conversationLines li',
   gap: '#conversationLines li.break' };
-const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording',
+const SIGN = { opening: 'Not recording yet', recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording',
   elsewhere: 'This visit is open in another tab', over: 'Sign in again' };
 const DO = { visit: 'visit', start: 'visit-start', pause: 'visit-pause', resume: 'visit-resume', finish: 'visit-finish', say: 'show-said',
   play: 'play-line', find: 'in-conversation', back: 'to-note', hearAgain: 'transcribe-again', writeAgain: 'try-again', open: 'conversation',
@@ -328,6 +328,21 @@ const styled = tab => tab.evaluate(([lines, pressed]) => {
 
 const sent = tab => tab.waitForFunction(() => !document.querySelector('#main').textContent.includes('Not sent yet'));
 
+// Nothing of a visit is recorded here or on its way any more.
+const rests = tab => tab.waitForFunction(() => !visitBusy());
+
+// The server's answers to `what` are on the way until the function that comes back is called.
+async function heldBack(tab, what) {
+  let come;
+  const late = new Promise(resolve => { come = resolve; });
+  await tab.route(what, async route => {
+    const answer = await route.fetch();
+    await late;
+    await route.fulfill({ response: answer });
+  });
+  return come;
+}
+
 // Of the sign, the clock and the button of the moment: those of which the window does not show the upper and the lower edge, or over
 // which something lies.
 const unseen = tab => tab.evaluate(all => all.filter(at => {
@@ -594,7 +609,7 @@ const SCENARIOS = {
         if (INPUT.shots) await tab.screenshot({ path: `${INPUT.shots}/small_${width}x${height}_${name}.png` });
       }
       step(`${width}x${height}`, hidden);
-      await tab.waitForFunction(() => !visitBusy());
+      await rests(tab);
     }
   },
 
@@ -845,7 +860,8 @@ const SCENARIOS = {
   },
 
   // The sign-in would end before the visit could, so the doctor signs in anew first: in this tab while nothing of a visit waits
-  // here, at Start and in a pause after the page was loaded again, and stands where they stood; else in another one.
+  // here, at Start and in a pause after the page was loaded again, and stands where they stood; else in another one, and until they are
+  // back from there all of it has been sent, or not.
   async renewed(tab, seen) {
     const ends = () => ask({ ask: 'sign_in', by: 'longest', left: 1800 });
     const refused = async (name, pressed) => {  // and told aloud
@@ -860,8 +876,28 @@ const SCENARIOS = {
       await tab.click('#main a');
       await fillsIn(tab, INPUT.username, to);
     };
+    const waits = async () => {  // the last piece of a take, for its answer
+      const come = await heldBack(tab, '**/segments');
+      await paused(tab);
+      await ends();
+      await tab.evaluate(() => checkSession());  // which the page does by itself, now and then
+      return come;
+    };
     await ends();
     await toStart(tab);
+    await tab.evaluate(() => {  // a loudspeaker that needs three seconds to wake, as one without a wire may
+      window.AudioContext = class extends AudioContext {
+        constructor(...all) {
+          super(...all);
+          super.suspend();
+        }
+
+        async resume() {
+          await new Promise(woken => { setTimeout(woken, 3000); });
+          await super.resume();
+        }
+      };
+    });
     await refused('before-start', () => begins(tab));
     await here(AT.agreed);
     await begins(tab);
@@ -876,24 +912,34 @@ const SCENARIOS = {
     await here(AT.sign);
     await resumed(tab);
     await clockAt(tab, 6);
-    let come;
-    const late = new Promise(resolve => { come = resolve; });
-    await tab.route('**/segments', async route => {  // its answer is on the way for long: until then the piece waits here
-      const answer = await route.fetch();
-      await late;
-      await route.fulfill({ response: answer });
-    });
-    await paused(tab);
-    await ends();
-    await tab.evaluate(() => checkSession());  // which the page does by itself, now and then
+    let come = await waits();
     await refused('while-it-sends', () => press(tab, DO.resume));
-    await signsIn(tab, seen, INPUT.username);
+    let next = await nextTab(tab.context(), seen, () => tab.click('#main a'));
+    come();
+    await rests(tab);
+    await fillsIn(next, INPUT.username);
     await tab.bringToFront();
     await resumed(tab);
-    come();
     await clockAt(tab, 9);
+    come = await waits();
+    await press(tab, DO.resume);
+    next = await nextTab(tab.context(), seen, () => tab.click('#main a'));
+    const tell = await heldBack(tab, '**/session/activity');  // that there is a new sign-in, long enough for the visit
+    await fillsIn(next, INPUT.username);
+    await tab.bringToFront();
+    await press(tab, DO.resume);
+    await signs(tab, SIGN.opening);
+    step('asks', await stands(tab));
     await paused(tab);
-    await sent(tab);
+    tell();
+    await tab.waitForFunction(() => !idle.checking);
+    await tab.waitForTimeout(500);
+    step('taken-back', await stands(tab));
+    await resumed(tab);
+    come();
+    await clockAt(tab, 12);
+    await paused(tab);
+    await rests(tab);
     step('end', await stands(tab));
   },
 
@@ -957,7 +1003,7 @@ const SCENARIOS = {
     };
     await started(tab, INPUT.second);  // all of this one is sent when they sign out: the page leaves by itself
     await paused(tab);
-    await sent(tab);
+    await rests(tab);
     await signsOut();
     await tab.waitForURL('**/login/**');
     await fillsIn(tab, INPUT.other);
