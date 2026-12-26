@@ -7,11 +7,13 @@
 //
 // Push to talk records through an AudioWorklet (dictation-worklet.js: a pre-roll ring, a post-roll, 16 kHz mono 16-bit
 // samples, offsets that are the dictation's); this script cuts the takes into 15-second segments, sends each with its
-// offsets, and sends a failed one again with the same index and key. The microphone is armed only on the Dictate screen
-// and released, every track stopped and the audio context closed, at Finish, Discard, the cap, on leaving the screen, on a
-// hidden tab, at the idle warning and at every end of the wipe list (the sign-out, the idle end, a 401, a forced password
-// change, another tab's sign-out, a 404 of the dictation, pagehide); every audio buffer it held is overwritten with zeros
-// then. Audio and typed text live in page memory only: nothing is written to Web Storage, IndexedDB or the Cache API, but
+// offsets, and sends a failed one again with the same index and key. A dictation's microphone is armed only on the Dictate
+// screen and released, every track stopped and the audio context closed, at Finish, Discard, the cap, on leaving the
+// screen, on a hidden tab, at the idle warning and at every end of the wipe list (the sign-out, the idle end, a 401, a
+// forced password change, another tab's sign-out, a 404 of the dictation, pagehide); every audio buffer it held is
+// overwritten with zeros then. A visit's is armed on the visit's own screen, by Start and Resume, and neither a hidden tab
+// nor an idle hand ends its recording ("A visit: recording it"); its buffers are zeroed at the same ends. Audio and typed
+// text live in page memory only: nothing is written to Web Storage, IndexedDB or the Cache API, but
 // for the session channel's own fallback message, which holds a deadline or a sign-out and the session's tag. The stored
 // recording is played by the Web Audio API (fetched in parts, joined, decoded: no media element, so the site's policy
 // needs no media source). Every time and date shown is the server's text. The page's idle timer speaks exactly the
@@ -174,6 +176,44 @@ const LIMIT_REACHED = {
   check_note: 'This dictation has reached its limit, so it cannot be checked for you.',
   fix_note: 'This dictation has reached its limit, so changes can no longer be made for you. You can change the document yourself.',
 };
+// --- a visit recorded whole: how its recording is watched over, and what is said of it while it is made ---
+const VISIT_PATH = '#visit';
+const VISIT_CHANNEL = 'cpt-dictation-visit';  // the tabs of this browser: two never record a visit at once
+const VISIT_NEWS = 'a visit records here now';  // all that is ever said over it
+const GIVE_UP_MS = 60000;  // a request without an answer for this long counts as no connection
+const HOLE_MS = 1000;  // a break in the sound this long is said and kept; a shorter one the browser bridges by itself
+const QUIET_MS = 5000;  // nothing at all from the microphone for this long while it records: it is gone
+const LOSS_MS = 60000;  // a loss this long, or zeros alone for as long, only the doctor's Resume ends
+const ALARM_MS = 300000;  // a stop nobody chose is told by three tones for this long
+const ALARM_EVERY_MS = 20000;  // ... this often; after that, as a pause the doctor chose from its beginning,
+const REMIND_EVERY_MS = 180000;  // ... by a soft one
+const ANSWER_MS = 120000;  // how long "Still in the visit?" waits for a press or a voice
+const LEVELS = 300;  // the seconds whose loudness is kept: five minutes
+const VOICE_DB = 10;  // the loudest and the quietest of them less than this apart: nobody spoke
+const MOST_WAITING = 240;  // the pieces this page holds unsent at most: an hour of sound, 115 MB
+const LAST_MINUTES = 10;  // the end of the recording's length, and of the sign-in, is said this long before it
+const VISIT_TITLE = 'Record a visit';
+const VISIT_AUTO_TITLE = 'Automatic (heard from what is said)';
+const VISIT_SIGNS = { opening: 'Not recording yet', recording: 'Recording', lost: 'NOT RECORDING', refused: 'NOT RECORDING',
+  paused: 'Paused - not recording', full: 'The recording is full' };
+const NAME_FIRST_TEXT = 'Save your name as it prints on your notes first.';
+const AGREE_FIRST_TEXT = 'Confirm that everyone in the room knows about the recording and said yes.';  // the server's own
+const PAUSE_WHEN_TEXT = 'Leaving the room, or something private? Press Pause. A visitor comes in? Pause and ask them too.';
+const SAY_REST_TEXT = 'What nobody said aloud is not in the note. When the patient has left, press Resume and say what you found and what you plan.';
+const RESUME_WHEN_TEXT = 'Resume only when everyone who can be heard has said yes.';
+const NOT_WANTED_TEXT = 'Somebody does not want it? Press Discard: all of it is deleted.';
+const VISIT_DISCARD_TEXT = 'Discard this visit? Its recording, the conversation and its note are deleted here at once and cannot be brought back.';
+const STILL_TEXT = 'Still in the visit?';
+const NOBODY_TEXT = 'Nobody answered “Still in the visit?”, so the recording was paused.';
+const COMES_BACK_TEXT = 'It goes on by itself if the same microphone is back within a minute.';
+const OTHER_TAB_TEXT = 'A visit is recorded in another tab now, so this one was paused.';
+const HOUR_WAITS_TEXT = 'An hour of the recording waits here unsent, and this page can hold no more. Keep it open: all of it is sent once the server can be reached. Then press Resume.';
+const TRIED_AGAIN_TEXT = 'The server cannot be reached now. It is tried again by itself.';
+const NO_TONES_TEXT = 'This page cannot make a sound here until you press a button on it.';
+const LEAVE_RUNNING_TEXT = 'This visit is still being recorded. Leaving this screen pauses it.';
+const LEAVE_SENDING_TEXT = 'Not all of this visit is sent yet. It goes on being sent only while this page stays open.';
+const LEAVE_LOST_TEXT = 'A part of this visit could not be sent. It is deleted when you leave this screen.';
+const VISIT_LOST_TEXT = 'A part of the visit you left could not be sent, and is lost.';  // said elsewhere
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
   writing: 'Writing the document', review: 'Ready to review', signed: 'Signed', failed: 'Needs your action',
@@ -204,6 +244,8 @@ const env = {
   credentials: () => (globalThis.PublicKeyCredential ? globalThis.navigator?.credentials : undefined),
   clipboard: () => globalThis.navigator?.clipboard,
   listen: (type, handler) => globalThis.addEventListener?.(type, handler),
+  wakeLock: () => globalThis.navigator?.wakeLock,
+  replaceHash: value => globalThis.history.replaceState(null, '', value),
 };
 
 function escapeHtml(value) {
@@ -360,7 +402,7 @@ function sendActivity() {
   idle.lastPing = env.wall();
   idle.pinging = (async () => {
     try {
-      applySessionAnswer(await api(ACTIVITY_URL, { method: 'POST', json: {} }), true);
+      applySessionAnswer(await api(ACTIVITY_URL, { method: 'POST', json: {}, giveUp: true }), true);
     } catch (error) {
       if (error?.status !== 401) idle.lastPing = env.wall() - ACTIVITY_EVERY_MS + RETRY_MS;
     } finally {
@@ -375,7 +417,7 @@ function checkSession() {
   if (idle.checking) return idle.checking;
   idle.checking = (async () => {
     try {
-      applySessionAnswer(await api(ACTIVITY_URL, { method: 'POST', json: {}, poll: true }), false);
+      applySessionAnswer(await api(ACTIVITY_URL, { method: 'POST', json: {}, poll: true, giveUp: true }), false);
     } catch {
       // a 401 has already ended the page; offline, the timer stands
     } finally {
@@ -421,7 +463,8 @@ function warningTitle(ms) {
 function scheduleIdle() {
   env.clearTimeout(idle.timer);
   if (idle.gone) return;
-  const next = idleStep(idle.deadline, idle.warningMs, env.wall());
+  // a visit that records or is still being sent is no empty chair: looked at again once it no longer does
+  const next = visitBusy() ? { step: 'wait', in: RETRY_MS } : idleStep(idle.deadline, idle.warningMs, env.wall());
   if (next.step === 'out') {
     signOutIdle(capFirst() ? 'expired' : 'idle');
     return;
@@ -601,7 +644,7 @@ function dictationOf(path) {
 // gate's and ended every other dictation's pause): an address without one is never sent.
 const DICTATION_PATH = /^\/api\/dictations\/[0-9a-f-]{36}(?:[/?]|$)/;
 
-async function call(path, { method = 'GET', json, body, headers: extra = {}, poll = false } = {}) {
+async function call(path, { method = 'GET', json, body, headers: extra = {}, poll = false, giveUp = false } = {}) {
   if (path.startsWith(`${API}/`) && !DICTATION_PATH.test(path)) throw new ApiError(UNREADABLE_TEXT, -1);
   const headers = { Accept: 'application/json', [CLIENT_HEADER]: CLIENT_VERSION, ...extra };
   if (poll) headers[POLL_HEADER] = '1';
@@ -614,12 +657,17 @@ async function call(path, { method = 'GET', json, body, headers: extra = {}, pol
   let response = null;
   let isJson = false;
   let data = null;
+  const over = giveUp ? new AbortController() : null;  // an answer that never comes counts as no connection
+  const timer = over && env.setTimeout(() => over.abort(), GIVE_UP_MS);
   try {
-    if (!idle.gone) response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store' });
+    if (!idle.gone) response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store',
+      ...(over && { signal: over.signal }) });
     isJson = (response?.headers?.get?.('Content-Type') || '').includes('application/json');
     if (isJson) data = await response.json().catch(() => null);
   } catch {
     // no answer came: said below
+  } finally {
+    env.clearTimeout(timer);
   }
   // signed out, here or in another window, before it was sent or while it was out: the wiped page draws nothing of it
   if (idle.gone) throw new ApiError(SIGNED_OUT_TEXT, 401);
@@ -880,14 +928,15 @@ function segmentHeaders(segment, startKey = '') {
     'X-Dictation-Start': startKey,
     'X-Dictation-Presses': segment.presses.join(','), 'X-Dictation-Prerolls': segment.prerolls.join(','),
     'X-Dictation-Releases': segment.releases.join(','),
+    ...(segment.gap ? { 'X-Dictation-Gap': segment.gap } : {}),  // a visit's alone: what was not recorded before it
   };
 }
 
-function sendSegment(dictationId, segment, startKey = '') {
+function sendSegment(dictationId, segment, startKey = '', giveUp = false) {
   // R3AP-6: stored only on lane A's own JSON answer, never on a 2xx this page cannot read (a proxy's HTML 200): that is a
   // passing trouble, and the piece is sent again (the same key and index)
   return api(`${API}/${dictationId}/segments`, { method: 'POST', body: segment.bytes, headers: segmentHeaders(segment, startKey),
-    answer: true });
+    answer: true, giveUp });
 }
 
 function appliedSettings(track) {
@@ -950,6 +999,8 @@ class Recorder {
     this.silent = false;  // ... longer ago than SILENT_MS
     this.hushed = false;  // ... and the doctor told so
     this.listening = 0;
+    this.capSamples = CAP_SAMPLES;
+    this.microphone = MICROPHONE;
   }
 
   get offset() {
@@ -966,7 +1017,7 @@ class Recorder {
     }
     let stream;
     try {
-      stream = await media.getUserMedia({ audio: MICROPHONE, video: false });
+      stream = await media.getUserMedia({ audio: this.microphone, video: false });
     } catch {
       throw new ApiError(MIC_REFUSED_TEXT);
     }
@@ -992,7 +1043,7 @@ class Recorder {
     }
     const node = new Node(context, 'dictation-recorder', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
-      processorOptions: { prerollSamples: this.prerollSamples, postrollSamples: this.postrollSamples, capSamples: CAP_SAMPLES,
+      processorOptions: { prerollSamples: this.prerollSamples, postrollSamples: this.postrollSamples, capSamples: this.capSamples,
         startOffset: this.segmenter.offset },
     });
     node.port.onmessage = event => this.receive(event.data);
@@ -1461,11 +1512,12 @@ function typeOf(shell, id) {
 }
 
 // The one list of kinds every screen picks from: Automatic first where it is offered, else a first line that chooses
-// nothing until the doctor does. `also` is a kind the library does not hold (a document no kind fits), kept choosable.
+// nothing until the doctor does. `auto` may be Automatic's own words, as a visit's are. `also` is a kind the library
+// does not hold (a document no kind fits), kept choosable.
 function typeSelect(shell, id, { chosen = '', auto = false, also = null } = {}) {
   const option = (value, words) => `<option value="${escapeHtml(value)}"${value === chosen ? ' selected' : ''}>${escapeHtml(words)}</option>`;
   return `<div class="field"><label for="${id}">Kind of document</label><select id="${id}">`
-    + (auto ? option(AUTO, AUTO_TITLE) : option('', PICK_TITLE))
+    + (auto ? option(AUTO, auto === true ? AUTO_TITLE : auto) : option('', PICK_TITLE))
     + (also?.id && !typeOf(shell, also.id) ? option(also.id, text(also.name)) : '')
     + items(shell?.library).map(group => `<optgroup label="${escapeHtml(text(group.name))}">`
       + items(group.types).map(type => option(type.id, text(type.name))).join('') + '</optgroup>').join('')
@@ -1516,7 +1568,8 @@ function listView(data) {
   return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle" tabindex="-1">Your dictations</h1>'
     + `<div>${button('passkeys', 'Your passkeys', { look: 'link' })} `
     + `${button('practice', 'Practice details', { look: 'link' })} `
-    + `${button('new', 'New dictation', { look: 'button primary' })}</div></div>`
+    + button('new', 'New dictation', { look: 'button primary' })
+    + (page.shell?.visit?.open ? ` ${button('visit', VISIT_TITLE)}` : '') + '</div></div>'
     + '<p class="form-error" id="listError" role="alert" hidden></p>'
     + group('To finish', open, 'Nothing to finish.') + group('Signed', signed, 'No signed documents yet.') + '</section>';
 }
@@ -2246,6 +2299,9 @@ const page = {
   // the practice's details as last read, null where a lost answer left it open; what is typed over them and not saved, by box
   practice: {}, details: {},
   copies: 0,  // the presses of Copy text: the last one alone reaches the clipboard
+  // the visit on the screen, its start screen's too; every visit this page has recorded or opened and not let go of, by its
+  // id; when a visit's button was last pressed or changed; the channel to the other tabs
+  visit: null, visits: new Map(), visitPressed: -Infinity, visitTabs: null,
 };
 
 function newForm(detail = null, first = null) {
@@ -2292,7 +2348,7 @@ function showUpdateNotice() {
   page.outdated = true;
   stopPolling();
   const notice = $('#updateNotice');
-  if (notice) notice.hidden = false;
+  if (notice) notice.hidden = visitBusy();  // said once the visit no longer records and its sound is sent (Visit.changed)
 }
 
 function announce(words) {
@@ -2373,12 +2429,13 @@ function endAll(reason, { pauses = true } = {}) {
   if (page.recorder) page.recorder.end(reason);
   page.recorder = null;
   if (pauses) {
-    for (const recorder of page.pauses) recorder.end(reason);
+    for (const recorder of [...page.pauses, ...page.visits.values(), page.visit]) recorder?.end(reason);
     page.pauses.clear();
     page.aside.clear();
     Object.assign(page, { typedName: undefined, practice: {}, details: {} });
   }
   page.form = null;
+  dropVisit();
   closeActs();
   dropPlayer();
   page.dictation = null;
@@ -2473,7 +2530,7 @@ function quietRecorder(reason) {
 function unsentAudio() {
   const recorders = [page.recorder, ...page.pauses].filter(Boolean);
   return recorders.some(recorder => !recorder.wiped && (recorder.queue.length > 0 || recorder.held
-    || recorder.segmenter.open.some(segment => segment.length > 0)));
+    || recorder.segmenter.open.some(segment => segment.length > 0))) || [...page.visits.values()].some(visit => visit.holds);
 }
 
 // A dictation the server no longer has: its own recorders end (nothing more of it can be stored), and its screen, when
@@ -2487,6 +2544,7 @@ function dictationGone(id) {
   }
   if (page.resume instanceof Map) page.resume.delete(id);
   page.aside.delete(id);
+  page.visits.get(id)?.end('dictation-gone');
   if (page.dictationId === id || page.recorder?.dictationId === id) {
     endAll('dictation-gone', { pauses: false });
     page.dictationId = '';
@@ -2513,7 +2571,8 @@ function leaveScreen() {
   // a box asked on the screen being left closes: its Sign or its Discard would act on whatever is drawn next (PA-8)
   closeActs();
   quietRecorder('left-screen');
-  if (page.screen === 'dictate' || page.screen === 'passkeys') clearTyped();
+  leaveVisit();
+  if (['dictate', 'passkeys', 'visit'].includes(page.screen)) clearTyped();
   page.form = null;
   page.screen = '';
 }
@@ -2525,10 +2584,12 @@ function go(hash) {
 }
 
 async function route() {
-  leaveScreen();
   const hash = env.hash();
+  if (visitHolds(hash)) return undefined;
+  leaveScreen();
   const match = /^#(d|add)\/([0-9a-f-]{36})$/.exec(hash);  // a dictation, or an addendum to that signed one
   if (hash === '#new') return showDictate(null);
+  if (hash === VISIT_PATH && page.shell.visit?.open) return showVisitStart();
   if (hash === PRACTICE_PATH) return showPractice();
   if (hash === PASSKEYS_PATH) return showPasskeys();
   if (match && UUID.test(match[2])) {
@@ -2626,7 +2687,7 @@ async function openDictation(id, { poll = false, adding = false } = {}) {
   const keeps = page.dictation?.held === detail.held;
   page.dictation = heldNow(detail);
   keepTyped(detail);
-  if (state === 'recording') return showDictate(detail);
+  if (state === 'recording') return isVisit(detail) ? showVisit(detail) : showDictate(detail);
   quietRecorder('left-screen');  // a screen of this dictation, never with a recorder armed (PAGE-3)
   page.form = null;
   if (state === 'review' && detail.review) return showReview(detail);
@@ -2652,6 +2713,662 @@ async function openDictation(id, { poll = false, adding = false } = {}) {
   page.screen = { signed: 'signed', choosing: 'choose' }[state] || 'failed';
   draw({ signed: signedView, choosing: chooseView }[state]?.(detail) || failedView(detail));
   announce(page.screen === 'failed' ? STATE_LABELS.failed : STATE_LABELS[state]);
+}
+
+// --- A visit: recording it ---------------------------------------------------------------------------------------------
+// The doctor lays this device between themself and the patient, presses Start once, and both talk for up to an hour. One
+// recorder holds the visit over all its takes (a take lasts from Start or Resume to Pause, a loss or the limit), so its
+// pieces wait in one queue and go in their order, and a lost connection stops nothing. Nothing is recorded before the
+// server has the visit, nor after Pause; and nothing ends the recording without being told at once, by the sign, the
+// page's title and three tones. After a loss the same microphone goes on by itself within a minute; after anything else
+// only the doctor's Resume does. Lengths are counted by the clock of the wall: timers and the audio's own clock may stand
+// still with a sleeping device.
+const RUNNING = new Set(['opening', 'recording', 'lost']);  // the microphone is on or asked for, and Pause is the button
+const counted = (count, unit) => `${count} ${unit}${count === 1 ? '' : 's'}`;
+const minutesText = count => counted(count, 'minute');
+const minutesIn = samples => Math.max(1, Math.ceil(samples / OUTPUT_RATE / 60));
+const decibels = power => 10 * Math.log10(1 + power);
+
+class Visit extends Recorder {
+  constructor(detail = null) {
+    const { offset, next } = storedOf(detail);
+    super({ dictationId: text(detail?.id), startOffset: offset, nextIndex: next, prerollMs: 0, postrollMs: 0,
+      workletUrl: page.shell.workletUrl, startKey: text(detail?.client_key) || env.uuid() });
+    const { seconds: longest, pieces } = page.shell.visit;
+    this.segmenter.maxSegments = pieces;
+    Object.assign(this, {
+      capSamples: longest * OUTPUT_RATE, send: (...piece) => this.sendPiece(...piece), onChange: () => this.changed(),
+      // '' on the start screen, then a sign's (VISIT_SIGNS), or 'sending' once Finish is pressed; why; whether the doctor
+      // chose that it stands still; since when it is so
+      state: '', why: '', chosen: false, since: 0,
+      came: 0, heard: 0,  // when the last sound of the take that runs came, 0 before its first; and the last but for zeros
+      lostAt: 0,  // when a loss began
+      // since when nothing is recorded, and why, for the first piece of the next take; what that says of the take that
+      // runs; the seconds lost so far
+      gapFrom: 0, reason: 'lost', gap: '', missed: 0,
+      level: 0, power: 0, counted: 0, levels: [], askedAt: 0,  // how loud it is, by the second; when the silence was asked about
+      ticked: 0, late: false, timer: 0, wasBusy: false,
+      device: null, asking: null, ending: null,  // the microphone it began with; the ask for one, the end of a take under way
+      engine: null, toned: 0, soundless: false, wake: null,  // what makes the tones, the last of them; the screen kept on
+      leaving: null, left: false, linesDrawn: '',  // the address the doctor asked for while it records; that they do leave
+      starting: false, startBody: null, discarded: false, discardPending: null,  // as a Dictate screen's (discardLate)
+    });
+    // what a page now gone recorded and never sent was lost: it counts from the last piece the server has
+    if (offset) this.gapFrom = env.wall() - 1000 * (Number(timesOf(detail).last_sound_ago) || 0);
+  }
+
+  // A microphone given once nobody waits for it any more is let go (Recorder.arm).
+  get pausing() {
+    return Boolean(this.state) && !RUNNING.has(this.state);
+  }
+
+  // Whether something of it would be lost with this page; and whether it is still at work, which one whose piece the
+  // server refused is not: the usual sign-out comes then.
+  get holds() {
+    return !this.wiped && (RUNNING.has(this.state) || this.state === 'sending' || this.queue.length + this.segmenter.open.length > 0);
+  }
+
+  get busy() {
+    return this.holds && !this.failed;
+  }
+
+  get still() {
+    return ['lost', 'paused', 'full', 'refused'].includes(this.state);
+  }
+
+  get waiting() {
+    return minutesIn(this.queue.reduce((sum, piece) => sum + piece.samples, 0));
+  }
+
+  get sign() {
+    return this.state !== 'sending' ? text(VISIT_SIGNS[this.state])
+      : `Sending the last ${this.waiting === 1 ? 'minute' : minutesText(this.waiting)}. Keep this page open.`;
+  }
+
+  get clock() {
+    return `${durationText(this.offset)} of ${durationText(this.capSamples)}`;
+  }
+
+  // A piece goes only once the answer to its visit's Discard is known, if it is still to go then.
+  async sendPiece(id, piece, key) {
+    await this.discardPending;
+    if (this.wiped) throw new ApiError(GONE_TEXT, 404);
+    return sendSegment(id, piece, key, true);
+  }
+
+  // The first piece of every take but the first says how long nothing was recorded before it, and why.
+  collect() {
+    for (const piece of this.segmenter.sealed) if (piece.presses.length && piece.index > 1) piece.gap = this.gap;
+    super.collect();
+  }
+
+  // An audio thread that stands still, as in a telephone's call, never reports the take's end: it ends at its last sound.
+  async ask(...cut) {
+    await super.ask(...cut);
+    if (!this.stopped) this.segmenter.noteEnd({ first: -1, release: this.offset, samples: this.segmenter.open.length });
+  }
+
+  listen() {}  // a dictation's watch over a held button: a room may well be silent for a while (tick)
+
+  // The microphone, for Start and Resume, or asked for again after a loss: then only the same one goes on by itself. One
+  // ask at a time, for a browser may hold one back until its page is in front, and answers it then.
+  async open(same = false) {
+    while (this.asking) await this.asking.catch(() => {});
+    await this.ending;
+    if (this.node || this.pausing) return;
+    this.stopped = '';
+    this.microphone = same ? { ...MICROPHONE, deviceId: { exact: this.device[0] } } : MICROPHONE;
+    this.asking = this.arm();
+    try {
+      await this.asking;
+    } finally {
+      this.asking = null;
+    }
+    const { deviceId, groupId } = this.tracks[0]?.getSettings?.() || {};
+    const device = [deviceId, groupId, this.tracks[0]?.label];
+    if (!same) this.device = device;
+    else if (String(device) !== String(this.device)) this.releaseMic();
+  }
+
+  // A microphone that ends is lost at once; one muted, or an engine that stands still, if it still is a second later.
+  watch(context) {
+    const gone = () => { if (this.context === context) this.lose(MIC_LOST_TEXT); };
+    const look = () => env.setTimeout(() => {
+      if (this.state !== 'lost' && (this.muted || context.state !== 'running')) gone();
+    }, HOLE_MS);
+    for (const track of this.tracks) {
+      track.addEventListener?.('ended', gone);
+      track.addEventListener?.('mute', look);
+    }
+    context.addEventListener?.('statechange', look);
+    if (this.tracks.some(track => track.readyState === 'ended')) gone();
+  }
+
+  handle(event) {
+    super.handle(event);
+    if (event.type === 'ring-full' && this.dictationId && RUNNING.has(this.state)) this.press();
+    if (event.type === 'stopped' && ['cap', 'full'].includes(event.reason)) this.turn('full');
+  }
+
+  // The sound is stored before anything is drawn or told of it.
+  receive(message) {
+    const audio = message?.audio;
+    let loud = false;
+    let kept = message;
+    if (!this.wiped && audio?.length) {
+      const at = message.at ?? env.wall();
+      if (this.came && at - this.came >= HOLE_MS) this.broke(at);
+      if (this.came || this.held) loud = this.hears(audio, at);
+      else {  // after a break too long to go on by itself
+        audio.fill(0);
+        kept = { events: message.events };
+      }
+    }
+    super.receive(kept);
+    if (!loud || !this.held || this.state === 'recording') return;
+    this.turn('recording');
+    tellTabs();
+  }
+
+  // What is known of a sound as it is stored: when it came, how loud it is, and, of a take's first, what was not recorded
+  // before it. Whether it is one, and not zeros alone.
+  hears(audio, at) {
+    if (!this.came) {
+      const gone = this.gapFrom ? Math.min(99999, Math.max(1, Math.round((at - this.gapFrom) / 1000))) : 0;
+      Object.assign(this, { heard: at, gap: gone ? `${this.reason}:${gone}` : '' });
+      if (this.reason === 'lost') this.missed += gone;
+    }
+    const power = audio.reduce((sum, sample) => sum + sample * sample, 0);
+    if (power) this.heard = at;
+    Object.assign(this, { came: at, level: decibels(power / audio.length), power: this.power + power,
+      counted: this.counted + audio.length });
+    if (this.counted >= OUTPUT_RATE) {
+      // the page's own tone is nobody's voice
+      if (at - this.toned > 2000) this.levels = [...this.levels.slice(1 - LEVELS), decibels(this.power / this.counted)];
+      Object.assign(this, { power: 0, counted: 0 });
+    }
+    return power > 0;
+  }
+
+  // The sound comes again after a break: this device slept, or its audio stood still. What came before is a take of its
+  // own and what follows is another, unless the break was so long that nobody may still know that it records.
+  broke(at) {
+    const gone = at - this.came;
+    this.segmenter.noteEnd({ first: -1, release: this.offset, samples: 1 });
+    this.segmenter.sealAll();
+    this.collect();
+    Object.assign(this, { gapFrom: this.came, reason: 'lost', came: 0 });
+    if (gone < LOSS_MS) {
+      this.segmenter.noteStart({ first: this.offset, press: this.offset, preroll: 0 });
+      if (gone >= QUIET_MS) this.beep(true);
+    } else if (RUNNING.has(this.state)) {
+      this.halt('paused', `Nothing was recorded for ${minutesText(Math.round(gone / 60000))}: this device was asleep, or something else had its microphone.`);
+    }
+  }
+
+  // The take ends: what was said is kept and sent, the microphone is let go, and nothing opens one again by itself but the
+  // end of a loss.
+  halt(state, why = '', chosen = false) {
+    if (state === 'lost' && this.state !== 'lost') this.lostAt = this.came || this.since;
+    this.turn(state, why, chosen);
+    this.ending = (async () => {
+      await this.ask('cut', state, STOP_WAIT_MS);
+      this.segmenter.sealAll();
+      this.collect();
+      this.releaseMic();
+      // a minute of zeros at the end of a take was no sound of the visit's
+      if (this.came) Object.assign(this, { gapFrom: this.came - this.heard < LOSS_MS ? this.came : this.heard,
+        reason: chosen ? 'paused' : 'lost', came: 0 });
+    })();
+  }
+
+  // No sound comes, and nobody pressed Pause. Before the first sound of a take, what is lost began with its press.
+  lose(why) {
+    const { state } = this;
+    if (!state) this.releaseMic();  // the start is not answered yet: told once it is
+    if (!RUNNING.has(state)) return;
+    if (state === 'opening' && !this.came) Object.assign(this, { gapFrom: this.since, reason: 'lost' });
+    this.halt('lost', why);
+    if (state !== 'lost') this.again();
+  }
+
+  // After a loss: at once, when a device comes or goes, and when the page is shown again.
+  async again() {
+    if (this.state === 'lost' && !this.asking && this.device?.[0]) await this.open(true).catch(() => {});
+  }
+
+  shown() {
+    if (RUNNING.has(this.state)) this.keepAwake(true);  // the browser let the screen go with the page
+    this.again();
+  }
+
+  // What the visit does now, told by the sign, the page's title and, where it stands still and nobody chose it, aloud.
+  turn(state, why = '', chosen = false) {
+    const { state: was } = this;
+    if (state === was && why === this.why) return;
+    const now = env.wall();
+    Object.assign(this, { state, why, chosen });
+    if (state !== was) {
+      Object.assign(this, { since: now, askedAt: 0, levels: [] });
+      if (RUNNING.has(state) !== RUNNING.has(was)) {
+        page.visitPressed = env.now();  // a press meant for the button that stood there is none of the one in its place
+        this.keepAwake(RUNNING.has(state));
+      }
+      if (chosen) this.toned = now;
+      else if (this.still && was !== 'lost') this.beep(true);
+    }
+    this.draw();
+    announce([this.sign, why].filter(Boolean).join('. '));
+    this.run();
+    this.changed();
+  }
+
+  changed() {
+    if (this.failed && !this.wiped && !['refused', 'sending'].includes(this.state)) this.refused();
+    const { busy } = this;
+    if (this.wasBusy && !busy) {  // the usual sign-out goes on from what the server says, and a notice held back is shown
+      checkSession();
+      if (page.outdated) showUpdateNotice();
+    }
+    this.wasBusy = busy;
+    this.show();
+  }
+
+  // The server refuses a piece for good: nothing more of the visit can be sent. What waits stays while its screen does.
+  refused() {
+    if (page.visit === this) this.halt('refused', this.failed.why);
+    else {
+      tellLoss(`${this.failed.why} ${VISIT_LOST_TEXT}`);
+      this.end('refused');
+    }
+  }
+
+  run() {
+    env.clearTimeout(this.timer);
+    this.ticked = env.wall();
+    this.timer = env.setTimeout(() => this.tick(), 1000);
+  }
+
+  // Once a second. A tick that comes late, after a sleep or on a page that was held up, may stand before the sound of
+  // meanwhile: only the next one judges a silence.
+  tick() {
+    const now = env.wall();
+    const sure = this.late || now - this.ticked < 2500;
+    this.late = !sure;
+    const { state } = this;
+    if (RUNNING.has(state) && this.queue.length >= MOST_WAITING) this.halt('paused', HOUR_WAITS_TEXT);
+    else if (state === 'opening' && now - this.since >= SOUND_WAIT_MS) this.lose(MIC_SILENT_TEXT);
+    else if (state === 'lost' && now - this.lostAt >= LOSS_MS) this.halt('paused', this.why);
+    else if (state === 'recording' && sure && now - this.came >= QUIET_MS) this.lose(MIC_SILENT_TEXT);
+    else if (state === 'recording' && sure && now - this.heard >= LOSS_MS) this.halt('paused', MIC_SILENT_TEXT);
+    else if (state === 'recording') this.listenFor(now);
+    const every = !this.chosen && now - this.since < ALARM_MS ? ALARM_EVERY_MS : REMIND_EVERY_MS;
+    if (this.still && page.visit === this && now - this.toned >= every) this.beep(every === ALARM_EVERY_MS);
+    // a visit that records, or is being sent after Finish, keeps its sign-in; one in a pause does not
+    if ((RUNNING.has(this.state) || this.state === 'sending') && now - idle.lastPing >= ACTIVITY_EVERY_MS) sendActivity();
+    this.show();
+    if (!this.wiped && (page.visit === this || this.busy)) this.run();
+  }
+
+  // Five minutes with no voice in them are asked about; a voice or a press is the answer.
+  listenFor(now) {
+    const voice = Math.max(...this.levels) - Math.min(...this.levels) >= VOICE_DB;
+    if (this.askedAt && voice) this.here();
+    else if (this.askedAt && now - this.askedAt >= ANSWER_MS) this.halt('paused', NOBODY_TEXT);
+    else if (!this.askedAt && !voice && this.levels.length >= LEVELS) {
+      this.askedAt = now;
+      this.beep(false);
+      this.draw();
+    }
+  }
+
+  here() {
+    Object.assign(this, { askedAt: 0, levels: [] });
+    this.draw();
+  }
+
+  // Three clear tones, or one soft one, from the engine a press of the doctor's opened: without a press a browser gives
+  // none, and the page says so.
+  beep(loud) {
+    this.toned = env.wall();
+    this.openEngine();
+    this.soundless = this.engine?.state !== 'running';
+    for (let tone = 0; !this.soundless && tone < (loud ? 3 : 1); tone++) {
+      const [oscillator, gain] = [this.engine.createOscillator(), this.engine.createGain()];
+      oscillator.frequency.value = loud ? 880 : 440;
+      gain.gain.value = loud ? 0.3 : 0.08;
+      oscillator.connect(gain);
+      gain.connect(this.engine.destination);
+      const at = this.engine.currentTime + tone * 0.3;
+      oscillator.start(at);
+      oscillator.stop(at + 0.2);
+    }
+  }
+
+  openEngine() {
+    const Context = env.AudioContext();
+    if (!this.engine && typeof Context === 'function') this.engine = new Context();
+    if (this.engine?.state !== 'running') this.engine?.resume?.()?.catch?.(() => {});
+  }
+
+  closeEngine() {
+    this.engine?.close?.()?.catch?.(() => {});
+    this.engine = null;
+  }
+
+  // The screen stays on while it records, where the browser offers it.
+  keepAwake(on) {
+    this.wake?.then(lock => lock?.release?.()).catch(() => {});
+    this.wake = on ? Promise.resolve(env.wakeLock()?.request?.('screen')).catch(() => null) : null;
+  }
+
+  wipe() {
+    super.wipe();
+    env.clearTimeout(this.timer);
+    this.keepAwake(false);
+    this.closeEngine();
+    page.visits.delete(this.dictationId);
+    this.changed();
+  }
+
+  draw() {
+    if (page.visit !== this) return;
+    titled({ recording: 'Recording', sending: '' }[this.state] ?? 'Not recording');
+    draw(visitView(this, page.dictation));
+  }
+
+  // What changes while the screen stands: the sign, the clock, the level, and the lines beneath them.
+  show() {
+    if (page.visit !== this || !this.state) return;
+    for (const [id, words] of [['visitSign', this.sign], ['clock', this.clock]]) {
+      const place = $(`#${id}`);
+      if (place && place.textContent !== words) place.textContent = words;
+    }
+    const level = $('#visitLevel');
+    if (level) level.value = this.level;
+    const lines = visitLines(this, page.dictation);
+    const place = $('#visitLines');
+    if (place && lines !== this.linesDrawn) place.innerHTML = this.linesDrawn = lines;
+  }
+}
+
+const visitBusy = () => [...page.visits.values()].some(visit => visit.busy);
+
+// The page's title says whether it records, before its own name; no patient's name ever stands there.
+function titled(sign) {
+  const doc = env.document();
+  if (doc) doc.title = (sign ? `${sign} - ` : '') + text(doc.title).replace(/^(?:Recording|Not recording) - /, '');
+}
+
+// A visit whose sound begins here pauses, loudly, one that records in another tab of this browser.
+function tellTabs() {
+  const Channel = env.BroadcastChannel();
+  if (!page.visitTabs && typeof Channel === 'function') {
+    page.visitTabs = new Channel(VISIT_CHANNEL);
+    page.visitTabs.onmessage = () => {
+      for (const visit of page.visits.values()) if (RUNNING.has(visit.state)) visit.halt('paused', OTHER_TAB_TEXT);
+    };
+  }
+  page.visitTabs?.postMessage(VISIT_NEWS);
+}
+
+// The lines under the sign, each only while it is so.
+function visitLines(visit, detail) {
+  const { state, missed } = visit;
+  const running = RUNNING.has(state);
+  const left = minutesIn(visit.capSamples - visit.offset);
+  const signIn = idle.capEnd ? Math.max(1, Math.ceil((idle.capEnd - env.wall()) / 60000)) : Infinity;
+  const last = text(timesOf(detail).last_sound);
+  const [lost, unit] = missed < 60 ? [missed, 'second'] : [Math.round(missed / 60), 'minute'];
+  const are = count => (count === 1 ? 'is' : 'are');
+  return [
+    running && visit.offset < 60 * OUTPUT_RATE && `Say once: “${text(page.shell.visit.say_on)}”`,
+    running && left <= LAST_MINUTES && `${left === LAST_MINUTES ? 'Ten minutes' : minutesText(left)} ${are(left)} left. Keep some for what you found and what you plan.`,
+    running && signIn <= LAST_MINUTES && `Your sign-in ends in ${minutesText(signIn)}. Press Pause before that, sign in again, then open this visit and press Resume.`,
+    state === 'refused' ? `${minutesText(visit.waiting)} of this visit ${are(visit.waiting)} not sent. Press Finish to try again.`
+      : visit.behind && visit.queue.length > 0 && (state === 'sending' ? TRIED_AGAIN_TEXT : `Not sent yet: ${minutesText(visit.waiting)}. Keep this page open.`),
+    missed > 0 && `${counted(lost, unit)} of this visit ${lost === 1 ? 'was' : 'were'} not recorded.`,
+    visit.still && visit.soundless && NO_TONES_TEXT,
+    visit.still && !visit.device && last && `Its last sound came ${last}.`,
+  ].filter(Boolean).map(line => `<p>${escapeHtml(line)}</p>`).join('');
+}
+
+// The visit's screen while it is recorded and until its Finish is answered. The buttons are the first thing under the
+// clock, and what comes and goes by itself stands beneath them: Pause never moves under the hand.
+function visitView(visit, detail) {
+  const { state, why } = visit;
+  const running = RUNNING.has(state);
+  const first = { id: 'visitTurn', look: 'button primary' };
+  const buttons = running ? button('visit-pause', 'Pause', first)
+    : state === 'sending' ? button('visit-list', 'Your dictations')
+      : (state === 'paused' ? button('visit-resume', 'Resume', first) : '')
+        + (visit.offset > 0 ? button('visit-finish', 'Finish') : '') + discardButton(detail);
+  const hints = running ? [PAUSE_WHEN_TEXT] : state === 'sending' ? []
+    : [...(state === 'paused' ? [SAY_REST_TEXT, RESUME_WHEN_TEXT] : []), ...(detail?.held === true ? [] : [NOT_WANTED_TEXT])];
+  const asks = (words, ...answers) => `<div class="notice" role="alert"><p>${escapeHtml(words)}</p>${answers.join(' ')}</div>`;
+  const name = [text(detail?.typed_as_started?.patient) || 'No name typed', text(timesOf(detail).started)].filter(Boolean).join(' - ');
+  visit.linesDrawn = visitLines(visit, detail);
+  return '<section class="screen visit" aria-labelledby="visitTitle"><h1 id="visitTitle" tabindex="-1">Visit</h1>'
+    + `<p class="subtitle">${escapeHtml(name)}</p>`
+    + `<p id="visitSign" class="visit-sign ${state}" role="status">${escapeHtml(visit.sign)}</p>`
+    + `<div class="talk-row"><span id="clock" class="clock" aria-live="off">${visit.clock}</span>`
+    + (running ? `<meter id="visitLevel" min="20" max="80" value="${Math.round(visit.level)}" aria-label="How loud it is"></meter>` : '')
+    + `</div><div class="actions">${buttons}</div>`
+    + (why ? `<p class="form-error" id="visitWhy">${escapeHtml(state === 'lost' ? `${why} ${COMES_BACK_TEXT}` : why)}</p>` : '')
+    + '<p class="form-error" id="visitError" role="alert" hidden></p>'
+    + (visit.askedAt ? asks(STILL_TEXT, button('visit-here', 'Yes, go on')) : '')
+    + (visit.leaving === null ? '' : asks(running ? LEAVE_RUNNING_TEXT : visit.failed ? LEAVE_LOST_TEXT : LEAVE_SENDING_TEXT,
+      button('visit-stay', 'Stay here', { id: 'visitStay' }), button('visit-leave', 'Leave')))
+    + `<div id="visitLines" class="visit-lines" aria-live="polite">${visit.linesDrawn}</div>`
+    + hints.map(line => `<p class="note">${escapeHtml(line)}</p>`).join('') + '</section>';
+}
+
+const visitKind = () => `Kind of document: ${text(chosenType()?.name) || VISIT_AUTO_TITLE}`;
+
+// The start screen: what to say to everybody in the room, and one box for their yes, never ticked beforehand.
+function visitStartView(shell, { name = '', editingName = false } = {}) {
+  const { visit } = shell;
+  const note = line => `<p class="note">${escapeHtml(line)}</p>`;
+  return `<section class="screen visit" aria-labelledby="visitTitle"><h1 id="visitTitle" tabindex="-1">${VISIT_TITLE}</h1>`
+    + '<div class="field"><label for="typed-patient">Patient</label><input id="typed-patient" data-typed="patient" type="text" '
+    + `maxlength="${TYPED_CHARS}" ${inputAttrs()}></div><div id="signerHolder">${signerView(name, editingName)}</div>`
+    + `<p>Ask everyone in the room first. You can say:</p><p class="say">${escapeHtml(text(visit.say_first))}</p>${note(text(visit.if_asked))}`
+    + `<details class="visit-kind"><summary id="visitKind">${escapeHtml(visitKind())}</summary>`
+    + `${typeSelect(shell, 'template', { chosen: page.chosen, auto: VISIT_AUTO_TITLE })}</details>`
+    + `<label class="check"><input type="checkbox" id="agreed"> ${escapeHtml(text(visit.agreed_text))}</label>`
+    + '<p class="form-error" id="visitError" role="alert" hidden></p>'
+    + `<div class="actions">${button('visit-start', 'Start recording', { id: 'visitTurn', look: 'button primary' })}`
+    + `${button('list', 'Your dictations')}<span id="visitSign" role="status"></span></div>`
+    + `${strings(visit.tips).map(note).join('')}</section>`;
+}
+
+function showVisitStart() {
+  Object.assign(page, { screen: 'visit', dictation: null, dictationId: '', visit: new Visit(), chosen: AUTO });
+  draw(visitStartView(page.shell, { name: page.typedName ?? page.printName, editingName: page.typedName !== undefined }));
+}
+
+// What is said where the sign-in ends before the longest time the visit can still take, '' where it does not.
+function signInShort(visit) {
+  const takes = (visit.capSamples - visit.offset) / SAMPLES_PER_MS;
+  const left = idle.capEnd - env.wall();
+  return !idle.capEnd || left >= takes ? ''
+    : `Your sign-in ends in ${minutesText(Math.max(0, Math.floor(left / 60000)))}, and a visit can take ${Math.ceil(takes / 60000)}. Sign in again first.`;
+}
+
+// Start: the microphone and the tones' engine are opened in the press itself, then the visit is begun at the server, and
+// with its answer the first sound is kept. A start whose answer was lost is sent again as it was, so what it names stays
+// locked; one whose screen was left meanwhile is discarded as soon as its dictation is known.
+async function startVisit(visit) {
+  if (visit.starting) return;
+  const why = !page.printName ? NAME_FIRST_TEXT : !$('#agreed')?.checked ? AGREE_FIRST_TEXT : signInShort(visit);
+  if (why) {
+    say(why);
+    return;
+  }
+  const lock = (locked, sign) => {
+    for (const box of $$('#typed-patient, #template, #agreed')) box.disabled = locked;
+    if ($('#visitSign')) $('#visitSign').textContent = sign;
+  };
+  visit.starting = true;
+  visit.openEngine();
+  lock(true, VISIT_SIGNS.opening);
+  try {
+    await visit.open();
+    if (visit.wiped) return;
+    const type = chosenType();
+    visit.startBody ||= { client_key: visit.startKey, ...(type ? { template_id: type.id, template_version: type.version } : { auto: true }),
+      typed: typedValues(), synthetic_attestation: true, mic_settings: visit.settings, recorded_as: 'visit',
+      everyone_agreed: page.shell.visit.agreed };
+    const { id } = await api(API, { method: 'POST', json: visit.startBody, giveUp: true });
+    if (!UUID.test(id)) throw new ApiError(UNREADABLE_TEXT);
+    if (visit.wiped) {
+      dropStart(visit, id);
+      return;
+    }
+    Object.assign(page, { dictationId: id, dictation: { id, state: 'recording', recorded_as: 'visit', client_key: visit.startKey,
+      typed_as_started: visit.startBody.typed, held: page.shell.held } });
+    Object.assign(visit, { dictationId: id, startBody: null });
+    page.visits.set(id, visit);
+    env.replaceHash(`#d/${id}`);
+    visit.turn('opening');
+    if (!visit.node) visit.lose(MIC_LOST_TEXT);
+    else if (visit.ready) visit.press();
+  } catch (error) {
+    if (visit.wiped) {
+      if (visit.startBody) dropStart(visit, '');
+      return;
+    }
+    visit.releaseMic();
+    if (!retryable(error) && error.message !== UNREADABLE_TEXT) Object.assign(visit, { startBody: null, startKey: env.uuid() });
+    lock(Boolean(visit.startBody), '');
+    say(error.message);
+  } finally {
+    visit.starting = false;
+  }
+}
+
+function dropStart(visit, id) {
+  visit.discarded = true;
+  discardLate(visit, id);
+}
+
+// A visit still in recording is opened: as this page knows it, or, where the server has more or this page knows nothing of
+// it, paused behind what is stored. A page loaded again was no choice of the doctor's.
+function showVisit(detail) {
+  const known = page.visits.get(detail.id);
+  const mine = known && (known.busy || storedOf(detail).next === known.segmenter.nextIndex);
+  if (known && !mine) known.end('stored elsewhere');
+  const visit = mine ? known : new Visit(detail);
+  Object.assign(page, { screen: 'visit', form: null, visit });
+  page.visits.set(detail.id, visit);
+  if (mine) {
+    Object.assign(visit, { leaving: null, left: false });
+    visit.draw();
+    visit.run();
+  } else {
+    const full = visit.offset >= visit.capSamples || visit.segmenter.nextIndex > visit.segmenter.maxSegments;
+    visit.turn(full ? 'full' : 'paused', '', page.nav > 1);
+  }
+}
+
+async function resumeVisit(visit) {
+  const why = signInShort(visit) || (visit.queue.length >= MOST_WAITING ? HOUR_WAITS_TEXT : '');
+  if (why) {
+    say(why);
+    return;
+  }
+  visit.openEngine();
+  visit.turn('opening');
+  await visit.open().catch(error => visit.halt('paused', error.message));
+}
+
+// Finish: what still waits is sent, then the visit is finished, however often either has to be tried and wherever the
+// doctor is by then. A refusal is said over the visit as the server has it.
+async function finishVisit(visit) {
+  const id = visit.dictationId;
+  let refused = '';
+  visit.failed = null;  // a piece refused before is tried once more
+  visit.turn('sending');
+  for (let tries = 1; ; tries += 1) {
+    try {
+      await visit.ending;
+      await visit.sent();
+      if (visit.wiped) return;
+      await sendFinish(id, visit.stored, visit.capture, visit.startKey, true);
+      break;
+    } catch (error) {
+      if (visit.wiped) return;
+      if (visit.failed) {
+        visit.refused();
+        return;
+      }
+      refused = retryable(error) || error.message === UNREADABLE_TEXT ? '' : error.message;
+      if (refused) break;
+      await delay(Math.min(30000, 1000 * 2 ** Math.min(tries, 5)));
+    }
+  }
+  visit.end('finished');
+  if (refused) tellLoss(refused);
+  if (page.visit === visit) openDictation(id);
+  else if (page.screen === 'list') refreshList();
+}
+
+// Leaving a visit that records or is not sent asks first, on its own screen: its address stays the page's meanwhile.
+function visitHolds(hash) {
+  const { visit } = page;
+  if (!visit?.dictationId || !visit.holds || visit.left) return false;
+  const own = `#d/${visit.dictationId}`;
+  if (hash === own) return true;
+  visit.leaving = hash;
+  env.setHash(own);
+  visit.draw();
+  $('#visitStay')?.focus?.();
+  return true;
+}
+
+function dropVisit() {
+  if (page.visit) titled('');
+  page.visit = null;
+}
+
+// The screen left: a visit that still runs is paused, and what it holds goes on being sent; what the server refused goes
+// with the screen, as the question before said, and so does a start that was never answered.
+function leaveVisit() {
+  const { visit } = page;
+  dropVisit();
+  if (!visit) return;
+  if (!visit.dictationId || visit.failed) visit.end('left-screen');
+  else if (RUNNING.has(visit.state)) visit.halt('paused', '', true);
+  if (visit.startBody && !visit.starting) dropStart(visit, '');
+  visit.closeEngine();
+}
+
+const VISIT_ACTS = {
+  'visit-start': startVisit,
+  'visit-pause': visit => visit.halt('paused', '', true),
+  'visit-resume': resumeVisit,
+  'visit-finish': finishVisit,
+  'visit-here': visit => visit.here(),
+  'visit-list': () => go(''),
+  'visit-stay': visit => {
+    visit.leaving = null;
+    visit.draw();
+  },
+  'visit-leave': visit => {
+    visit.left = true;
+    go(visit.leaving);
+  },
+};
+
+// One press is one act: a second one soon after, as of a double press or a key held down, does nothing. Nothing but Pause
+// is done while the visit's Discard is out.
+function visitAct(action) {
+  const now = env.now();
+  const again = now - page.visitPressed < CLICK_THROUGH_MS;
+  page.visitPressed = now;
+  if (again || !page.visit) return;
+  say('');
+  if (action === 'visit-pause' || !waits(page.visit.dictationId)) VISIT_ACTS[action](page.visit);
 }
 
 // --- Dictate -----------------------------------------------------------------------------------------------------------
@@ -3230,15 +3947,16 @@ async function finishing(recorder, form, nav) {
 }
 
 // Finish names its dictation's start key too, as every segment does (PAGE-1).
-function sendFinish(id, stored, capture, startKey = '') {
+function sendFinish(id, stored, capture, startKey = '', giveUp = false) {
   return api(`${API}/${id}/finish`, { method: 'POST', json: { segment_count: stored.segments, byte_total: stored.bytes },
-    headers: { 'X-Dictation-Capture': `${capture.drift},${capture.clipped}`, 'X-Dictation-Start': startKey } });
+    headers: { 'X-Dictation-Capture': `${capture.drift},${capture.clipped}`, 'X-Dictation-Start': startKey }, giveUp });
 }
 
 // Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
 const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError', passkeys: 'passkeysError',
   practice: 'practiceError',
-  signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError', choose: 'chooseError' };
+  signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError', choose: 'chooseError',
+  visit: 'visitError' };
 
 // Whether a Discard here would delete anything: any screen of a dictation, or a Dictate screen whose dictation was
 // started, is starting, or holds recorded audio.
@@ -3258,7 +3976,7 @@ function askDiscard() {
   const dialog = $('#discardDialog');
   if (!somethingToDiscard()) return discardDictation();
   const words = $('#discardText');
-  if (words) words.textContent = DISCARD_TEXT;
+  if (words) words.textContent = isVisit(page.dictation) ? VISIT_DISCARD_TEXT : DISCARD_TEXT;
   const box = openBox(dialog);
   if (box) page.discarding = { nav: page.nav, id: page.screen === 'dictate' ? page.form?.dictationId || '' : page.dictationId, box };
   return undefined;
@@ -3311,7 +4029,10 @@ async function discardDictation() {
   const marked = [];
   let settle = () => {};
   const outcome = new Promise(resolve => { settle = resolve; });
+  const visit = page.visits.get(id);
+  if (visit) visit.discardPending = outcome;  // nothing of it is sent meanwhile: let go of, or going on, with the answer
   const settled = carried => {
+    if (carried) visit?.end('discard');
     for (const [other] of marked) if (other.discardPending === outcome) other.discardPending = null;
     settle(carried);
   };
@@ -3391,7 +4112,7 @@ async function discardDictation() {
       return;
     }
     announce(said);
-    const again = { note: showReview, words: showWords }[page.screen];
+    const again = { note: showReview, words: showWords, visit: () => page.visit.draw() }[page.screen];
     if (again) {  // drawn again, with the recording this Discard let go of; said by every drawing (draw)
       page.said = said;
       again(page.dictation);
@@ -4224,7 +4945,7 @@ function closeActs() {
 
 // The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
 // and the boxes and notices outside #main, which check their own screen. Every other act is the drawn screen's (PA-1).
-const ANY_TIME_ACTS = new Set(['new', 'add', 'list', 'passkeys', 'practice', 'open', 'discard-go', 'discard-cancel',
+const ANY_TIME_ACTS = new Set(['new', 'visit', 'add', 'list', 'passkeys', 'practice', 'open', 'discard-go', 'discard-cancel',
   'sign-go',
   'sign-cancel', 'stay-signed-in', 'idle-close', 'reload']);
 
@@ -4245,7 +4966,9 @@ function onClick(event) {
     if ((event.detail || 0) < 2) documentAct(action, data, event);  // a double click's second click is no act of its own
     return;
   }
-  if (action === 'new') go('#new');
+  if (Object.hasOwn(VISIT_ACTS, action)) visitAct(action);
+  else if (action === 'new') go('#new');
+  else if (action === 'visit') go(VISIT_PATH);
   else if (action === 'add' && UUID.test(data.id || '')) go(`#add/${data.id}`);
   else if (action === 'list') {
     if (!editorHolds()) go('');
@@ -4298,6 +5021,8 @@ function onChange(event) {
     page.chosen = String(target.value || '');
     const holder = $('#cues');
     if (holder) holder.innerHTML = cuesView(chosenType());
+    const kind = $('#visitKind');
+    if (kind) kind.textContent = visitKind();
   }
   if (target.id === 'template' || target.id === 'attest') {
     const recorder = page.recorder;
@@ -4394,6 +5119,7 @@ function onVisibility() {
   } else {
     sayPauses(page.form);
     maybeArm();
+    for (const visit of page.visits.values()) visit.shown();
   }
 }
 
@@ -4431,6 +5157,7 @@ function wire(doc) {
   // a page restored from the back-forward cache was wiped when it was left: it reads the server again
   env.listen('pageshow', event => { if (event?.persisted && !idle.gone) route(); });
   env.listen('hashchange', route);
+  env.media()?.addEventListener?.('devicechange', () => { for (const visit of page.visits.values()) visit.again(); });
 }
 
 function boot() {
@@ -4466,7 +5193,11 @@ if (typeof module === 'object' && module.exports) {
     finishingOf, openBox, closeActs,
     SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, STATE_LABELS, PAUSED_TEXT,
     // a visit: recording it
-    isVisit,
+    isVisit, Visit, VISIT_PATH, VISIT_CHANNEL, VISIT_NEWS, GIVE_UP_MS, MOST_WAITING, VISIT_TITLE, VISIT_AUTO_TITLE, VISIT_SIGNS,
+    NAME_FIRST_TEXT, AGREE_FIRST_TEXT, PAUSE_WHEN_TEXT, SAY_REST_TEXT, RESUME_WHEN_TEXT, NOT_WANTED_TEXT, VISIT_DISCARD_TEXT,
+    STILL_TEXT, NOBODY_TEXT, COMES_BACK_TEXT, OTHER_TAB_TEXT, HOUR_WAITS_TEXT, TRIED_AGAIN_TEXT, NO_TONES_TEXT,
+    LEAVE_RUNNING_TEXT, LEAVE_SENDING_TEXT, LEAVE_LOST_TEXT, VISIT_LOST_TEXT, visitLines, visitView, visitStartView, showVisit,
+    visitBusy,
     // a visit: what comes after its Finish
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,

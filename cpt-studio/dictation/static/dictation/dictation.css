@@ -222,3 +222,15 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
   .screen{padding:18px}
   dialog.dialog{padding:18px}
 }
+
+/* a visit while it is recorded: the device lies between two people, and its sign is read from where they sit */
+.visit-sign{margin:16px 0 8px;font:600 clamp(1.5rem,6vw,2.25rem)/1.2 var(--sans)}
+.visit-sign.recording::before{content:"";display:inline-block;width:.55em;height:.55em;margin-right:.35em;border-radius:50%;background:var(--bad-ink)}
+.visit-sign:is(.paused,.full,.lost,.refused){padding:12px 16px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn-ink)}
+.visit-sign:is(.lost,.refused){background:var(--bad-bg);color:var(--bad-ink)}
+.visit .clock{font-size:1.25rem}
+.visit meter{flex:0 1 240px;height:12px}
+.visit #visitTurn{min-width:168px;min-height:56px;font-size:1.0625rem}
+.visit-lines:not(:empty){margin:16px 0;font-weight:600}
+.say{padding:12px 16px;border-left:4px solid var(--accent);border-radius:var(--r-s);background:var(--soft);font-size:1.0625rem}
+.visit-kind summary{min-height:44px;padding:10px 0;cursor:pointer}
