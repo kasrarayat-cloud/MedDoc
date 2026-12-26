@@ -40,6 +40,8 @@ VOICES = {'V1': 'doctor', 'V2': 'patient', 'V3': "patient's daughter", 'V4': 'do
 LINE = 'Heartburn much better on omeprazole: twice this month.'
 HEADER = {'date_of_birth': '1970-01-01', 'place_of_service': 'Synthetic Clinic', 'insurance': 'commercial'}
 SIGN_IN = 'Sign in again in another tab, then come back to this one: the last minute is sent from here.'
+# over a visit of which one whole piece was sent, on a page that has recorded nothing of it
+SENT = r'^What was sent of this visit ends at 0:15 \(\S.+\)\. What was said after that is not in it\.'
 # true of a dictation, never of a visit: nobody holds a button there, and the words are not the doctor's alone
 A_DICTATIONS = re.compile(r'(?i)\b(?:(?<!what this page still )hold(?:s|ing)?|your words|you said|dictated|'
                           r'fifteen minutes|write it yourself)\b')
@@ -341,7 +343,7 @@ class VisitWalkTests(walk.LiveDictation):
             self.assertEqual(loaded['dialogs'], ['beforeunload'])
         self.assertEqual((loaded['sign'], loaded['buttons'], loaded['asked']),
                          ('Paused - not recording', ['Resume', 'Finish', 'Discard'], 0), 'no microphone before Resume')
-        self.assertRegex(' '.join(loaded['lines']), r'Its last sound came \S')
+        self.assertRegex(' '.join(loaded['lines']), SENT)
         self.assertEqual((again['sign'], again['asked'], again['live']), ('Recording', 1, 1))
         self.assertIn('7 minutes of this visit were not recorded.', again['lines'])
         first, second = self.pieces(dm.Dictation.objects.get())
@@ -358,10 +360,10 @@ class VisitWalkTests(walk.LiveDictation):
         seconds = self.lost(row)
         self.assertAlmostEqual(seconds, again['seconds'], delta=2, msg='from the start of the visit')
         self.assertIn(f'{seconds} seconds of this visit were not recorded.', again['lines'])
-        broke = 'The recording broke off at 0:15. What was said after that is missing.'
-        self.assertRegex(' '.join(shown['opened']['lines']), rf'^{re.escape(broke)} Its last sound came \S')
-        self.assertEqual(' '.join(talk['notices']),
-                         f'{seconds} seconds of this visit were not recorded, after 0:00. {broke}')
+        self.assertRegex(' '.join(shown['opened']['lines']), SENT)
+        self.assertEqual(' '.join(talk['notices']), (
+            f'{seconds} seconds of this visit were not recorded, after 0:00. '
+            'The recording broke off at 0:15. What was said after that is missing.'))
         self.assertEqual((talk['lines'][0], talk['lines'][-1]),
                          (f'Not recorded for {seconds} seconds', 'The recording broke off here'))
 
