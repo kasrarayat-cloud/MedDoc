@@ -8,7 +8,9 @@ the worker claims no dictation work) while CPT Studio runs on, and the sweeps ke
 worker. An item leaves this list only with the work that settles it, in a reviewed commit.
 
 VISIT lists what must exist, beside all of OWED, before a real patient's visit may be recorded whole (DA-21): until then
-dictation.visit.open_now is false and only the doctor's own dictation is offered.
+dictation.visit.open_now is false and only the doctor's own dictation is offered. The two gates of a live send
+(speech.client.live_gate and agents.steps._allowed) refuse everything but synthetic patients today: a release that opens
+them lets them ask open_now for a visit, as its start and each piece of its sound do.
 
 These are descriptions for the operator, compared with nothing: no product decision reads their words.
 """
