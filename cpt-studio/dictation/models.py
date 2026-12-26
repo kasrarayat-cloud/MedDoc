@@ -43,8 +43,9 @@ class Dictation(models.Model):
     note draft, signed once (SPEC 3.2-3.9). Only its author reads or acts on it (DS-D-36). `typed` holds the Dictate
     screen's six typed fields as started (V1-D-3: patient, date of birth, date of service, place of service, insurance,
     referring clinician); an [Edit] of them is a NoteEdit, never a change here. `last_change_at` is the last write (a
-    segment, a confirmed transcript, an edit, a resolution; never a read): an unsigned dictation is deleted
-    DICTATION_UNSIGNED_KEEP_DAYS after it (DS-7). The capture counts are V1-D-24's two numbers, sent at Finish.
+    segment, a dictation's words confirmed or a visit's written down, an edit, a resolution; never a read): an unsigned
+    dictation is deleted DICTATION_UNSIGNED_KEEP_DAYS after it (DS-7). The capture counts are V1-D-24's two numbers,
+    sent at Finish.
 
     `choose_mode` says how the kind of document is chosen: by the doctor at the Dictate screen (DOCTOR, the database's own
     default too, so a row an older release inserts is one), or from what was said (AUTO, the page's first choice). An Auto
@@ -121,11 +122,11 @@ class Dictation(models.Model):
 
 class AudioSegment(models.Model):
     """One uploaded segment of raw 16 kHz mono PCM (SPEC 3.2-3.3): no audit row per segment (DS-D-48); the row keeps
-    index, size and sha256 after the transcription job joins the segments into the WAV and removes their files
-    (`removed_at`). `presses`, `prerolls` and `releases` are V1-D-24's sample offsets, digits and commas only, as the
-    page sent them in X-Dictation-Presses, -Prerolls and -Releases (lane A refuses any other shape). `gap` stands on the
-    first piece of a visit's later take, as the page sent it in X-Dictation-Gap: `paused:<seconds>` or `lost:<seconds>`,
-    how long nothing was recorded before it and why; '' on every other."""
+    index, size and sha256 after a dictation's transcription job joins the segments into the WAV and removes their files
+    (`removed_at`); a visit's files stay. `presses`, `prerolls` and `releases` are V1-D-24's sample offsets, digits and
+    commas only, as the page sent them in X-Dictation-Presses, -Prerolls and -Releases (lane A refuses any other shape).
+    `gap` stands on the first piece of a visit's later take, as the page sent it in X-Dictation-Gap: `paused:<seconds>`
+    or `lost:<seconds>`, how long nothing was recorded before it and why; '' on every other."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='segments')
     index = models.PositiveSmallIntegerField()
     client_key = models.UUIDField()
@@ -301,9 +302,10 @@ class TranscriptVersion(ImmutableModel):
 
 
 class NoteDraft(models.Model):
-    """A note of one confirmed transcript: `answer` is dictation.agents.note's stored form, never changed once made; what
-    happens to it since is NoteEdit's. A newer draft replaces it (`replaced_at`). `run` is the send it was made from: an
-    agent's that wrote or corrected it, or, where the doctor writes it themself (`answer.by_hand`), the transcription."""
+    """A note of one transcript (a dictation's confirmed words, a visit's talk): `answer` is dictation.agents.note's
+    stored form, never changed once made; what happens to it since is NoteEdit's. A newer draft replaces it
+    (`replaced_at`). `run` is the send it was made from: an agent's that wrote or corrected it, or, where the doctor
+    writes it themself (`answer.by_hand`), the transcription."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='drafts')
     run = models.ForeignKey(DictationRun, on_delete=models.PROTECT, related_name='+')
     transcript = models.ForeignKey(TranscriptVersion, on_delete=models.PROTECT, related_name='+')

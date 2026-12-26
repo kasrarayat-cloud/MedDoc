@@ -3552,7 +3552,10 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   D1097), where 1,536 MiB was sized for 4: 8 documents of 23 MiB - the
   largest PDF a round sends - were measured at +751 MiB at their peak in the
   worker's process, a process peak of 1,036 MiB, before the ICD-10 tables, the
-  page check's child and Dictation's threads; the converter's and the web's
+  page check's child and Dictation's threads (`CONCURRENT_DICTATIONS`, 4: a
+  visit recorded to its full length, `VISIT_MAX_SECONDS`, was measured at
+  +61 MiB at its peak, its sound being read and sent in parts of 15 minutes);
+  the converter's and the web's
   limits are unchanged. The installer writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
   release 1 wrote `max`), into a switch-back's earlier pair too. The question
   stage's figures (`CPT_STUDIO_QUESTION_*`) are no longer written: an earlier
