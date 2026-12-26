@@ -373,7 +373,7 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual(shown['meanwhile'], [['/session/activity', '1']], 'nothing but a ping, which is no activity')
         self.assertEqual((back['sign'], back['why'], back['live']),
                          ('Paused - not recording', ['Your sign-in had ended, so the recording was paused.'], 0))
-        self.assertLess(back['waited'], 5, 'what waited is sent at once')
+        self.assertLess(back['waited'], 3, 'what waited is sent at once')
         made = dm.Dictation.objects.get()
         rows = self.pieces(made)
         first = [row.presses for row in rows].index('0', 1)  # the first piece of the second take

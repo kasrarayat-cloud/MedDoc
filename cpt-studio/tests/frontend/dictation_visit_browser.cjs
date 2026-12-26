@@ -221,7 +221,8 @@ async function signedOut(tab, name) {
   return at;
 }
 
-// "Sign in" pressed on that page: the tab which it opens, once `who` has signed in there.
+// "Sign in" pressed on that page: the tab which it opens, once `who` has signed in there. It stands before the first one,
+// of which Firefox then draws nothing, not for a picture either, until it is brought to the front again.
 async function signsIn(tab, seen, who) {
   const next = await nextTab(tab, seen, () => tab.click('#main a'));
   await next.fill('input[name="username"]', who);
@@ -541,6 +542,7 @@ const SCENARIOS = {
     await signsIn(tab, seen, INPUT.username);
     await signs(tab, SIGN.paused);
     const again = Date.now();
+    await tab.bringToFront();
     await sent(tab);
     step('back', { seconds: (over - from) / 1000, waited: (Date.now() - again) / 1000, ...await stands(tab) });
     await look(tab, 'signed-in-again');
@@ -569,6 +571,7 @@ const SCENARIOS = {
     const before = seen.requests.length;
     const second = await signsIn(tab, seen, INPUT.other);
     await tab.waitForURL('**/login/**');
+    await tab.bringToFront();
     const [waited, left] = await tab.evaluate(() => [sessionStorage.before, sessionStorage.after].map(JSON.parse));
     const gone = { waited, left, at: tab.url(), says: await tab.innerText('body'), sent: seen.requests.slice(before) };
     await tab.goBack();
@@ -621,7 +624,7 @@ const SCENARIOS = {
       const seconds = (await resumed(second) - over) / 1000;
       await signs(tab, SIGN.elsewhere);
       step('handed', { seconds, ...await heldOff(tab) });
-      await tab.bringToFront();  // Firefox draws no tab that stands behind another one
+      await tab.bringToFront();
       await look(tab, 'handed-over');
       await second.bringToFront();
       await clockAt(second, INPUT.until + 5);
