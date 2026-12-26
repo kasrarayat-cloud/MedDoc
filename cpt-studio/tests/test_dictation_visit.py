@@ -5,6 +5,7 @@ every request in every state, who gets nothing of it, its note signed and the re
 becomes, and what is still owed before a real patient's. A dictation stays what it was. Synthetic data only."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import sys
@@ -28,6 +29,7 @@ from dictation import models as dm
 from dictation.agents import note as notes
 from studio import client_contract, customer, models, read_audit
 from tests import dictation_agent_support as das
+from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 from tests.support import operator as operators
 from tests.test_admin_console import use_throttle
@@ -116,9 +118,21 @@ class VisitTests(TestCase):
         self.assertEqual((told['open'], told['seconds'], told['pieces'], told['agreed']),
                          (True, 3600, 480, 'visit-agreed-1'))
         self.assertIn(f'{settings.DICTATION_AUDIO_KEEP_DAYS} days after you sign', told['if_asked'])
-        self.assertIn('must keep all its records', told['if_asked_held'])  # a practice under a legal hold
+        self.assertIn('must keep all its records for now, the sound too.', told['if_asked_held'])  # under a legal hold
         self.assertNotIn('delete', told['if_asked_held'])
         self.assertEqual(scanned(told), [])
+
+    def test_the_lengths_told_are_this_installations(self):
+        with override_settings(VISIT_MAX_SECONDS=1800, DICTATION_AUDIO_KEEP_DAYS=7):
+            told = visit.page_data()
+        self.assertEqual((told['seconds'], ' deleted 7 days after you sign' in told['if_asked']), (1800, True))
+
+    def test_what_everybody_agreed_to_stands_under_its_name(self):
+        """agreed_words is the stored proof of the wording that was ticked, after the words said to the room: whoever
+        changes one of the two gives AGREED another name, and this test that name with their digest."""
+        told = visit.page_data()
+        self.assertEqual((told['agreed'], hashlib.sha256('\n'.join([told['agreed_text'], told['say_first']]).encode()).hexdigest()),
+                         ('visit-agreed-1', 'f2a14d777b5d3de13d5b3945bb1bcd8e0138ce61921026bf914f43ac93ce089e'))
 
     def test_a_real_patients_visit_waits_for_what_is_owed(self):
         self.assertTrue(owed.VISIT)
@@ -428,7 +442,7 @@ class PieceTests(DictationCase):
         self.assertEqual(self.segment(self.visit, 2, pcm(100)).status_code, 201)
 
 
-class SoundTests(DictationCase):
+class SoundTests(speech.WholeSounds, DictationCase):
     """The Finish of a visit, and its recording, which stays in the pieces it was sent in."""
 
     def setUp(self):

@@ -13,6 +13,7 @@ runs it as a module). Synthetic only: tones and ramps made in memory, the patien
 - recorded_visit(membership, takes): the same of a visit recorded whole, each take in pieces of its own.
 - InTurn(turns): the fake speech service answering each send in its turn, a script, a behaviour, or a script and what
   else than it the answer says.
+- WholeSounds: for a test case that compares lists of whole sounds.
 """
 from __future__ import annotations
 
@@ -52,6 +53,22 @@ def noise(seconds: float, *, seed: int = 0) -> bytes:
 
 def wav(seconds: float = 1.0) -> bytes:
     return audio.build_wav([(1, pcm(int(seconds * audio.RATE)))])
+
+
+class WholeSounds:
+    """A sound that came back wrong is told by its length and its digest. assertEqual would write out how two lists of
+    sounds differ, byte by byte, in a time that grows with the square of their length: hours for a few seconds of sound."""
+
+    def setUp(self):
+        super().setUp()
+        for kind, told in ((list, self.assertListEqual), (tuple, self.assertTupleEqual)):
+            self.addTypeEqualityFunc(kind, lambda one, other, msg=None, told=told: told(named(one), named(other), msg))
+
+
+def named(value):
+    if isinstance(value, bytes) and len(value) > 1000:
+        return f'{len(value)} bytes, sha256 {hashlib.sha256(value).hexdigest()}'
+    return type(value)(map(named, value)) if type(value) in (list, tuple) else value
 
 
 class MemoryStore:

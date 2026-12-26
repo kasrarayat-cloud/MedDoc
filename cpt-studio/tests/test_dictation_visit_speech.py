@@ -41,7 +41,7 @@ def said(script, first_voice, begins_ms) -> list:
     return [tuple(line[:3]) for line in lines]
 
 
-class VisitSpeechCase(WorkerCase):
+class VisitSpeechCase(speech.WholeSounds, WorkerCase):
     def setUp(self):
         super().setUp()
         self.enterContext(mock.patch.object(worker, 'BUSY_WAITS', (0, 0)))
@@ -96,6 +96,15 @@ class VisitSpeechCase(WorkerCase):
         self.assertEqual(job.state, Job.UNKNOWN if kind == jobs.UNKNOWN_KIND else Job.FAILED)
         self.assertFalse(dm.TranscriptVersion.objects.filter(dictation=made).exists())
         self.assertFalse(Job.objects.filter(dictation=made, state=Job.QUEUED).exists())
+
+
+class WholeSoundsTests(speech.WholeSounds, SimpleTestCase):
+    def test_a_sound_that_came_back_wrong_is_told_by_its_digest(self):
+        sound = speech.noise(0.25)
+        self.assertEqual((201, [sound]), (201, [sound[:9] + sound[9:]]))
+        for got, expected in (([sound], [sound[2:] + sound[:2]]), ((201, [sound]), (201, [sound[:-2]]))):
+            with self.assertRaisesRegex(AssertionError, f'{len(sound)} bytes, sha256 '):
+                self.assertEqual(got, expected)
 
 
 class WrittenDownTests(VisitSpeechCase):
@@ -298,7 +307,7 @@ class WrittenDownTests(VisitSpeechCase):
         self.assertEqual([one for one in kept if speech.CANARY in one], [])
 
 
-class OverTheRoutesTests(DictationCase):
+class OverTheRoutesTests(speech.WholeSounds, DictationCase):
     """The same from the start on, over the real routes: no row of it is written by a test."""
 
     def test_a_visit_started_sent_finished_and_written_down(self):
