@@ -483,7 +483,7 @@ class VisitWalkTests(walk.LiveDictation):
 
     def test_a_sign_in_that_would_end_before_the_visit_is_renewed_without_losing_the_place(self):
         shown = self.walk('renewed')
-        for name, before, asked in (('before-start', 'Nothing is recorded. ', 0), ('before-resume', '', 0),
+        for name, before, asked in (('before-start', 'Nothing is recorded. ', 0), ('before-resume', '', 1),
                                     ('while-it-sends', '', 1)):
             one = shown[name]
             with self.subTest(name):
@@ -497,7 +497,9 @@ class VisitWalkTests(walk.LiveDictation):
             self.assertEqual((one['sign'], one['buttons'], one['asked'], one['live']), (sign, buttons, 2, 0), name)
         rows = self.pieces(dm.Dictation.objects.get())
         self.assertEqual(sum(row.size for row in rows), shown['end']['samples'] * 2, 'all of the four takes')
-        self.assertEqual([row.presses for row in rows].count('0'), 4)
+        self.assertEqual([row.gap.partition(':')[0] for row in rows if row.presses == '0'], ['', *['paused'] * 3],
+                         'each pause is their own, also the one in which they signed in in this tab')
+        self.assertNotIn('not recorded', shown['rested']['main'])
 
     def test_a_no_in_the_room_deletes_the_visit_also_while_the_server_is_out_of_reach(self):
         shown = self.walk('unwanted')
@@ -508,7 +510,8 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual(shown['over']['tones'], [880] * 3)
         gone = shown['gone']
         self.assertEqual([at for at in gone['asked'] if at.endswith('/segments')], [], 'no sound after the no')
-        self.assertIn('This visit was discarded or deleted, so it is no longer here.', gone['main'])
+        for words in ('This visit was discarded or deleted, so it is no longer here.', 'Your dictations'):
+            self.assertIn(words, gone['main'])
         self.assertFalse(dm.Dictation.objects.exists())
 
     def test_another_doctors_sign_in_and_a_sign_out_by_hand_leave_nothing_of_a_visit(self):
@@ -592,9 +595,12 @@ class VisitWalkTests(walk.LiveDictation):
                                          'dictate the note in a new dictation.')
         self.assertEqual(empty['says'], 'Nothing was said that belongs in a note. Try again, or dictate the note in a '
                                         'new dictation.')
-        self.assertEqual([('Try again' in one['buttons'], 'New dictation' in one['buttons'], one['talk'])
-                          for one in (silent, unread, empty)],
-                         [(False, True, False), (True, True, False), (True, True, True)])
+        self.assertEqual([one['buttons'] for one in (silent, unread, empty)],
+                         [['New dictation', 'Your dictations', 'Discard'],
+                          *[['Try again', 'New dictation', 'Your dictations', 'Discard']] * 2])
+        self.assertEqual([one['talk'] for one in (silent, unread, empty)], [False, False, True])
+        for name, whose in (('nobody-spoke', ds.TYPED['patient']), ('unreadable', 'ZZPATIENTZZ Second')):
+            self.assertRegex(self.screens[name]['text'], rf'(?m)^{re.escape(whose)} - \d')
 
         made, _ = dm.Dictation.objects.order_by('-created_at')
         first, second = self.pieces(made)

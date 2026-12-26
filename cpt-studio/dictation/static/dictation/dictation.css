@@ -166,7 +166,7 @@ html{scroll-padding:80px 0 24px}
 .table-scroll .tag{display:table;margin-top:4px}
 .table-scroll .tag.warn,.table-scroll .tag.info{white-space:nowrap}
 .table-scroll .tag.long{white-space:normal}
-.table-scroll .row-edit{position:sticky;right:0;min-width:0;width:1%;padding:0;background:var(--raised);box-shadow:-10px 0 10px -2px var(--raised)}
+.table-scroll .row-edit{position:sticky;right:0;min-width:0;width:1%;padding:0;background:var(--raised);box-shadow:-6px 0 4px -2px var(--raised)}
 .table-scroll .row-editor{max-width:none;padding:0}
 .row-editor .editor{position:sticky;left:0;width:100cqi}
 
@@ -230,8 +230,10 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
 /* a visit while it is recorded: the device lies between two people, and its sign is read from where they sit */
 .visit-sign{margin:16px 0 8px;padding:12px 0;font:600 clamp(1.5rem,6vw,2.25rem)/1.2 var(--sans)}
 .visit-sign.recording::before{content:"";display:inline-block;width:.55em;height:.55em;margin-right:.35em;border-radius:50%;background:var(--bad-ink)}
-.visit-sign:is(.paused,.full,.lost,.refused){padding-inline:16px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn-ink)}
+.visit-sign:is(.opening,.paused,.full,.lost,.refused){padding-inline:16px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn-ink)}
 .visit-sign:is(.lost,.refused){background:var(--bad-bg);color:var(--bad-ink)}
+/* it asks for the microphone: told from the sign that records by its shape too */
+.visit-sign.opening{outline:3px dashed;outline-offset:-3px}
 .visit .clock{font-size:1.25rem;white-space:nowrap}
 .visit meter{flex:0 1 240px;min-width:0;height:12px}
 .visit a.button{text-decoration:none}
@@ -243,7 +245,9 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
 .visit-kind summary{min-height:44px;padding:10px 0;cursor:pointer}
 @media (max-width:480px){
   /* "Paused - not recording" takes two lines here: every sign keeps their height, so Pause stands where Resume stood */
-  .visit-sign{min-height:calc(2.4em + 24px)}
+  .visit-sign{align-content:center;min-height:calc(2.4em + 24px)}
+  /* however long the patient's name is: two lines of it, and the day under them */
+  #visitTitle+.subtitle span{display:-webkit-inline-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:100%;overflow:hidden;vertical-align:bottom}
   .visit [data-action="visit-resume"]{margin:0 calc(100% - 168px) 16px 0}
 }
 
@@ -268,6 +272,7 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
 .spoken li:not(.near){content-visibility:auto;contain-intrinsic-size:auto 44px}
 .spoken li:focus{outline:2px solid var(--focus);outline-offset:-2px;background:var(--soft)}
 .spoken .break{display:block;padding:10px 12px;background:var(--soft);color:var(--muted);text-align:center}
+.spoken .missing{border-left:4px solid;background:var(--warn-bg);color:var(--warn-ink);font-weight:600}
 .what{padding:10px 0}
 .when,.who{color:var(--muted);font-variant-numeric:tabular-nums}
 @media (max-width:640px){

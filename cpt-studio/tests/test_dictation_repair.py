@@ -308,6 +308,9 @@ class ConfirmLineBreakTests(DictationCase):
 # --- PAGE-7: the page shows lane W's own words for a failed transcription ---------------------------------------------
 
 class SentenceParityTests(TestCase):
+    # the page's alone, beside its button: no doctor reads the server's own
+    ADDS = {jobs.UNAVAILABLE: ' Try again later.'}
+
     def rows(self, name):
         """{kind: (its sentence, whether Try again is offered)} of the page's table ``name``."""
         source = (ROOT / 'dictation' / 'static' / 'dictation' / 'dictation.js').read_text(encoding='utf-8')
@@ -319,17 +322,18 @@ class SentenceParityTests(TestCase):
         rows = self.rows('TRANSCRIPTION_FAILURES')
         for kind, sentence in jobs.TRANSCRIPTION_TEXT.items():
             with self.subTest(kind=kind):
-                self.assertEqual(rows[kind][0], sentence)
+                self.assertEqual(rows[kind][0], sentence + self.ADDS.get(kind, ''))
 
     def test_a_visits_sentences_are_the_same_on_both_sides_and_say_what_the_button_does(self):
         rows = self.rows('VISIT_TRANSCRIPTION_FAILURES')
         settled = rows.pop('settled')  # the page's own: an outcome nobody knew, looked at since
         self.assertEqual(settled, rows[jobs.UNKNOWN_KIND])
-        self.assertEqual({kind: sentence for kind, (sentence, _again) in rows.items()}, jobs.VISIT_TRANSCRIPTION_TEXT)
+        said = {kind: sentence + self.ADDS.get(kind, '') for kind, sentence in jobs.VISIT_TRANSCRIPTION_TEXT.items()}
+        self.assertEqual({kind: sentence for kind, (sentence, _again) in rows.items()}, said)
         self.assertEqual(set(rows), set(jobs.FAILURE_KINDS) - {jobs.DECLINED})  # only the note's writer declines
         for kind, (sentence, again) in rows.items():
             with self.subTest(kind=kind):
-                self.assertEqual(jobs.transcription_text(kind, visit=True), sentence)
+                self.assertEqual(jobs.transcription_text(kind, visit=True) + self.ADDS.get(kind, ''), sentence)
                 self.assertEqual(again, kind not in (jobs.CEILING, jobs.NOTHING))
                 if not again:  # what cannot be tried again says what to do instead
                     self.assertIn('Dictate the note in a new dictation.', sentence)

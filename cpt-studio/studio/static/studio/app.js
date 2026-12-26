@@ -4909,6 +4909,7 @@ function postDecision(encounter, body) {
 async function afterChange(message, told = { encounter: state.doc?.id, addenda: addendaOf(state.doc) }) {
   toast(message);
   loadSession();
+  if (state.doc && state.doc.id !== told.encounter) return;  // what stands on another document stays
   await refreshDocument();
   if (state.doc?.id !== told.encounter) return;
   const since = addendaOf(state.doc).filter(one => !told.addenda.some(known => known.id === one.id));
@@ -5001,6 +5002,7 @@ function sendAnswers(button) {
     return undefined;
   }
   const encounter = state.doc.id;
+  const told = { encounter, addenda: addendaOf(state.doc) };
   const round = roundNumber(state.doc);
   return guarded(`answers:${encounter}`, async () => {
     setBusy(button, true);
@@ -5011,7 +5013,7 @@ function sendAnswers(button) {
       for (const item of payload.answers) state.answers.delete(item.question_id);
       if (state.doc?.id === encounter) forgetPicks();  // a document opened since keeps its own
       const count = payload.answers.length;
-      await afterChange(count === 1 ? 'Answer sent. A new coding review has started.' : count ? `${count} answers sent. A new coding review has started.` : 'A new coding review has started.');
+      await afterChange(count === 1 ? 'Answer sent. A new coding review has started.' : count ? `${count} answers sent. A new coding review has started.` : 'A new coding review has started.', told);
     } catch (error) {
       const shown = state.doc?.id === encounter && roundNumber(state.doc) === round;
       // release 2's shape is answered as release 2 does
@@ -5365,7 +5367,7 @@ function codeAddenda(button) {
       setBusy(button, true);
       try {
         await api(`/api/encounters/${encodeURIComponent(doc.id)}/addenda`, { method: 'POST', json: { round: doc.round.number, addenda: addenda.map(one => one.id) } });
-        await afterChange('A new coding review has started.');
+        await afterChange('A new coding review has started.', { encounter: doc.id, addenda });
       } catch (error) {
         toast(error.message);
         setBusy(button, false);
@@ -5959,9 +5961,10 @@ function leaveSignedOut(reason) {
   goToLogin(reason);
 }
 
-// The server answered this tab 401: every tab of the session is told, and this one leaves, whatever its timer did.
+// The server answered this tab 401: every tab of the session is told, and this one leaves, whatever its timer did. `over`:
+// it ran out, nobody signed out by hand.
 function sessionEnded(reason) {
-  if (!idle.gone) shareSession({ type: 'signed-out', reason });
+  if (!idle.gone) shareSession({ type: 'signed-out', reason, over: true });
   idle.gone = true;
   clearTimeout(idle.timer);
   goToLogin(reason);
@@ -5971,7 +5974,7 @@ function signOutIdle(reason = 'idle') {
   if (idle.gone) return;
   idle.gone = true;
   clearTimeout(idle.timer);
-  shareSession({ type: 'signed-out', reason });
+  shareSession({ type: 'signed-out', reason, over: true });
   state.leaving = true;
   clearScreen();
   const form = $('#signoutForm');

@@ -119,7 +119,8 @@ const SENDING_TEXT = 'Sending the recording…';
 const PAUSED_TEXT = 'Waiting for the dictation service. It continues when it is back; nothing is lost.';
 // A failed dictation's sentence and whether Try again is offered, by lane A's `failure_kind` (PAGE-7, FAIL-5; SPEC 3.4
 // and 3.6; V1-D-9). Before the words were confirmed: lane W's TRANSCRIPTION_TEXT (dictation/jobs.py, "Lane P shows
-// them"; tests/test_dictation_repair.py holds them equal); after: the note writer's, the spec's own where it has one.
+// them"; tests/test_dictation_repair.py holds them equal, but that the page adds when what is unavailable helps); after:
+// the note writer's, the spec's own where it has one.
 const TRANSCRIPTION_FAILURES = {
   ceiling: ['This dictation reached its spending limit.', false],
   hold: ['Transcription is paused on this installation. Try again later.', true],
@@ -130,7 +131,7 @@ const TRANSCRIPTION_FAILURES = {
   reconcile: ['Transcription was interrupted, and whether it finished is not known. It can be tried again once it has been checked.', true],
   settled: ['Transcription was interrupted. That has been looked at since. Try again.', true],  // an `unknown` one, once it was
   failed: ['Transcription did not finish. Try again.', true],
-  unavailable: ['Transcription is not available right now.', true],
+  unavailable: ['Transcription is not available right now. Try again later.', true],
   storage: ['The recording could not be read back. Try again. If it fails again, record it again.', true],
   too_long: ['This dictation is longer than 15 minutes. Record the rest as a new dictation.', false],
 };
@@ -146,7 +147,7 @@ const VISIT_TRANSCRIPTION_FAILURES = {
   reconcile: ['Writing down what was said was interrupted, and whether it finished is not known. Try again.', true],
   settled: ['Writing down what was said was interrupted, and whether it finished is not known. Try again.', true],
   failed: ['Writing down what was said did not finish. Try again.', true],
-  unavailable: ['Transcription is not available right now.', true],
+  unavailable: ['Transcription is not available right now. Try again later.', true],
   storage: ['The recording could not be read back. Try again. If it fails again, dictate the note in a new dictation.', true],
   too_long: ['The recording could not be written down in one piece. Try again.', true],
   nothing: ['Nothing was heard on this recording. Dictate the note in a new dictation.', false],
@@ -275,10 +276,12 @@ const VISIT_LIMIT_REACHED = {
 const VISIT_STEPS = [['transcribe', 'Writing down what was said'], ['pick_type', 'Working out what kind of document this is'],
   ['write_note', 'Writing the note'], ['check_note', 'Checking it against what was said'], ['fix_note', 'Correcting it']];
 const VISIT_CHANGE_STEPS = [['fix_note', 'Making your change'], ['check_note', 'Checking it against what was said']];
-// where a visit's row in the list says something else than a dictation's (STATE_LABELS); the first two only this page knows
+// where a visit's row in the list says something else than a dictation's (STATE_LABELS); the first two only this page knows,
+// and one without any sound (listView) has no Finish
 const VISIT_STATE_LABELS = {
   sending: 'Finished. What is left of it is being sent: keep this page open.', discarding: VISIT_SIGNS.discarding,
   recording: 'Not finished: open it and press Finish to have the note written.', transcribing: 'Writing down what was said',
+  empty: 'Nothing recorded yet: open it and press Resume or Discard.', emptyHeld: 'Nothing recorded yet: open it and press Resume.',
   transcribed: 'Needs your action', writing: 'Writing the note',
 };
 // over a note that stands, where the sentence above would deny it
@@ -331,6 +334,7 @@ const env = {
   wakeLock: () => globalThis.navigator?.wakeLock,
   locks: () => globalThis.navigator?.locks,
   replaceHash: value => globalThis.history.replaceState(null, '', value),
+  pushHash: value => globalThis.history.pushState(null, '', value),
   height: () => globalThis.innerHeight,
   scrollBy: (...by) => globalThis.scrollBy(...by),
 };
@@ -427,8 +431,9 @@ function receiveSession(message) {
   }
   if (message.type === 'deadline') adoptDeadline(Number(message.deadline), Number(message.warningMs), false, Number(message.cap));
   else if (message.type === 'signed-out') {
-    // the time ran out there, and no hand ended it before: a visit still at work here asks the server itself
-    if (visitBusy() && (message.reason === 'idle' || env.wall() > idle.deadline - GIVE_UP_MS)) checkSession();
+    // the sign-in ran out there (`over`; a page of the release before does not say it), and no hand ended it: a visit still
+    // at work here asks the server itself
+    if (visitBusy() && (message.over || message.reason === 'idle' || env.wall() > idle.deadline - GIVE_UP_MS)) checkSession();
     else leaveSignedOut(message.reason === 'idle' ? 'idle' : 'expired');
   }
 }
@@ -481,9 +486,11 @@ function adoptDeadline(deadline, warningMs, share = true, cap = null) {
 
 function applySessionAnswer(data, share) {
   const tag = typeof data?.session === 'string' ? data.session : '';
-  // another sign-in: whose it is, is asked for a visit that is at work here or stands on the screen
+  // another sign-in: whose it is, is asked for a visit that is at work here or stands on the screen; a page with nothing to
+  // lose is loaded anew, and asks nobody to sign in once more
   if (tag && idle.session && tag !== idle.session) {
-    return visitBusy() || page.visit?.dictationId ? goOn(data) : leaveSignedOut('expired');
+    if (visitBusy() || page.visit?.dictationId) return goOn(data);
+    return leaveSignedOut(unkept() || page.typedOn === page.nav || page.visit?.starting ? 'expired' : '');
   }
   const left = seconds(data?.idle_seconds);
   const cap = seconds(data?.cap_seconds);
@@ -634,7 +641,7 @@ function leaveSignedOut(reason) {
 }
 
 function sessionEnded(reason) {
-  if (!idle.gone) shareSession({ type: 'signed-out', reason });
+  if (!idle.gone) shareSession({ type: 'signed-out', reason, over: true });
   idle.gone = true;
   env.clearTimeout(idle.timer);
   if (keepVisits()) return;
@@ -646,7 +653,7 @@ function signOutIdle(reason = 'idle') {
   if (idle.gone) return;
   idle.gone = true;
   env.clearTimeout(idle.timer);
-  shareSession({ type: 'signed-out', reason });
+  shareSession({ type: 'signed-out', reason, over: true });
   endAll('idle-end');
   page.leaving = true;
   const form = $('#signoutForm');
@@ -657,7 +664,7 @@ function signOutIdle(reason = 'idle') {
 
 function goToLogin(reason = 'expired') {
   if (page.leaving) return;
-  leaveFor(`/login/?${new URLSearchParams({ reason, next: PAGE_PATH })}`, 'Sign in');
+  leaveFor(reason ? `/login/?${new URLSearchParams({ reason, next: PAGE_PATH })}` : PAGE_PATH, 'Sign in');
 }
 
 function goToAccount() {
@@ -1687,7 +1694,8 @@ function listView(data) {
     (first ? leadTo(first.id, `Adds to ${text(first.name)}, signed ${text(first.signed)}`, id) : '')
     + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`, id)).join('');
   // Finish or Discard was pressed on this page, and the server does not know yet
-  const standsAt = ({ id, state }, here = page.visits.get(id)?.state) => (state === 'recording' && ATTENDED.has(here) ? here : state);
+  const standsAt = ({ id, state, visit }, here = page.visits.get(id)) => (state !== 'recording' ? state
+    : ATTENDED.has(here?.state) ? here.state : visit?.ms > 0 || here?.offset > 0 ? state : page.shell?.held ? 'emptyHeld' : 'empty');
   const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}" data-row=""${either(item, '', ' data-as="visit"')}>`
     + `<span class="row-title">${escapeHtml(dictationTitle(item))}${rowName(item)}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}${rowLength(item)}</span>`
     + `<span class="row-state">${escapeHtml((isVisit(item) && VISIT_STATE_LABELS[standsAt(item)]) || STATE_LABELS[item.state] || 'Open')}</span>`
@@ -1864,12 +1872,17 @@ function practiceView(answer, typed = {}) {
       : `<p>${PRACTICE_OWNER_TEXT}</p>`) + '</section>';
 }
 
-// While a visit is still at work here its link out of the page is out of sight (Visit.changed), and `instead` stands there.
-function messageView(title, words, instead = visitBusy() ? button('list', 'Your dictations') : '') {
+// `ways`: what leads on from it, beside the link out of the page, which is out of sight while a visit is still at work here
+// (Visit.changed).
+function messageView(title, words, ways = button('list', 'Your dictations')) {
   return `<section class="screen" aria-labelledby="messageTitle"><h1 id="messageTitle" tabindex="-1">${escapeHtml(title)}</h1>`
     + `<p>${escapeHtml(noReload(words))}</p><p class="form-error" id="messageError" role="alert" hidden></p>`
-    + `<p>${instead && `${instead} `}<a class="button" href="/">Back to CPT Studio</a></p></section>`;
+    + `<p${ways && ' class="actions"'}>${ways}<a class="button" href="/">Back to CPT Studio</a></p></section>`;
 }
+
+// What could not be read is asked for again from its message, where another try may help: a page that CPT Studio has
+// outgrown must be loaded again.
+const tryAgain = (error, act, data) => (retryable(error) || error.message === UNREADABLE_TEXT ? button(act, 'Try again', { data }) : '');
 
 // --- the document: what the agents wrote, drawn for the doctor to read, change and sign ---------------------------------
 const PICK_FIRST_TEXT = 'Choose the kind of document first.';
@@ -2358,7 +2371,7 @@ function failedView(detail, shell = page.shell) {
     : whyFailed(either(detail, TRANSCRIPTION_FAILURES, VISIT_TRANSCRIPTION_FAILURES), detail)
       || either(detail, ['This recording could not be transcribed. Record it again.', false], VISIT_TRANSCRIPTION_FAILURES.failed);
   const pick = (own || (written && again)) && !text(detail.template?.id);
-  return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle" tabindex="-1">${escapeHtml(dictationTitle(detail))}</h1>`
+  return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle" tabindex="-1">${escapeHtml(dictationTitle(detail))}</h1>${whose(detail)}`
     + (hasTalk(detail) && detail.failure_kind === 'nothing' ? lostView(detail) : '')  // it may have been said in what is missing
     + `<p class="refusal" role="status">${escapeHtml(sentence)}</p>` + (pick ? typeSelect(shell, 'newType', { chosen: page.typed.newType }) : '')
     + (own ? `<p class="note">${escapeHtml(BY_HAND_TEXT)}</p>` : '') + '<p class="form-error" id="failedError" role="alert" hidden></p><div class="actions">'
@@ -2366,7 +2379,13 @@ function failedView(detail, shell = page.shell) {
       : button(written ? 'try-again' : 'transcribe-again', 'Try again', { look: 'button primary' }))
     + (own ? button('by-hand', 'Write it yourself', { look: again ? 'button' : 'button primary' })
       : isVisit(detail) && !over ? button('new', 'New dictation', { look: again ? 'button' : 'button primary' }) : '')
-    + discardOrBack(detail) + '</div></section>';
+    + button('list', 'Your dictations') + discardButton(detail) + '</div></section>';
+}
+
+// Whose it is and when it began, on a screen that shows nothing else of it.
+function whose(detail) {
+  const [name, started] = [text(detail?.typed_as_started?.patient) || 'No name typed', text(timesOf(detail).started)].map(escapeHtml);
+  return `<p class="subtitle"><span>${name}${started && ' -'}</span>${started && ` ${started}`}</p>`;
 }
 
 // Whether the signed text goes on to coding, in words: the server says which kinds do. An addendum waits for a person: the
@@ -2430,9 +2449,9 @@ const rowMore = words => ` <span class="row-more">${escapeHtml(words)}</span>`;
 const rowName = row => (isVisit(row) ? rowMore(text(row.visit?.patient) || 'No name typed') : '');
 const rowLength = row => (isVisit(row) && row.visit?.ms > 0 ? rowMore(lengthOf(row.visit.ms / 1000)) : '');
 
-// What is known here of a dictation that may never have been read: the row of the list it was opened from, which still stands,
-// says whether it is a visit.
-const knownOf = id => (page.dictation?.id === id ? page.dictation : { recorded_as: $(`#main .row[data-id="${id}"]`)?.dataset.as });
+// What is known here of a dictation that may never have been read: the row of the list it was opened from, or the button that
+// asks for it again (tryAgain), which still stands, says whether it is a visit.
+const knownOf = id => (page.dictation?.id === id ? page.dictation : { recorded_as: $(`#main [data-as][data-id="${id}"]`)?.dataset.as });
 
 // The voice a line was said in, and who that is where the note tells it; '' where no voice is known.
 function voiceOf(detail, { voice }) {
@@ -2517,12 +2536,14 @@ const sayingView = detail => (!hasTalk(detail) ? '' : '<div class="actions">'
   + button('in-conversation', 'The conversation', { look: 'link', data: { label: '' } }) + '</div>'
   + (page.conversation?.saying && !spokenOf(detail) ? `<div class="said" data-said="" data-tells="waits" role="status" tabindex="-1">${waitsView()}</div>` : ''));
 
-// The whole conversation, each line with its time, its voice (drawConversation) and its sound, and each break where it was.
+// The whole conversation, each line with its time, its voice (drawConversation) and its sound, and each break where it was:
+// what is missing stands out from a pause, which the doctor chose.
 function conversationView(detail, { lines, breaks }) {
   const length = each => lengthOf(each.seconds);
   const words = { paused: each => `Paused for ${length(each)}`, unread: each => `${length(each)} could not be written down`,
     lost: each => (each.seconds ? `Not recorded for ${length(each)}` : 'The recording broke off here') };
-  const before = at => breaks.filter(each => each.after === at).map(each => `<li class="break">${words[each.why]?.(each) || ''}</li>`).join('');
+  const before = at => breaks.filter(each => each.after === at)
+    .map(each => `<li class="break${each.why === 'paused' ? '' : ' missing'}">${words[each.why]?.(each) || ''}</li>`).join('');
   return `<ul>${lines.map((line, at) => `${before(at)}<li id="said-${escapeHtml(line.label)}" tabindex="-1">`
     + `<span class="when">${saidRange(line) ? durationText(line.start_ms * SAMPLES_PER_MS) : ''}</span> <span class="who"></span> `
     + `<span class="what">${escapeHtml(text(line.text))}</span>${playView(detail, line)}</li>`).join('')}${before(lines.length)}</ul>`;
@@ -2793,6 +2814,7 @@ const page = {
   // id; when a visit's button was last pressed or changed; the channel to the other tabs
   visit: null, visits: new Map(), visitPressed: -Infinity, visitTabs: null,
   conversation: null, tab: '',  // what was said on the visit on the screen (drawConversation); what stands of it in the tab's title (sayStep)
+  typedOn: 0, rested: '',  // the screen on which something was typed; the visit that stands in the doctor's own pause (comesBack)
 };
 
 function newForm(detail = null, first = null) {
@@ -3052,7 +3074,7 @@ function dictationGone(id) {
 function studioGone() {
   endAll('studio-off');
   page.screen = 'message';
-  draw(messageView('Dictation Studio', OFF_TEXT));
+  draw(messageView('Dictation Studio', OFF_TEXT, ''));
   tellLost();
 }
 
@@ -3128,7 +3150,7 @@ async function showList(again = false) {
       page.screen = 'message';  // R3PG-2: its own box says a loss that arrives while it shows (never the hidden region only)
       const all = [...page.visits.values()].filter(visit => visit.busy);
       const busy = all.find(({ state }) => state !== 'discarding') || all[0];
-      if (!busy) draw(messageView('Your dictations', error.message));
+      if (!busy) draw(messageView('Your dictations', error.message, tryAgain(error, 'list')));
       else if (!again) {
         const why = error.status ? error.message.replace(RELOAD, '').trim() : 'the server could not be reached.';
         const back = button('open', 'Back to the visit', { data: { id: busy.dictationId } });
@@ -3198,7 +3220,9 @@ async function openDictation(id, { poll = false, adding = false, free = false } 
       return;
     }
     page.screen = 'message';  // DR2AP-7: an act's refusal said after this read lands in this screen's own box
-    draw(messageView(either(knownOf(id), 'Dictation', 'Visit'), error.message));
+    const as = text(knownOf(id).recorded_as);
+    draw(messageView(as === 'visit' ? 'Visit' : 'Dictation', error.message,
+      tryAgain(error, adding ? 'add' : 'open', { id, as }) + button('list', 'Your dictations')));
     return;
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
@@ -3771,7 +3795,7 @@ async function goOn(data) {
     }
   } catch (error) {
     // with nothing unsent here no name stays on the screen for somebody nobody knows
-    if (idle.kept || visitBusy()) {
+    if (visitBusy()) {
       if (![404, 409].includes(error.status)) return;  // not known yet: the next ping asks again
       if (error.status === 409) own = known;  // a page older than CPT Studio is told nothing, and its sound is taken all the same
     }
@@ -3949,10 +3973,8 @@ function visitView(visit, detail) {
     : [...(state === 'paused' ? [SAY_REST_TEXT, RESUME_WHEN_TEXT] : []),
       ...(discardButton(detail) ? [NOT_WANTED_TEXT] : visit.offset > 0 ? [NOT_WANTED_HELD_TEXT] : [])];
   const asks = (words, ...answers) => `<div class="notice" role="alert"><p>${escapeHtml(words)}</p>${answers.join(' ')}</div>`;
-  const name = [text(detail?.typed_as_started?.patient) || 'No name typed', text(timesOf(detail).started)].filter(Boolean).join(' - ');
   visit.linesDrawn = visitLines(visit, detail);
-  return '<section class="screen visit" aria-labelledby="visitTitle"><h1 id="visitTitle" tabindex="-1">Visit</h1>'
-    + `<p class="subtitle">${escapeHtml(name)}</p>`
+  return `<section class="screen visit" aria-labelledby="visitTitle"><h1 id="visitTitle" tabindex="-1">Visit</h1>${whose(detail)}`
     + `<p id="visitSign" class="visit-sign ${state}" role="status">${escapeHtml(visit.sign)}</p>`
     + `<div class="talk-row"><span id="clock" class="clock" aria-live="off">${visit.clock}</span>`
     + (state === 'recording' ? `<meter id="visitLevel" min="20" max="80" value="${Math.round(visit.level)}" aria-label="How loud it is"></meter>` : '')
@@ -4072,7 +4094,7 @@ async function startVisit(visit) {
 // A visit still in recording is opened: one that another tab holds is left to that tab; else it stands as this page knows
 // it, or, where the server has more or this page knows nothing of it, paused behind what is stored. An answer with less was
 // made before the last piece from here was stored, and came after that piece's own. A page loaded again was no choice of
-// the doctor's.
+// the doctor's, but for their sign-in in the middle of a pause.
 async function showVisit(detail, free) {
   const { id } = detail;
   const { nav } = page;
@@ -4095,8 +4117,11 @@ async function showVisit(detail, free) {
   Object.assign(page, { screen: 'visit', form: null, visit });
   page.visits.set(id, visit);
   const full = visit.offset >= visit.capSamples || visit.segmenter.nextIndex > visit.segmenter.maxSegments;
+  const rested = page.rested === id;
+  page.rested = '';
+  if (rested) visit.reason = 'paused';
   if (held) visit.turn('elsewhere', ELSEWHERE_TEXT);
-  else visit.turn(full ? 'full' : 'paused', '', page.nav > 1 || Boolean(known));
+  else visit.turn(full ? 'full' : 'paused', '', page.nav > 1 || Boolean(known) || rested);
 }
 
 // A visit as this page knows it, also where the server gives no answer now.
@@ -4161,7 +4186,7 @@ async function finishVisit(visit) {
   if (refused) tellLoss(refused);
   else tellTabs(id, false);
   // also where it is being opened again: an answer made before this Finish would build a visit in a pause over it
-  if (page.visit === visit || page.dictationId === id) openDictation(id);
+  if (page.visit === visit) openDictation(id);
   else if (page.screen === 'list') refreshList();
 }
 
@@ -5190,6 +5215,8 @@ function unsent({ editing, typed }) {
 
 const nameUnsaved = () => Boolean(text(page.typedName).trim()) && page.typedName !== page.printName;
 const detailsUnsaved = () => Object.keys(page.details).length > 0;
+// Whether something here would be lost with the page: sound not sent yet, or words typed and not sent.
+const unkept = () => unsentAudio() || nameUnsaved() || detailsUnsaved() || [page, ...page.aside.values()].some(unsent);
 
 // What the document now holds where an editor stands, one text for each box; null once that place is gone.
 function wordsAt(review, { what, id, section, cells }) {
@@ -5887,10 +5914,10 @@ function onClick(event) {
     hideIdleWarning();
   } else if (action === 'reload') globalThis.location?.reload();
   else if (action === 'sign-in') {
-    // in this tab, and back to where the doctor is; but beside it while a visit is still at work here, which goes on with the
-    // new sign-in (goOn)
+    // in this tab, and back to where the doctor is (comesBack); but beside it while a visit is still at work here, which goes
+    // on with the new sign-in (goOn)
     const beside = visitBusy();
-    const back = encodeURIComponent(PAGE_PATH + (beside ? '' : env.hash()));
+    const back = encodeURIComponent(PAGE_PATH + (beside ? '' : `${env.hash()}/${page.visit?.reason === 'paused' ? 'paused' : 'back'}`));
     Object.assign(button, { target: beside ? '_blank' : '', href: `/login/?next=${back}` });
   }
 }
@@ -5923,6 +5950,7 @@ const KEPT_BOXES = new Set(['askText', 'newType']);
 function onInput(event) {
   const { id, value, dataset } = event.target || {};
   if (page.drawnNav !== page.nav) return;  // a screen being left takes no typing (hold)
+  page.typedOn = page.nav;
   if (dataset?.edit !== undefined && page.editing) page.editing.value[Number(dataset.edit)] = value;
   else if (id === 'printName') page.typedName = value;
   else if (PRACTICE_BOXES.some(([name]) => name === id)) {
@@ -5980,7 +6008,7 @@ function onKeyUp(event) {
 // FAIL-2: leaving the page while it still holds audio the server has not stored, or something typed and not sent, asks
 // first (the browser's own dialog).
 function onBeforeUnload(event) {
-  if (!unsentAudio() && !nameUnsaved() && !detailsUnsaved() && ![page, ...page.aside.values()].some(unsent)) return undefined;
+  if (!unkept()) return undefined;
   event.preventDefault?.();
   if (event) event.returnValue = true;  // Chrome and Edge before 119 ask only for a truthy returnValue
   return '';
@@ -6044,6 +6072,16 @@ function wire(doc) {
   env.media()?.addEventListener?.('devicechange', () => { for (const visit of page.visits.values()) visit.again(); });
 }
 
+// Back from a sign-in in this same tab (onClick): the page is a new one, and knows of the pause the doctor made before only by
+// its address. Its Back leads to the list, as it did before, not to the sign-in once more.
+function comesBack() {
+  const [, hash, how] = /^(#.+)\/(back|paused)$/.exec(env.hash()) || [];
+  if (!hash) return;
+  if (how === 'paused') page.rested = hash.slice('#d/'.length);
+  env.replaceHash(PAGE_PATH);
+  env.pushHash(hash);
+}
+
 function boot() {
   const doc = env.document();
   if (!doc) return;
@@ -6052,6 +6090,7 @@ function boot() {
   page.printName = page.shell.printName;
   wire(doc);
   startIdleWatch(doc.body?.dataset);
+  comesBack();
   route();
 }
 
