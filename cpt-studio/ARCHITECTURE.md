@@ -1219,12 +1219,15 @@ until `dictation/owed.py` is empty.
   played back is made in the press that asks for it, for Safari starts none later.
 - *A visit recorded whole* (`Dictation.recorded_as`, `dictation/visit.py`; ruling DA-21): in place of dictating, the
   doctor may record the visit itself, everybody in the room, and the note is written from the talk. It is a dictation in
-  everything this section says but what stands here, and none of a dictation's requests changed for it. Before the
+  everything this section says but what stands here. A dictation's requests are what they were, but for the correcting
+  agent's, which is told now what the document names as not said (below). Before the
   first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
   without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
   (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page's memory while there is no connection. They
   wait there past the end of the sign-in too: the page then shows one sentence and nothing of the visit, until the same
-  doctor signs in again; where it is somebody else, all of it is wiped. What stops the sound is said at once, and stands
+  doctor signs in again, for twelve hours at most; where it is somebody else, all of it is wiped. A visit lives in one
+  tab: the one that records or still sends it holds a lock of the browser's, and every other tab says where it is and
+  offers nothing for it. What stops the sound is said at once, and stands
   in the talk as a break, with its reason and its length.
   The sound stays in its pieces. The worker sends it to the speech service in parts, cut where it is quiet, each a run
   of its own: a part that was answered is not paid for again, and one that cannot be written down, or the rest of one
