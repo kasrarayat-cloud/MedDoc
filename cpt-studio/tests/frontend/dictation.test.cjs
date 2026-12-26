@@ -9461,7 +9461,7 @@ test('two hundred and forty pieces unsent: the visit pauses, loudly, and all of 
   const waiting = flow.visit().queue.length;
   assert.ok(waiting >= D.MOST_WAITING && waiting <= D.MOST_WAITING + 1, String(waiting));
   await flow.press('visit-resume');
-  assert.deepEqual([flow.said(), flow.sign()], [D.HOUR_WAITS_TEXT, 'Paused - not recording']);
+  assert.deepEqual([flow.said(), flow.sign(), flow.tones(clock.wall)], [D.HOUR_WAITS_TEXT, 'Paused - not recording', ['0 loud']]);
   flow.offline = false;
   await flow.room(31000);
   assert.equal(flow.pieces.length, waiting);
@@ -9638,6 +9638,7 @@ test('a Start that does not get through is told aloud, in the title and in words
     flow.tick(false);
     await flow.press('visit-start');
     assert.equal(flow.said(), `Nothing is recorded. ${D.AGREE_FIRST_TEXT}`);
+    const asleep = later.length;
     if (how.startsWith('left')) await at('');
     if (how.endsWith('again')) {
       await at('#visit');
@@ -9650,7 +9651,7 @@ test('a Start that does not get through is told aloud, in the title and in words
       await flow.room(1000);
     } else await flow.room({ 'in time': 9000, 'too late': 11000 }[how] ?? 0);
     const [{ length }, since] = [FakeContext.made, clock.wall];
-    later.splice(0, how.endsWith('again') ? 1 : 9).forEach(engine => engine[how === 'refused' ? how : 'runs'](new Error('browser words')));
+    later.splice(0, how.endsWith('again') ? asleep : later.length).forEach(engine => engine[how === 'refused' ? how : 'runs'](new Error('browser words')));
     await flow.room(3000);
     assert.deepEqual([flow.tones(since), FakeContext.made.length], [how === 'in time' ? ['0 loud'] : [], length], how);
     later.length = 0;
@@ -11212,14 +11213,16 @@ test('signed in beside this page when all that waited here is sent: the visit on
     D.endAll('test');
   }
 
-  for (const status of [503, 409]) {  // whose sign-in it is, nobody knows: no name stays on the screen for it
+  for (const [status, waits] of [[503, false], [409, false], [503, true], [409, true]]) {
+    // whose sign-in it is, nobody knows: no name stays on the screen for it, but where sound still waits it is not wiped for that
     const flow = await visiting();
     await flow.start();
+    flow.answer = (url, method) => (url === '/api/dictations' && method === 'GET' ? { status, body: { error: 'x' } }
+      : waits && url.endsWith('/segments') ? NO_ANSWER : undefined);
     await flow.press('visit-pause');
     flow.signIn({ stranger: true });
-    flow.answer = (url, method) => (url === '/api/dictations' && method === 'GET' ? { status, body: { error: 'x' } } : undefined);
     await heard(flow);
-    assert.deepEqual([D.page.visits.size, flow.screen.main.innerHTML, assigned.length], [0, '', 1], `the list answers ${status}`);
+    assert.deepEqual([D.page.visits.size, !flow.screen.main.innerHTML, assigned.length], waits ? [1, false, 0] : [0, true, 1], `the list answers ${status}`);
     D.endAll('test');
   }
 
@@ -12099,8 +12102,10 @@ test('a visit recorded while the practice must keep all its records: a pause off
 test('where recording visits is not open Resume says so and takes no microphone; what is stored can be finished at once', async () => {
   const pieces = [{ index: 1, key: 'key 1', digest: '', size: 32000, gap: '', take: true, release: '0' }];
   const flow = await visiting({ address: `#d/${DICTATION_ID}`, shell: { open: false }, stored: { pieces, size: 32000 } });
+  await flow.room(2000);  // the page was loaded again, and has rung for that
   await flow.press('visit-resume');
-  assert.deepEqual([flow.said(), flow.sign(), media.asks.length], [CONTRACT.sentences.visit_not_open, 'Paused - not recording', 0]);
+  assert.deepEqual([flow.said(), flow.sign(), media.asks.length, flow.tones(clock.wall)],
+    [CONTRACT.sentences.visit_not_open, 'Paused - not recording', 0, ['0 loud']], 'the doctor may have turned to the patient');
   await flow.press('visit-finish');
   assert.deepEqual([finishes(), flow.state], [[{ segment_count: 1, byte_total: 32000 }], 'transcribing']);
   D.endAll('test');
@@ -12865,6 +12870,9 @@ test('while the sound of a visit waits here, nothing the page says asks for a re
     const [first] = words.split('Reload');
     assert.ok(first, words);
     assert.deepEqual(await says(words), [list(first.trim()), `Nothing is recorded. ${first}${D.NO_RELOAD_TEXT}`]);
+    flow.answer = url => (url.endsWith('/segments') ? NO_ANSWER : url.endsWith(SECOND_ID) ? { status: 400, body: { error: words } } : undefined);
+    await at(`#d/${SECOND_ID}`);  // another dictation that cannot be opened: a message in its place
+    assert.equal(flow.one('p').text, first + D.NO_RELOAD_TEXT);
   }
   const stay = 'This did not work. Do not leave or reload this page.';
   assert.deepEqual(await says(stay), [list(stay), `Nothing is recorded. ${stay}`]);
