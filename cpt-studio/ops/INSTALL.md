@@ -1876,17 +1876,19 @@ nothing stored is lost, but it knows no visit and takes each for a dictation.
 Switch back, where it can wait, while nobody is recording: a page of this
 release sends its sound to a release that knows visits and to no other, and what
 it has not sent goes with the page. A switched-back pair sends nothing for
-Dictation, so a visit whose note is not written ends there as not available; its
-recording stays, and its doctor presses Try again once a release that knows
-visits serves. A note that is written can be corrected and signed there, but
-nothing of what was said is shown behind its lines. A signed one is a signed
-document like any other.
+Dictation, so a visit whose note is not written ends there as not available, or
+asks for its kind of document where that was still being heard, which cannot be
+chosen there. Its recording stays: once a release that knows visits serves, its
+doctor presses Try again, or chooses the kind. A note that is written can be
+corrected and signed there, but nothing of what was said is shown behind its
+lines. A signed one is a signed document like any other.
 
 Do not let such a release serve with Dictation's sends on (an `app` of its own
 with `--speech-mode live`) while a visit waits for its note: its page asks the
 doctor to hold the button and speak into it, and its worker sends the sound as
 one doctor's words, no voice told from another. A visit whose words were written
-down there can only be discarded here. And take the export of a practice that
+down there can only be discarded here, unless its doctor confirmed them there:
+then its note is written from them. And take the export of a practice that
 leaves from this revision's checkout, as the note on addenda above says of a
 disposal: that release's own writes the talk of a visit into
 `confirmed-words.txt`, as if its doctor had confirmed it.
