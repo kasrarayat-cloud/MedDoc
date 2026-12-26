@@ -299,7 +299,8 @@ class TheCheckersFindingsTests(ReviewCase):
             ('N3', ['Sigmoid colon', '4 mm', '', 'Cold forceps'], 'agent')])
         self.assertEqual(([one['answered'] for one in after['check']['findings']], after['open'], after['can_sign']),
                          (['used', 'used', 'used', 'kept'], {}, True))
-        self.assertEqual({one['do'] for one in after['check']['findings']}, {''}, 'an answered one offers nothing')
+        self.assertEqual([(one['do'], one['fix'], one['after']) for one in after['check']['findings']], [('', '', '')] * 4,
+                         'an answered one offers nothing')
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F4', 'as': 'kept'}), 'gone')  # answered once
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F9', 'as': 'kept'}), 'gone')
 

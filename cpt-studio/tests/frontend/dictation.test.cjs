@@ -10487,13 +10487,14 @@ test('under a line that was changed stand also the words it was changed for, and
     await page.act(doing('show-said'));
   };
   const stands = id => [page.under(id), page.under(id, 'p')];
-  const used = (id, line, said, fix, more) => findingOf(id, 'changed', 'T1', line, 'Is this so?', said, 'replace', fix, { answered: 'used', ...more });
+  // as the server gives one that was used: its words alone are left of its correction (tests.test_dictation_visit_note)
+  const used = (id, line, said, fix, more) => findingOf(id, 'changed', 'T1', line, 'Is this so?', said, '', fix, { answered: 'used', ...more });
   const daily = 'Epigastric burning every day.';
   const halved = ['Ibuprofen', 'Halved'];
   const findings = [used('F1', 'N1', ['S3', 'S2'], daily), used('F2', 'N3', ['S5'], 'He lost weight.'), used('F3', 'N5', ['S1'], halved),
-    used('F4', 'N2', ['S1'], 'No.', { answered: 'kept' }), used('F5', 'N2', ['S1'], 'No.', { answered: '' }),
-    used('F6', '', ['S4'], 'It began in summer.', { do: 'add' })];
-  const doubt = used('F7', 'N2', ['S5', 'S3'], '', { kind: 'unclear', do: '', answered: 'edited' });
+    used('F4', 'N2', ['S1'], '', { answered: 'kept' }), used('F5', 'N2', ['S1'], 'No.', { do: 'replace', answered: '' }),
+    used('F6', '', ['S4'], 'It began in summer.')];
+  const doubt = used('F7', 'N2', ['S5', 'S3'], '', { kind: 'unclear', answered: 'edited' });
   const theirs = more => ({ by: 'doctor', ...more });
   await shows(findings, { N1: theirs({ text: daily }), N3: theirs({ text: 'He lost weight.' }), N5: theirs({ cells: halved }),
     N6: theirs({ text: 'It began in summer.', from: ['S4'] }), N7: theirs({ text: 'Review soon.', from: ['S99'] }) });

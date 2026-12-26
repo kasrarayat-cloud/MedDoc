@@ -229,6 +229,9 @@ def apply(current, op) -> None:
         if op['as'] == 'kept':
             current.decided.append(f"Left as it stands, though it was pointed out: {found['note']}")
         else:
+            if found['do'] == notes.MOVE and not found['fix']:  # it moved as it stood: those are the correction's words
+                found['fix'] = next(item.get('cells', item.get('text')) for _section, item in notes.lines(note)
+                                    if item['id'] == found['line'])
             _changed(current, note, found['line'])
     elif act == 'compared':
         current.compared = True
@@ -539,12 +542,13 @@ def _heard(current, name, day) -> dict:
     return {'heard': heard, 'heard_shown': shown(name, heard), **({'heard_day': True} if recorded and heard else {})}
 
 
-def _finding(current, one, remark) -> dict:
-    """A finding as the page draws it: its correction only while it can be made and changes the note."""
+def _finding(current, one, remark, whole) -> dict:
+    """A finding as the page draws it: its correction only while it can be made and changes the note. Of a visit
+    (``whole``) one that was used keeps its words: by them the page tells a line that AI wrote from the doctor's own."""
     fits = not (one['answered'] or changes_given(current, {'op': 'finding', 'id': one['id'], 'as': 'used'})
                 ) and notes.corrected(current.note, one) is not None
     return {**one, 'note': remark(one['note']), 'earlier': one.get('earlier') is True,
-            **({} if fits else {'do': '', 'fix': '', 'after': ''})}
+            **({} if fits else {'do': '', 'fix': one['fix'] if whole and one['answered'] == 'used' else '', 'after': ''})}
 
 
 def review_payload(dictation) -> dict | None:
@@ -585,7 +589,7 @@ def review_payload(dictation) -> dict | None:
         **({'voices': {one: remark(said) for one, said in current.voices.items()}} if whole else {}),
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
-                  'findings': [_finding(current, one, remark) for one in current.findings]},
+                  'findings': [_finding(current, one, remark, whole) for one in current.findings]},
         'open': still, 'can_sign': not still, 'passkey': asks, 'letterhead': letterhead(dictation.workspace, details),
         'shown_sha256': '' if still else note_text.shown_digest(composition(current, name),
                                                                 note_document.details_lines(details))}
