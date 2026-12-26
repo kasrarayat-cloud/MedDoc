@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 import wave
 from datetime import timedelta
 from unittest import mock
@@ -38,8 +39,8 @@ VOICES = {'V1': 'doctor', 'V2': 'patient', 'V3': "patient's daughter", 'V4': 'do
           'V6': 'patient'}
 LINE = 'Heartburn much better on omeprazole: twice this month.'
 HEADER = {'date_of_birth': '1970-01-01', 'place_of_service': 'Synthetic Clinic', 'insurance': 'commercial'}
-# true of a dictation, never of a visit: nobody holds a button there, and the words are not the doctor's alone
 SIGN_IN = 'Sign in again in another tab, then come back to this one: the last minute is sent from here.'
+# true of a dictation, never of a visit: nobody holds a button there, and the words are not the doctor's alone
 A_DICTATIONS = re.compile(r'(?i)\b(?:(?<!what this page still )hold(?:s|ing)?|your words|you said|dictated|'
                           r'fifteen minutes|write it yourself)\b')
 
@@ -138,16 +139,17 @@ class VisitWalkTests(walk.LiveDictation):
                                        reason_sha256='0' * 64)
         return {}
 
-    def ask_sign_in_over(self, by):
-        """By the server's clock the sign-in is over: nobody did anything for too long, or its longest time is past."""
+    def ask_sign_in(self, by, left):
+        """By the server's clock the sign-in has so many seconds left, below 0 none: nobody did anything for that long,
+        or its longest time is that near."""
         key, most = {'idle': (request_meta.SESSION_LAST_ACTIVE, settings.SESSION_IDLE_MEMBER_SECONDS),
                      'longest': (request_meta.SESSION_AUTH_AT, settings.SESSION_MAX_MEMBER_SECONDS)}[by]
         rows = list(Session.objects.all())
         for row in rows:
             session = SessionStore(row.session_key)
-            session[key] -= most + 60
+            session[key] = int(time.time()) - most + left
             session.save()
-        return {'ended': len(rows)}
+        return {}
 
     # --- the drive --------------------------------------------------------------------------------------------------
     def walk(self, scenario, user=None, *, talks=(), answers=None, **given) -> dict:
@@ -160,6 +162,8 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual(wide, {}, 'every screen fits a phone and a desktop')
         words = {name: A_DICTATIONS.findall(screen['text']) for name, screen in self.screens.items()}
         self.assertEqual({name: found for name, found in words.items() if found}, {}, 'words of a dictation alone')
+        with self.subTest('no link leaves the page while a visit needs it, and one does otherwise'):
+            self.assertEqual([name for name, one in self.screens.items() if one['leaves'] == one['needed']], [])
         told = shown.pop('told')
         self.assertEqual(told['talk'], [], 'the talk is in no answer the page asks for every few seconds')
         self.assertGreater(told['answers'], 0)
@@ -200,9 +204,9 @@ class VisitWalkTests(walk.LiveDictation):
                          ('Record a visit', [visit.SAY_FIRST], False))
         self.assertEqual(start['kind'], 'Kind of document: Automatic (heard from what is said)')
         self.assertEqual(start['refused'], [
-            'Save your name as it prints on your notes first.',
-            'Confirm that everyone in the room knows about the recording and said yes.'])
-        self.assertEqual((start['asked'], start['started']), (0, 0))
+            'Nothing is recorded. Save your name as it prints on your notes first.',
+            'Nothing is recorded. Confirm that everyone in the room knows about the recording and said yes.'])
+        self.assertEqual((start['asked'], start['started'], start['tones']), (0, 0, [880] * 6), 'each told aloud')
 
         # it records, and says so; in the pause the microphone is let go
         take, pause, again = shown['take'], shown['pause'], shown['again']
@@ -234,8 +238,10 @@ class VisitWalkTests(walk.LiveDictation):
         review = shown['review']
         self.assertEqual((review['kind'], review['title']), (ds.VISIT_KIND.name, agents.VISIT_NOTE['title']))
         self.assertEqual(review['findings'], [one['note'] for one in (NOT_THERE, WRONG_DOSE, DOUBT)])
-        self.assertIn('AI wrote this and checked it against the recording. Both can miss things: read every line '
-                      'before you sign.', review['asides'])
+        self.assertIn('AI wrote this from the written-out conversation and checked it against that, not against the '
+                      'sound. Words can be misheard or missing: read every line before you sign.', review['asides'])
+        self.assertEqual([self.screens[name]['needed'] for name in ('start', 'recording', 'steps', 'review')],
+                         [False, True, False, False])
         self.assertEqual(review['notices'], [], 'a pause is not named over the note')
 
         # what each line rests on, in the voices as the note names them; its sound; its place in the conversation
@@ -284,6 +290,26 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual((len(fetched), kept.count()), (1, 1))
         self.assertEqual(shown['next'], {'agreed': False, 'patient': ''})
 
+    def test_a_start_that_does_not_get_through_is_told_aloud_and_the_next_is_a_start_of_its_own(self):
+        """A visit that records makes no sound: a silent failure would be taken for one."""
+        shown = self.walk('starting')
+        away = '. The server could not be reached. Check the connection and try again.'
+        said = {'no-connection': '. A part of this page could not be loaded. Check the connection and try again.',
+                'answer-lost': away,
+                'not-answered': ' yet. The browser may be asking for the microphone, or the connection is slow.'}
+        if os.environ.get('DICTATION_WALK_ENGINE', 'chromium') == 'chromium':
+            said['no-connection'] = away  # its tests' lost connection lets the audio thread's file through
+        for count, (name, says) in enumerate(said.items(), 1):
+            one = shown[name]
+            with self.subTest(name):
+                self.assertEqual((one['says'], one['agreed'], one['tones'], one['asked'], one['live']),
+                                 (f'Nothing is recorded{says}', name == 'not-answered', [880] * 3 * count, count, 0))
+                self.assertRegex(one['title'], '^Not recording - ')
+        begun = shown['begun']
+        self.assertEqual((begun['sign'], begun['live'], len(begun['tones'])), ('Recording', 1, 9))
+        self.assertRegex(begun['title'], '^Recording - ')
+        self.assertEqual(dm.Dictation.objects.get().typed['patient'], walk.TYPED['patient'], 'one visit, of the last')
+
     def test_without_a_connection_a_visit_goes_on_and_all_of_it_arrives_once_and_in_order(self):
         shown = self.walk('offline')
         without, sent, sending = shown['without'], shown['with'], shown['sending']
@@ -294,7 +320,11 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual((sent['sign'], sent['asked']), ('Recording', 1))
         self.assertGreaterEqual(sent['arrived'], 2)
         self.assertEqual((sending['sign'], sending['live']), ('Sending the last minute. Keep this page open.', 0))
-        self.assertIn('The server cannot be reached now. It is tried again by itself.', sending['lines'])
+        self.assertIn('The server cannot be reached now. It is tried again by itself. If it stays away for 15 minutes, '
+                      'you must sign in again before the rest is sent.', sending['lines'])
+        self.assertEqual(shown['unread']['main'], ['Your dictations', (
+            'Your dictations cannot be shown just now: the server could not be reached. A visit is still being sent '
+            'from this page: keep it open.'), 'Back to the visit'])
         self.assertIn('Finished. What is left of it is being sent: keep this page open.',
                       self.screens['list-while-it-sends']['text'])
         made = dm.Dictation.objects.get()
@@ -319,6 +349,21 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertAlmostEqual(self.lost(second), gone, delta=2, msg='from the last piece to the first sound after it')
         self.assertEqual(talk['notices'], ['7 minutes of this visit were not recorded, after 0:15.'])
         self.assertEqual(talk['lines'][12], 'Not recorded for 7 minutes')
+
+    def test_what_is_lost_at_the_two_ends_of_a_visit_is_told(self):
+        shown = self.walk('ends', talks=[ds.TALK], answers={**ALL_RIGHT, agents.WRITE: [agents.VISIT_NOTE]})
+        again, talk = shown['again'], shown['talk']
+        [row] = self.pieces(dm.Dictation.objects.get())
+        self.assertEqual((row.size, row.presses), (480000, '0'), 'a whole piece, and no end of a take')
+        seconds = self.lost(row)
+        self.assertAlmostEqual(seconds, again['seconds'], delta=2, msg='from the start of the visit')
+        self.assertIn(f'{seconds} seconds of this visit were not recorded.', again['lines'])
+        broke = 'The recording broke off at 0:15. What was said after that is missing.'
+        self.assertRegex(' '.join(shown['opened']['lines']), rf'^{re.escape(broke)} Its last sound came \S')
+        self.assertEqual(' '.join(talk['notices']),
+                         f'{seconds} seconds of this visit were not recorded, after 0:00. {broke}')
+        self.assertEqual((talk['lines'][0], talk['lines'][-1]),
+                         (f'Not recorded for {seconds} seconds', 'The recording broke off here'))
 
     def test_a_microphone_that_is_gone_is_told_at_once_and_only_the_same_one_goes_on_by_itself(self):
         said = ds.TALK[:6], ds.TALK[6:12], ds.TALK[12:16], ds.TALK[16:]
@@ -398,14 +443,14 @@ class VisitWalkTests(walk.LiveDictation):
         [row] = self.pieces(dm.Dictation.objects.get())
         self.assertEqual({shown[name]['samples'] * 2 for name in ('second', 'opened')}, {row.size})
 
-    def assertSignedOut(self, shown, says):
+    def assertSignedOut(self, shown, says, title='Not recording - QuillMD Dictation Studio'):
         """The page of a visit whose sign-in is over says its one sentence, in the box of a pause, over the way to sign
         in beside it, and has let go of the microphone."""
         over, screen = shown['over'], self.screens['over']
         self.assertEqual((over['main'], over['link'], over['live']),
                          ([says, 'Sign in'], [['/login/?next=/dictation/', '_blank']], 0))
-        self.assertRegex(screen['title'], '^Not recording - ')
-        self.assertNotIn('ZZPATIENTZZ', screen['text'] + screen['title'])
+        self.assertEqual(screen['title'], title)
+        self.assertNotIn('ZZPATIENTZZ', screen['text'])
 
     def test_a_sign_in_that_ends_in_mid_visit_keeps_its_sound_for_the_same_doctor(self):
         shown = self.walk('signin', talks=[ds.TALK[:12], ds.TALK[12:16], ds.TALK[16:]], answers=ALL_RIGHT)
@@ -428,25 +473,57 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual((made.state, talk['lines'][12]),
                          (dm.Dictation.REVIEW, f'Not recorded for {self.lost(rows[first])} seconds'))
 
+    def test_on_a_small_screen_the_sign_the_clock_and_the_button_are_seen_from_the_first_moment(self):
+        windows = {f'{width}x{height}': [width, height] for width, height in ((320, 454), (667, 331), (740, 280))}
+        shown = self.walk('small', windows=list(windows.values()))
+        self.assertEqual({name: shown[name] for name in windows},
+                         dict.fromkeys(windows, {'recording': [], 'lost': [], 'paused': []}))
+
+    def test_a_sign_in_that_would_end_before_the_visit_is_renewed_without_losing_the_place(self):
+        shown = self.walk('renewed')
+        for name, before, asked in (('before-start', 'Nothing is recorded. ', 0), ('before-resume', '', 0),
+                                    ('while-it-sends', '', 1)):
+            one = shown[name]
+            with self.subTest(name):
+                self.assertRegex(one['says'], rf'^{before}Your sign-in ends in \d\d minutes, and a visit can take 60\. '
+                                              r'Sign in again first\.')
+                self.assertEqual((one['asked'], one['live']), (asked, 0))
+        rows = self.pieces(dm.Dictation.objects.get())
+        self.assertEqual(sum(row.size for row in rows), shown['end']['samples'] * 2, 'all of the three takes')
+        self.assertEqual([row.presses for row in rows].count('0'), 3)
+
+    def test_a_no_in_the_room_deletes_the_visit_also_while_the_server_is_out_of_reach(self):
+        shown = self.walk('unwanted')
+        self.assertIn('This visit is not deleted yet: the server could not be reached. It is tried again by itself. '
+                      'Keep this page open.', shown['still-there']['main'])
+        self.assertSignedOut(shown, 'Sign in again in another tab, then come back to this one: the visit you discarded '
+                                    'is deleted from here.')
+        self.assertEqual(shown['over']['tones'], [880] * 3)
+        gone = shown['gone']
+        self.assertEqual([one for one in gone['asked'] if one[0].endswith('/segments')], [], 'no sound after the no')
+        self.assertFalse(dm.Dictation.objects.exists())
+
     def test_another_doctors_sign_in_and_a_sign_out_by_hand_leave_nothing_of_a_visit(self):
         other, _ = ds.member(self.membership.workspace, name_to_print='Dr Other Synthetic')
         shown = self.walk('stranger', other=other.get_username(), second='ZZPATIENTZZ Second')
-        self.assertSignedOut(shown, SIGN_IN)
+        self.assertSignedOut(shown, SIGN_IN, 'Not sent - QuillMD Dictation Studio')
+        self.assertEqual(shown['over']['tones'], [880] * 3, 'the doctor may be elsewhere by then')
         gone = shown['gone']
         [waited] = gone['waited']
         self.assertGreater(waited, 32000, 'three seconds of sound waited')
         self.assertEqual(gone['left'], [0], 'zeros now')
         self.assertEqual([(asked['method'], asked['path'], asked['status']) for asked in gone['sent']],
                          [('GET', '/api/dictations', 200)], 'their own list told whose sign-in it is')
-        made, sent, last = dm.Dictation.objects.order_by('created_at')
-        self.assertEqual([(one.author, one.state, one.segments.count()) for one in (made, sent, last)], [
-            (self.user, dm.Dictation.RECORDING, 0), (other, dm.Dictation.RECORDING, 1),
+        made, *_, last = visits = list(dm.Dictation.objects.order_by('created_at'))
+        self.assertEqual([(one.author, one.state, one.segments.count()) for one in visits], [
+            (self.user, dm.Dictation.RECORDING, 0), *[(other, dm.Dictation.RECORDING, 1)] * 2,
             (other, dm.Dictation.RECORDING, 0)])
-        for name, one in (('gone', made), ('ended', last)):  # by another sign-in; by a sign-out in the other tab
+        # by another sign-in, after the three tones of the first's end; by a sign-out in the other tab
+        for name, one, tones in (('gone', made, 6), ('ended', last, 3)):
             tab = shown[name]
             with self.subTest(name):
                 self.assertEqual((tab['main'], tab['tones'], tab['live'], tab['visits']), (
-                    ['The last minute of a visit was not sent, and is lost.', 'Sign in'], [880] * 3, 0, 0))
+                    ['The last minute of a visit was not sent, and is lost.', 'Sign in'], [880] * tones, 0, 0))
                 for whose in ('ZZPATIENTZZ', str(one.pk)):
                     self.assertNotIn(whose, tab['told'])
         self.assertIn('Not recording - ', shown['ended']['told'])
@@ -584,6 +661,12 @@ class VisitWalkTests(walk.LiveDictation):
                     ('what is pressed is as high as a finger', style['pressed'] > 1600 and style['lowest'] >= 44)):
                 with self.subTest(rule, width=width):
                     self.assertTrue(holds, style)
+        for width in ('320', '390', '430', '1280'):
+            tops, apart = zip(*(shown[f'buttons-{name}'][width] for name in ('paused', 'recording', 'lost', 'again')))
+            with self.subTest('Pause never moves under the hand, and Finish stands apart from Resume', width=width):
+                self.assertLess(max(tops) - min(tops), 1, tops)
+                self.assertGreater(apart[-1], 23)
+        self.assertIn('This device does not let the page keep its screen on.', self.screens['recording']['text'])
         self.assertEqual(shown['escape'], ['in-conversation', 'S621'])
         self.assertIn(voices['V3'], self.screens['long-name']['text'])
 
