@@ -1361,6 +1361,23 @@ test('an act taken on one document draws nothing on the one opened since: what w
   }
 });
 
+test('an act whose answer comes while the document opened since is still being read has that one read once', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
+  const other = Object.assign(r3Doc(), { id: ADDED[2] });
+  for (const [act, [address, press]] of Object.entries(ACTS_ON_A_ROUND)) {
+    await withPage({}, async ({ element, calls }) => {
+      const give = heldAnswers();
+      standsOpen(doc);
+      await press(element);
+      Object.assign(app.state, { doc: null, route: { name: 'doc', id: other.id } });
+      give(`POST ${doc.id}/${address}`, { status: 201, body: { round: 2 } });
+      await settle(() => !app.state.pending.size);
+      assert.match(element('#toast').textContent, /new coding review has started\.$/, act);
+      assert.deepEqual(calls.filter(({ url, method = 'GET' }) => method === 'GET' && url !== '/api/session'), [], act);
+    });
+  }
+});
+
 test('an act taken while its document is being opened again is followed by a read of it, and names the addendum signed since the press alone', async () => {
   const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
   const since = Object.assign(dictatedDoc([], LATER.slice(0, 2), { number: 2, trigger: 'answers' }, 'encounter-reading.json'), { id: doc.id });

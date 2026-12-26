@@ -871,7 +871,7 @@ const SCENARIOS = {
   },
 
   // The sign-in would end before the visit could, so the doctor signs in anew first: in this tab while nothing of a visit waits
-  // here, at Start and in a pause, and stands where they stood, one press on the browser's Back from their list; else in another one,
+  // here, at Start and in a pause, and stands where they stood, from their first press on one Back from their list; else in another one,
   // and until they are back from there all of it has been sent, or not.
   async renewed(tab, seen) {
     const ends = () => ask({ ask: 'sign_in', by: 'longest', left: 1800 });
@@ -911,6 +911,7 @@ const SCENARIOS = {
     });
     await refused('before-start', () => begins(tab));
     await here(AT.agreed);
+    await tab.click(AT.agreed);
     await tab.goBack();
     await tab.waitForSelector(AT.list);
     await tab.goForward();

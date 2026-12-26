@@ -4909,7 +4909,7 @@ function postDecision(encounter, body) {
 async function afterChange(message, told = { encounter: state.doc?.id, addenda: addendaOf(state.doc) }) {
   toast(message);
   loadSession();
-  if (state.doc && state.doc.id !== told.encounter) return;  // what stands on another document stays
+  if ((state.doc || state.route)?.id !== told.encounter) return;  // what stands, or is still read, of another document stays
   await refreshDocument();
   if (state.doc?.id !== told.encounter) return;
   const since = addendaOf(state.doc).filter(one => !told.addenda.some(known => known.id === one.id));

@@ -234,6 +234,8 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
 .visit-sign:is(.lost,.refused){background:var(--bad-bg);color:var(--bad-ink)}
 /* it asks for the microphone: told from the sign that records by its shape too */
 .visit-sign.opening{outline:3px dashed;outline-offset:-3px}
+/* its box lies around the words, which stand where "Recording" comes: however large the text is, Pause stays where it is */
+.visit-sign.opening{margin-inline:-16px}
 .visit .clock{font-size:1.25rem;white-space:nowrap}
 .visit meter{flex:0 1 240px;min-width:0;height:12px}
 .visit a.button{text-decoration:none}

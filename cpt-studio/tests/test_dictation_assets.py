@@ -140,10 +140,11 @@ NAMED_TESTS = (
     'while nothing may be discarded no start is made anew to be discarded, nor one whose screen was left',
     # what the page says of itself, and the way on from where it says it
     'the sign of a visit that does not record yet stands in a box of its own shape; the one that records in none',
-    'the row of a visit without any sound says what can be done with it: there is no Finish yet',
+    'the row of a visit of which no sound has arrived says what can be done with it: there is no Finish yet, and it may be '
+    'recording elsewhere',
     'what is busy, paused or not available just now is told with when to try again, beside the button for it',
-    'what could not be read is asked for again from its message, by its own name, and every message but one leads to '
-    'the list',
+    'what could not be read is asked for again from its message, by its own name, and every way that is offered leads '
+    'somewhere',
     'the screen of a dictation or a visit that failed says whose it is and when it began, and leads to the list',
     'in the written-down talk what is missing does not look like a pause',
     'a sign-in that ran out in another tab is told as that, and keeps what a visit here has not sent; one that a hand '

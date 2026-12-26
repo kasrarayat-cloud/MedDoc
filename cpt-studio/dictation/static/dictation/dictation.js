@@ -277,11 +277,11 @@ const VISIT_STEPS = [['transcribe', 'Writing down what was said'], ['pick_type',
   ['write_note', 'Writing the note'], ['check_note', 'Checking it against what was said'], ['fix_note', 'Correcting it']];
 const VISIT_CHANGE_STEPS = [['fix_note', 'Making your change'], ['check_note', 'Checking it against what was said']];
 // where a visit's row in the list says something else than a dictation's (STATE_LABELS); the first two only this page knows,
-// and one without any sound (listView) has no Finish
+// and one of which no sound has arrived (listView) has no Finish; another device may be recording it, with or without a connection
 const VISIT_STATE_LABELS = {
   sending: 'Finished. What is left of it is being sent: keep this page open.', discarding: VISIT_SIGNS.discarding,
   recording: 'Not finished: open it and press Finish to have the note written.', transcribing: 'Writing down what was said',
-  empty: 'Nothing recorded yet: open it and press Resume or Discard.', emptyHeld: 'Nothing recorded yet: open it and press Resume.',
+  empty: 'No sound has arrived yet. Open it, unless it is still open on another device.',
   transcribed: 'Needs your action', writing: 'Writing the note',
 };
 // over a note that stands, where the sentence above would deny it
@@ -637,7 +637,9 @@ function leaveSignedOut(reason) {
   idle.gone = true;
   env.clearTimeout(idle.timer);
   endAll('signed-out');
-  goToLogin(reason);
+  if (reason) goToLogin(reason);
+  // loaded anew, for whoever has signed in; to somebody without Dictation this page does not exist, but the sign-in does
+  else api(API, { poll: true, giveUp: true, asks: true }).then(() => goToLogin(''), () => goToLogin());
 }
 
 function sessionEnded(reason) {
@@ -1695,7 +1697,7 @@ function listView(data) {
     + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`, id)).join('');
   // Finish or Discard was pressed on this page, and the server does not know yet
   const standsAt = ({ id, state, visit }, here = page.visits.get(id)) => (state !== 'recording' ? state
-    : ATTENDED.has(here?.state) ? here.state : visit?.ms > 0 || here?.offset > 0 ? state : page.shell?.held ? 'emptyHeld' : 'empty');
+    : ATTENDED.has(here?.state) ? here.state : visit?.ms > 0 || here?.offset > 0 ? state : 'empty');
   const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}" data-row=""${either(item, '', ' data-as="visit"')}>`
     + `<span class="row-title">${escapeHtml(dictationTitle(item))}${rowName(item)}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}${rowLength(item)}</span>`
     + `<span class="row-state">${escapeHtml((isVisit(item) && VISIT_STATE_LABELS[standsAt(item)]) || STATE_LABELS[item.state] || 'Open')}</span>`
@@ -1880,9 +1882,17 @@ function messageView(title, words, ways = button('list', 'Your dictations')) {
     + `<p${ways && ' class="actions"'}>${ways}<a class="button" href="/">Back to CPT Studio</a></p></section>`;
 }
 
-// What could not be read is asked for again from its message, where another try may help: a page that CPT Studio has
-// outgrown must be loaded again.
-const tryAgain = (error, act, data) => (retryable(error) || error.message === UNREADABLE_TEXT ? button(act, 'Try again', { data }) : '');
+// What could not be read is asked for again from its message, and the list is offered beside it. The same message once more says
+// that it was tried, for nothing else of it changes. A page that CPT Studio has outgrown reads nothing until it is loaded again:
+// its list leads on only to a visit that is still at work here.
+function drawUnread(title, error, act, data) {
+  const words = () => ['h1', 'p'].map(at => $(`#main ${at}`)?.textContent).join();
+  const before = words();
+  const outgrown = isClientOutdated(error.status, error.data);
+  draw(messageView(title, error.message, (outgrown ? '' : button(act, 'Try again', { data }))
+    + (act === 'list' || (outgrown && !visitBusy()) ? '' : button('list', 'Your dictations'))));
+  if (words() === before) say('Tried again just now: still the same.');
+}
 
 // --- the document: what the agents wrote, drawn for the doctor to read, change and sign ---------------------------------
 const PICK_FIRST_TEXT = 'Choose the kind of document first.';
@@ -2385,7 +2395,7 @@ function failedView(detail, shell = page.shell) {
 // Whose it is and when it began, on a screen that shows nothing else of it.
 function whose(detail) {
   const [name, started] = [text(detail?.typed_as_started?.patient) || 'No name typed', text(timesOf(detail).started)].map(escapeHtml);
-  return `<p class="subtitle"><span>${name}${started && ' -'}</span>${started && ` ${started}`}</p>`;
+  return `<p class="subtitle"><span><bdi>${name}</bdi>${started && ' -'}</span>${started && ` ${started}`}</p>`;
 }
 
 // Whether the signed text goes on to coding, in words: the server says which kinds do. An addendum waits for a person: the
@@ -2814,7 +2824,7 @@ const page = {
   // id; when a visit's button was last pressed or changed; the channel to the other tabs
   visit: null, visits: new Map(), visitPressed: -Infinity, visitTabs: null,
   conversation: null, tab: '',  // what was said on the visit on the screen (drawConversation); what stands of it in the tab's title (sayStep)
-  typedOn: 0, rested: '',  // the screen on which something was typed; the visit that stands in the doctor's own pause (comesBack)
+  typedOn: 0, rested: '',  // the screen on which something was typed; the visit in the doctor's own pause, and its next piece (comesBack)
 };
 
 function newForm(detail = null, first = null) {
@@ -3150,7 +3160,7 @@ async function showList(again = false) {
       page.screen = 'message';  // R3PG-2: its own box says a loss that arrives while it shows (never the hidden region only)
       const all = [...page.visits.values()].filter(visit => visit.busy);
       const busy = all.find(({ state }) => state !== 'discarding') || all[0];
-      if (!busy) draw(messageView('Your dictations', error.message, tryAgain(error, 'list')));
+      if (!busy) drawUnread('Your dictations', error, 'list');
       else if (!again) {
         const why = error.status ? error.message.replace(RELOAD, '').trim() : 'the server could not be reached.';
         const back = button('open', 'Back to the visit', { data: { id: busy.dictationId } });
@@ -3221,8 +3231,7 @@ async function openDictation(id, { poll = false, adding = false, free = false } 
     }
     page.screen = 'message';  // DR2AP-7: an act's refusal said after this read lands in this screen's own box
     const as = text(knownOf(id).recorded_as);
-    draw(messageView(as === 'visit' ? 'Visit' : 'Dictation', error.message,
-      tryAgain(error, adding ? 'add' : 'open', { id, as }) + button('list', 'Your dictations')));
+    drawUnread(as === 'visit' ? 'Visit' : 'Dictation', error, adding ? 'add' : 'open', { id, as });
     return;
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
@@ -4117,7 +4126,7 @@ async function showVisit(detail, free) {
   Object.assign(page, { screen: 'visit', form: null, visit });
   page.visits.set(id, visit);
   const full = visit.offset >= visit.capSamples || visit.segmenter.nextIndex > visit.segmenter.maxSegments;
-  const rested = page.rested === id;
+  const rested = page.rested === `${id}-${storedOf(detail).next}`;
   page.rested = '';
   if (rested) visit.reason = 'paused';
   if (held) visit.turn('elsewhere', ELSEWHERE_TEXT);
@@ -5607,7 +5616,7 @@ async function showSettings(screen, title, url, drawn) {
   } catch (error) {
     if (page.nav === nav && error.status !== 401 && error.status !== 404) {
       page.screen = 'message';
-      draw(messageView(title, error.message));
+      drawUnread(title, error, screen);
     }
   }
 }
@@ -5878,7 +5887,7 @@ function onClick(event) {
   }
   else if (action === 'passkeys') {
     if (page.screen === 'passkeys' || editorHolds()) return;  // the second click of a double click: already on the way
-    page.toSign = page.screen === 'note' ? page.dictationId : '';
+    if (page.screen !== 'message') page.toSign = page.screen === 'note' ? page.dictationId : '';  // there it is asked for again
     go(PASSKEYS_PATH);
   } else if (action === 'add-passkey') addPasskey();
   else if (action === 'open' && UUID.test(data.id || '')) {
@@ -5917,7 +5926,8 @@ function onClick(event) {
     // in this tab, and back to where the doctor is (comesBack); but beside it while a visit is still at work here, which goes
     // on with the new sign-in (goOn)
     const beside = visitBusy();
-    const back = encodeURIComponent(PAGE_PATH + (beside ? '' : `${env.hash()}/${page.visit?.reason === 'paused' ? 'paused' : 'back'}`));
+    const how = page.visit?.reason === 'paused' ? `paused-${page.visit.segmenter.nextIndex}` : 'back';
+    const back = encodeURIComponent(PAGE_PATH + (beside ? '' : `${env.hash()}/${how}`));
     Object.assign(button, { target: beside ? '_blank' : '', href: `/login/?next=${back}` });
   }
 }
@@ -6073,13 +6083,19 @@ function wire(doc) {
 }
 
 // Back from a sign-in in this same tab (onClick): the page is a new one, and knows of the pause the doctor made before only by
-// its address. Its Back leads to the list, as it did before, not to the sign-in once more.
+// its address. The tab keeps that address and may come by it again: it counts while no more of the visit is stored than then.
+// Back leads to the list, as it did before, not to the sign-in once more: from the first press on, for Safari's button passes
+// over what a page puts there by itself.
 function comesBack() {
-  const [, hash, how] = /^(#.+)\/(back|paused)$/.exec(env.hash()) || [];
+  const [, hash, next] = /^(#.+)\/(?:back|paused-(\d+))$/.exec(env.hash()) || [];
   if (!hash) return;
-  if (how === 'paused') page.rested = hash.slice('#d/'.length);
-  env.replaceHash(PAGE_PATH);
-  env.pushHash(hash);
+  if (next) page.rested = `${hash.slice('#d/'.length)}-${next}`;
+  env.replaceHash(hash);
+  env.document().addEventListener('click', () => {
+    if (env.hash() !== hash) return;
+    env.replaceHash(PAGE_PATH);
+    env.pushHash(hash);
+  }, { once: true, capture: true });
 }
 
 function boot() {
