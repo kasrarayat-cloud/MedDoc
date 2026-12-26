@@ -196,7 +196,14 @@ async function finished(tab) {
   await tab.waitForSelector(AT.steps);
 }
 
-// Somebody signs in, in a tab of their own.
+// Another tab of the same browser.
+async function nextTab(tab, { errors }) {
+  const next = await tab.context().newPage();
+  next.setDefaultTimeout(WAIT_MS);
+  watch(next, { requests: [], errors });
+  return next;
+}
+
 async function signsIn(tab, who) {
   await tab.goto(`${base}/login/?next=/dictation/`);
   await tab.fill('input[name="username"]', who);
@@ -205,10 +212,22 @@ async function signsIn(tab, who) {
   await tab.waitForSelector(AT.list);
 }
 
-// What the screen of a visit that is not finished says and offers, and what it has of the microphone.
+// The page of a visit whose sign-in is over: when it said so.
+async function signedOut(tab, name) {
+  await reads(tab, AT.sign, 'Sign in again');
+  const at = Date.now();
+  step(name, { ...await micNow(tab), main: (await tab.innerText('#main')).trim(), tones: await tab.evaluate(() => window.mic.tones) });
+  await look(tab, name);
+  return at;
+}
+
+const sent = tab => tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
+
+// What the screen of a visit that is not finished says and offers, what it has of the microphone, and how much it has recorded.
 const stands = async tab => ({ sign: await tab.innerText(AT.sign), title: await tab.title(), clock: await tab.innerText(AT.clock),
   level: await tab.$$eval(AT.level, all => all.map(each => each.value)), why: await textsOf(tab, AT.why),
-  lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'), ...await micNow(tab) });
+  lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'),
+  samples: await tab.evaluate(() => page.visit.offset), ...await micNow(tab) });
 
 // The lines of the conversation; not by innerText, which Safari's engine leaves empty for a line it has not drawn yet.
 const talkLines = tab => tab.$$eval(AT.talkLines, all => all.map(each => each.textContent.replace(/\s+/g, ' ').trim()));
@@ -356,7 +375,7 @@ const SCENARIOS = {
     step('without', { ...await stands(tab), moves: await levels(tab), arrived: pieces(seen) });
     await look(tab, 'no-connection');
     await tab.context().setOffline(false);
-    await tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
+    await sent(tab);
     step('with', { ...await stands(tab), arrived: pieces(seen) });
     await tab.context().setOffline(true);
     const seconds = (await paused(tab) - from) / 1000;
@@ -437,9 +456,7 @@ const SCENARIOS = {
   async tabs(tab, seen) {
     const from = await started(tab);
     await clockAt(tab, 3);
-    const second = await tab.context().newPage();
-    second.setDefaultTimeout(WAIT_MS);
-    watch(second, seen);
+    const second = await nextTab(tab, seen);
     const to = await started(second, INPUT.second);
     await signs(tab, SIGN.paused);
     step('first', { seconds: (to - from) / 1000, ...await stands(tab) });
@@ -451,51 +468,63 @@ const SCENARIOS = {
     await finished(second);
   },
 
-  // The doctor's sign-in ends on the server while the visit records, and they sign in again in another tab; it ends once more,
-  // and there somebody else signs in, who signs out by hand in that tab while a visit of theirs records in the first.
+  // The doctor's sign-in ends on the server while the visit records without a connection. They sign in again in another tab,
+  // and the visit goes on to its note.
   async signin(tab, seen) {
-    const [second, sent] = [await tab.context().newPage(), []];
-    second.setDefaultTimeout(WAIT_MS);
-    watch(second, { requests: [], errors: seen.errors });
-    tab.on('request', request => {
-      const asked = [new URL(request.url()).pathname, 0];
-      sent.push(asked);
-      request.response().then(response => { asked[1] = response?.status(); }, () => {});
-    });
-    const since = () => sent.slice(sent.findIndex(([, status]) => status === 401) + 1);  // what was asked after the first refusal
-    const without = async name => {
-      await reads(tab, AT.sign, 'Sign in again');
-      step(name, { ...await micNow(tab), title: await tab.title(), main: (await tab.innerText('#main')).trim(),
-        tones: await tab.evaluate(() => window.mic.tones.splice(0)) });
-      await look(tab, name);
-    };
+    const [second, asked] = [await nextTab(tab, seen), []];
+    tab.on('request', request => asked.push([Date.now(), new URL(request.url()).pathname, request.headers()['x-cpt-poll']]));
     const from = await started(tab);
     await clockAt(tab, 3);
-    await ask({ ask: 'sign_in_over' });
-    await reads(tab, AT.sign, 'Sign in again');
-    const over = Date.now();
-    await without('without-sign-in');
-    while (!since().length) await tab.waitForTimeout(200);  // a page that went on sending its pieces would do so first
-    step('meanwhile', since());
+    await tab.context().setOffline(true);
+    await clockAt(tab, 18);
+    await ask({ ask: 'sign_in_over', by: 'idle' });
+    await tab.context().setOffline(false);
+    const over = await signedOut(tab, 'over');
+    const since = () => asked.filter(([at]) => at > over);
+    while (!since().length) await tab.waitForTimeout(200);  // a page that went on sending its pieces would do so sooner
+    step('meanwhile', since().map(([, ...what]) => what));
     await signsIn(second, INPUT.username);
     await signs(tab, SIGN.paused);
-    await tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
+    await sent(tab);
     step('back', { seconds: (over - from) / 1000, ...await stands(tab) });
     await look(tab, 'signed-in-again');
-    await resumed(tab);
-    await clockAt(tab, (over - from) / 1000 + 3);
-    await ask({ ask: 'sign_in_over' });
+    const seconds = (await resumed(tab) - over) / 1000;
+    await clockAt(tab, 25);
+    await paused(tab);
+    await finished(tab);
+    await written(tab);
+    step('talk', { seconds, ...await talkOf(tab) });
+  },
+
+  // The sign-in ends once more, and somebody else signs in. Later they sign out by hand in that other tab, while a visit of
+  // theirs records in the first.
+  async stranger(tab, seen) {
+    const second = await nextTab(tab, seen);
+    await started(tab);
+    await clockAt(tab, 3);
+    await ask({ ask: 'sign_in_over', by: 'longest' });
     await press(tab, DO.pause);
-    await without('without-sign-in-again');
+    await signedOut(tab, 'over');
+    await tab.evaluate(() => {  // what waits in the page's memory: how much of it is still sound as the page goes
+      const waiting = [...page.visits.values()].flatMap(visit => visit.queue.map(({ bytes }) => bytes));
+      const sounds = () => waiting.map(bytes => bytes.reduce((count, one) => count + Boolean(one), 0));
+      sessionStorage.before = JSON.stringify(sounds());
+      window.addEventListener('pagehide', () => { sessionStorage.after = JSON.stringify(sounds()); });
+    });
+    const before = seen.requests.length;
     await signsIn(second, INPUT.other);
-    await tab.waitForURL(`${base}/login/**`);
-    step('other', await tab.innerText('body'));
+    await tab.waitForURL('**/login/**');
+    const [waited, left] = await tab.evaluate(() => [sessionStorage.before, sessionStorage.after].map(JSON.parse));
+    const gone = { waited, left, at: tab.url(), says: await tab.innerText('body'), sent: seen.requests.slice(before) };
+    await tab.goBack();
+    await tab.waitForSelector('#main h1');
+    step('gone', { ...gone, back: await tab.innerText('body') });
 
     await started(tab, INPUT.second);
     await clockAt(tab, 2);
     await second.goto(`${base}/`);
     await second.click('button[form="signoutForm"]');
-    await tab.waitForURL(`${base}/login/**`);
+    await tab.waitForURL('**/login/**');
   },
 
   // Two visits that come to no note: on the first nobody spoke; of the second one part comes back unreadable, twice, and in
