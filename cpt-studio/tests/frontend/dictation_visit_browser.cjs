@@ -17,7 +17,8 @@ const { base, INPUT, WAIT_MS, ENGINE, DESK, PHONE, step, ask, watch, browse, tex
 // What the page calls things: each name stands here alone.
 const AT = { list: '#listTitle', title: '#visitTitle', patient: '#typed-patient', agreed: '#agreed', refused: '#visitError', turn: '#visitTurn',
   sign: '#visitSign', clock: '#clock', level: '#visitLevel', why: '#visitWhy', lines: '#visitLines', steps: '#statusWords', note: '#noteTitle',
-  failed: '#failedTitle', signed: '#signedTitle', talk: '#conversation', talkLines: '#conversationLines li', gap: '#conversationLines li.break', quotes: '.said[data-said] li' };
+  failed: '#failedTitle', signed: '#signedTitle', quotes: '.said[data-said] li', talk: '#conversation', talkLines: '#conversationLines li',
+  gap: '#conversationLines li.break' };
 const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording' };
 const DO = { visit: 'visit', start: 'visit-start', pause: 'visit-pause', resume: 'visit-resume', finish: 'visit-finish', say: 'show-said',
   play: 'play-line', find: 'in-conversation', back: 'to-note', hearAgain: 'transcribe-again', writeAgain: 'try-again', open: 'conversation',
@@ -195,10 +196,19 @@ async function finished(tab) {
   await tab.waitForSelector(AT.steps);
 }
 
+// Somebody signs in, in a tab of their own.
+async function signsIn(tab, who) {
+  await tab.goto(`${base}/login/?next=/dictation/`);
+  await tab.fill('input[name="username"]', who);
+  await tab.fill('input[name="password"]', process.env.DICTATION_WALK_PASSWORD);
+  await tab.click('form.login-form button[type="submit"]');
+  await tab.waitForSelector(AT.list);
+}
+
 // What the screen of a visit that is not finished says and offers, and what it has of the microphone.
 const stands = async tab => ({ sign: await tab.innerText(AT.sign), title: await tab.title(), clock: await tab.innerText(AT.clock),
-  level: await tab.$$eval(AT.level, all => all.map(each => each.value)), why: await textsOf(tab, AT.why), lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'),
-  ...await micNow(tab) });
+  level: await tab.$$eval(AT.level, all => all.map(each => each.value)), why: await textsOf(tab, AT.why),
+  lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'), ...await micNow(tab) });
 
 // The lines of the conversation; not by innerText, which Safari's engine leaves empty for a line it has not drawn yet.
 const talkLines = tab => tab.$$eval(AT.talkLines, all => all.map(each => each.textContent.replace(/\s+/g, ' ').trim()));
@@ -250,7 +260,8 @@ const SCENARIOS = {
     await tab.fill(AT.patient, INPUT.typed.patient);
     await refused();
     await look(tab, 'start-refused');
-    step('start', { ...start, ...await micNow(tab), started: seen.requests.filter(({ method, path: at }) => method === 'POST' && at === '/api/dictations').length });
+    const begun = seen.requests.filter(({ method, path: at }) => method === 'POST' && at === '/api/dictations');
+    step('start', { ...start, ...await micNow(tab), started: begun.length });
     await tab.check(AT.agreed);
     await press(tab, DO.start);
 
@@ -331,7 +342,7 @@ const SCENARIOS = {
       const [download] = await Promise.all([tab.waitForEvent('download'), tab.click(`.downloads a:has-text("${words}")`)]);
       files[download.suggestedFilename()] = crypto.createHash('sha256').update(fs.readFileSync(await download.path())).digest('hex');
     }
-    step('signed', { at: await tab.innerText('.signed-at'), coded: await tab.getAttribute('.signed a.link', 'href'), files, talk: Boolean(await tab.$(AT.talk)) });
+    step('signed', { coded: await tab.getAttribute('.signed a.link', 'href'), files, talk: Boolean(await tab.$(AT.talk)) });
     await look(tab, 'signed');
     await toStart(tab);
     step('next', { agreed: await tab.isChecked(AT.agreed), patient: await tab.inputValue(AT.patient) });
@@ -438,6 +449,53 @@ const SCENARIOS = {
     await clockAt(second, 3);
     await paused(second);
     await finished(second);
+  },
+
+  // The doctor's sign-in ends on the server while the visit records, and they sign in again in another tab; it ends once more,
+  // and there somebody else signs in, who signs out by hand in that tab while a visit of theirs records in the first.
+  async signin(tab, seen) {
+    const [second, sent] = [await tab.context().newPage(), []];
+    second.setDefaultTimeout(WAIT_MS);
+    watch(second, { requests: [], errors: seen.errors });
+    tab.on('request', request => {
+      const asked = [new URL(request.url()).pathname, 0];
+      sent.push(asked);
+      request.response().then(response => { asked[1] = response?.status(); }, () => {});
+    });
+    const since = () => sent.slice(sent.findIndex(([, status]) => status === 401) + 1);  // what was asked after the first refusal
+    const without = async name => {
+      await reads(tab, AT.sign, 'Sign in again');
+      step(name, { ...await micNow(tab), title: await tab.title(), main: (await tab.innerText('#main')).trim(),
+        tones: await tab.evaluate(() => window.mic.tones.splice(0)) });
+      await look(tab, name);
+    };
+    const from = await started(tab);
+    await clockAt(tab, 3);
+    await ask({ ask: 'sign_in_over' });
+    await reads(tab, AT.sign, 'Sign in again');
+    const over = Date.now();
+    await without('without-sign-in');
+    while (!since().length) await tab.waitForTimeout(200);  // a page that went on sending its pieces would do so first
+    step('meanwhile', since());
+    await signsIn(second, INPUT.username);
+    await signs(tab, SIGN.paused);
+    await tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
+    step('back', { seconds: (over - from) / 1000, ...await stands(tab) });
+    await look(tab, 'signed-in-again');
+    await resumed(tab);
+    await clockAt(tab, (over - from) / 1000 + 3);
+    await ask({ ask: 'sign_in_over' });
+    await press(tab, DO.pause);
+    await without('without-sign-in-again');
+    await signsIn(second, INPUT.other);
+    await tab.waitForURL(`${base}/login/**`);
+    step('other', await tab.innerText('body'));
+
+    await started(tab, INPUT.second);
+    await clockAt(tab, 2);
+    await second.goto(`${base}/`);
+    await second.click('button[form="signoutForm"]');
+    await tab.waitForURL(`${base}/login/**`);
   },
 
   // Two visits that come to no note: on the first nobody spoke; of the second one part comes back unreadable, twice, and in
