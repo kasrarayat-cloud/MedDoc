@@ -181,9 +181,10 @@ const LIMIT_REACHED = {
 const VISIT_PATH = '#visit';
 const VISIT_CHANNEL = 'cpt-dictation-visit';  // the tabs of this browser: a visit lives in one, and two never record at once
 const GIVE_UP_MS = 60000;  // a request without an answer for this long counts as no connection
-const HOLE_MS = 1000;  // a break in the sound this long is said and kept; a shorter one the browser bridges by itself
+const HOLE_MS = 1000;  // so much of the sound missing, at once or little by little, is a break that is said and kept
 const QUIET_MS = 5000;  // nothing at all from the microphone for this long while it records: it is gone
 const LOSS_MS = 60000;  // a loss this long, or zeros alone for as long, only the doctor's Resume ends
+const ASK_AGAIN_MS = 5000;  // until then the lost microphone is asked for again this often
 const ALARM_MS = 300000;  // a stop nobody chose is told by three tones for this long
 const ALARM_EVERY_MS = 20000;  // ... this often; after that, as a pause the doctor chose from its beginning,
 const REMIND_EVERY_MS = 180000;  // ... by a soft one
@@ -213,7 +214,15 @@ const COMES_BACK_TEXT = 'It goes on by itself if the same microphone is back wit
 const SIGN_IN_OVER_TEXT = 'Your sign-in had ended, so the recording was paused.';
 const OTHER_TAB_TEXT = 'A visit is recorded in another tab now, so this one was paused.';
 const ELSEWHERE_TEXT = 'It is still being recorded there, or sent from there. Go back to that tab.';
+const RELOAD = /Reload th(?:e|is) page[^.]*\./;  // as the server's sentences and this page's ask for it
 const NO_RELOAD_TEXT = 'Do not reload this page yet: a visit is still being sent from it.';
+// What the server refuses of a visit because it went on without this page, by its own sentence, and what is said of it
+// here: no new try helps, and a Discard would delete what was recorded there.
+const WENT_ON = new Map([
+  ['Another piece of the recording was already stored under this number or key. Reload the page.',
+    'This visit went on from another device, so what this page still holds cannot be added to it.'],
+  ['This dictation is finished. Nothing more can be added to it.', 'This visit is finished. Nothing more can be added to it.'],
+]);
 const HOUR_WAITS_TEXT = 'An hour of the recording waits here unsent, and this page can hold no more. Keep it open: all of it is sent once the server can be reached. Then press Resume.';
 const TRIED_AGAIN_TEXT = 'The server cannot be reached now. It is tried again by itself.';
 const NO_TONES_TEXT = 'This page cannot make a sound here until you press a button on it.';
@@ -578,7 +587,7 @@ function goToLogin(reason = 'expired') {
 }
 
 function goToAccount() {
-  if (page.leaving || idle.kept) return;  // the sound of a visit waits for the new password too
+  if (page.leaving || idle.kept || keepVisits()) return;  // the sound of a visit waits for the new password too
   endAll('password-change');
   page.leaving = true;
   afterTones(() => env.assign(ACCOUNT_REQUIRED_URL));
@@ -673,6 +682,10 @@ function dictationOf(path) {
 // gate's and ended every other dictation's pause): an address without one is never sent.
 const DICTATION_PATH = /^\/api\/dictations\/[0-9a-f-]{36}(?:[/?]|$)/;
 
+// What a request of a page throws whose sign-in is over: nothing is drawn of it, and a piece of a visit that waits for the
+// next sign-in (keepVisits) is tried again.
+const signedOut = giveUp => new ApiError(SIGNED_OUT_TEXT, giveUp && idle.kept ? 0 : 401);
+
 async function call(path, { method = 'GET', json, body, headers: extra = {}, poll = false, giveUp = false, asks = false } = {}) {
   if (path.startsWith(`${API}/`) && !DICTATION_PATH.test(path)) throw new ApiError(UNREADABLE_TEXT, -1);
   const headers = { Accept: 'application/json', [CLIENT_HEADER]: CLIENT_VERSION, ...extra };
@@ -698,9 +711,8 @@ async function call(path, { method = 'GET', json, body, headers: extra = {}, pol
   }
   const out = response?.status === 401 || (response?.redirected && String(response.url || '').includes('/login'));
   if (out && !idle.gone) sessionEnded(signedOutReason(data));
-  // signed out, here or in another window, before it was sent or while it was out: the wiped page draws nothing of it, and
-  // what a visit still has to send waits for the next sign-in (keepVisits)
-  if (out || (idle.gone && !asks)) throw new ApiError(SIGNED_OUT_TEXT, giveUp && idle.kept ? 0 : 401);
+  // signed out, here or in another window, before it was sent or while it was out
+  if (out || (idle.gone && !asks)) throw signedOut(giveUp);
   if (!response) throw new ApiError(OFFLINE_TEXT, 0);
   return { response, isJson, data };
 }
@@ -712,7 +724,7 @@ async function api(path, options = {}) {
   const { response, isJson, data } = await call(path, options);
   if (response.status === 403 && data?.error === 'password_change_required') {
     goToAccount();
-    throw new ApiError('Choose a new password to continue.', 403, data);
+    throw idle.kept ? signedOut(options.giveUp) : new ApiError('Choose a new password to continue.', 403, data);
   }
   if (isClientOutdated(response.status, data)) {
     showUpdateNotice();
@@ -2783,10 +2795,11 @@ class Visit extends Recorder {
       // '' on the start screen, then a sign's (VISIT_SIGNS), or 'sending' once Finish is pressed; why; whether the doctor
       // chose that it stands still; since when it is so
       state: '', why: '', chosen: false, since: 0,
-      came: 0, heard: 0,  // when the last sound of the take that runs came, 0 before its first; and the last but for zeros
-      lostAt: 0,  // when a loss began
+      came: 0, heard: 0,  // when the microphone last gave anything, and when it last gave more than zeros
+      due: 0,  // when the sound of the take that runs was due by what came of it, 0 before its first
+      lostAt: 0, asked: 0,  // when a loss began, and when the microphone was last asked for again
       // since when nothing is recorded, and why, for the first piece of the next take; what that says of the take that
-      // runs; the seconds lost so far
+      // runs; how much was lost so far, in milliseconds
       gapFrom: 0, reason: 'lost', gap: '', missed: 0,
       level: 0, power: 0, counted: 0, levels: [], askedAt: 0,  // how loud it is, by the second; when the silence was asked about
       ticked: 0, late: false, timer: 0, wasBusy: false,
@@ -2813,6 +2826,10 @@ class Visit extends Recorder {
 
   get busy() {
     return this.holds && !this.failed;
+  }
+
+  get wentOn() {
+    return WENT_ON.has(this.failed?.why);
   }
 
   get still() {
@@ -2892,21 +2909,26 @@ class Visit extends Recorder {
   }
 
   handle(event) {
-    super.handle(event);
+    // the audio thread counts zeros too that are not kept here (receive)
+    super.handle(event.type === 'take-end' ? { ...event, release: Math.min(event.release, this.offset) } : event);
     if (event.type === 'ring-full' && this.dictationId && RUNNING.has(this.state)) this.press();
     if (event.type === 'stopped' && ['cap', 'full'].includes(event.reason)) this.turn('full');
   }
 
-  // The sound is stored before anything is drawn or told of it.
+  // The sound is stored before anything is drawn or told of it. A take begins with a sound: zeros before it are not kept,
+  // nor is anything after a break too long to go on by itself.
   receive(message) {
     const audio = message?.audio;
     let loud = false;
     let kept = message;
     if (!this.wiped && audio?.length) {
       const at = message.at ?? env.wall();
-      if (this.came && at - this.came >= HOLE_MS) this.broke(at);
-      if (this.came || this.held) loud = this.hears(audio, at);
-      else {  // after a break too long to go on by itself
+      this.lapsed();
+      if (this.due && at - this.due >= HOLE_MS) this.broke(at);
+      loud = audio.some(Boolean);
+      Object.assign(this, { came: at, heard: loud ? at : this.heard });
+      if (this.due || (loud && this.held)) this.hears(audio, at);
+      else {
         audio.fill(0);
         kept = { events: message.events };
       }
@@ -2917,34 +2939,34 @@ class Visit extends Recorder {
     tellTabs(this.dictationId, true);
   }
 
-  // What is known of a sound as it is stored: when it came, how loud it is, and, of a take's first, what was not recorded
-  // before it. Whether it is one, and not zeros alone.
+  // What is known of a sound as it is stored: when the next is due, how loud it is, and, of a take's first, what was not
+  // recorded before it, in whole seconds: what is over of a loss is told with the next gap, so many small ones add up.
   hears(audio, at) {
-    if (!this.came) {
-      const gone = this.gapFrom ? Math.min(99999, Math.max(1, Math.round((at - this.gapFrom) / 1000))) : 0;
-      Object.assign(this, { heard: at, gap: gone ? `${this.reason}:${gone}` : '' });
-      if (this.reason === 'lost') this.missed += gone;
+    const due = this.due ? Math.min(at, this.due + audio.length / SAMPLES_PER_MS) : at;  // one that came late hides no break
+    if (!this.due) {
+      const lasted = this.gapFrom && Math.max(1000, at - this.gapFrom);
+      const gone = Math.min(99999, Math.floor((lasted + this.missed % 1000) / 1000));
+      this.gap = gone ? `${this.reason}:${gone}` : '';
+      if (this.reason === 'lost') this.missed += lasted;
     }
     const power = audio.reduce((sum, sample) => sum + sample * sample, 0);
-    if (power) this.heard = at;
-    Object.assign(this, { came: at, level: decibels(power / audio.length), power: this.power + power,
-      counted: this.counted + audio.length });
+    Object.assign(this, { due, level: decibels(power / audio.length), power: this.power + power, counted: this.counted + audio.length });
     if (this.counted >= OUTPUT_RATE) {
       // the page's own tone is nobody's voice
       if (at - this.toned > 2000) this.levels = [...this.levels.slice(1 - LEVELS), decibels(this.power / this.counted)];
       Object.assign(this, { power: 0, counted: 0 });
     }
-    return power > 0;
   }
 
-  // The sound comes again after a break: this device slept, or its audio stood still. What came before is a take of its
-  // own and what follows is another, unless the break was so long that nobody may still know that it records.
+  // A second or more of the sound is missing: this device slept, its audio stood still, or it was too busy to hear all of
+  // it. What came before is a take of its own and what follows is another, unless the break was so long that nobody may
+  // still know that it records.
   broke(at) {
-    const gone = at - this.came;
+    const gone = at - this.due;
     this.segmenter.noteEnd({ first: -1, release: this.offset, samples: 1 });
     this.segmenter.sealAll();
     this.collect();
-    Object.assign(this, { gapFrom: this.came, reason: 'lost', came: 0 });
+    Object.assign(this, { gapFrom: this.due, reason: 'lost', due: 0, level: 0 });
     if (gone < LOSS_MS) {
       this.segmenter.noteStart({ first: this.offset, press: this.offset, preroll: 0 });
       if (gone >= QUIET_MS) this.beep(true);
@@ -2956,7 +2978,7 @@ class Visit extends Recorder {
   // The take ends: what was said is kept and sent, the microphone is let go, and nothing opens one again by itself but the
   // end of a loss.
   halt(state, why = '', chosen = false) {
-    if (state === 'lost' && this.state !== 'lost') this.lostAt = this.came || this.since;
+    if (state === 'lost' && this.state !== 'lost') this.lostAt = this.state === 'recording' ? this.came : this.since;
     this.turn(state, why, chosen);
     this.ending = (async () => {
       await this.ask('cut', state, STOP_WAIT_MS);
@@ -2964,24 +2986,38 @@ class Visit extends Recorder {
       this.collect();
       this.releaseMic();
       // a minute of zeros at the end of a take was no sound of the visit's
-      if (this.came) Object.assign(this, { gapFrom: this.came - this.heard < LOSS_MS ? this.came : this.heard,
-        reason: chosen ? 'paused' : 'lost', came: 0 });
+      if (this.due) Object.assign(this, { gapFrom: this.came - this.heard < LOSS_MS ? this.came : this.heard,
+        reason: chosen ? 'paused' : 'lost', due: 0 });
     })();
   }
 
-  // No sound comes, and nobody pressed Pause. Before the first sound of a take, what is lost began with its press.
+  // No sound comes, and nobody pressed Pause. Before the first sound of a take, what is lost began with its press, or with
+  // the loss before it.
   lose(why) {
     const { state } = this;
     if (!state) this.releaseMic();  // the start is not answered yet: told once it is
     if (!RUNNING.has(state)) return;
-    if (state === 'opening' && !this.came) Object.assign(this, { gapFrom: this.since, reason: 'lost' });
+    if (state === 'opening' && !(this.gapFrom && this.reason === 'lost')) Object.assign(this, { gapFrom: this.since, reason: 'lost' });
     this.halt('lost', why);
     if (state !== 'lost') this.again();
   }
 
-  // After a loss: at once, when a device comes or goes, and when the page is shown again.
+  // The minute is over in which it goes on by itself: a pause. The ask for the microphone and the first sound of one both
+  // look, for on a device that wakes from its sleep either may come first.
+  lapsed() {
+    const from = { opening: this.since, lost: this.lostAt }[this.state];
+    if (!from || env.wall() - from < LOSS_MS) return false;
+    if (this.state === 'opening') this.lose(MIC_SILENT_TEXT);
+    else this.halt('paused', this.why);
+    return true;
+  }
+
+  // After a loss: at once, when a device comes or goes, when the page is shown again, and every five seconds, for nothing
+  // tells that something else let go of the microphone.
   async again() {
-    if (this.state === 'lost' && !this.asking && this.device?.[0]) await this.open(true).catch(() => {});
+    if (this.state !== 'lost' || this.lapsed() || this.asking || !this.device?.[0]) return;
+    this.asked = env.wall();
+    await this.open(true).catch(() => {});
   }
 
   shown() {
@@ -3044,11 +3080,13 @@ class Visit extends Recorder {
     this.looking = false;
   }
 
-  // The server refuses a piece for good: nothing more of the visit can be sent. What waits stays while its screen does.
+  // The server refuses a piece for good: nothing more of the visit can be sent. What waits stays while its screen does, and
+  // nothing said of it asks for a reload, which would lose it.
   refused() {
-    if (page.visit === this) this.halt('refused', this.failed.why);
+    const why = WENT_ON.get(this.failed.why) ?? this.failed.why.replace(RELOAD, '').trim();
+    if (page.visit === this) this.halt('refused', why);
     else {
-      tellLoss(`${this.failed.why} ${VISIT_LOST_TEXT}`);
+      tellLoss(`${why} ${VISIT_LOST_TEXT}`);
       this.end('refused');
     }
   }
@@ -3068,7 +3106,7 @@ class Visit extends Recorder {
     const { state } = this;
     if (RUNNING.has(state) && this.queue.length >= MOST_WAITING) this.halt('paused', HOUR_WAITS_TEXT);
     else if (state === 'opening' && now - this.since >= SOUND_WAIT_MS) this.lose(MIC_SILENT_TEXT);
-    else if (state === 'lost' && now - this.lostAt >= LOSS_MS) this.halt('paused', this.why);
+    else if (state === 'lost' && now - this.asked >= ASK_AGAIN_MS) this.again();
     else if (state === 'recording' && sure && now - this.came >= QUIET_MS) this.lose(MIC_SILENT_TEXT);
     else if (state === 'recording' && sure && now - this.heard >= LOSS_MS) this.halt('paused', MIC_SILENT_TEXT);
     else if (state === 'recording') this.listenFor(now);
@@ -3252,7 +3290,7 @@ function afterTones(act) {
 }
 
 // While sound of a visit waits here to be sent, no sentence asks for a reload, which would lose it.
-const noReload = words => (visitBusy() ? text(words).replace(/Reload th(?:e|is) page[^.]*\./, NO_RELOAD_TEXT) : words);
+const noReload = words => (visitBusy() ? text(words).replace(RELOAD, NO_RELOAD_TEXT) : words);
 
 // The channel to the other tabs of this browser. All that goes over it is a visit's number, and whether it records there
 // now or was finished.
@@ -3308,7 +3346,8 @@ async function stillHere(visit) {
 
 // The lines under the sign, each only while it is so.
 function visitLines(visit, detail) {
-  const { state, missed } = visit;
+  const { state } = visit;
+  const missed = Math.floor(visit.missed / 1000);
   const running = RUNNING.has(state);
   const left = minutesIn(visit.capSamples - visit.offset);
   const signIn = idle.capEnd ? Math.max(1, Math.ceil((idle.capEnd - env.wall()) / 60000)) : Infinity;
@@ -3319,7 +3358,7 @@ function visitLines(visit, detail) {
     state === 'recording' && visit.offset < 60 * OUTPUT_RATE && `Say once: “${text(page.shell.visit.say_on)}”`,
     running && left <= LAST_MINUTES && `${left === LAST_MINUTES ? 'Ten minutes' : minutesText(left)} ${are(left)} left. Keep some for what you found and what you plan.`,
     running && signIn <= LAST_MINUTES && `Your sign-in ends in ${minutesText(signIn)}. Press Pause before that, sign in again, then open this visit and press Resume.`,
-    state === 'refused' ? `${minutesText(visit.waiting)} of this visit ${are(visit.waiting)} not sent. Press Finish to try again.`
+    state === 'refused' ? `${minutesText(visit.waiting)} of this visit ${are(visit.waiting)} not sent.${visit.wentOn ? '' : ' Press Finish to try again.'}`
       : visit.behind && visit.queue.length > 0 && (state === 'sending' ? TRIED_AGAIN_TEXT : `Not sent yet: ${minutesText(visit.waiting)}. Keep this page open.`),
     missed > 0 && `${counted(lost, unit)} of this visit ${lost === 1 ? 'was' : 'were'} not recorded.`,
     visit.still && visit.soundless && NO_TONES_TEXT,
@@ -3332,7 +3371,7 @@ function visitLines(visit, detail) {
 function visitView(visit, detail) {
   const { state, why } = visit;
   const running = RUNNING.has(state);
-  const away = ['sending', 'elsewhere'].includes(state);  // nothing about it is to be pressed here
+  const away = visit.wentOn || ['sending', 'elsewhere'].includes(state);  // nothing about it is to be pressed here
   const first = { id: 'visitTurn', look: 'button primary' };
   const buttons = running ? button('visit-pause', 'Pause', first)
     : away ? button('visit-list', 'Your dictations')
@@ -3577,12 +3616,13 @@ const RECORDING_ACTS = {
   },
 };
 
-// One press is one act: a second one soon after, as of a double press or a key held down, does nothing. Nothing but Pause
-// is done while the visit's Discard is out.
-function visitAct(action) {
+// One press is one act: a second one soon after, as of a double press or a key held down (`detail` 0), does nothing, and
+// neither do more that follow as quickly; but Pause pressed again and again is heard. Nothing else is done while the visit's
+// Discard is out.
+function visitAct(action, detail) {
   const now = env.now();
   const again = now - page.visitPressed < CLICK_THROUGH_MS;
-  page.visitPressed = now;
+  if (!again || !detail || action !== 'visit-pause') page.visitPressed = now;
   if (again || !page.visit) return;
   say('');
   if (action === 'visit-pause' || !waits(page.visit.dictationId)) RECORDING_ACTS[action](page.visit);
@@ -5183,7 +5223,7 @@ function onClick(event) {
     if ((event.detail || 0) < 2) documentAct(action, data, event);  // a double click's second click is no act of its own
     return;
   }
-  if (Object.hasOwn(RECORDING_ACTS, action)) visitAct(action);
+  if (Object.hasOwn(RECORDING_ACTS, action)) visitAct(action, event.detail);
   else if (action === 'new') go('#new');
   else if (action === 'visit') go(VISIT_PATH);
   else if (action === 'add' && UUID.test(data.id || '')) go(`#add/${data.id}`);
@@ -5413,7 +5453,7 @@ if (typeof module === 'object' && module.exports) {
     isVisit, Visit, VISIT_PATH, VISIT_CHANNEL, GIVE_UP_MS, MOST_WAITING, VISIT_TITLE, VISIT_AUTO_TITLE, VISIT_SIGNS,
     NAME_FIRST_TEXT, AGREE_FIRST_TEXT, PAUSE_WHEN_TEXT, PHONE_TEXT, SAY_REST_TEXT, RESUME_WHEN_TEXT, NOT_WANTED_TEXT, VISIT_DISCARD_TEXT,
     STILL_TEXT, NOBODY_TEXT, COMES_BACK_TEXT, SIGN_IN_OVER_TEXT, OTHER_TAB_TEXT, ELSEWHERE_TEXT, NO_RELOAD_TEXT, HOUR_WAITS_TEXT,
-    TRIED_AGAIN_TEXT, NO_TONES_TEXT,
+    TRIED_AGAIN_TEXT, NO_TONES_TEXT, WENT_ON,
     LEAVE_RUNNING_TEXT, LEAVE_SENDING_TEXT, LEAVE_LOST_TEXT, VISIT_LOST_TEXT, visitLines, visitView, visitStartView, showVisit,
     visitBusy,
     // a visit: what comes after its Finish
