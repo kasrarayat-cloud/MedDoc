@@ -80,6 +80,11 @@ class StoreRefused(Exception):
         super().__init__(_SENTENCES[self.reason])
 
 
+def why(error) -> str:
+    """What a log may say of ``error``: this store's reason, or the error's type, and never a file's name."""
+    return error.reason if isinstance(error, StoreRefused) else type(error).__name__
+
+
 @dataclass(frozen=True)
 class StoredFile:
     """What a row records of a stored file: its name in the dictation's folder, the plaintext's sha256 and size."""

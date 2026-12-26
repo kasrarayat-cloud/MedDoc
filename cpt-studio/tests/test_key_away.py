@@ -8,6 +8,7 @@ everybody is told to try again. Nothing is lost by the attempt, and what was ref
 The real routes, stages and stores. Synthetic data only; every key is made here and lives in the test's environment."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import tempfile
@@ -17,6 +18,7 @@ from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
+from django.db.models import QuerySet
 from django.test import override_settings
 from django.utils import timezone
 
@@ -34,6 +36,8 @@ from tests.support import coding as f
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_dictation_review import ReviewCase
+from tests.test_dictation_start import start_body
+from tests.test_dictation_visit import visit_body
 from tests.test_dictation_visit_speech import ONE, TWO
 from tests.test_fable_document import private_tempdir
 from tests.test_frontend import PLAIN_STATIC
@@ -133,8 +137,11 @@ class WebTests(KeyAwayCase):
         documents, files = models.Encounter.objects.count(), sorted(self.stored())
         for label, key in (('no key', None), ('another key', kek_text())):
             self.kek(key)
-            with self.subTest(label):
+            with self.subTest(label), self.assertLogs('dictation.views', 'ERROR') as logged:
                 found = answers()
+                self.assertEqual([record.getMessage() for record in logged.records], [  # what no answer says
+                    f'dictation {pk}: a stored file could not be opened or stored ({why})' for pk, why in (
+                        (recording.pk, 'KeyUnavailable'), (played.pk, 'no_key'), (signed.pk, 'no_key'))])
                 # no sentence of the server's: the page's own for an error of ours (app.js errorText) says that nothing
                 # was changed by the attempt and to try again in a moment
                 self.assertEqual(found.pop('an upload').status_code, 500)
@@ -174,6 +181,26 @@ class WebTests(KeyAwayCase):
         self.kek(self.right)
         self.assertEqual(first_files(), [201, 201, 200])
         self.assertEqual(sealing.unopened_keys(), [])
+
+    def test_no_visit_is_begun_of_which_nothing_could_be_stored(self):
+        """Its page would go on recording for an hour with nothing but its own memory; a dictation's stops at the first
+        piece that is not stored."""
+        def begun(body) -> int:
+            answer = self.doctor.post('/api/dictations', json.dumps(body), content_type='application/json')
+            if answer.status_code == 503:
+                self.assertEqual(sentence(answer), 'The recording cannot be stored right now. Try again later.')
+            return answer.status_code
+        self.recorded()
+        rows, there = models.FileKey.objects.filter(workspace_id=self.practice.pk), dm.Dictation.objects.count()
+        whole = bytes(rows.get().wrapped_key)
+        self.kek(None)
+        self.assertEqual([begun(visit_body()), begun(start_body())], [503, 201])
+        self.kek(self.right)
+        QuerySet.update(rows, wrapped_key=whole[:-1] + bytes([whole[-1] ^ 1]))
+        self.assertEqual(begun(visit_body()), 503)
+        QuerySet.update(rows, wrapped_key=whole)
+        self.assertEqual(dm.Dictation.objects.count(), there + 1)
+        self.assertEqual(begun(visit_body()), 201)
 
     def test_practices_whose_keys_are_gone_from_the_database_store_nothing_until_they_are_back(self):
         """A database put back from a backup older than the keys, beside the files as they are. With a second key what
@@ -281,7 +308,11 @@ class WorkerTests(KeyAwayCase):
                     worker._the_wav(dictation, now=timezone.now())
                 kept = self.pieces(dictation)
                 self.kek(None)
-                sent = self.worker_runs()
+                with self.assertLogs('dictation.worker', 'ERROR') as logged:
+                    sent = self.worker_runs()
+                self.assertEqual([record.getMessage() for record in logged.records], [
+                    f'dictation {dictation.pk}: its recording could not be opened or stored '
+                    f'({"no_key" if switch == "on" else "KeyUnavailable"})'])  # opened, or made of plain pieces
                 dictation.refresh_from_db()
                 self.assertEqual((dictation.state, dictation.failure_kind),
                                  (dm.Dictation.FAILED, dictation_jobs.UNAVAILABLE))
@@ -313,7 +344,10 @@ class WorkerTests(KeyAwayCase):
         for key, goes, first in ((None, None, []), (self.right, lambda _: self.kek(None), [0])):
             with self.subTest(sent=first):
                 self.kek(key)
-                self.assertEqual(sent(speech.InTurn(ONE, before_send=goes)), first)
+                with self.assertLogs('dictation.worker', 'ERROR') as logged:
+                    self.assertEqual(sent(speech.InTurn(ONE, before_send=goes)), first)
+                self.assertEqual([record.getMessage() for record in logged.records], [
+                    f'dictation {made.pk}: its recording could not be opened or stored (no_key)'])
                 self.assertEqual((made.state, made.failure_kind), (dm.Dictation.FAILED, dictation_jobs.UNAVAILABLE))
                 self.assertEqual(dictation_jobs.transcription_text(made.failure_kind, visit=True), RECORDING)
                 self.assertEqual((self.pieces(made), dm.DictationRun.objects.count()), (kept, len(first)))
@@ -326,6 +360,24 @@ class WorkerTests(KeyAwayCase):
         version = dm.TranscriptVersion.objects.get(dictation=made)
         self.assertEqual(' '.join(line['text'] for line in visit.lines(version.text, version.segments)),
                          f'{ONE.text} {TWO.text}')
+
+    def test_a_damaged_row_of_a_recordings_key_is_no_damaged_sound(self):
+        """Told that the recording could not be read back, a doctor would dictate anew what lies there whole."""
+        made, _ = speech.recorded_visit(self.membership, [speech.noise(2)], store=audio_store, piece=32_000)
+        rows = dm.RecordingKey.objects.filter(dictation=made)
+        whole = bytes(rows.get().wrapped_key)
+        QuerySet.update(rows, wrapped_key=whole[:-1] + bytes([whole[-1] ^ 1]))
+        self.assertEqual(self.worker_runs(), [])
+        made.refresh_from_db()
+        self.assertEqual((made.state, made.failure_kind), (dm.Dictation.FAILED, dictation_jobs.UNAVAILABLE))
+        for write in ((), ('--write', '--by', 'Synthetic Operator')):
+            with self.subTest(write), self.assertRaises(CommandError) as refused:
+                call_command('seal_stored_files', *write, stdout=io.StringIO())
+            self.assertEqual(str(refused.exception).count('cannot be read or sealed now'), len(self.pieces(made)))
+        QuerySet.update(rows, wrapped_key=whole)
+        self.assertEqual(self.doctor.post(f'/api/dictations/{made.pk}/transcribe-again', '{}',
+                                          content_type='application/json').status_code, 200)
+        self.assertEqual(len(self.worker_runs()), 1)
 
     def worker_runs(self) -> list:
         """What the speech fake was sent by one pass of the worker."""

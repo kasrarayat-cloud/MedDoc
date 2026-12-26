@@ -1354,8 +1354,8 @@ until `dictation/owed.py` is empty.
   the next one reads it. Only a request already sent for the vendor's copy is not called back.
 - *Deleted, and gone* (`dictation/recording_key.py`): a recording is sealed (5.1) with a key of its own, kept wrapped by
   its practice's. The key goes in the transaction that deletes the
-  recording, so what is left of the file on the disk opens no more. A signed document's files stay sealed with the
-  practice's key.
+  recording, so what is left of the file on the disk opens no more (where the key's own bytes last longer:
+  ops/INSTALL.md, Known limits). A signed document's files stay sealed with the practice's key.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, one visit, and each practice since the start. A dictation
   discarded, or deleted unsigned at its window, still counts: that act's audit row keeps what each send cost

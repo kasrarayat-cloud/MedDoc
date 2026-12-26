@@ -51,7 +51,7 @@ class LostCase(StoredCase):
         self.turn('on')
         for kind, pk, lock_id in sealing._stored(made.ws.pk):
             if (OLDER if kind.lock is models.ReportArtifact else kind.name) in kinds:
-                self.assertEqual(sealing._step(kind, made.ws.pk, pk, lock_id, True, set()), sealing.SEALED)
+                self.assertEqual(sealing._step(kind, made.ws.pk, pk, lock_id, True, {}), sealing.SEALED)
         return made, reads
 
     def stores(self, made) -> dict:
@@ -133,9 +133,13 @@ class PracticeTests(LostCase, TestCase):
         self.assertIn('Still plain: 12 (originals 1, converted PDFs 2, reports 4, recording segments 1, recordings 2, '
                       'signed files 2). Sealed already: 0.', out)
         self.assertEqual(refusal.count(LEFT), 2)
-        out, refusal = self.refused('--write')
+        with mock.patch.object(sealing, 'key_is_lost', wraps=sealing.key_is_lost) as asked:
+            out, refusal = self.refused('--write')
         self.assertIn('Sealed now: 7 (', out)
         self.assertEqual(refusal.count(LEFT), 7)
+        # each answer has read the files of its practice, or of its recording: it is asked for once, not at every file
+        self.assertCountEqual([call.args for call in asked.call_args_list], [
+            args for each in (made, other[0]) for args in ((each.ws.pk,), (each.ws.pk, each.dictation.pk))])
         self.assertSealed(*other)
         self.assertEqual(self.stored(made), before)
         self.assertFalse(models.FileKey.objects.filter(workspace_id=made.ws.pk).exists()

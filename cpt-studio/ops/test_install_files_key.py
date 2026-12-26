@@ -8,6 +8,7 @@ test makes itself, in its own temporary folder.
 Run from cpt-studio/:  python3 -B -m unittest ops.test_install_files_key -v
 """
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -63,8 +64,8 @@ LOST = {**NONE_SEALED, 'originals': True}  # the right key, and a database from 
 LOST_SAID = (
     'stored files are sealed, and the database holds no practice\'s file key (studio_filekey): it is from before they '
     'were sealed. They open in no release until the rows of studio_filekey and dictation_recordingkey are put back '
-    'from the newest database there is; until then this release stores nothing new for their practices, and an earlier '
-    'one may make them a second key that opens none of it (ops/INSTALL.md, The key of the stored files)')
+    'from the newest database there is; until then this release stores nothing new for their practices, and one that '
+    'seals nothing stores it plain (ops/INSTALL.md, The key of the stored files)')
 NO_KEY_IN_IT = (
     'holds no key the application could read (it must be the one line CPT_STUDIO_FILES_KEK=... and no other: a safe '
     'copy that holds more is mended to that line, never replaced)')
@@ -72,6 +73,18 @@ NO_KEY_IN_IT = (
 
 def setUpModule():
     guard_host()
+
+
+@contextlib.contextmanager
+def contexts():
+    """The Context of each phase that is run inside: what it tells the owner stands in its ``told``."""
+    made, real = [], install.Context
+
+    def context(*args):
+        made.append(real(*args))
+        return made[-1]
+    with mock.patch.object(install, 'Context', context):
+        yield made
 
 
 def tearDownModule():
@@ -752,10 +765,11 @@ class AppPhaseTests(TemporaryDirectoryTest):
         patches = world.patches() + [
             mock.patch.object(install, 'seals_files', return_value=seals),
             mock.patch.object(install, 'inspect', side_effect=lambda kind, name: containers.get(name))]
+        self.ctx = install.Context(app_args(self.tmp, coding='disabled'), self.tmp)
         for patcher in patches:
             patcher.start()
         try:
-            return install.phase_app(install.Context(app_args(self.tmp, coding='disabled'), self.tmp))
+            return install.phase_app(self.ctx)
         finally:
             for patcher in reversed(patches):
                 patcher.stop()
@@ -795,14 +809,13 @@ class AppPhaseTests(TemporaryDirectoryTest):
         self.assertIn('it is not the key their files were sealed with',
                       self.refused(KeyAppWorld(self.tmp, key=INSTALLED, sealed={**ONE_KEY, 'unopened': 1})))
 
-    def test_a_damaged_file_key_or_none_at_all_is_one_more_item_for_the_owner_and_stops_no_install(self):
-        for sealed, said in ((DAMAGED, DAMAGED_SAID), (LOST, LOST_SAID)):
+    def test_a_damaged_file_key_or_none_at_all_is_told_to_the_owner_and_stops_no_install(self):
+        for sealed, told in ((DAMAGED, DAMAGED_SAID), (LOST, LOST_SAID), (ONE_KEY, '')):
             with self.subTest(sealed):
                 world = KeyAppWorld(self.tmp, key=INSTALLED, sealed=sealed)
-                receipt = self.app(world)
+                self.app(world)
                 self.assertIs(world.files_key, True)
-                self.assertEqual(receipt['install_counts']['report'], [said])
-                self.assertIn('; 1 item(s) for the owner', receipt['summary'])
+                self.assertEqual(self.ctx.told, told)
 
     def test_a_key_file_that_holds_no_key_stops_the_install_that_needs_one(self):
         """Before anything is started, not once the new web serves and the new worker ends on the application's own check."""
@@ -848,8 +861,9 @@ class SwitchTests(TemporaryDirectoryTest):
             return dict(sealed or NONE_SEALED)
         with mock.patch.object(install, 'files_key_installed', side_effect=look), \
                 mock.patch.object(install, 'sealed_files', side_effect=found), \
-                mock.patch.object(install, 'revision_seals', return_value=seals, create=True):
+                mock.patch.object(install, 'revision_seals', return_value=seals, create=True), contexts() as made:
             details, error = bluegreen.run_holding_the_key(world, phase, args)
+        self.told = made[-1].told
         return details, error, {argv[-1]: argv for argv in world.runs.values()}
 
     def test_an_install_starts_both_with_the_key(self):
@@ -941,12 +955,11 @@ class SwitchTests(TemporaryDirectoryTest):
     def test_a_switch_back_goes_on_beside_a_damaged_file_key_or_none_at_all_and_says_so(self):
         for found, told in ((DAMAGED, DAMAGED_SAID), (LOST, LOST_SAID), (ONE_KEY, '')):
             with self.subTest(found):
-                details, error, runs = self.started(self.switched_in(), install.phase_switch_back,
-                                                    bluegreen.switch_back_args(self.tmp), sealed=found)
+                _, error, runs = self.started(self.switched_in(), install.phase_switch_back,
+                                              bluegreen.switch_back_args(self.tmp), sealed=found)
                 self.assertIsNone(error, error and str(error))
                 self.assertEqual(set(runs), {'web', 'worker'})
-                self.assertEqual([each for each in (DAMAGED_SAID, LOST_SAID) if f'; {each}' in details['summary']],
-                                 [told] if told else [])
+                self.assertEqual(self.told, told)
 
     def test_a_file_that_holds_no_key_holds_up_only_the_way_back_to_a_release_that_seals(self):
         for seals in (True, False):
@@ -1022,7 +1035,7 @@ class RollbackAppTests(TemporaryDirectoryTest):
 
     def rollback(self, layout, *, files_key, found, bound=False) -> tuple:
         """(the error, what was started, stopped, renamed or removed, whether the question was given the key); what the
-        receipt says is kept in self.receipt."""
+        owner is told is kept in self.told."""
         given = []
 
         def sealed(image_id, env_bytes, *, files_key=False):
@@ -1034,16 +1047,18 @@ class RollbackAppTests(TemporaryDirectoryTest):
         mark = len(world.events) if world else 0
         with mock.patch.object(install, 'files_key_installed', return_value=files_key), \
                 mock.patch.object(install, 'sealed_files', side_effect=sealed), \
-                mock.patch.object(install, 'binds_of', return_value=[install.FILES_KEY_BIND] if bound else []):
+                mock.patch.object(install, 'binds_of', return_value=[install.FILES_KEY_BIND] if bound else []), \
+                contexts() as made:
             if world:
-                self.receipt, error = run_rollback_app(world)
+                _, error = run_rollback_app(world)
                 acts = [event for event in world.events[mark:]
                         if event[0] in ('start', 'stop', 'rename', 'rm', 'vhost', 'reload')]
             else:
                 removal = r1_repair.RollbackRemovalDisposalTests()
                 removal.tmp = self.tmp
                 parked = {'a parked pair': bluegreen.OLD, 'no parked pair': None}[layout]
-                self.receipt, error, acts = removal.run_phase(removal.containers(parked), {'closed': 0, 'destroyed': 0})
+                _, error, acts = removal.run_phase(removal.containers(parked), {'closed': 0, 'destroyed': 0})
+        self.told = made[-1].told
         return error, acts, given
 
     LAYOUTS = ('a parked pair', 'no parked pair', 'keep', 'back')
@@ -1070,8 +1085,7 @@ class RollbackAppTests(TemporaryDirectoryTest):
                         error, acts, _ = self.rollback(layout, files_key=True, found=found, bound=bound)
                         self.assertIsNone(error, error and str(error))
                         self.assertIn('rm', [act[0] for act in acts])
-                        self.assertEqual([each for each in (DAMAGED_SAID, LOST_SAID)
-                                          if f'; {each}' in self.receipt['summary']], [told] if told else [])
+                        self.assertEqual(self.told, told)
 
     def test_a_pair_that_was_started_with_the_key_is_not_left_to_start_without_one(self):
         """Nothing is sealed yet, but docker starts no container whose file is not there."""
@@ -1092,6 +1106,38 @@ class RollbackAppTests(TemporaryDirectoryTest):
                     error, acts, _ = self.rollback(layout, files_key=files_key, found=found, bound=bound)
                     self.assertIsNone(error, error and str(error))
                     self.assertIn('rm', [act[0] for act in acts])
+
+
+class ToldTests(TemporaryDirectoryTest):
+    """What a phase tells the owner of the stored files' keys, through the REAL main: in the one line it prints, where
+    nobody has to look for it, and in the receipt, however the phase ends."""
+
+    def run_main(self, phase) -> tuple:
+        """(whether it went well, the line's summary, the receipt) with ``phase`` in the place of `verify`."""
+        printed = io.StringIO()
+        with mock.patch.object(install, 'check_door', return_value={'declaration_commit': OTHER}), \
+                mock.patch.object(install, 'check_tree', return_value={'mode': 'exact'}), \
+                mock.patch.dict(install.PHASES, {'verify': phase}), mock.patch('sys.stdout', printed):
+            install.main(['--phase', 'verify', '--revision', REVISION, '--receipts',
+                          str(Path(tempfile.mkdtemp(dir=self.tmp)) / 'receipts')])  # a run holds its folder's lock
+        [line] = [json.loads(line) for line in printed.getvalue().splitlines()]
+        return line['ok'], line['summary'], json.loads(Path(line['receipt']).read_text(encoding='utf-8'))
+
+    def test_the_line_and_the_receipt_say_it_however_the_phase_ends(self):
+        for ends, ok, own in ((None, True, 'the pair serves'), (install.InstallError('No worker.'), False, 'No worker.'),
+                              (KeyError('a fault'), False, 'unexpected KeyError; see failure log'),
+                              (install.Interrupted('SIGTERM'), False, 'interrupted by SIGTERM before the phase finished')):
+            for told in (LOST_SAID, ''):
+                def phase(ctx, told=told, ends=ends):
+                    ctx.told = told
+                    if ends is not None:
+                        raise ends
+                    return {'summary': 'the pair serves'}
+                with self.subTest(ends=ends, told=bool(told)):
+                    went, summary, receipt = self.run_main(phase)
+                    self.assertEqual((went, summary), (ok, f'{own}; FOR THE OWNER: {told}' if told else own))
+                    self.assertEqual(receipt.get('told'), told or None)
+                    self.assertEqual(receipt['details']['summary'] if ok else receipt['error'], own)
 
 
 class KeyedPairWorld(ManageWorld):
@@ -1117,23 +1163,24 @@ class SealingActTests(TemporaryDirectoryTest):
     def test_a_count_reads_the_volume_with_the_key_and_names_nobody(self):
         for extra in ((), ('--workspace-id', WORKSPACE)):
             with self.subTest(extra=extra):
-                world = KeyedPairWorld(self.tmp, keyless=('web', 'worker'))  # it needs no pair that could read them
+                world = KeyedPairWorld(self.tmp, keyless=('web', 'worker'),  # it needs no pair that could read them
+                                       output=b'Counted, nothing written. Still plain: 3 (originals 3).\nTwo lines.\n')
                 receipt = self.run_act(world, *extra)
                 self.assertEqual(world.acts(), [['manage', 'seal_stored_files', *extra]])
                 kwargs = world.oneshots[-1][1]
                 self.assertEqual((kwargs['mounts'], kwargs['files_key'], kwargs['what']),
                                  ([f'{FILES_VOLUME},readonly'], True, 'manage seal_stored_files'))
-                self.assertIn('counted; nothing was written', receipt['summary'])
+                self.assertIn('Counted, nothing written. Still plain: 3 (originals 3). Two lines.', receipt['summary'])
 
     def test_with_write_it_seals_for_the_person_who_runs_it(self):
-        world = KeyedPairWorld(self.tmp)
+        world = KeyedPairWorld(self.tmp, output=b'Sealed now: 3 (originals 3).\n')
         receipt = self.run_act(world, '--workspace-id', WORKSPACE, '--write', '--limit', '500')
         self.assertEqual(world.acts(), [['manage', 'seal_stored_files', '--workspace-id', WORKSPACE, '--write', '--by',
                                          'Ada Lovelace', '--limit', '500']])
         kwargs = world.oneshots[-1][1]
         self.assertEqual((kwargs['mounts'], kwargs['files_key'], kwargs['by']), ([FILES_VOLUME], True, 'Ada Lovelace'))
         self.assertNotIn('user', kwargs)  # the application's own, whose files they are
-        self.assertNotIn('counted', receipt['summary'])
+        self.assertIn('Sealed now: 3 (originals 3).', receipt['summary'])
         world = KeyedPairWorld(self.tmp, serving={})  # no pair at all: a new server
         self.run_act(world, '--write')
         self.assertEqual(world.acts(), [['manage', 'seal_stored_files', '--write', '--by', 'Ada Lovelace']])
@@ -1404,14 +1451,15 @@ class ManualTests(unittest.TestCase):
                               env={**os.environ, 'PATH': f'{folder}:{os.environ["PATH"]}'})
 
     def test_the_backup_s_command_is_the_site_s_own_database_into_a_file_for_root_alone(self):
-        [command] = re.findall(r'```bash\n([^`]*pg_dump[^`]*)```', self.section('The key of the stored files'))
-        with tempfile.TemporaryDirectory() as folder:
-            shown = self.with_docker(folder, command, f'exec {install.DB_CONTAINER} pg_dump -U {install.DB_USER} '
-                                                      f'-d {install.DB_NAME} -Fc', b'a dump\n')
-            dump = Path(folder) / 'cptstudio.dump'
-            self.assertEqual((shown.returncode, shown.stdout, shown.stderr), (0, b'', b''))
-            self.assertEqual(dump.read_bytes(), b'a dump\n')
-            self.assertEqual(stat.S_IMODE(dump.stat().st_mode), 0o600)
+        asked = f'exec {install.DB_CONTAINER} pg_dump -U {install.DB_USER} -d {install.DB_NAME} -Fc'
+        for where, name in (('The key of the stored files', 'cptstudio.dump'), ('Disposal, returns and the ledger (release 1, D1, D2)', 'newest.dump')):
+            [command] = re.findall(r'```bash\n([^`]*pg_dump[^`]*)```', self.section(where))
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                dump = Path(folder) / name
+                for answers, code, holds in ((asked, 0, b'the first\n'), ('nothing', 1, b'the first\n'), (asked, 0, b'the next\n')):
+                    shown = self.with_docker(folder, command, answers, holds)  # a database that is down empties no dump
+                    self.assertEqual((shown.returncode, shown.stdout, shown.stderr), (code, b'', b''))
+                    self.assertEqual((dump.read_bytes(), stat.S_IMODE(dump.stat().st_mode)), (holds, 0o600))
 
     def test_a_copy_put_back_as_the_manual_says_is_the_file_the_installer_takes(self):
         section, mode = ' '.join(self.section('The key of the stored files').split()), INSTALLED['mode'][2:]
@@ -1466,7 +1514,8 @@ class ManualTests(unittest.TestCase):
                      'damaged, and are put back from a database backup.',
                      'One that opens some of them and not the others is the right key and is not refused: the phase '
                      'tells the owner how many practices\' rows are damaged, and their stored files open in no release '
-                     'until those rows are put back from a database backup.',
+                     'until those rows are put back from a database backup. It tells it in the line it prints, after '
+                     '`FOR THE OWNER:`, however it ends, and its receipt keeps it as `told`.',
                      'The line never goes through an agent, a chat, an e-mail, a ticket or a log',
                      '**A restored database, or another server, needs the same key**',
                      'Never make a new key for files that are sealed already.',
@@ -1482,15 +1531,17 @@ class ManualTests(unittest.TestCase):
                      'It prints the fingerprint of step 1, and `grep -c . copy.env` prints `1`: the file holds that '
                      'one line and no other.',
                      'So a file there is moved aside, never written over.',
-                     '`files-key` refuses to while the host has none and anything stands sealed,',
+                     '`files-key` refuses to while the host has none and an original, a converted PDF, a report or a '
+                     'practice\'s own key says that something stands sealed; where that is Dictation\'s files alone it '
+                     'does not see it, and it cannot know of what is restored after it.',
                      'What is still plain of a practice under a legal hold is left too, and counted',
                      '**Files stand sealed and the database holds no practice\'s key:** it is from before they were '
                      'sealed. The same phases, and `files-key`, tell the owner so, and refuse nothing for it.',
                      'until the rows of `studio_filekey` and `dictation_recordingkey` are put back from the newest '
                      'database there is.',
                      'A second key would open none of them: this release makes none, and stores nothing new for their '
-                     'practices until then. An earlier release may make one, so the rows are put back before a way '
-                     'back.',
+                     'practices until then. Releases 6.2 to 6.6 make none either: they open none of those files, and '
+                     'store plain what comes in while they serve.',
                      'such a practice stores again once nothing of it lies sealed any more (`dispose` destroys a '
                      'document with its files), and its people can go on in a new one, with new logins (`provision`).',
                      'Never the converter'):
@@ -1505,7 +1556,12 @@ class ManualTests(unittest.TestCase):
                              'and, sealed or not, to a revision that seals what it stores while the host has no key'),
                             ('Switching back (post-success rollback without interruption)',
                              '`studio/sealing.py` (every one before release 6.2, a5a5b77aa) reads only plain'),
+                            ('Reinstalling an older revision',
+                             'refuses while one practice\'s row in `studio_filekey` is damaged, and calls the host\'s '
+                             'key the wrong one: the key is right, and the row is put back first'),
                             ('Known limits', "never the database's other rows"),
+                            ('Known limits', 'The bytes of a deleted recording\'s key also stay in the database\'s '
+                                             'freed pages until a later row is written over them.'),
                             ('Recovery notes', '.files-kek.env.new'),
                             ('Recovery notes', 'Never `shred` it while `files-kek.env` stands')):
             self.assertIn(said, ' '.join(self.section(title).split()))
@@ -1519,10 +1575,12 @@ class ManualTests(unittest.TestCase):
         restore = section[section.index('**Restoring the database.**'):]
         steps = [restore.index(step) for step in (
             f'run as root on `{KEY["target"]}`', '`docker stop cpt-studio-worker`',
+            'Last, while the database that is about to be replaced still answers, take a dump of it, as root: it alone '
+            'has the newest keys of sealed files.', 'mv newest.new newest.dump)', '2. Restore the database',
             'the database opens no file whose key was made since that backup: put the rows of `studio_filekey` and '
-            '`dictation_recordingkey` back from the newest database there is, before a pair is started',
-            'Where the database that is replaced still answers, a dump of it is taken before the restore',
-            'Start a pair.')]
+            '`dictation_recordingkey` back from `newest.dump`, or from the newest dump there is, before a pair is started',
+            'Start a pair.', '6. Where files are sealed, `--command seal-stored-files --by <person>`, without `--write`, '
+            'must name no file.', 'it is sealed again with `--write`, and backed up.')]
         self.assertEqual(steps, sorted(steps))
 
 
@@ -1681,8 +1739,43 @@ class RowsPutBackTests(DatabaseTest):
         for practice in practices:
             self.assertOpens(*practice)
         for said in ('`practice keys put back: <n>` and `recording keys put back: <n>`; run again, both say `0`',
-                     'Without those two lines it was an error, and nothing was changed.'):
+                     'Where the first run says `0` twice, the dump holds no key that is missing here: if step 6 still '
+                     'names files, it is from before their keys, and a newer one is taken.',
+                     'Without those two lines it was an error, and nothing was changed, or it was interrupted, and is '
+                     'run again.'):
             self.assertIn(said, ' '.join(self.section.split()))
+
+    def test_a_practice_destroyed_since_the_dump_gets_no_key_back(self):
+        """Its row of the ledger says so. That of a document of another practice destroys no key."""
+        from studio.models import DisposalEvent
+        kept, gone = self.practice(), self.practice()
+        printed = self.printed()
+        for table in ('studio_filekey', 'dictation_recordingkey'):
+            self.sql(f'delete from {table}')
+        for (practice, *_), scope in ((kept, DisposalEvent.DOCUMENT), (gone, DisposalEvent.WORKSPACE)):
+            for stage in (DisposalEvent.PLANNED, DisposalEvent.COMMITTED):
+                DisposalEvent.objects.create(stage=stage, scope=scope, workspace_id=practice.pk)
+        DisposalEvent.objects.create(stage=DisposalEvent.PLANNED, scope=DisposalEvent.WORKSPACE, workspace_id=kept[0].pk)
+        self.assertEqual(self.put_back(printed)[0], 'practice keys put back: 1')
+        self.assertOpens(*kept)
+
+    def test_a_recordings_damaged_key_is_put_back_by_the_id_that_the_act_names(self):
+        made = self.practice()
+        piece = self.dm.AudioSegment.objects.create(dictation=made[1], index=1, client_key=uuid.uuid4(), size=7,
+                                                    sha256='0' * 64, stored_name='a sound')
+        other, printed = self.practice(), self.printed()
+        whole = self.rows()
+        [delete] = re.findall(r'"(delete from dictation_recordingkey [^"]+)"', self.section)
+        for named in (piece.pk, made[1].pk):
+            with self.subTest(named):
+                self.sql('update dictation_recordingkey set wrapped_key = %s where dictation_id = %s', bytes(98), made[1].pk)
+                with self.assertRaises(self.file_crypto.KeyUnavailable):
+                    self.assertOpens(*made)
+                self.sql(delete.replace('<id>', str(named)))
+                self.assertOpens(*other)
+                self.assertEqual(self.put_back(printed), ['practice keys put back: 0', 'recording keys put back: 1'])
+                self.assertEqual([row[1:] for row in self.rows()[1]], [row[1:] for row in whole[1]])
+                self.assertOpens(*made)
 
     def test_a_dump_that_does_not_read_to_its_end_puts_nothing_back(self):
         self.practice()

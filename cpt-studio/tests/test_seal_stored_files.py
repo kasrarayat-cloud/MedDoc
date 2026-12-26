@@ -642,11 +642,11 @@ class LeftAloneTests(StoredCase, TestCase):
         dm.AudioSegment.objects.update(removed_at=timezone.now())
         before = self.on_disk()
         for kind, pk, lock_id in listed:
-            self.assertEqual(sealing._step(kind, made.ws.pk, pk, lock_id, True, set()), sealing.GONE)
+            self.assertEqual(sealing._step(kind, made.ws.pk, pk, lock_id, True, {}), sealing.GONE)
         self.assertEqual(self.on_disk(), before)
         for kind in sealing.KINDS:
             self.assertEqual(sealing._step(kind, made.ws.pk, 1 if kind.name == 'segment' else uuid.uuid4(), uuid.uuid4(),
-                                           True, set()), sealing.GONE)
+                                           True, {}), sealing.GONE)
         # no key for a recording, or a practice, that is not there any more
         self.assertFalse(dm.RecordingKey.objects.exists() or models.FileKey.objects.exists())
 

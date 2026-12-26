@@ -1421,6 +1421,7 @@ class Context:
         self.stamp = stamp()
         self._logs = 0
         self.door = None  # main's check_door record: the declaration this run is bound to (door_of)
+        self.told = ''  # what the owner is told of the stored files' keys (files_key_refusal), however the phase ends
 
     def log(self, label, data: bytes) -> str:
         self._logs += 1
@@ -7076,8 +7077,8 @@ def files_key_refusal(found, files_key, seals) -> tuple:
         return '', ('stored files are sealed, and the database holds no practice\'s file key (studio_filekey): it is '
                     'from before they were sealed. They open in no release until the rows of studio_filekey and '
                     'dictation_recordingkey are put back from the newest database there is; until then this release '
-                    'stores nothing new for their practices, and an earlier one may make them a second key that opens '
-                    'none of it (ops/INSTALL.md, The key of the stored files)')
+                    'stores nothing new for their practices, and one that seals nothing stores it plain '
+                    '(ops/INSTALL.md, The key of the stored files)')
     damaged = (f'the file keys of {found["unopened"]} practice(s) are damaged in the database (studio_filekey): their '
                'stored files open in no release until those rows are put back from a database backup; the key of the '
                'stored files itself is right: it opens every other practice\'s')
@@ -9337,9 +9338,7 @@ def phase_app(ctx) -> dict:
     # F1: no pair without the key of the files it is to open or to seal; and none that seals new ones while the pair it
     # replaces, which comes back when the replacement fails, could not open them
     seals = seals_files()
-    refusal, damaged = files_key_refusal(sealed_files(image_id, env, files_key=files_key), files_key, seals)
-    if damaged:  # told with the counts, and refused on as little
-        counts['report'].append(damaged)
+    refusal, ctx.told = files_key_refusal(sealed_files(image_id, env, files_key=files_key), files_key, seals)
     refusal = refusal or (sealing_refusal(files_key) if seals else '')
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}. Nothing was started or stopped.',
@@ -9561,8 +9560,8 @@ def phase_switch_back(ctx) -> dict:
                            details={'disposal': disposed})
     # F1: nor is the earlier pair started without the key it needs; one that needs none starts as its own installer
     # starts it, whose verify takes no bind in a web
-    files_key, refusal, damaged = next_pair_key(image_id, env, reads=reads_sealed_files(prev_revision),
-                                                seals=revision_seals(prev_revision))
+    files_key, refusal, ctx.told = next_pair_key(image_id, env, reads=reads_sealed_files(prev_revision),
+                                                 seals=revision_seals(prev_revision))
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.')
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
@@ -9588,7 +9587,6 @@ def phase_switch_back(ctx) -> dict:
                        f'{plan["idle"]}: {availability.get("samples", 0)} availability samples, '
                        f'{availability.get("non_200_count", 0)} not 200' + (f'; {note}' if note else '')
                        + sessions_summary(services.get('sessions_ended')) + (f'; {admin}' if admin else '')
-                       + (f'; {damaged}' if damaged else '')
                        + ('; FINDING: this revision\'s parked pair was left in place (its log could not be kept): '
                           'the next app keeps it, then removes it' if services.get('parked_left') else '')}
 
@@ -12234,8 +12232,8 @@ def phase_manage(ctx) -> dict:
                    if args.dispose_step == 'replay-ledger' else ''))
     elif args.command == 'dispose':
         done = record['mode']
-    elif counting:
-        done = 'counted; nothing was written'
+    elif args.command == 'seal-stored-files':  # its figures, and what else it told
+        done = ' '.join(record['stdout'].split())
     if record.get('stdout_cut'):
         done += f'; the receipt keeps the last {STDOUT_KEPT} of its {record["stdout_chars"]} characters of output'
     return {**record, 'summary': f'{args.command}' + (f' {args.dispose_step}' if args.command == 'dispose' else '')
@@ -13393,7 +13391,7 @@ def rollback_from_keep(ctx, keep) -> dict:
                            '--phase rollback-app.', details={'hazards': found})
     refusal, disposed = disposal_refusal(image_id, env, old_revision)  # refutation round 1, rollback-1 and rollback-2
     if not refusal:
-        refusal, damaged = rollback_key_refusal(image_id, env, keep['parked_worker'] or keep['web'])
+        refusal, ctx.told = rollback_key_refusal(image_id, env, keep['parked_worker'] or keep['web'])
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.',
                            details={'disposal': disposed})
@@ -13480,7 +13478,7 @@ def rollback_from_keep(ctx, keep) -> dict:
                        f'{availability.get("samples", 0)} availability samples, '
                        f'{availability.get("non_200_count", 0)} not 200; {removal_summary(record, keep)}; database, '
                        'volumes, images and secrets kept' + (f'; {note}' if note else '')
-                       + sessions_summary(record.get('sessions_ended')) + (f'; {damaged}' if damaged else '')}
+                       + sessions_summary(record.get('sessions_ended'))}
 
 
 def rollback_back(ctx, keep) -> dict:
@@ -13501,7 +13499,7 @@ def rollback_back(ctx, keep) -> dict:
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     require_db()
     parked_worker = keep['parked_worker']
-    refusal, damaged = rollback_key_refusal(image_id, env, parked_worker or keep['web'])
+    refusal, ctx.told = rollback_key_refusal(image_id, env, parked_worker or keep['web'])
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.')
     previous = {'image': (parked_worker or keep['web'])['Image'], 'revision': old_revision}
@@ -13553,8 +13551,7 @@ def rollback_back(ctx, keep) -> dict:
             'summary': f'went back to {old_revision[:12]} on {live} (the back layout): '
                        f'{availability.get("samples", 0)} availability samples, '
                        f'{availability.get("non_200_count", 0)} not 200; {removal_summary(record, keep)}; database, '
-                       'volumes, images and secrets kept' + (f'; {note}' if note else '')
-                       + (f'; {damaged}' if damaged else '')}
+                       'volumes, images and secrets kept' + (f'; {note}' if note else '')}
 
 
 def phase_rollback_app(ctx) -> dict:
@@ -13624,7 +13621,7 @@ def phase_rollback_app(ctx) -> dict:
             raise InstallError(f'{problem}; nothing was stopped. While admin.quillmd.com is moved, the pair quillmd-cpt '
                                f'proxies to ({served}) is never removed: keep it, or go back with --phase switch-back.',
                                details={'coupling': found, 'proxied_port': served, 'web_port': web['port']})
-    closed = put_back = damaged = None
+    closed = put_back = None
     if pair:
         first = pair.get('web') or pair['worker']
         revision = labels_of(first).get(REVISION_LABEL) or 'unlabelled'
@@ -13654,7 +13651,7 @@ def phase_rollback_app(ctx) -> dict:
                             if container is not None), None)
         refusal, disposed = disposal_refusal(first['Image'], env, parked_next)
         if not refusal:
-            refusal, damaged = rollback_key_refusal(first['Image'], env, parked_pair)
+            refusal, ctx.told = rollback_key_refusal(first['Image'], env, parked_pair)
         if refusal:
             raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was stopped or removed.',
                                details={'disposal': disposed})
@@ -13784,8 +13781,7 @@ def phase_rollback_app(ctx) -> dict:
     return {'removed': removed, 'stages_closed': closed, 'states_put_back': put_back, 'parked_left_in_place': parked,
             'not_carried_back': made, **sessions_ended_of(sessions),
             'summary': 'web and worker removed after closing their open stages; database, volumes, images and '
-                       'secrets kept' + (f'; {made["note"]}' if made else '') + sessions_summary(sessions)
-                       + (f'; {damaged}' if damaged else '')}
+                       'secrets kept' + (f'; {made["note"]}' if made else '') + sessions_summary(sessions)}
 
 
 def recorded_vhosts(ctx) -> dict:
@@ -13992,6 +13988,8 @@ def main(argv=None) -> int:
         raise
     finally:
         record.setdefault('ok', False)
+        if ctx.told:  # beside what the phase did, or stopped at: its own words stay as they are
+            record['told'] = ctx.told
         record['finished_at'] = utc_now()
         # the receipt first (refutation, rollback lens B-10): a second Ctrl-C or a SIGTERM while the journal's
         # helper runs below must never cost a finished phase its receipt, which the next phase reads
@@ -14009,6 +14007,8 @@ def main(argv=None) -> int:
         for each, handler in handlers.items():
             signal.signal(each, handler)
         summary = (record.get('details') or {}).get('summary') if record['ok'] else record.get('error')
+        if ctx.told:
+            summary = f'{summary}; FOR THE OWNER: {ctx.told}'
         print(json.dumps({'phase': args.phase, 'ok': record['ok'], 'summary': summary, 'receipt': str(path)}))
     return code
 

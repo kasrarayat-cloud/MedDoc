@@ -42,8 +42,8 @@ class KeyTests(StoreCase):
         KEYS.create(dictation=self.second, wrapped_key=KEYS.get(dictation=self.dictation).wrapped_key)
         with self.assertRaises(store.StoreRefused) as refused:
             store.read_wav(self.second, theirs.name, theirs.sha256)
-        self.assertEqual(refused.exception.reason, 'not_authentic')
-        with self.assertRaises(file_crypto.NotAuthentic):  # nor is anything sealed with it: it would outlive its own
+        self.assertEqual(refused.exception.reason, 'no_key')  # the row is wrong, and nothing is said of the sound
+        with self.assertRaises(file_crypto.KeyUnavailable):  # nor is anything sealed with it: it would outlive its own
             recording_key.seal(self.ws.pk, self.second.pk, PCM, 'a name')
         self.assertEqual(store.read_wav(self.dictation, mine.name, mine.sha256), PCM)
 

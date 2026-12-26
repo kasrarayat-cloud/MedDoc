@@ -130,7 +130,8 @@
         [409, "client_key_used"], [400, "typed_unreadable"], [400, "date_of_birth_form"], [400, "date_of_service_form"],
         [400, "insurance_choice"], [400, "typed_too_long"], [400, "typed_unstorable"], [400, "mic_unreadable"],
         [400, "addendum_alone"], [409, "addendum_to_signed"], [409, "visit_not_open"],
-        [409, "name_unset"], [409, "name_not_printable"], [409, "practice_name_not_printable"], [503, "zone_unavailable"]
+        [409, "name_unset"], [409, "name_not_printable"], [409, "practice_name_not_printable"], [503, "zone_unavailable"],
+        [503, "visit_not_storable"]
       ],
       "writes": "Dictation (state recording; choose_mode doctor, or for an Auto start choose_mode auto and template '', 0, '') and AuditEvent dictation.started {dictation, template, version} (an Auto start's also auto: true, its template '' and version 0; an addendum's also adds_to, its template addendum, version 1 and its typed fields those the first document was signed with; a visit's also recorded_as and agreed, the wording confirmed, both kept on the Dictation with the time); a refusal writes nothing"
     },
@@ -407,6 +408,7 @@
     "print_name_username": "The name to print cannot be your sign-in name. Type your name as it should print.",
     "print_name_person_only": "Only a person can set a name to print.",
     "zone_unavailable": "Times cannot be shown in the practice's time zone right now, so nothing was changed. Try again later.",
+    "visit_not_storable": "The recording cannot be stored right now. Try again later.",
     "not_recorded": "This could not be recorded, so nothing was shown.",
     "rate_limited": "rate_limited"
   },

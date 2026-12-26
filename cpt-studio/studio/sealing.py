@@ -123,20 +123,27 @@ class Run:
         return sum(count for (_, found), count in self.counts.items() if found == outcome)
 
 
-def make_key(kind, practice, pk, lock_id, keyed) -> None:
+def make_key(kind, practice, pk, lock_id, keyed) -> str:
     """The key the file is sealed with, made if there is none, and COMMITTED here (see the module: 1): a recording's own,
-    or the practice's, once a run (``keyed``). Only while a row names the file, read under its lock: a practice destroyed
-    since its files were listed, or a recording deleted since, is given no new key."""
-    if practice in keyed and not kind.recording:
-        return
-    with transaction.atomic(durable=True):
-        if _named_now(kind, practice, pk, lock_id) is None:
-            return
-        if kind.recording:
-            recording_key.seal(practice, lock_id, b'', 'key')
-        else:
-            storage.seal_record(practice, 'key', b'')
-    keyed.add(practice)
+    or the practice's. '' once it stands, or which of PROBLEMS it was refused with. Asked once a run for each (``keyed``
+    holds the answers), since a refusal has read the practice's files from the first on (key_is_lost). Only while a row
+    names the file, read under its lock: a practice destroyed since its files were listed, or a recording deleted since,
+    is given no new key."""
+    owner = lock_id if kind.recording else practice
+    if owner not in keyed:
+        problem = ''
+        with transaction.atomic(durable=True):
+            if _named_now(kind, practice, pk, lock_id) is None:
+                return ''
+            try:
+                if kind.recording:
+                    recording_key.seal(practice, lock_id, b'', 'key')
+                else:
+                    storage.seal_record(practice, 'key', b'')
+            except REFUSALS as exc:
+                problem = _problem(exc)
+        keyed[owner] = problem
+    return keyed[owner]
 
 
 def _named_now(kind, practice, pk, lock_id):
@@ -151,12 +158,13 @@ def _step(kind, practice, pk, lock_id, write, keyed, held=False) -> str:
     """One file (see the module): what stands of it, or what the act did. ``held``: a legal hold stood on its practice
     when the run came to it."""
     try:
-        if write and not held:
-            make_key(kind, practice, pk, lock_id, keyed)
+        problem = make_key(kind, practice, pk, lock_id, keyed) if write and not held else ''
         with legal_hold.deleting():
             row = _named_now(kind, practice, pk, lock_id)
             if row is None:
                 return GONE
+            if problem:
+                return problem
             held = held or legal_hold.is_held(practice)
             plain = kind.seal(practice, row, write=write and not held)
     except REFUSALS as exc:
@@ -208,7 +216,7 @@ def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
     """The act on one practice, or on every one (see the module). It seals nothing unless ``write``, and at most ``limit``
     files. A run that writes ends with one SecurityEvent, also when it is stopped: its counts, the ids of the problems
     and of the damaged practices, and who ran it (``by``). One whose process is killed outright leaves none."""
-    done, keyed, at_limit = Run(more=True, damaged=_check_it_runs()), set(), False
+    done, keyed, at_limit = Run(more=True, damaged=_check_it_runs()), {}, False
     practices = [workspace_id] if workspace_id is not None else list(
         Workspace.objects.order_by('created_at', 'pk').values_list('pk', flat=True))
     try:

@@ -23,6 +23,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import json
+import logging
 import math
 import re
 import unicodedata
@@ -48,6 +49,8 @@ from . import audio_store, compose, handoff, library, printzone, reads, sweeps, 
 from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
 from .render import note_document
+
+log = logging.getLogger(__name__)
 
 # --- the sentences a doctor reads (ops/verification/dictation-contract.json's "sentences": a test holds them equal) ---
 
@@ -137,6 +140,7 @@ SENTENCES = {
     'print_name_username': 'The name to print cannot be your sign-in name. Type your name as it should print.',
     'print_name_person_only': 'Only a person can set a name to print.',
     'zone_unavailable': printzone.ZONE_UNAVAILABLE,
+    'visit_not_storable': 'The recording cannot be stored right now. Try again later.',
     'not_recorded': read_audit.NOT_RECORDED,
     'rate_limited': house_api.RATE_LIMITED,
 }
@@ -177,6 +181,12 @@ FILE_TYPES = {NoteFile.PDF: 'application/pdf',
 def _refuse(status, name):
     """Answer ``status`` with the contract's sentence ``name`` (studio.api.api_view turns this into the JSON answer)."""
     raise house_api.ApiError(status, SENTENCES[name])
+
+
+def _store_refused(dictation, error, status, name):
+    """``_refuse`` where the store could neither open nor keep a file of a dictation: the log alone says why."""
+    log.error('dictation %s: a stored file could not be opened or stored (%s)', dictation.pk, audio_store.why(error))
+    _refuse(status, name)
 
 
 def _canonical(value) -> bytes:
@@ -435,6 +445,11 @@ def start(request, membership):
         chosen = library_type(template_id, version)
         if chosen is None:
             _refuse(400, 'template_unavailable')
+    if whole and file_crypto.enabled():  # told before anybody speaks: a visit's page goes on when a piece is not stored
+        try:
+            file_crypto.seal(membership.workspace_id, b'', 'key')
+        except file_crypto.KeyUnavailable:
+            _refuse(503, 'visit_not_storable')
     now = timezone.now()
     try:
         with transaction.atomic():
@@ -781,8 +796,8 @@ def segments(request, dictation_id):
             _refuse(409, 'recording_full')  # refused whole: a recording is never cut
         try:
             saved = audio_store.store_segment(locked, data)
-        except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError):
-            _refuse(503, 'segment_not_stored')
+        except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError) as error:
+            _store_refused(locked, error, 503, 'segment_not_stored')
         if saved.sha256 != digest or saved.size != len(data):
             _refuse(503, 'segment_not_stored')
         row = AudioSegment.objects.create(
@@ -892,8 +907,8 @@ def audio(request, dictation_id):
         _refuse(409, 'audio_deleted')
     try:
         piece = (_visit_audio if visit.is_visit(dictation) else _wav_part)(dictation, part)
-    except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError):
-        _refuse(409, 'audio_unreadable')
+    except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError) as error:
+        _store_refused(dictation, error, 409, 'audio_unreadable')
     _recorded(request, reads.AUDIO, dictation.workspace_id, reads.dictation_filters(dictation.pk, part=part))
     return HttpResponse(piece, content_type='application/octet-stream')
 
@@ -1248,8 +1263,8 @@ def _signed_file(request, dictation_id, fmt):
         _refuse(409, 'file_not_signed')
     try:
         data = audio_store.read_note_file(dictation, row.stored_name, row.sha256)
-    except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError):
-        _refuse(409, 'file_unreadable')
+    except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError) as error:
+        _store_refused(dictation, error, 409, 'file_unreadable')
     if len(data) != row.size:
         _refuse(409, 'file_unreadable')
     return dictation, row, data

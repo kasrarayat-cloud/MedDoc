@@ -151,7 +151,14 @@ class KeyAway(StorageProblem):
 def _problem(error) -> StorageProblem:
     """What the store's refusal ends the stage with."""
     away = isinstance(error, file_crypto.KeyUnavailable) or getattr(error, 'reason', '') == 'no_key'
-    return (KeyAway if away else StorageProblem)(type(error).__name__)
+    return (KeyAway if away else StorageProblem)(audio_store.why(error))
+
+
+def _no_recording(dictation, problem):
+    """The stage's end where its recording cannot be opened or stored. The log says why: to the doctor, a key that is
+    away reads as a speech service that is switched off does."""
+    log.error('dictation %s: its recording could not be opened or stored (%s)', dictation.pk, problem)
+    _fail(dictation, jobs.UNAVAILABLE if isinstance(problem, KeyAway) else jobs.STORAGE)
 
 
 # --- the jobs this process runs, never swept (studio/jobs.py `_live`) -------------------------------------------------
@@ -476,13 +483,13 @@ def stage_transcribe(job, *, now):
         try:
             return _transcribe_visit(job, dictation, engine, requester, now=now)
         except (StorageProblem, audio.AudioRefused) as problem:
-            _fail(dictation, jobs.UNAVAILABLE if isinstance(problem, KeyAway) else jobs.STORAGE)
+            _no_recording(dictation, problem)
     try:
         wav, info = _the_wav(dictation, now=now)
     except jobs.DictationGone:
         raise jobs.StageCancelled('The dictation was discarded before it was transcribed; nothing was sent.') from None
     except StorageProblem as problem:
-        _fail(dictation, jobs.UNAVAILABLE if isinstance(problem, KeyAway) else jobs.STORAGE)
+        _no_recording(dictation, problem)
     if info.frames < audio.MIN_FRAMES:
         _fail(dictation, jobs.DOCUMENT)
     if info.frames > int(settings.DICTATION_MAX_SECONDS) * audio.RATE:
