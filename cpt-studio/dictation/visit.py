@@ -11,6 +11,8 @@ from. Everything else about a visit is a dictation's: its states, its jobs, its 
   (dictation.worker), so its transcript names no run.
 - breaks(): the places where the recording stopped, each with the lines before it, why (PAUSED: the doctor pressed Pause;
   LOST: nothing could be recorded; UNREAD: a part that could not be written down), its length and its place in the sound.
+  A LOST one of 0 seconds after the last line: there the recording broke off (broke_off), and nobody knows how much is
+  missing.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from .speech.audio import BYTES_PER_SECOND
 
 PAUSED, LOST, UNREAD = 'paused', 'lost', 'unread'  # why the recording stopped: the first two also in AudioSegment.gap
 DICTATION_PIECES, VISIT_PIECES = 60, 480  # the most pieces a recording is sent in
+FULL_PIECE = 480_000  # the bytes of a whole piece: 15 seconds
 
 # --- what the page shows of it (page_data) ---------------------------------------------------------------------------------
 AGREED = 'visit-agreed-1'  # the name of AGREED_TEXT's wording: another wording takes another name (Dictation.agreed_words)
@@ -35,7 +38,8 @@ SAY_FIRST = ("I'd like to record our visit so AI can draft my note. The recordin
              'us. You can say no, or stop me any time; your care stays the same. Is that okay with everyone?')
 SAY_ON = "We're recording now, and everyone here has agreed."
 TIPS = ('For one patient, in English, in a room of its own, not by video or telephone.',
-        'Lay the phone or microphone between you, no headset. On a phone keep the screen on and this page in front.')
+        'Lay the phone or microphone between you, no headset. On a phone keep the screen on and this page in front.',
+        "Switch an iPhone's silent mode off: it can mute the tones that tell you when nothing is recorded.")
 
 
 IF_ASKED_HELD = ('If they ask: this practice must keep all its records for now, the sound too. The written-out conversation '
@@ -92,12 +96,22 @@ def sound_ms(dictation):
 
 
 def last_sound(dictation, pieces):
-    """When the last sound of a visit's stored ``pieces`` was recorded, each {size, gap, created_at}, in their order and at
-    least one: after its start by the sound and the breaks they tell. Not when the last piece came, which may be long after
-    its sound, over a connection or a sign-in that was away; but never later than that. It errs by the time that the start's
-    answer took, and to the longer break."""
+    """When the last sound of a visit's stored ``pieces`` was recorded, each {size, gap, created_at}, in their order: after its
+    start by the sound and the breaks they tell, and its start itself while none is stored. Not when the last piece came,
+    which may be long after its sound, over a connection or a sign-in that was away; but never later than that. It errs by
+    the time that the start's answer took, and to the longer break."""
+    if not pieces:
+        return dictation.created_at
     told = sum(piece['size'] / BYTES_PER_SECOND + int(piece['gap'].partition(':')[2] or 0) for piece in pieces)
     return min(pieces[-1]['created_at'], dictation.created_at + timedelta(seconds=told))
+
+
+def broke_off(dictation, sizes) -> bool:
+    """Whether a visit's recording ends in the middle of a take, by the ``sizes`` of its pieces: a page cuts a take into
+    whole ones, and only its end makes a smaller one. After a whole last one the page was gone with what it had not sent,
+    unless the visit was full."""
+    return (sizes[-1:] == [FULL_PIECE] and len(sizes) < max_pieces(dictation)
+            and sum(sizes) < max_seconds(dictation) * BYTES_PER_SECOND)
 
 
 # --- what was said ----------------------------------------------------------------------------------------------------------
