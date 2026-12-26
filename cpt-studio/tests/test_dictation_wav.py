@@ -4,6 +4,7 @@ Mutation W-1 (segments joined in arrival order, not index order) is killed by
 SegmentOrderTests.test_segments_join_in_index_order_whatever_order_they_arrive_in.
 """
 import io
+import itertools
 import math
 import struct
 import wave
@@ -73,6 +74,56 @@ class SegmentOrderTests(SimpleTestCase):
             audio.build_wav([(1, ramp(10)), (2, ramp(10) + b'\x00')])
         with self.assertRaises(audio.AudioRefused):
             audio.wav_of_pcm(b'\x00\x01\x02')
+
+
+class PartsTests(SimpleTestCase):
+    """How the sound of a visit is written out and where a long take of it is cut."""
+
+    def sound(self, *stretches):
+        """(how many blocks of 20 ms, the level of every sample in them), one after another."""
+        return b''.join(struct.pack('<h', level) * (blocks * audio.QUIET_BLOCK) for blocks, level in stretches)
+
+    def test_pieces_are_written_one_after_another_as_if_they_were_one(self):
+        pieces = [ramp(500), ramp(700, start=500), b'', ramp(300, start=1200)]
+        self.assertEqual(audio.wav_of(memoryview(piece) for piece in pieces), audio.wav_of_pcm(b''.join(pieces)))
+        with self.assertRaises(audio.AudioRefused):
+            audio.wav_of([b'\x00', b'\x00'])  # each odd, the two together not
+
+    def test_the_cut_falls_in_the_middle_of_the_quietest_fifth_of_a_second(self):
+        for label, stretches, block in (
+                ('the only quiet place', ((20, 900), (10, 5), (70, 900)), 25),
+                ('the quieter of two, not the first', ((20, 900), (10, 9), (40, 900), (10, 8), (20, 900)), 75),
+                ('ten blocks together, not the one quietest', ((20, 900), (1, 0), (40, 900), (10, 500), (29, 900)), 66),
+                ('loud below zero is not quiet', ((20, 900), (10, -30_000), (40, 900), (10, 500), (20, 900)), 75),
+                ('of two alike the one nearer to the middle', ((10, 900), (10, 5), (40, 900), (10, 5), (30, 900)), 65),
+                ('of two as near the earlier', ((20, 900), (10, 5), (40, 900), (10, 5), (20, 900)), 25),
+                ('silence all through', ((100, 0),), 50), ('the same noise all through', ((100, 7),), 50)):
+            with self.subTest(label):
+                self.assertEqual(audio.quiet_place(self.sound(*stretches)), block * audio.QUIET_BLOCK)
+
+    def test_a_take_goes_in_even_parts_of_at_most_a_quarter_of_an_hour(self):
+        most, reach, asked = 15 * 60 * audio.RATE, 30 * audio.RATE, []
+
+        def read(first, last):
+            asked.append((first, last))
+            half = (last - first) // 2 * audio.BLOCK
+            return [bytes(half), bytes((last - first) * audio.BLOCK - half)]
+        for frames, count in ((0, 1), (1, 1), (most, 1), (most + 1, 2), (2 * most, 2), (2 * most + 1, 3), (4 * most, 4)):
+            with self.subTest(frames=frames):
+                asked.clear()
+                parts = audio.parts_of(1000, 1000 + frames, read)
+                even = [1000 + frames * number // count for number in range(count)] + [1000 + frames]
+                self.assertEqual(parts, list(itertools.pairwise(even)))  # in silence each cut stays where it is even
+                self.assertEqual(asked, [(cut - reach, cut + reach) for cut in even[1:-1]])  # and only there it is read
+
+    def test_a_cut_moves_to_the_quiet_place_near_it(self):
+        most = audio.PART_FRAMES
+        half_minute = 30 * audio.RATE // audio.QUIET_BLOCK
+
+        def read(first, last):
+            return [self.sound((half_minute + 100, 900), (10, 5), (half_minute - 110, 900))]
+        self.assertEqual(audio.parts_of(0, 2 * most, read), [(0, most + 105 * audio.QUIET_BLOCK),
+                                                             (most + 105 * audio.QUIET_BLOCK, 2 * most)])
 
 
 def header(*, riff=b'RIFF', size_delta=0, wave_tag=b'WAVE', fmt=b'fmt ', fmt_size=16, audio_format=1, channels=1,

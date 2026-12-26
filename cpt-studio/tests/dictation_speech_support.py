@@ -9,6 +9,9 @@ runs it as a module). Synthetic only: tones and ramps made in memory, the patien
   marked so in lane W's AFTER.md.
 - recorded(membership, parts): a dictation as lane A leaves it at Finish (state transcribing, its segments stored and
   their rows written, the totals set) with its transcribe job queued.
+- noise(seconds): sound of which no stretch repeats, made quickly enough for an hour of it.
+- recorded_visit(membership, takes): the same of a visit recorded whole, each take in pieces of its own.
+- InTurn(turns): the fake speech service answering each send in its turn, a script or a behaviour.
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ import base64
 import contextlib
 import hashlib
 import os
+import random
 import struct
 import uuid
 from unittest import mock
@@ -25,16 +29,22 @@ from django.utils import timezone
 
 from dictation import audio_store
 from dictation import models as dm
-from dictation.speech import audio
+from dictation.speech import audio, fake
 from studio import file_crypto
 from tests import dictation_support as ds
 
 CANARY = 'ZZPATIENTZZ'
+PIECE = 480_000  # bytes: fifteen seconds, the most the page puts into one piece
 
 
 def pcm(frames: int, *, start: int = 0) -> bytes:
     """``frames`` samples, each its own position mod 30000: any reordering or loss shows in the bytes."""
     return b''.join(struct.pack('<h', (start + n) % 30000) for n in range(frames))
+
+
+def noise(seconds: float, *, seed: int = 0) -> bytes:
+    """Loud samples, other ones for each ``seed``: whatever is lost, repeated or moved shows in the bytes."""
+    return random.Random(seed).randbytes(int(seconds * audio.RATE) * audio.BLOCK)
 
 
 def wav(seconds: float = 1.0) -> bytes:
@@ -127,3 +137,36 @@ def recorded(membership, parts, *, store, typed=None, now=None, queue=True):
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.TRANSCRIBE,
                                              requested_by=membership.user)
     return dictation, job
+
+
+def recorded_visit(membership, takes, *, store, piece=PIECE, **more):
+    """(visit, job): a visit of ``membership``'s doctor at Finish with its transcribe job queued. ``takes`` are its takes
+    in order, each its sound or (the gap before it, its sound); ``more`` is for dictation_support.visit."""
+    made, index, total = ds.visit(membership, state=dm.Dictation.TRANSCRIBING, **more), 0, 0
+    for take in takes:
+        gap, sound = take if isinstance(take, tuple) else ('', take)
+        for at in range(0, len(sound), piece):
+            index += 1
+            stored = store.store_segment(made, sound[at:at + piece])
+            dm.AudioSegment.objects.create(
+                dictation=made, index=index, client_key=uuid.uuid4(), size=stored.size, sha256=stored.sha256,
+                stored_name=stored.name, presses='' if at else '0', prerolls='' if at else '0', gap='' if at else gap)
+        total += len(sound)
+    made.segment_count, made.byte_total, made.audio_ms = index, total, total // 32
+    made.save(update_fields=['segment_count', 'byte_total', 'audio_ms'])
+    return made, dm.DictationJob.objects.create(dictation=made, kind=dm.DictationJob.TRANSCRIBE,
+                                                requested_by=membership.user)
+
+
+class InTurn(fake.FakeTransport):
+    """The fake (dictation.speech.fake) that answers each send in its turn: ``turns`` are the script that is heard, or the
+    name of a behaviour, the last of them for every send after it as well."""
+
+    def __init__(self, *turns, **more):
+        super().__init__(**more)
+        self.turns = list(turns)
+
+    def answer(self, request):
+        turn = self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
+        self.behaviour, self.script = (turn, self.script) if isinstance(turn, str) else ('ok', turn)
+        return super().answer(request)
