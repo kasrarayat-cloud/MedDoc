@@ -76,10 +76,12 @@ class DiscardCase(VisitSpeechCase):
         """What stands in for ``made``, whose Discard was taken while a send was out: a row of nobody's, its bare runs and the
         job that sends; no word of it anywhere."""
         self.taken(made)
-        kept = Dictation.objects.get()
+        kept = Dictation.objects.get()  # its state in the word release 6.6 knows it by, whose sweeps take it too
         self.assertEqual((kept.state, kept.client_key, kept.author_id, kept.attested_by_id, kept.typed, kept.template_id,
-                          kept.recorded_as), (Dictation.STAND_IN, made.pk, None, None, {}, '', made.recorded_as))
+                          kept.recorded_as), ('held', made.pk, None, None, {}, '', made.recorded_as))
         self.assertEqual((left(), holding()), ({'Dictation', 'DictationJob', 'DictationRun', *held}, set()))
+        job = Job.objects.get()
+        self.assertEqual((job.dictation_id, job.params, job.requested_by_id), (kept.pk, {}, None))
         for run in Run.objects.all():
             self.assertEqual((run.dictation_id, run.request_body, bytes(run.response_bytes), run.error, run.usage,
                               run.usage_basis, run.job_id, run.requested_by_id),
@@ -267,6 +269,24 @@ class AgentsTests(DiscardCase):
                     self.assertEqual(self.trail(made)[-2:], ['dictation.discarded', 'dictation.note_finished'])
                     self.assertEqual([(what, units, known) for what, _day, units, known in self.gone_after(made)['sends']],
                                      [('agents', cost, True) for cost in costs])
+
+    def test_what_comes_back_after_it_is_not_looked_at(self):
+        """A service that was busy is not waited for, and an answer that no step can read is not read."""
+        for came in (a.refused(529, 'overloaded_error', kind='busy'), 'no object ends this'):
+            with self.subTest(came), mock.patch.object(steps.time, 'sleep') as waited, \
+                    self.assertNoLogs('dictation', 'INFO'):
+                made, answers = self.of_a_visit()
+                with a.answering({**answers, HEAR: [came]}) as sender:
+                    send = sender.send
+
+                    def discarded(request):
+                        self.discard(made)
+                        return send(request)
+                    sender.send = discarded
+                    self.assertEqual(a.loop(), [(HEAR, Job.CANCELLED)])
+                self.assertFalse(waited.called)
+                self.stands_in(made)
+                self.gone_after(made)
 
     def test_a_send_whose_outcome_nobody_knows(self):
         made, answers = self.of_a_visit()

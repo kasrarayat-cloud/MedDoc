@@ -159,21 +159,19 @@ def keep_runs(locked, now, *, out=False) -> int:
     """Before ``locked`` (a dictation, locked, not an anchor) is deleted: when a hold one of its runs set still stands,
     or a send of it is ``out``, its runs - scrubbed (jobs.SCRUBBED) - and so their holds move to a new anchor of its
     practice (see the module), and the count moved is returned; 0, nothing written, when neither is so. The job that
-    sends goes with them, emptied too: the stale sweep knows by it that the send is alive. In the caller's transaction,
-    after its vendor copies are queued (their rows name the dictation and the runs by id)."""
+    runs goes with them: the stale sweep knows by it that the send is alive. In the caller's transaction, after its
+    vendor copies are queued (their rows name the dictation and the runs by id)."""
     held = standing_holds([locked.pk])
     if not held and not out:
         return 0
     anchor = dm.Dictation.objects.create(
         workspace_id=locked.workspace_id, author=None, client_key=locked.pk,  # whose runs they were (_expire)
         attested_at=now, attested_by=None, template_id='', template_version=0, template_sha256='', typed={},
-        state=HELD_ANCHOR, failure_kind='hold' if held else '',
-        choose_mode=dm.Dictation.DOCTOR,  # never an Auto dictation waiting for its type
+        state=HELD_ANCHOR, choose_mode=dm.Dictation.DOCTOR,  # never an Auto dictation waiting for its type
         recorded_as=locked.recorded_as,  # what its runs cost is a visit's or a dictation's (studio.console)
         mic_settings={}, last_change_at=now if held else now - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS))
-    if out:
-        dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.RUNNING).update(
-            dictation=anchor, params={}, result={}, error='', requested_by=None)
+    dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.RUNNING).update(
+        dictation=anchor, params={}, requested_by=None)
     return dm.DictationRun.objects.filter(dictation_id=locked.pk).update(dictation=anchor, **jobs.SCRUBBED)
 
 

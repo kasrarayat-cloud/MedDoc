@@ -1113,9 +1113,9 @@ def _dictation_sends():
             .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name', 'dictation__recorded_as'))
     read = set()
     for run in runs.iterator(chunk_size=500):
-        read.add(str(run.made_for))
-        yield (run.dictation.workspace, str(run.made_for), visit.is_visit(run.dictation),
-               dictation_jobs.sent_record(run))
+        made_for = str(run.made_for)
+        read.add(made_for)
+        yield run.dictation.workspace, made_for, visit.is_visit(run.dictation), dictation_jobs.sent_record(run)
     gone = (models.AuditEvent.objects.filter(event__in=('dictation.discarded', 'dictation.expired'))
             .select_related('workspace').only('data', 'workspace__name').order_by('created_at', 'pk'))
     for event in gone.iterator(chunk_size=500):
