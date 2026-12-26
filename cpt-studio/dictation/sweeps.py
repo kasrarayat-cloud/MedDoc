@@ -6,8 +6,8 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
   not the feature). A practice under a legal hold (studio.legal_hold) keeps everything, orphan files too, and its
   doctors' Discard is refused. It deletes
   * the audio of a note signed DICTATION_AUDIO_KEEP_DAYS ago (its segments and WAV; the rows stay, the note files stay);
-  * an unsigned dictation DICTATION_UNSIGNED_KEEP_DAYS after its last change (Dictation.last_change_at: a segment, a
-    confirmed transcript, an edit or a resolution, never a read), with its rows and files;
+  * an unsigned dictation DICTATION_UNSIGNED_KEEP_DAYS after its last change (Dictation.last_change_at: a segment,
+    the words confirmed or a visit's written down, an edit or a resolution, never a read), with its rows and files;
   * orphan files under STATE_DIR/dictation that no row names, older than an hour (ORPHAN_AGE);
   and writes one SecurityEvent dictation.sweep with counts only, also when it deleted nothing - among them the vendor
   copies still open: the no_id rows (read, never written here) and the rows waiting under 'hold' or not yet confirmed
@@ -34,7 +34,8 @@ transcription_id (V1-D-22; queue_vendor_copies) and none for a run without one -
 Rows go by one raw SQL statement per table (delete_rows), as studio.disposal deletes its tables: the append-only ones
 refuse the ORM. A file is unlinked only after the transaction that deleted its row commits (transaction.on_commit); a
 failed unlink is logged by type and left to the orphan sweep. Ids and counts only, in every record - and, on the audit
-row of a dictation discarded or deleted at its window, what each of its sends cost (sent_records).
+row of a dictation discarded or deleted at its window, what each of its sends cost (sent_records) and, of a visit alone,
+that it was one (recorded_as).
 """
 import logging
 import uuid
@@ -46,7 +47,7 @@ from django.utils import timezone
 
 from studio import audit, legal_hold, security_events
 
-from . import audio_store, jobs
+from . import audio_store, jobs, visit
 from . import models as dm
 
 log = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ LEGAL_HOLD = 'legal_hold'  # the practice may delete nothing now (studio.legal_h
 DISCARD_REFUSALS = {
     SENDING: 'Transcribing. You can discard it when this ends.',
     WRITING: 'Writing the document. You can discard it when this ends.',
-    PICKING: 'The kind of document is being heard from what you said. You can discard it when this ends.',
+    PICKING: 'The kind of document is being worked out. You can discard it when this ends.',
     HELD: 'This dictation cannot be discarded until the speech service is available again.',
     LEGAL_HOLD: 'Your practice must keep all its records for now, so nothing can be discarded.',
     SIGNED: 'A signed document cannot be discarded.',
@@ -175,6 +176,7 @@ def keep_holds(locked, now) -> int:
         workspace_id=locked.workspace_id, author=None, client_key=uuid.uuid4(), attested_at=now, attested_by=None,
         template_id='', template_version=0, template_sha256='', typed={}, state=HELD_ANCHOR, failure_kind='hold',
         choose_mode=dm.Dictation.DOCTOR,  # never an Auto dictation waiting for its type
+        recorded_as=locked.recorded_as,  # what its runs cost is a visit's or a dictation's (studio.console)
         mic_settings={}, last_change_at=now)
     return dm.DictationRun.objects.filter(dictation_id=locked.pk).update(dictation=anchor, **_SCRUBBED)
 
@@ -272,7 +274,8 @@ def _expire(pk, cut, now=None) -> str:
         sends = sent_records(pk)
         deleted = delete_dictations([pk])
         audit.record(locked.workspace, 'dictation.expired', dictation=str(pk), rows=sum(deleted.values()),
-                     vendor_copies_queued=copies, sends=sends)
+                     vendor_copies_queued=copies, sends=sends,
+                     **({'recorded_as': locked.recorded_as} if visit.is_visit(locked) else {}))
         _unlink_after_commit(audio_store.remove_dictation, locked.workspace_id, pk)
     return 'expired'
 

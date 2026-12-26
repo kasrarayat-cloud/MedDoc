@@ -5,9 +5,10 @@ The agents' steps (dictation.agents.steps) call these too, so one ceiling covers
 - spent_usd(dictation): what the dictation's runs have cost (Decimal US dollars), a run of unknown cost at its reserve;
 - sent_record(run): one send as the operator's Spending page counts it, kept by the audit row of an act that deletes it;
 - reserve_run(dictation, purpose, worst, ...): under the dictation's lock, refused while another run of it is reserved
-  or sending (SendInFlight), while an `unknown` run of it waits for an operator (ReconcileFirst), while a hold of the
-  purpose's vendor account stands (HoldStands), or when the spend so far plus ``worst`` passes DICTATION_CEILING_USD
-  (CeilingReached); else the DictationRun written `reserved` with its worst case, before any network traffic;
+  or sending (SendInFlight), while an `unknown` run of it waits for an operator (ReconcileFirst; not of a visit, whose
+  doctor has no other way on: nothing sends such a run again but their own Try again), while a hold of the purpose's
+  vendor account stands (HoldStands), or when the spend so far plus ``worst`` passes the ceiling (ceiling_units;
+  CeilingReached); else the DictationRun written `reserved` with its worst case, before any network traffic;
 - mark_sending(run): under the dictation's lock (select_for_update, as studio/jobs.py `_locked`), the dictation and the
   run read again, then `sending` (V1-D-22: a Discard takes the same lock and is refused while a run is reserved or
   sending), with the stage's audit row in the same transaction; a reservation that cannot be marked is settled
@@ -41,6 +42,7 @@ from studio import audit
 from studio import models as house
 
 from . import models as dm
+from . import visit
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +54,7 @@ OUTCOME_STATES = (SUCCEEDED, FAILED, UNKNOWN, NOT_SENT)
 
 # Why a stage or a send failed (Dictation.failure_kind, DictationRun.outcome). One copy for speech and notes.
 UNREADABLE = 'unreadable'  # the answer could not be read; nothing is resent
-CEILING = 'ceiling'  # the spend so far plus the next send's worst case would pass DICTATION_CEILING_USD
+CEILING = 'ceiling'  # the spend so far plus the next send's worst case would pass the ceiling (ceiling_units)
 HOLD = 'hold'  # a vendor account's refusal set a hold, or one stands
 BUSY = 'busy'  # a positively identified rate limit or overload; the doctor may try again (a new run)
 DOCUMENT = 'document'  # the vendor refused the audio (or the request)
@@ -63,8 +65,9 @@ FAILED_KIND = 'failed'  # any other definite failure
 UNAVAILABLE = 'unavailable'  # nothing sent: disabled, credentials unusable, no rate, the live gate
 STORAGE = 'storage'  # the stored audio could not be read back unchanged, or does not match its uploads
 DECLINED = 'declined'  # the note writer declined (lane T)
+NOTHING = 'nothing'  # a visit alone: nothing was heard on its recording, or nothing in it belongs in a note
 FAILURE_KINDS = (UNREADABLE, CEILING, HOLD, BUSY, DOCUMENT, TOO_LONG, UNKNOWN_KIND, RECONCILE, FAILED_KIND, UNAVAILABLE,
-                 STORAGE, DECLINED)
+                 STORAGE, DECLINED, NOTHING)
 # DictationHold.reason of an account refusal (dm.DictationHold's constants)
 AUTH, QUOTA, PERMISSION, REFUSED = dm.DictationHold.AUTH, dm.DictationHold.QUOTA, dm.DictationHold.PERMISSION, \
     dm.DictationHold.REFUSED
@@ -95,10 +98,29 @@ TRANSCRIPTION_TEXT = {
     UNAVAILABLE: 'Transcription is not available right now.',
     STORAGE: 'The recording could not be read back. Try again. If it fails again, record it again.',
 }
+# The same for a visit recorded whole, which nobody can record again and whose words are not the doctor's alone.
+_INTERRUPTED = 'Writing down what was said was interrupted, and whether it finished is not known. Try again.'
+VISIT_TRANSCRIPTION_TEXT = {
+    CEILING: 'This visit has reached its limit, so nothing more can be done with it. Dictate the note in a new dictation.',
+    HOLD: 'Transcription is paused on this installation. Try again later.',
+    BUSY: 'Transcription is busy. Try again in a few minutes.',
+    DOCUMENT: 'The recording could not be written down. Try again. If it fails again, dictate the note in a new dictation.',
+    UNREADABLE: 'What was written down could not be read. Try again. If it fails again, dictate the note in a new '
+                'dictation.',
+    UNKNOWN_KIND: _INTERRUPTED,
+    RECONCILE: _INTERRUPTED,
+    FAILED_KIND: 'Writing down what was said did not finish. Try again.',
+    UNAVAILABLE: 'Transcription is not available right now.',
+    STORAGE: 'The recording could not be read back. Try again. If it fails again, dictate the note in a new dictation.',
+    TOO_LONG: 'The recording could not be written down in one piece. Try again.',
+    NOTHING: 'Nothing was heard on this recording. Dictate the note in a new dictation.',
+}
 
 
-def transcription_text(kind: str) -> str:
-    """The doctor's sentence for a transcription that failed with ``kind``."""
+def transcription_text(kind: str, visit: bool = False) -> str:
+    """The doctor's sentence for a transcription that failed with ``kind``: a dictation's, or a visit's."""
+    if visit:
+        return VISIT_TRANSCRIPTION_TEXT.get(kind, VISIT_TRANSCRIPTION_TEXT[FAILED_KIND])
     if kind == TOO_LONG:
         minutes = int(settings.DICTATION_MAX_SECONDS) // 60
         return f'This dictation is longer than {minutes} minutes. Record the rest as a new dictation.'
@@ -183,9 +205,11 @@ class Refused(Exception):
 
 # --- spend (DS-19) -----------------------------------------------------------------------------------------------------
 
-def ceiling_units() -> int:
-    """DICTATION_CEILING_USD in whole units, rounded down (a finer amount never raises the bound)."""
-    return int((Decimal(str(settings.DICTATION_CEILING_USD)) * UNITS_PER_USD).to_integral_value(rounding=ROUND_FLOOR))
+def ceiling_units(dictation=None) -> int:
+    """What the sends of ``dictation`` may cost in all, in whole units, rounded down (a finer amount never raises the
+    bound): a visit's own ceiling, else DICTATION_CEILING_USD."""
+    ceiling = settings.DICTATION_CEILING_USD if dictation is None else visit.ceiling_usd(dictation)
+    return int((Decimal(str(ceiling)) * UNITS_PER_USD).to_integral_value(rounding=ROUND_FLOOR))
 
 
 def known_units(run) -> Optional[int]:
@@ -313,12 +337,12 @@ def reserve_run(dictation, purpose, worst, *, job=None, requested_by=None, reque
         runs = list(Run.objects.filter(dictation_id=locked.pk))
         if any(run.state in (Run.RESERVED, Run.SENDING) for run in runs):
             raise SendInFlight('Another send of this dictation is in flight.')
-        if any(run.state == Run.UNKNOWN and run.reconciled_at is None for run in runs):
+        if not visit.is_visit(locked) and any(run.state == Run.UNKNOWN and run.reconciled_at is None for run in runs):
             raise ReconcileFirst('An earlier send of this dictation has an outcome that is not known.')
         if standing_holds(account).exists():
             raise HoldStands('A hold of this vendor account stands.')
         spent = sum(held_units(run) for run in runs)
-        if spent + worst > ceiling_units():
+        if spent + worst > ceiling_units(locked):
             log.info('dictation %s: a %s send refused at the ceiling (spent %d units, worst case %d units)', locked.pk,
                      purpose, spent, worst)
             raise CeilingReached('The spend so far plus this send\'s worst case passes the dictation\'s ceiling.')

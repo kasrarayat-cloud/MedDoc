@@ -90,7 +90,9 @@ SERVICES = {'web': 'cpt-studio-web', 'worker': 'cpt-studio-worker'}
 # the stop timeout (release 3's answer step raises it to cover a round's four sends, D-F-20), so the sweep never takes
 # a stage a parked worker could still be finishing for a dead worker's; and a stage still running when the stop timeout
 # passes has outrun the bound of its own sends, so it is settled as cut short (a send in flight recorded unknown, never
-# sent again) anyway, so waiting longer buys nothing. A deploy may so wait up to 60 minutes for a worker
+# sent again) anyway, so waiting longer buys nothing. Dictation has one job of many sends, a recorded visit's sound, a part
+# after the other (dictation.worker): one of very many pauses can outlast the bound, and is settled in the same way. A
+# deploy may so wait up to 60 minutes for a worker
 # to stop (before the Fable coding build 1,800 s: round r3's question stage, DECISIONS D322 (4)); a worker of the
 # earlier pipeline, parked by this installer on the way in or started again by a switch-back, stops as soon as its own
 # stage (1,588 s at the longest) ends. ops/test_install_coding.py StopBoundTests holds the rule, not one value.
@@ -1548,7 +1550,7 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                # D572: a practice's specialties (the console's act) and a member's "Don't code it"
                'specialties', 'not-coded',
                # Dictation Studio (DS-14, D-DB-12): every fixed word of dictation/urls.py, which the test reads too
-               'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript',
+               'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript', 'words',
                'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard',
                # the review repair (laneINT2/REVIEW-REPAIR-1.md, FAIL-5): a failed transcription's Try again
                'transcribe-again',
@@ -5890,7 +5892,9 @@ COUNTS_NOT_READ = ('report them to the owner as not counted; the install was tri
 #                               does not know), the recordings that pass their deletion date while switched back (no
 #                               dictation sweep runs then), and the unknown dictation runs (listed, never a refusal);
 #   DICTATION_RECENT_SEGMENTS   the dictations with a segment in the last P['seconds'] (600): must be 0, or the install
-#                               waits (dictation_recent_problem), so no doctor's recording meets the switch;
+#                               waits (dictation_recent_problem), so no doctor's recording meets the switch. Of a recorded
+#                               visit 0 says nothing: it sends none in a pause or without a connection. An install loses
+#                               nothing of it, a switch-back does (ops/INSTALL.md);
 #   DICTATION_EXPIRIES          the deletions the sweeps make between P['start'] and P['end'] (ISO times): the audio of
 #                               notes signed DICTATION_AUDIO_KEEP_DAYS before, and the unsigned dictations their window
 #                               ends, which the declaration lists and the post-check matches against the sweep's events.
@@ -6156,7 +6160,7 @@ def dictation_counts_report(section) -> list:
     if section['unknown']['count']:
         report.append(f'{section["unknown"]["count"]} dictation send(s) whose outcome is still unknown and not '
                       f'reconciled, on {section["unknown"]["dictation_count"]} dictation(s): each blocks its '
-                      'dictation\'s next send until dictation_reconcile settles it')
+                      'dictation\'s next send until dictation_reconcile settles it (a recorded visit\'s blocks nothing)')
     in_flight = section['in_flight']
     if in_flight['reserved'] or in_flight['sending']:
         report.append(f'{in_flight["reserved"]} dictation send(s) reserved and {in_flight["sending"]} sending before '

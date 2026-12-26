@@ -371,6 +371,14 @@ class SealedFileTestMixin:
         self.assertEqual(self.stored_bytes(row.stored_name).startswith(recording_key.MAGIC), self.encryption == 'on')
         self.assertEqual(audio_store.read_segment(dictation, row.stored_name, row.sha256), data)
 
+    def test_the_parts_of_a_visits_sound_are_its_pieces_opened_one_by_one(self):
+        made, pieces = ds.visit(self.membership), [pcm(4000), pcm(2000, seed=3)]
+        for index, data in enumerate(pieces, 1):
+            self.assertEqual(self.segment(made, index, data).status_code, 201)
+        self.assertEqual(self.finish(made, 2, 12_000).status_code, 200)
+        parts = [self.client.get(f'/api/dictations/{made.pk}/audio?part={number}') for number in (0, 1)]
+        self.assertEqual([(part.status_code, part.content) for part in parts], [(200, data) for data in pieces])
+
 
 REAL = {name: getattr(audio_store, name) for name in FakeStore.NAMES}  # lane F's functions, as imported
 

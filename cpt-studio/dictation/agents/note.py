@@ -1,10 +1,10 @@
 """The note as data: reading an agent's answer, its line ids, and what changes it (dictation.agents).
 
 A note is {'title', 'sections': [{'id': 'T1', 'title', 'as', 'columns', 'rows', 'lines'}]}. A row is {'id': 'N4',
-'cells', 'from', 'by'}, a line {'id': 'N5', 'text', 'from', 'by', 'para'}: `from` names the dictation's lines it was
-written from, and BY_REQUEST where it was written from a change the doctor asked for in words; `by` is 'doctor' for one the
-doctor typed or whose correction they used, else 'agent'; `para` begins a new paragraph. A table's rows print before its
-lines. A section's title may be '' (a letter's): no heading prints. Ids are given here, in print order.
+'cells', 'from', 'by'}, a line {'id': 'N5', 'text', 'from', 'by', 'para'}: `from` names the lines of the dictation, or of a
+visit's talk, it was written from, and BY_REQUEST where it was written from a change the doctor asked for in words; `by` is
+'doctor' for one the doctor typed or whose correction they used, else 'agent'; `para` begins a new paragraph. A table's rows
+print before its lines. A section's title may be '' (a letter's): no heading prints. Ids are given here, in print order.
 
 Checks of shape only: an answer whose shape cannot be read is Unreadable, with the reason, and is asked for once more.
 White space is made single spaces, and nothing else in an agent's words is ever changed. What changes a note is an act
@@ -95,11 +95,11 @@ def _columns(value) -> list:
     return titles
 
 
-def read_note(value, known, before=None) -> dict:
+def read_note(value, known, before=None, heard=None) -> dict:
     """The writer's answer ``value`` as {'note', 'not_said', 'heard'}. ``known``: what a line may name as its source, the
     dictation's labels and, after a request, BY_REQUEST; one that names none keeps none, which CHECK sees. A line of the
-    note ``before`` that the doctor typed stays theirs while it reads the same under the same heading. A section or a line
-    of nothing is dropped."""
+    note ``before`` that the doctor typed stays theirs while it reads the same under the same heading; ``heard`` is what was
+    heard for the header until then (read_heard). A section or a line of nothing is dropped."""
     value, known = _object(value, 'the answer'), frozenset(known)
     typed = {(section['title'], said(section, item)): item['from'] for section, item in lines(before)
              if item['by'] == DOCTOR} if before else {}
@@ -142,7 +142,7 @@ def read_note(value, known, before=None) -> dict:
             'not_said': [item for item in (words(one, NOT_SAID_CHARS, 'a thing not said')
                                            for one in _list(value.get('not_said'), 'what was not said')) if item]
             [:MAX_NOT_SAID],
-            'heard': read_heard(value.get('heard'))}
+            'heard': read_heard(value.get('heard'), heard)}
 
 
 def own_words(title, text, segments) -> dict:
@@ -163,8 +163,9 @@ def own_words(title, text, segments) -> dict:
     return read_note({'title': title, 'sections': [{'title': '', 'lines': made}]}, [one['label'] for one in segments])
 
 
-def read_heard(value) -> dict:
-    """What the doctor said of the header's fields, each '' when not said or not in its form."""
+def read_heard(value, before=None) -> dict:
+    """What was said of the header's fields, each '' when not said or not in its form. The agent that corrects a note is not
+    told what was heard ``before``: a field that it leaves empty keeps that."""
     value = value if isinstance(value, dict) else {}
     found = {}
     for name in HEARD:
@@ -173,6 +174,7 @@ def read_heard(value) -> dict:
             found[name] = date.fromisoformat(given).isoformat() if given and name.startswith('date') else given
         except ValueError:  # Unreadable among them
             found[name] = ''
+        found[name] = found[name] or (before or {}).get(name, '')
     return found
 
 

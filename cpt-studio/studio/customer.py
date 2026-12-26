@@ -1,4 +1,4 @@
-"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-29): every payload the customer page reads,
+"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-30): every payload the customer page reads,
 built from stored rows on each request.
 
 - session_json: GET /api/session.
@@ -1021,8 +1021,9 @@ def addenda_left_out(**to):
 
 
 def signed_stamp(moment):
-    """When an addendum was signed, wherever it is said: ``moment``'s day, time and zone as Dictation prints them, so that
-    beside a time of another zone it reads as earlier or later as it was; None while no time can be told."""
+    """When an addendum was signed, or everyone on a visit had agreed, wherever it is said: ``moment``'s day, time and zone
+    as Dictation prints them, so that beside a time of another zone it reads as earlier or later as it was; None while no
+    time can be told."""
     try:
         return printzone.stamp(moment)
     except printzone.ZoneUnavailable:

@@ -25,7 +25,7 @@ CONTRACT = json.loads((APP_ROOT / 'ops' / 'verification' / 'dictation-contract.j
 SEGMENTS_LOCATION = ('~', '^/api/dictations/[0-9a-f-]+/segments$')
 DICTATION_PATHS = ('/dictation/', '/api/dictations', f'/api/dictations/{UUID}', f'/api/dictations/{UUID}/segments',
                    f'/api/dictations/{UUID}/finish', f'/api/dictations/{UUID}/audio', f'/api/dictations/{UUID}/transcript',
-                   f'/api/dictations/{UUID}/transcribe-again',
+                   f'/api/dictations/{UUID}/transcribe-again', f'/api/dictations/{UUID}/words',
                    f'/api/dictations/{UUID}/note', f'/api/dictations/{UUID}/write-again', f'/api/dictations/{UUID}/sign',
                    f'/api/dictations/{UUID}/check-again',  # the agents' version (D1304)
                    f'/api/dictations/{UUID}/by-hand',  # the doctor writes it themself
@@ -113,6 +113,7 @@ class RouteWordTests(unittest.TestCase):
         self.assertEqual(words, {'dictation', 'api', 'dictations', 'segments', 'finish', 'audio', 'transcript', 'note',
                                  'write-again', 'sign', 'files', 'pdf', 'docx', 'discard', 'dictation-print-name',
                                  'transcribe-again',  # the review repair's FAIL-5
+                                 'words',  # what was said on a visit (DA-21)
                                  'check-again',  # the agents' version (D1304)
                                  'by-hand',  # the doctor writes it themself
                                  'dictation-passkeys', 'options', 'sign-options',  # the passkey a signature asks for

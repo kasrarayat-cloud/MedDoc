@@ -13,11 +13,11 @@ V1-D-22). studio/jobs.py is not edited: its patterns are copied here.
 - tick(now): one pass at ``now``: the sweeps, whatever the switch says; the stale sweep; the drain; and, with
   ``claims``, every claimable job run in this thread (run_worker --once, through drain(), and the tests).
 
-CLAIMS ASK THE SWITCH, NOTHING ELSE DOES. A dictation thread claims only DictationJob rows (the coder claims Job rows of
-its STAGES' kinds, studio/jobs.py claim_next: neither ever sees the other's table) and only a job whose dictation's
-author passes dictation.access.on_for (the global switch, the practice's access, the practice open, a person who may
-dictate, and V1-D-23's fifth condition); any other job stays queued. A closed practice's queued job is cancelled. One
-job of a dictation runs at a time.
+CLAIMS ASK THE SWITCH, AND NOTHING ELSE DOES BUT A VISIT'S PARTS (below). A dictation thread claims only DictationJob
+rows (the coder claims Job rows of its STAGES' kinds, studio/jobs.py claim_next: neither ever sees the other's table) and
+only a job whose dictation's author passes dictation.access.on_for (the global switch, the practice's access, the
+practice open, a person who may dictate, and V1-D-23's fifth condition); any other job stays queued. A closed practice's
+queued job is cancelled. One job of a dictation runs at a time.
 
 THE AGENTS' STEPS (dictation.agents.steps; the owner's D1304): `pick_type`, `write_note`, `check_note` and `fix_note` run
 here, each its own job that ends itself and queues the next in one transaction. The dictation is `writing` throughout. A
@@ -40,12 +40,32 @@ an unknown outcome; the slot released; a fresh database connection; the outcome 
 parse failure fails the stage `unreadable` while the run stays succeeded) and stored as the machine TranscriptVersion;
 the vendor's duration more than 1,000 ms over ours marks the run (`duration_mismatch`).
 
+A VISIT (dictation.visit) is transcribed by the same one job, in parts, one after another, each a run of its own under the
+discipline above. A part is a take, or a stretch of a take that is longer than a quarter of an hour
+(dictation.speech.audio.parts_of); it never joins two takes, and one under 100 ms is not sent. Its sound is read back from
+the stored pieces, which stay as they are, and only one part's is held at a time. A part whose answer is stored is never
+sent again, so Try again sends what is missing. An hour's visit is many sends, so each part asks the switch as the claim
+did: switched off in between, the job goes back to the queue and goes on from there once it is on again. While the service
+is busy a part is sent again by itself, twice (BUSY_WAITS). An answer that cannot be read, or a refusal of its sound,
+fails the visit the first time; at the second (PART_TRIES) the part is passed over, a break in the transcript that says
+how long it was. Any other failure of a part is the visit's; one with an unknown outcome is sent again by nobody but the
+doctor (dictation.jobs.reserve_run). So is one that was answered and brought nothing: a job the worker died in before it
+could say so ends with that when it is run again. An answer that covers over 1,000 ms less than was sent is kept, the rest
+of the part is a break too, and its run is marked as a longer one's. The parts make one transcript: lines, each with its
+voice (contract.lines_of), the voices numbered as they are first heard, a later part's going on where the part before
+ended, for nothing here can say that two of them are one person. How many words only one of the service's two copies has,
+its text or its list of words, stands beside them (`unplaced`). Nobody confirms a visit's words, so the transaction that
+stores them queues what confirming queues for a dictation. Where nothing was said on any part it ends `nothing`, or
+`document` where some of it was not written down.
+
 THE STALE SWEEP (sites 3 and 4 of V1-D-22's no_id row; the coder's `_settle_in_flight` and mark_stale's orphans): a
 running job no thread of this process runs, older than STALE_JOB_SECONDS (every one at the loop's first tick: one
 worker process runs), has its runs settled - `sending` to `unknown` with its no_id row (a speech run), `reserved` to
 `not_sent` - and its dictation, still in the stage's state, failed; but a transcribe job whose speech run already
 SUCCEEDED (the answer paid for and stored, the transcript not yet) is queued again instead, and the stage reuses that
-answer, never resending it (FAIL-6 of the review repair; the coder's MONEY-2 rule); a run left `sending` or `reserved`
+answer, never resending it (FAIL-6 of the review repair; the coder's MONEY-2 rule), and sends the parts of a visit that
+are still missing. It is queued so until it was started STAGE_RUNS times, or a send of its own has an unknown outcome:
+then it fails, and the doctor's Try again goes on from the same stored answers. A run left `sending` or `reserved`
 older than STALE_RUNNING_SECONDS with no running job of its dictation started before it is settled the same way.
 
 THE DRAIN (V1-D-22): only while DICTATION_VENDOR_DELETE is `delete`, and only for queue rows that name a transcription
@@ -83,7 +103,7 @@ from studio import audit, legal_hold, security_events
 from studio import jobs as house_jobs
 from studio import models as house
 
-from . import access, audio_store, handoff, jobs, sweeps
+from . import access, audio_store, handoff, jobs, sweeps, visit
 from . import models as dm
 from .agents import steps
 from .speech import audio, client, contract, elevenlabs, pricing
@@ -104,6 +124,10 @@ DRAIN_BATCH = 5  # vendor-copy deletes a tick sends at most
 DONE_STATUSES = (200, 204, 404)
 STOP_STATUSES = (401, 403)
 REQUEUE_SECONDS = 2
+STAGE_RUNS = 3  # a transcription the worker died in is started again by itself until it was started this often
+BUSY_WAITS = (5, 15)  # seconds after which a busy part of a visit is sent again by itself, a new run each time
+UNHEARD = (jobs.UNREADABLE, jobs.DOCUMENT)  # what counts against a part of a visit
+PART_TRIES = 2  # so many of them, and the part is passed over
 SLOT_KEY = 0x444354534C54  # 'DCTSLT': slot n is the advisory lock SLOT_KEY + n, apart from the coder's and maintenance's
 CLOSED_JOB_ERROR = 'The practice was closed before this stage started; nothing was sent.'
 UNEXPECTED_ERROR = 'The {kind} stage failed unexpectedly; the error was logged.'
@@ -301,9 +325,9 @@ def _abandon(job, kind):
 
 # --- the transcription stage ----------------------------------------------------------------------------------------------
 
-def _fail(dictation, kind, text=''):
+def _fail(dictation, kind):
     dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.FAILED, failure_kind=kind[:30])
-    raise jobs.StageFailure(kind, text)
+    raise jobs.StageFailure(kind, jobs.transcription_text(kind, visit.is_visit(dictation)))
 
 
 def _digits(text):
@@ -338,6 +362,29 @@ def take_starts_ms(dictation) -> tuple:
     return tuple(sample * 1000 // audio.RATE for sample in starts[1:])
 
 
+def _stored_wav(dictation, expected) -> tuple:
+    """(the stored WAV's bytes, its WavInfo), holding ``expected`` bytes of sound; StorageProblem otherwise."""
+    try:
+        data = audio_store.read_wav(dictation, dictation.wav_name, dictation.wav_sha256)
+        info = audio.read_wav(data)
+    except (audio_store.StoreRefused, audio.AudioRefused, OSError) as exc:
+        raise StorageProblem(type(exc).__name__) from None
+    if info.data_bytes != expected:
+        raise StorageProblem('the stored WAV does not hold the uploads\' total')
+    return bytes(data), info
+
+
+def _stored_piece(dictation, segment) -> bytes:
+    """A stored segment's bytes, its digest and its size checked; StorageProblem otherwise."""
+    try:
+        data = audio_store.read_segment(dictation, segment.stored_name, segment.sha256)
+    except (audio_store.StoreRefused, OSError) as exc:
+        raise StorageProblem(type(exc).__name__) from None
+    if len(data) != segment.size:
+        raise StorageProblem('a segment does not hold its recorded size')
+    return bytes(data)
+
+
 def _the_wav(dictation, *, now):
     """(the WAV's bytes, its WavInfo): the stored WAV, or the WAV built now from the stored segments, stored, and the
     segment files removed after its row commits (see the module). StorageProblem when anything does not match."""
@@ -346,25 +393,10 @@ def _the_wav(dictation, *, now):
     if not segments:
         raise StorageProblem('the dictation has no segment')
     if dictation.wav_name:
-        try:
-            data = audio_store.read_wav(dictation, dictation.wav_name, dictation.wav_sha256)
-            info = audio.read_wav(data)
-        except (audio_store.StoreRefused, audio.AudioRefused, OSError) as exc:
-            raise StorageProblem(type(exc).__name__) from None
-        if info.data_bytes != expected:
-            raise StorageProblem('the stored WAV does not hold the uploads\' total')
-        return bytes(data), info
+        return _stored_wav(dictation, expected)
     if any(segment.removed_at is not None for segment in segments):
         raise StorageProblem('a segment file was removed and no WAV is stored')
-    parts = []
-    for segment in segments:
-        try:
-            data = audio_store.read_segment(dictation, segment.stored_name, segment.sha256)
-        except (audio_store.StoreRefused, OSError) as exc:
-            raise StorageProblem(type(exc).__name__) from None
-        if len(data) != segment.size:
-            raise StorageProblem('a segment does not hold its recorded size')
-        parts.append((segment.index, bytes(data)))
+    parts = [(segment.index, _stored_piece(dictation, segment)) for segment in segments]
     try:
         wav = audio.build_wav(parts)
         info = audio.read_wav(wav)
@@ -405,23 +437,34 @@ def _reused(dictation, request):
                                request_sha256=request.sha256).order_by('created_at').first())
 
 
+def _may_send(dictation, engine, requester):
+    """The stage ended where nothing of ``dictation`` may be sent now: its practice closed, speech off, or the live gate's
+    refusal; for a visit also Dictation switched off, until it is on again."""
+    if house.Workspace.objects.filter(pk=dictation.workspace_id, closed_at__isnull=False).exists() or engine is None:
+        _fail(dictation, jobs.UNAVAILABLE)
+    if engine.calls_vendor and client.live_gate(dictation, requester):
+        log.info('dictation %s: the live gate refused the send', dictation.pk)
+        _fail(dictation, jobs.UNAVAILABLE)
+    if visit.is_visit(dictation) and not access.on_for(_membership(dictation)):
+        raise jobs.Requeue('Dictation is switched off for its doctor')
+
+
 def stage_transcribe(job, *, now):
-    """Transcribe the job's dictation (see the module). Returns the job's result (ids and flags), or raises a stage end
-    of dictation.jobs."""
+    """Transcribe the job's dictation, or its visit (see the module). Returns the job's result (ids and flags), or raises
+    a stage end of dictation.jobs."""
     dictation = dm.Dictation.objects.filter(pk=job.dictation_id).first()
     if dictation is None:
         raise jobs.StageCancelled('The dictation was discarded before it was transcribed; nothing was sent.')
     if dm.TranscriptVersion.objects.filter(dictation_id=dictation.pk, kind=dm.TranscriptVersion.MACHINE).exists():
         return {'skipped': 'the dictation already has its machine transcript'}
-    if house.Workspace.objects.filter(pk=dictation.workspace_id, closed_at__isnull=False).exists():
-        _fail(dictation, jobs.UNAVAILABLE)
     engine = client.engine()
-    if engine is None:
-        _fail(dictation, jobs.UNAVAILABLE)
     requester = job.requested_by if job.requested_by_id else dictation.author
-    if engine.calls_vendor and client.live_gate(dictation, requester):
-        log.info('dictation %s: the live gate refused the send', dictation.pk)
-        _fail(dictation, jobs.UNAVAILABLE)
+    _may_send(dictation, engine, requester)
+    if visit.is_visit(dictation):
+        try:
+            return _transcribe_visit(job, dictation, engine, requester, now=now)
+        except (StorageProblem, audio.AudioRefused):
+            _fail(dictation, jobs.STORAGE)
     try:
         wav, info = _the_wav(dictation, now=now)
     except jobs.DictationGone:
@@ -503,24 +546,34 @@ def _send(job, dictation, engine, request, recording, requester, *, now):
     return run
 
 
+def _why(run) -> str:
+    """The failure kind of ``run``, which brought no answer."""
+    # a run still sending (its outcome and the fallback both failed to record; the stale sweep settles it later)
+    # may have reached the vendor: to the doctor it is unknown, never "did not finish"
+    return run.outcome if run.outcome in jobs.FAILURE_KINDS else {
+        Run.UNKNOWN: jobs.UNKNOWN_KIND, Run.SENDING: jobs.UNKNOWN_KIND, Run.RESERVED: jobs.UNKNOWN_KIND,
+        Run.NOT_SENT: jobs.UNAVAILABLE}.get(run.state, jobs.FAILED_KIND)
+
+
+def _mark_length(run, parsed, recording, *, shorter=False):
+    """``run`` marked where its answer says that it covers over a second more than was sent; ``shorter``: or less."""
+    said, sent = parsed.vendor_duration_ms, recording.duration_ms
+    if said is not None and (said > sent + 1000 or (shorter and said < sent - 1000)):
+        Run.objects.filter(pk=run.pk).update(duration_mismatch=True)
+
+
 def _transcribed(dictation, run, recording, *, reused):
     """The stage's end from its settled run: a failure kind, or the machine transcript stored and the dictation
     transcribed."""
     if run.state != Run.SUCCEEDED:
-        # a run still sending (its outcome and the fallback both failed to record; the stale sweep settles it later)
-        # may have reached the vendor: to the doctor it is unknown, never "did not finish"
-        kind = run.outcome if run.outcome in jobs.FAILURE_KINDS else {
-            Run.UNKNOWN: jobs.UNKNOWN_KIND, Run.SENDING: jobs.UNKNOWN_KIND, Run.RESERVED: jobs.UNKNOWN_KIND,
-            Run.NOT_SENT: jobs.UNAVAILABLE}.get(run.state, jobs.FAILED_KIND)
-        _fail(dictation, kind)
+        _fail(dictation, _why(run))
     try:
         parsed = elevenlabs.transcript(bytes(run.response_bytes or b''), duration_ms=recording.duration_ms,
                                        boundaries_ms=take_starts_ms(dictation))
     except elevenlabs.Unreadable:
         log.info('dictation run %s: the answer was not readable', run.pk)
         _fail(dictation, jobs.UNREADABLE)
-    if parsed.vendor_duration_ms is not None and parsed.vendor_duration_ms > recording.duration_ms + 1000:
-        Run.objects.filter(pk=run.pk).update(duration_mismatch=True)
+    _mark_length(run, parsed, recording)
     stored = parsed.stored()
     with transaction.atomic():
         locked = dm.Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
@@ -533,6 +586,148 @@ def _transcribed(dictation, run, recording, *, reused):
             segments=stored['segments'], sha256=parsed.sha256(), counts=parsed.counts())
         dm.Dictation.objects.filter(pk=locked.pk).update(state=dm.Dictation.TRANSCRIBED, failure_kind='')
     return {'run': str(run.pk), 'transcript': version.pk, 'reused': reused}
+
+
+# --- a visit, part after part (see the module) ----------------------------------------------------------------------------
+
+def _sound_of(dictation, segments):
+    """How a visit's sound is read: read(first, last) gives what lies between two frames of the whole recording, piece by
+    piece, from the stored pieces, or from the one WAV that an earlier release made of them."""
+    if dictation.wav_name:
+        wav, _ = _stored_wav(dictation, sum(segment.size for segment in segments))
+        sound = memoryview(wav)[audio.HEADER_BYTES:]
+        return lambda first, last: [sound[first * audio.BLOCK:last * audio.BLOCK]]
+
+    def read(first, last):
+        begin = 0
+        for segment in segments:
+            end = begin + audio.frames_of(segment.size)
+            if begin < last and first < end:
+                piece = memoryview(_stored_piece(dictation, segment))
+                yield piece[max(first - begin, 0) * audio.BLOCK:(last - begin) * audio.BLOCK]
+            begin = end
+    return read
+
+
+def _parts(dictation) -> tuple:
+    """(read, the parts it is sent in: [(first frame, last frame, the gap before it or ''), ...]) of a visit. A take begins
+    at a piece with a press at its start, or with a gap before it: how long nothing was recorded is never left untold. A
+    part without a sound stands after the last one where the recording broke off."""
+    segments = list(dm.AudioSegment.objects.filter(dictation_id=dictation.pk).order_by('index'))
+    if [segment.index for segment in segments] != list(range(1, dictation.segment_count + 1)):
+        raise StorageProblem('the pieces of the visit are not those it was finished with')
+    read, takes, end = _sound_of(dictation, segments), [], 0
+    for segment in segments:
+        if segment.presses == '0' or segment.gap or not takes:
+            takes.append((end, segment.gap))
+        end += audio.frames_of(segment.size)
+    parts = [(first, last, '' if number else gap)
+             for (begin, gap), stop in zip(takes, [begin for begin, _ in takes[1:]] + [end])
+             for number, (first, last) in enumerate(audio.parts_of(begin, stop, read))]
+    if visit.broke_off(dictation, segments):
+        parts.append((end, end, f'{visit.LOST}:0'))
+    return read, parts
+
+
+def _heard(run, recording) -> tuple:
+    """(what ``run`` heard on a part of a visit, ''), or (None, why there is nothing to read)."""
+    if run.state != Run.SUCCEEDED:
+        return None, _why(run)
+    try:
+        parsed = elevenlabs.transcript(bytes(run.response_bytes or b''), duration_ms=recording.duration_ms, visit=True)
+    except elevenlabs.Unreadable:
+        log.info('dictation run %s: the answer was not readable', run.pk)
+        return None, jobs.UNREADABLE
+    _mark_length(run, parsed, recording, shorter=True)
+    if parsed.unplaced:
+        log.info('dictation run %s: %d words stand only in its text or only in its list', run.pk, parsed.unplaced)
+    return parsed, ''
+
+
+def _part_heard(job, dictation, engine, requester, sound, *, now):
+    """What was heard on the part of a visit whose ``sound`` this is: its stored answer, or that of its send now; None for
+    a part passed over. The part's sound is let go when this returns, before the next is read."""
+    recording = elevenlabs.audio_of(audio.wav_of(sound))
+    try:
+        request = elevenlabs.build(recording, contract.Options(voices=True))
+    except elevenlabs.EngineRefused:
+        _fail(dictation, jobs.UNAVAILABLE)
+    against, ended = 0, ''
+    for run in Run.objects.filter(dictation_id=dictation.pk, purpose=Run.TRANSCRIBE,
+                                  request_sha256=request.sha256).order_by('-created_at'):
+        heard, why = _heard(run, recording)
+        if heard is not None:
+            return heard
+        against += why in UNHEARD
+        if run.job_id == job.pk and run.state in (Run.SUCCEEDED, Run.FAILED) and why != jobs.BUSY:
+            ended = why
+    if against >= PART_TRIES:
+        return None
+    if ended:  # this very job was answered so; the worker died before it could say it
+        _fail(dictation, ended)
+    for wait in (*BUSY_WAITS, None):
+        _may_send(dictation, engine, requester)
+        heard, why = _heard(_send(job, dictation, engine, request, recording, requester, now=now), recording)
+        if heard is not None:
+            return heard
+        if why != jobs.BUSY or wait is None:
+            break
+        time.sleep(wait)
+    if against + (why in UNHEARD) < PART_TRIES:
+        _fail(dictation, why)
+    return None
+
+
+def _transcribe_visit(job, dictation, engine, requester, *, now):
+    """The stage of a visit: every part heard, one after another, and the one transcript of them stored with the job of
+    the agents' next step."""
+    read, parts = _parts(dictation)
+    text, lines, breaks, voices, sent, unplaced = '', [], [], 0, 0, 0
+    for first, last, gap in parts:
+        at = audio.duration_ms(first)
+        here = {'after': len(lines), 'at_ms': at}
+        if gap:
+            why, _, seconds = gap.partition(':')
+            breaks.append({**here, 'why': why, 'seconds': int(seconds)})
+        if last - first < audio.MIN_FRAMES:
+            continue
+        sent += 1
+        heard = _part_heard(job, dictation, engine, requester, read(first, last), now=now)
+        if heard is None:
+            breaks.append({**here, 'why': visit.UNREAD, 'seconds': audio.whole_seconds(last - first)})
+            continue
+        said, begin, numbers = contract.lines_of(heard.text, heard.words), len(text) + 1 if text else 0, {}
+        for line, voice in said:
+            if voice is not None:
+                numbers.setdefault(voice, voices + len(numbers) + 1)
+            lines.append({'label': f'S{len(lines) + 1}', 'char_start': begin + line.char_start,
+                          'char_end': begin + line.char_end, 'voice': numbers.get(voice),
+                          'start_ms': None if line.start_ms is None else at + line.start_ms,
+                          'end_ms': None if line.end_ms is None else at + line.end_ms})
+        voices += len(numbers)
+        unplaced += heard.unplaced
+        if said:
+            text = f'{text}\n{heard.text}' if text else heard.text
+        if heard.vendor_duration_ms is not None:  # where the answer ends, or its last word if that is later
+            ends = max(heard.vendor_duration_ms, 0, *(word.end_ms or 0 for word in heard.words))
+            if ends < audio.duration_ms(last - first) - 1000:
+                breaks.append({'after': len(lines), 'at_ms': at + ends, 'why': visit.UNREAD,
+                               'seconds': audio.whole_seconds(last - first - ends * audio.RATE // 1000)})
+    if not lines:
+        _fail(dictation, jobs.DOCUMENT if any(one['why'] == visit.UNREAD for one in breaks) else jobs.NOTHING)
+    with transaction.atomic():
+        locked = dm.Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
+        if locked is None:
+            raise jobs.StageCancelled('The visit was discarded while it was written down.')
+        if dm.TranscriptVersion.objects.filter(dictation_id=locked.pk, kind=dm.TranscriptVersion.MACHINE).exists():
+            return {'skipped': 'the dictation already has its machine transcript'}
+        version = dm.TranscriptVersion.objects.create(
+            dictation=locked, **visit.transcript_row(text, lines, breaks, parts=sent, unplaced=unplaced))
+        Job.objects.create(dictation=locked, kind=Job.WRITE_NOTE if locked.template_id else Job.PICK_TYPE,
+                           requested_by_id=locked.author_id)
+        dm.Dictation.objects.filter(pk=locked.pk).update(state=dm.Dictation.WRITING, failure_kind='',
+                                                         last_change_at=timezone.now())
+    return {'transcript': version.pk, 'parts': sent}
 
 
 # --- the stale sweep (V1-D-22's sites 3 and 4) ------------------------------------------------------------------------
@@ -554,8 +749,10 @@ def _settle_in_flight(runs, *, now) -> int:
 
 def _paid_answer_waits(job) -> bool:
     """A transcribe job whose dictation is still transcribing with no machine transcript, while a succeeded speech run
-    of it holds the vendor's answer (FAIL-6)."""
-    return (job.kind == Job.TRANSCRIBE
+    of it holds the vendor's answer (FAIL-6). Not one that has died so STAGE_RUNS times, nor one with a send whose
+    outcome is unknown: run again, it would send that part of a visit again."""
+    return (job.kind == Job.TRANSCRIBE and job.attempts < STAGE_RUNS
+            and not Run.objects.filter(job_id=job.pk, state=Run.UNKNOWN).exists()
             and dm.Dictation.objects.filter(pk=job.dictation_id, state=dm.Dictation.TRANSCRIBING).exists()
             and not dm.TranscriptVersion.objects.filter(dictation_id=job.dictation_id,
                                                         kind=dm.TranscriptVersion.MACHINE).exists()

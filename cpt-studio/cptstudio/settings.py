@@ -267,8 +267,9 @@ UPLOAD_LIMIT_PER_MEMBER = (30, 10 * 60)
 BULK_FILES_PER_BATCH = 20
 BUNDLE_LIMIT_PER_MEMBER = (10, 10 * 60)
 # Dictation Studio (DS-11): (requests, per seconds) - one doctor's segment uploads, counted in the scope
-# dictation.segments; one segment every 15 seconds of pressed audio is 40 in ten minutes, so this leaves three times that.
-DICTATION_SEGMENT_LIMIT_PER_MEMBER = (120, 600)
+# dictation.segments; one segment every 15 seconds of pressed audio is 40 in ten minutes, and the 240 segments of a visit
+# that waited an hour for a connection go up within one window beside them.
+DICTATION_SEGMENT_LIMIT_PER_MEMBER = (300, 600)
 # ... and one doctor's asks about passkeys (dictation.passkeys: a challenge to sign, a new one's steps), in the scope
 # dictation.passkeys: twice the signatures of the same window (UPLOAD_LIMIT_PER_MEMBER).
 DICTATION_PASSKEY_LIMIT_PER_MEMBER = (60, 600)
@@ -537,6 +538,8 @@ FUNDS_REQUEST_MAX_CENTS = 200000
 #   (V1-D-6). The credentials file is read by path at send time, in the worker only (lane W).
 # - NOTE_MODE: 'disabled', 'replay' or 'live' (lane T); there is no fake mode: tests replace the SDK's transport.
 # - DICTATION_CEILING_USD: the most one dictation's speech and note sends may cost (DS-D-9), as DOCUMENT_CEILING_USD.
+# - VISIT_CEILING_USD and VISIT_MAX_SECONDS: the same two bounds of a visit recorded whole (DA-21; dictation.visit). A
+#   visit is sent to the speech service in parts, so its length is bounded by the pieces it may have (visit.VISIT_PIECES).
 # - DICTATION_PREROLL_MS and DICTATION_POSTROLL_MS: the rolls before a press and after a release, each 300-500 ms
 #   (SPEC 3.2, V1-D-24), raised only within that range from the first doctor's counts (V1-D-12 (c)).
 # - DICTATION_AUDIO_KEEP_DAYS: audio deleted this many days after the note is signed; DICTATION_UNSIGNED_KEEP_DAYS: an
@@ -564,13 +567,22 @@ if NOTE_MODE not in {'disabled', 'replay', 'live'}:
     raise RuntimeError('CPT_STUDIO_NOTE_MODE must be disabled, replay or live.')
 NOTE_REPLAY_DIR = _env('NOTE_REPLAY_DIR', '')
 NOTE_AUTHORIZATION_REF = _env('NOTE_AUTHORIZATION_REF', '')
-DICTATION_CEILING_USD = _env('DICTATION_CEILING_USD', '3')
-try:
-    _dictation_ceiling: Decimal | None = Decimal(DICTATION_CEILING_USD)
-except InvalidOperation:
-    _dictation_ceiling = None
-if _dictation_ceiling is None or not _dictation_ceiling.is_finite() or _dictation_ceiling < 0:
-    raise RuntimeError('CPT_STUDIO_DICTATION_CEILING_USD must be a non-negative amount of US dollars.')
+
+
+def _dictation_amount(name, default):
+    """An amount of US dollars from CPT_STUDIO_<name>, as it is written there, at least 0; else RuntimeError."""
+    value = _env(name, default)
+    try:
+        allowed = Decimal(value).is_finite() and Decimal(value) >= 0
+    except InvalidOperation:
+        allowed = False
+    if not allowed:
+        raise RuntimeError(f'CPT_STUDIO_{name} must be a non-negative amount of US dollars.')
+    return value
+
+
+DICTATION_CEILING_USD = _dictation_amount('DICTATION_CEILING_USD', '3')
+VISIT_CEILING_USD = _dictation_amount('VISIT_CEILING_USD', '12')
 
 
 def _dictation_whole(name, default, low, high=None):
@@ -583,8 +595,9 @@ def _dictation_whole(name, default, low, high=None):
 
 
 SPEECH_READ_TIMEOUT_SECONDS = _dictation_whole('SPEECH_READ_TIMEOUT_SECONDS', '300', 1)
-CONCURRENT_DICTATIONS = _dictation_whole('CONCURRENT_DICTATIONS', '2', 1)
+CONCURRENT_DICTATIONS = _dictation_whole('CONCURRENT_DICTATIONS', '4', 1)
 DICTATION_MAX_SECONDS = _dictation_whole('DICTATION_MAX_SECONDS', '900', 1)
+VISIT_MAX_SECONDS = _dictation_whole('VISIT_MAX_SECONDS', '3600', 60, 5400)
 DICTATION_PREROLL_MS = _dictation_whole('DICTATION_PREROLL_MS', '400', 300, 500)
 DICTATION_POSTROLL_MS = _dictation_whole('DICTATION_POSTROLL_MS', '300', 300, 500)
 DICTATION_AUDIO_KEEP_DAYS = _dictation_whole('DICTATION_AUDIO_KEEP_DAYS', '30', 1)

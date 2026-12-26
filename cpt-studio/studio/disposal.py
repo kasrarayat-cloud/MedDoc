@@ -226,7 +226,7 @@ CANNOT_REACH = (
     'yet deleted when it was made are counted on it; a send whose outcome was never known, that ended in a server '
     'error, or whose answer could not be read may have left copies we cannot name; its debugging and moderation '
     'logs may still keep related data, and deleted items stay in its backups up to 30 days.',
-    "Anthropic's copies of what was sent to write a note (each confirmed transcript, every Write again and Try "
+    "Anthropic's copies of what was sent to write a note (each transcript, every Write again and Try "
     'again included, whether the note was signed, discarded or never finished), until its 30-day retention ends, '
     'unless zero data retention was expressly authorized.',
 )

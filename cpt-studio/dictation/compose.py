@@ -29,7 +29,7 @@ from studio import customer, physician_pdf
 from studio import models as house_models
 from studio.fable.document import canonical_text
 
-from . import library, passkeys, printzone
+from . import library, passkeys, printzone, visit
 from . import models as dm
 from .agents import note as notes
 from .render import note_document, note_pdf, note_text
@@ -75,6 +75,11 @@ class Current:
     @property
     def coded(self) -> bool:
         return self.adds_to is None and self.draft.answer['type']['coded'] is True
+
+    @property
+    def voices(self) -> dict:
+        """Who a visit's writer took each voice for, {'V1': 'doctor'}, '' where it did not say; {} of a dictation's note."""
+        return self.draft.answer.get('voices', {})
 
     def waiting(self) -> list:
         """The findings the doctor has not answered, as another row of checks keeps them."""
@@ -174,6 +179,15 @@ def signed_fields(dictation, signature) -> dict:
     return fields
 
 
+def patient_names(dictations) -> dict:
+    """The patient's name of each of ``dictations`` as it is typed by now, '' for none: at its start, or in its note since,
+    whose newest draft holds every such act (keep)."""
+    names = {one.pk: str((one.typed or {}).get('patient', '')) for one in dictations}
+    acts = dm.NoteEdit.objects.filter(draft__dictation__in=names, op__op='field', op__field='patient').order_by('id')
+    names.update((pk, op.get('value', '')) for pk, op in acts.values_list('draft__dictation', 'op'))
+    return names
+
+
 def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decided=()):
     """``made`` (agents.note.read_note's, with what else is stored beside the note) kept as the live draft of ``dictation``,
     which the caller holds locked: the older draft is replaced, and the edits of its typed header go along (an addendum's
@@ -215,6 +229,11 @@ def apply(current, op) -> None:
         if op['as'] == 'kept':
             current.decided.append(f"Left as it stands, though it was pointed out: {found['note']}")
         else:
+            if found['do'] == notes.MOVE:
+                item = next(item for _section, item in notes.lines(current.note) if item['id'] == found['line'])
+                words = item.get('cells', item.get('text'))
+                if found['fix'] in ('', words):  # it moved as it stood: these are the correction's words, unless typed
+                    found['fix'] = '' if item['by'] == notes.DOCTOR else words
             _changed(current, note, found['line'])
     elif act == 'compared':
         current.compared = True
@@ -504,29 +523,34 @@ def letterhead(workspace, details) -> dict:
 # --- the review page ------------------------------------------------------------------------------------------------------
 
 def _remark(current, beside):
-    """How the page shows what an agent says beside the note (a finding's sentence, what was not said): naming no vendor or
-    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words, dictated, typed
-    or signed ``beside`` this note, hold such a name (a Dr. Claude Martin). The note, a finding's correction and the
-    doctor's words are never changed."""
+    """How the page shows what an agent says beside the note (a finding's sentence, what was not said, who a voice is):
+    naming no vendor or model, as nothing a customer reads does (studio.customer.shown) - except where the words the note
+    was written from, or the doctor's own, typed or signed ``beside`` this note, hold such a name (a Dr. Claude Martin).
+    The note, a finding's correction and the doctor's words are never changed."""
     own = '\n'.join((current.draft.transcript.text, current.asked, (current.changed or {}).get('asked', ''),
                      *current.fields.values(), *(notes.said(section, item) for section, item in notes.lines(current.note)
                                                  if item['by'] == notes.DOCTOR), *beside))
     return customer.shown if customer.shown(own) == own else str
 
 
-def _heard(current, name) -> dict:
-    """What the doctor was heard to say of a header's field, and that as it prints, where it is not what the field holds."""
-    heard = current.heard.get(name, '')
-    heard = '' if heard == current.fields[name] else heard
-    return {'heard': heard, 'heard_shown': shown(name, heard)}
+def _heard(current, name, day) -> dict:
+    """What was heard of a header's field, and that as it prints, where it is not what the field holds. What was said of a
+    visit's date of service is never offered, since a day is often said without its year: where nobody typed one it is
+    ``day``, the one the visit was recorded on ('' of a dictation), and says so."""
+    typed, recorded = current.fields[name], bool(day and name == 'date_of_service')
+    heard = day if recorded else current.heard.get(name, '')
+    if heard == typed or recorded and typed:
+        heard = ''
+    return {'heard': heard, 'heard_shown': shown(name, heard), **({'heard_day': True} if recorded and heard else {})}
 
 
-def _finding(current, one, remark) -> dict:
-    """A finding as the page draws it: its correction only while it can be made and changes the note."""
+def _finding(current, one, remark, whole) -> dict:
+    """A finding as the page draws it: its correction only while it can be made and changes the note. Of a visit
+    (``whole``) one that was used keeps its words: by them the page tells a line that AI wrote from the doctor's own."""
     fits = not (one['answered'] or changes_given(current, {'op': 'finding', 'id': one['id'], 'as': 'used'})
                 ) and notes.corrected(current.note, one) is not None
     return {**one, 'note': remark(one['note']), 'earlier': one.get('earlier') is True,
-            **({} if fits else {'do': '', 'fix': '', 'after': ''})}
+            **({} if fits else {'do': '', 'fix': one['fix'] if whole and one['answered'] == 'used' else '', 'after': ''})}
 
 
 def review_payload(dictation) -> dict | None:
@@ -551,7 +575,8 @@ def review_payload(dictation) -> dict | None:
     kind, heard = draft.answer['type'] if current.adds_to is None else vars(current.kind), heard_type(dictation)
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
     remark = _remark(current, signed_beside(dictation))
-    details = practice_details(dictation.workspace_id)
+    details, whole = practice_details(dictation.workspace_id), visit.is_visit(dictation)
+    day = printzone.local(dictation.created_at).date().isoformat() if whole else ''
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,
         'revision': current.revision,
@@ -559,13 +584,14 @@ def review_payload(dictation) -> dict | None:
         'print_name': name, 'clinician': CLINICIAN,
         'adds_to': None if current.adds_to is None else {'label': ADDS_TO, 'text': named(current.adds_to)},
         'fields': [{**one, 'required': one['name'] in REQUIRED, 'problem': field_problem(one['name'], one['value']),
-                    **_heard(current, one['name'])} for one in header(current.fields)],
+                    **_heard(current, one['name'], day)} for one in header(current.fields)],
         'note': {**current.note, 'sections': [{**section, 'heading': note_document.capitals(section['title'])}
                                               for section in current.note['sections']]},
         'by_hand': draft.answer.get('by_hand') is True,
+        **({'voices': {one: remark(said) for one, said in current.voices.items()}} if whole else {}),
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
-                  'findings': [_finding(current, one, remark) for one in current.findings]},
+                  'findings': [_finding(current, one, remark, whole) for one in current.findings]},
         'open': still, 'can_sign': not still, 'passkey': asks, 'letterhead': letterhead(dictation.workspace, details),
         'shown_sha256': '' if still else note_text.shown_digest(composition(current, name),
                                                                 note_document.details_lines(details))}

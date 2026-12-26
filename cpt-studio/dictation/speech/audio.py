@@ -2,7 +2,8 @@
 
 Every segment the page uploads is raw 16 kHz mono 16-bit little-endian PCM (lane A refuses an odd byte count at upload).
 The transcription job joins a dictation's segments in INDEX order, never arrival order, and writes one WAV: the
-canonical 44-byte RIFF header and the PCM, nothing else. That WAV is what is stored, played and sent.
+canonical 44-byte RIFF header and the PCM, nothing else. That WAV is what is stored, played and sent. The sound of a
+visit stays in its pieces: each part of it gets a WAV of its own, only to be sent.
 
 Pure: no database, no file, no clock, no network; the web and the worker may both import it.
 
@@ -12,6 +13,10 @@ Pure: no database, no file, no clock, no network; the web and the worker may bot
   16,000 Hz, the data chunk's size even and equal to what follows the header, and nothing after the data chunk. Any
   other shape is refused (AudioRefused), never read leniently: a header claiming more or less than the bytes that follow
   it is how a length could be misstated, and the length is what money and the cap are counted from.
+- wav_of(pieces): the WAV of pieces already in their order, written one after another into one buffer.
+- parts_of(first, last, read): where a take of a visit is cut to be sent, each cut in the middle of the quietest 200 ms
+  near it (quiet_place). Whole numbers of samples: the same sound gives the same parts every time, so a part whose
+  answer is stored is known again by its request's digest and never paid for twice.
 - The duration is counted from samples (frames), never from a browser's clock: `frames` is exact; `duration_ms` is the
   whole milliseconds the frames fill (floor), as the spec's `data bytes x 1000 / 32,000`; `whole_seconds` is the
   seconds rounded up, which the worst case is priced from (dictation.speech.pricing).
@@ -21,6 +26,7 @@ from __future__ import annotations
 import io
 import struct
 import wave
+from array import array
 from dataclasses import dataclass
 
 RATE = 16_000  # samples a second: the only rate accepted
@@ -31,6 +37,10 @@ BYTES_PER_SECOND = RATE * BLOCK  # 32,000
 HEADER_BYTES = 44  # RIFF (12) + fmt chunk (8 + 16) + data chunk header (8)
 MIN_FRAMES = RATE // 10  # 100 ms: under it a recording is refused (the vendor's minimum; nothing to transcribe)
 PCM_FORMAT = 1  # WAVE_FORMAT_PCM
+PART_FRAMES = 15 * 60 * RATE  # a take of a visit longer than this is sent in parts
+CUT_REACH = 30 * RATE  # how far on either side of an even cut the quiet place is looked for
+QUIET_BLOCK = RATE // 50  # 20 ms
+QUIET_BLOCKS = 10  # 200 ms: the stretch in whose middle the cut falls
 
 
 class AudioRefused(Exception):
@@ -98,13 +108,20 @@ def build_wav(segments) -> bytes:
 
 def wav_of_pcm(pcm: bytes) -> bytes:
     """The WAV of ``pcm``, 16 kHz mono 16-bit, an even byte count; AudioRefused otherwise."""
-    frames_of(len(pcm))
+    return wav_of((pcm,))
+
+
+def wav_of(pieces) -> bytes:
+    """The WAV of ``pieces`` one after another, each an even byte count (AudioRefused otherwise). They are written into
+    one buffer as they come, so that nobody holds the sound of a long part twice."""
     out = io.BytesIO()
     with wave.open(out, 'wb') as writer:
         writer.setnchannels(CHANNELS)
         writer.setsampwidth(WIDTH)
         writer.setframerate(RATE)
-        writer.writeframes(pcm)
+        for piece in pieces:
+            frames_of(len(piece))
+            writer.writeframesraw(piece)
     data = out.getvalue()
     read_wav(data)  # what is written is exactly what is read: never a header the reader would refuse
     return data
@@ -148,3 +165,25 @@ def pcm_of(data) -> bytes:
     """The PCM of the accepted WAV ``data`` (read_wav's checks first)."""
     read_wav(data)
     return bytes(data)[HEADER_BYTES:]
+
+
+def quiet_place(pcm: bytes) -> int:
+    """The frame in the middle of the quietest 200 ms of ``pcm``; of several, the one nearest to the middle of ``pcm``,
+    then the earlier. Quiet is the smallest sum of the samples without their signs, in blocks of 20 ms."""
+    samples = array('h', pcm)
+    loud = [sum(map(abs, samples[at:at + QUIET_BLOCK])) for at in range(0, len(samples) - QUIET_BLOCK + 1, QUIET_BLOCK)]
+    quietest = min(range(len(loud) - QUIET_BLOCKS + 1), key=lambda at: (
+        sum(loud[at:at + QUIET_BLOCKS]), abs((2 * at + QUIET_BLOCKS) * QUIET_BLOCK - len(samples)), at))
+    return quietest * QUIET_BLOCK + QUIET_BLOCKS * QUIET_BLOCK // 2
+
+
+def parts_of(first: int, last: int, read) -> list:
+    """The parts in which the take from frame ``first`` to frame ``last`` is sent, [(first, last), ...]: even ones of at
+    most a quarter of an hour, then each cut moved to the quiet place near it. ``read(first, last)`` gives the sound
+    between two frames as pieces of bytes."""
+    count = -(-(last - first) // PART_FRAMES)
+    cuts = [first]
+    for number in range(1, count):
+        near = first + (last - first) * number // count - CUT_REACH
+        cuts.append(near + quiet_place(b''.join(read(near, near + 2 * CUT_REACH))))
+    return list(zip(cuts, cuts[1:] + [last]))

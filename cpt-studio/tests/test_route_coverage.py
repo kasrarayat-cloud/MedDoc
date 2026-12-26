@@ -45,6 +45,7 @@ PHI_ROUTES = {
     # act answering its new dictation's id and state
     'dictation.views.dictations': read_audit.DICTATION_LIST,
     'dictation.views.detail': read_audit.DICTATION_DETAIL,
+    'dictation.views.words': read_audit.DICTATION_DETAIL,  # what was said on a visit (DA-21)
     'dictation.views.audio': read_audit.DICTATION_AUDIO,
     'dictation.views.file_pdf': read_audit.DICTATION_FILE,
     'dictation.views.file_docx': read_audit.DICTATION_FILE,

@@ -5,8 +5,8 @@
   signed-out visitor each get exactly what an unknown URL gets, and never ``microphone=(self)``;
 - the page alone sets ``Permissions-Policy: camera=(), microphone=(self), geolocation=()``; CPT Studio's own shell keeps
   ``microphone=()``; the page keeps the site's Content-Security-Policy and no-store;
-- the shell carries the page timer's seconds, the library as this practice's picker shows it and the doctor's own name to
-  print, and no PHI;
+- the shell carries the page timer's seconds, the library as this practice's picker shows it, what the recording of a
+  whole visit needs and the doctor's own name to print, and no PHI;
 - CPT Studio's sidebar shows the link only when the gate would admit the member, and a member who is not admitted gets a
   shell byte-identical to one without the link.
 
@@ -24,7 +24,7 @@ from django.http import Http404
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path
 
-from dictation import access, library
+from dictation import access, library, visit
 from dictation import page as dictation_page
 from studio.access import SecurityHeadersMiddleware
 from tests import dictation_support as ds
@@ -120,6 +120,8 @@ class PageTests(TestCase):
         self.assertIn('data-print-name="Dr Page &lt;Synthetic&gt;"', html, 'the name to print, escaped')
         self.assertEqual(json.loads(response.context['lines_json']), list(dictation_page.SPEAKING_LINES))
         self.assertIn('data-lines-json="[&quot;Begin by saying what this is: a visit note, ', html)
+        self.assertEqual(json.loads(response.context['visit_json']), visit.page_data())
+        self.assertEqual(html.count('data-visit-json="{&quot;open&quot;:true,&quot;seconds&quot;:3600,'), 1)
         for name, typed in ds.TYPED.items():
             if name != 'insurance':  # one of four fixed words, 'commercial', which the library's names use too
                 self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')

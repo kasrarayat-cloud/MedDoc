@@ -1040,7 +1040,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-12-29`), which the server pins (specification 3.6), so that
+  customer-2026-12-30`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1869,6 +1869,38 @@ always. An addendum that was coded there has a document of its own: this
 release refuses to destroy the document it adds to and names that one, which is
 disposed of first. One that is written there and signed here is not coded here,
 but it is if that release ever serves again.
+
+**Recorded visits after a switch-back to release 6.5 or an earlier one**
+(Dictation Studio; ruling DA-21). That release reads the tables as they are and
+nothing stored is lost, but it knows no visit and takes each for a dictation.
+Switch back, where it can wait, while nobody is recording: a page of this
+release sends its sound to a release that knows visits and to no other, and what
+it has not sent goes with the page. When the last piece came does not tell it: a
+visit in a pause, or one that records on without a connection, sends nothing for
+a long while. Look at the rows of `dictation_dictation` with `state` `recording`
+and `recorded_as` `visit`: `last_change_at` says when each had its last piece, and
+one that was left unfinished stands there until it expires. A switched-back pair
+sends nothing for Dictation, so a visit whose note is not written ends there as
+not available, or asks for its kind of document where that was still being heard,
+which cannot be chosen there; one whose send was cut off as its worker stopped
+ends as unknown, and its page says that CPT Studio has to check it. Its recording
+stays: once a release that knows visits serves, its doctor presses Try again, or
+chooses the kind. A note that is written can be corrected and signed there, but
+nothing of what was said is shown behind its lines. A signed one is a signed
+document like any other.
+
+Do not let such a release serve with Dictation's sends on (an `app` of its own
+with `--speech-mode live`) while a visit waits for its note: its page asks the
+doctor to hold the button and speak into it, and its worker sends the sound as
+one doctor's words, no voice told from another. A visit whose words were written
+down there can only be discarded here, unless its doctor confirmed them there:
+then its note is written from them. An install over such a release that fails
+once the new web serves goes back by itself and starts the old worker as it was,
+its sends on; so does `rollback-app` after such a failure. A visit that was
+finished in between goes out that way. And take the export of a practice
+that leaves from this revision's checkout, as the note on addenda above says of
+a disposal: that release's own writes the talk of a visit into
+`confirmed-words.txt`, as if its doctor had confirmed it.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
@@ -3485,7 +3517,12 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   reads and its referee); a worker asked to stop reads its stopping flag before
   each of them and once more before a pass goes on to the coder, and queues the
   job again for the next worker (its paid reads reused), so a parked worker
-  finishes at most one check send in flight, or the coder's two, never both. The
+  finishes at most one check send in flight, or the coder's two, never both.
+  Dictation has one job of many sends, a recorded visit's sound, a part after
+  the other (`dictation/worker.py`), and a worker asked to stop finishes them
+  all: one of very many pauses can outlast the timeout. The part on its way is
+  then recorded unknown, and its doctor's Try again sends only the parts that
+  have no answer. The
   coding job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
   below the stop timeout (release 3's answer step raised it to 5,400 s for a
   round's four sends, D-F-20; D572 to 7,200 s for its seven; release 4.7's quote
@@ -3531,7 +3568,10 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   D1097), where 1,536 MiB was sized for 4: 8 documents of 23 MiB - the
   largest PDF a round sends - were measured at +751 MiB at their peak in the
   worker's process, a process peak of 1,036 MiB, before the ICD-10 tables, the
-  page check's child and Dictation's threads; the converter's and the web's
+  page check's child and Dictation's threads (`CONCURRENT_DICTATIONS`, 4: a
+  visit recorded to its full length, `VISIT_MAX_SECONDS`, was measured at
+  +61 MiB at its peak, its sound being read and sent in parts of 15 minutes);
+  the converter's and the web's
   limits are unchanged. The installer writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
   release 1 wrote `max`), into a switch-back's earlier pair too. The question
   stage's figures (`CPT_STUDIO_QUESTION_*`) are no longer written: an earlier

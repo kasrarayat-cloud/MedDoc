@@ -172,6 +172,15 @@ class SendDisciplineTests(WorkerCase):
         self.assertEqual(len(unreadable.sent), 1)  # the paid answer is read again, never paid for again
         self.assertEqual(len(self.runs(dictation)), 1)
 
+    def test_a_run_is_marked_where_the_vendor_heard_more_than_it_was_sent_and_never_for_less(self):
+        script = fake.load_script('colonoscopy_short')
+        for seconds, marked in ((6.0, False), (7.0, False), (7.001, True), (2.0, False), (None, False)):
+            with self.subTest(seconds=seconds):
+                dictation, _ = self.recorded(6)
+                self.tick(speech.InTurn((script, {'audio_duration_secs': seconds})))
+                self.assertEqual([run.duration_mismatch for run in self.runs(dictation)], [marked])
+                self.assertEqual(dm.TranscriptVersion.objects.get(dictation=dictation).text, script.text)
+
     def test_an_unknown_run_blocks_the_next_send_until_reconciled(self):
         dictation, _ = self.recorded()
         lost = fake.FakeTransport('timeout_after_send')
@@ -404,6 +413,7 @@ class NoIdRowTests(WorkerCase):
                 dictation, runs = self.settle_with(behaviour)  # each case its own dictation and its own rows
                 self.assertEqual(len(runs), 1)
                 self.assertEqual((runs[0].state, dictation.failure_kind), (state, kind))
+                self.assertEqual(Job.objects.get(dictation=dictation).error, jobs.TRANSCRIPTION_TEXT[kind], 'not a visit\'s')
                 self.assert_one_no_id(dictation, runs[0])
 
     def test_a_drift_that_keeps_the_id_writes_none_and_stores_the_id(self):
@@ -662,6 +672,15 @@ class SwitchAndClaimTests(WorkerCase):
         self.assertEqual((job.state, sender.sent), (Job.QUEUED, []))
         self.tick(sender)  # switched on again: the queued job runs
         self.assertEqual(len(sender.sent), 1)
+
+    def test_a_dictation_that_is_claimed_is_written_down_whatever_the_switch_says_by_then(self):
+        dictation, _ = self.recorded()
+        job, sender = worker.claim_next(), fake.FakeTransport()
+        ds.set_access(self.workspace, False)
+        with mock.patch.object(client, 'engine', return_value=sender):
+            worker.run_job(job)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, len(sender.sent)), (dm.Dictation.TRANSCRIBED, 1))
 
     def test_only_a_job_whose_author_passes_on_for_is_claimed(self):
         cases = {}
