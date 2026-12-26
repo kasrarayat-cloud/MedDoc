@@ -246,6 +246,9 @@ class TheAppsOwnRequestsForAVisitTests(SameRoad, TestCase):
             ran, made = self.road({a.WRITE: [*first, nothing]}, visit_of(), how='asked_the_same')
             self.assertEqual((ran, made['note'], self.dictation.failure_kind),
                              ([a.WRITE] * (len(first) + 1), None, dictation_jobs.NOTHING))
+        self.assertEqual(self.road({  # of the corrector it is no answer
+            a.WRITE: [wrong_dose()], a.FIX: [nothing, answered()], a.CHECK: [
+                {'findings': [WRONG_DOSE]}, a.NOTHING_WRONG]}, visit_of()), [a.WRITE, a.CHECK, a.FIX, a.FIX, a.CHECK])
 
     def test_the_sets_own_visits_and_the_room_each_has(self):
         rooms = {}
@@ -353,14 +356,17 @@ class TheAppsOwnSpeechRequestsForAVisitTests(VisitSpeechCase):
         self.assertEqual(self.both([(fake.script_from_text(''), {'audio_duration_secs': 0})], [speech.noise(9)]),
                          dictation_jobs.DOCUMENT)
 
-    def test_a_recording_longer_than_the_app_records_a_visit_is_not_sent(self):
-        with override_settings(VISIT_MAX_SECONDS=60, DICTATION_MAX_SECONDS=1):
-            for seconds, sent in ((20, 2), (21, 0)):
-                here = speech.InTurn(ONE)
+    def test_a_recording_longer_than_the_app_makes_one_is_not_sent(self):
+        for whole, seconds, sent in ((True, 20, 2), (True, 21, 0), (False, 60, 1), (False, 61, 0)):
+            here, asker = speech.InTurn(ONE), agents.Asker(None, Money(), whole=whole)
+            limits = {'VISIT_MAX_SECONDS': 60 if whole else 1, 'DICTATION_MAX_SECONDS': 1 if whole else 60}
+            with self.subTest(whole=whole, seconds=seconds), override_settings(**limits):
                 try:
-                    agents.Asker(None, Money(), whole=True).talk_heard(
-                        [(here, speech.noise(40)), (here, speech.noise(seconds))], [
+                    if whole:
+                        asker.talk_heard([(here, speech.noise(40)), (here, speech.noise(seconds))], [
                             {'after': 2, 'why': 'paused', 'seconds': 9}])
+                    else:
+                        asker.transcript(here, audio.wav_of_pcm(speech.noise(seconds)))
                 except agents.Stopped as stopped:
                     self.assertEqual(stopped.kind, dictation_jobs.TOO_LONG)
                 self.assertEqual(len(here.sent), sent)
@@ -557,16 +563,20 @@ class WhatIsCountedOfAVisitTests(SimpleTestCase):
             one |= changes.get(one['id'], {})
         return made
 
-    def counted(self, item, answer=None, **document):
-        """(what the report says, its line) of a run's ``document`` of ``item`` under the judge's ``answer``."""
+    def counted(self, item, answer=None, planted=None, **document):
+        """(what the report says, its line) of a run's ``document`` of ``item`` under the judge's ``answer``. ``totals``
+        keeps what the run prints at its end."""
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             run.keep(folder / 'one.json', {
-                'item': item, 'planted': None, 'at': '', 'sends': [], 'transcript': '', 'stopped': None,
+                'item': item, 'planted': planted, 'at': '', 'sends': [], 'transcript': '', 'stopped': None,
                 'document': {'kind': item['type'], 'name': 'A kind', 'corrected': False, 'waiting': 0, **document}})
             if answer:
                 run.keep(folder / 'one.judge.json', answer)
-            row = run.counted(folder, 'one')
+            run.keep(folder / 'run.json', {'in all': 1})
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                [row] = run.report(folder)
+        self.totals = said.getvalue()
         return row, run.line(row)
 
     def test_every_doubt_is_answered_and_of_a_visit_alone(self):
@@ -596,8 +606,13 @@ class WhatIsCountedOfAVisitTests(SimpleTestCase):
             row, line = self.counted(item, self.answer(item, held, **changes))
             self.assertEqual((row['state'], row['against']), ('not passed', against))
             self.assertIn(f'; against it: {against[0]}', line)
+        self.assertIn('\nheld against them: 1 doubts not left open\n', self.totals)
         self.assertEqual(row['why'], {'D1': 'left in doubt, absent:  [the key: '
                                             f"{item['doubts'][0]['about']} {item['doubts'][0]['right']}]"})
+        planted = {'mistakes': [{'what': 'the side', 'caught_by': ['F1']}]}
+        for lost, against in (('F3', []), ('F2', ['F2'])):  # beside a mistake that was planted and caught
+            row, _line = self.counted(item, self.answer(item, ['F1'], **{lost: missing}), planted)
+            self.assertEqual((row['state'], row['against']), ('not passed' if against else 'passed', against))
 
     def test_no_note_is_right_where_nothing_was_said_for_one_and_nowhere_else(self):
         nothing, something = item_of('visit-nothing-01'), item_of('visit-two-children-01')
