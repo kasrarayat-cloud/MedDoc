@@ -13492,6 +13492,71 @@ test('an addendum to a visit\'s note is dictated, and its screens speak of a dic
   assert.deepEqual(page.buttons('.panel'), ['Write it', 'Write it yourself', 'Keep this one']);
 });
 
+// --- a dictation: its own way where the page chooses between it and a visit ---
+test('a dictation\'s Finish is out until it is answered, however long that takes, with a microphone and without one', async t => {
+  const { fetch } = D.env;
+  t.after(() => { D.env.fetch = fetch; });
+  for (const refused of [false, true]) {
+    const { screen, row } = await storedScreen({ refused });
+    D.env.fetch = (url, init) => new Promise((answered, failed) => {  // a request given up fails as a browser's does
+      init.signal?.addEventListener('abort', () => failed(new DOMException('given up', 'AbortError')));
+      fakeFetch(url, init).then(answered, failed);
+    });
+    model.hold = url => (url.endsWith('/finish') ? 'before' : false);
+    assert.equal(Boolean(D.page.recorder), !refused);
+    const pressed = D.finishDictation();
+    await settle(20);
+    timers.advance(10 * D.GIVE_UP_MS);
+    await settle(20);
+    assert.deepEqual([screen.els['#dictateError'].textContent, screen.els['#finishButton'].disabled], ['', true], 'no answer is not called a loss');
+    letGo();
+    await pressed;
+    assert.deepEqual([row.state, hash.value, requests.filter(({ url }) => url.endsWith('/finish')).length], ['transcribing', '', 1]);
+    D.endAll('test');
+  }
+});
+
+test('opened after a visit, a dictation shows none of its words over the open points and before a Discard, nor its button once it failed', async t => {
+  const page = await afterFinish(t);
+  const findings = [findingOf('F1', 'added', 'T1', 'N3', 'This was not said.', [], 'remove', '')];
+  const visit = finishedVisit({ check: { state: 'done', compared: false, findings }, open: { findings: ['F1'] }, can_sign: false });
+  const shown = async detail => {
+    page.detail = detail;
+    await at(`#d/${DICTATION_ID}`);
+    const points = [page.one('#checkTitle').text, page.one('#main').text.includes(D.AI_WROTE_TEXT)];
+    await page.act(doing('discard'));
+    const asked = page.one('#discardText').text;
+    page.detail = { ...detail, state: 'failed', failure_kind: 'busy', review: null, transcript: NO_TALK };
+    await at(`#d/${DICTATION_ID}`);
+    return [...points, asked, page.all(doing('new')).length];
+  };
+  assert.deepEqual(await shown(visit), ['Please check', true, D.VISIT_DISCARD_TEXT, 1]);
+  assert.deepEqual(await shown(needsYou()), ['Please check', false, D.DISCARD_TEXT, 0]);
+});
+
+test('the sound of a dictation is let go of once its words are confirmed', async t => {
+  const machine = { text: 'Reached.', sha256: TALK, segments: [], words: [machineWord(0, 'Reached.', 100, 300)] };
+  const page = await afterFinish(t, { ...needsYou(), state: 'transcribed', review: null, transcript: { machine, doctor: null, machine_sha256: TALK } });
+  await page.act(doing('play-all'));
+  const { context, buffer } = D.page.player;
+  const now = () => [D.page.screen, Boolean(D.page.player), context.state, allZero(buffer.getChannelData(0))];
+  assert.deepEqual(now(), ['words', true, 'running', false]);
+  page.answer = () => ({ status: 201, body: { id: DICTATION_ID, state: page.detail.state = 'writing' } });
+  await page.act(doing('confirm-words'));
+  assert.deepEqual(now(), ['status', false, 'closed', true]);
+});
+
+test('the list a hand opens is asked for as something the doctor did, which keeps them signed in, and what the page reads by itself is not', async t => {
+  const page = await afterFinish(t, needsYou());
+  page.rows = [{ ...needsYou(), state: 'writing' }];
+  const from = requests.length;
+  await at('');
+  assert.deepEqual(askedSince(from), ['/api/dictations ']);
+  timers.advance(3000);  // the row is still being written: the page looks again
+  await settle(20);
+  assert.deepEqual(askedSince(from), ['/api/dictations ', '/api/dictations poll']);
+});
+
 // The styles of this part, [selector without its pseudo-classes, style].
 function visitStyles() {
   const css = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8').split(/\/\* (?:the end of )?a visit after its Finish/)[1];
