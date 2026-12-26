@@ -38,9 +38,10 @@ mistyped required field, or an unknown item type, is Unreadable (shape drift). r
 deterministic: the same bytes give the same transcript, so a stored transcript can be checked against its raw answer.
 A word's voice is its `speaker_id` where that is a string. Of a visit's answer only the words are required: an id, a
 voice, a time, the language or the length that is missing or wrong is None there, never a reason to lose what was said.
-Its `text` and its `words[]` say the same twice: an empty `text` is its words in a row, and where the two are not alike
-they are laid side by side (_side_by_side), for a forward search would take the next word like a missing one for it, and
-the lines from there on for somebody else's.
+Its `text` and its `words[]` say the same twice. Where they are not alike they are laid side by side (_side_by_side):
+a forward search would take the next word like a missing one for it, and the lines from there on for somebody else's.
+The fuller of the two is its text: the items in a row where `text` is empty, ends early or lacks a sentence. How many
+words only one of the two has is told (`unplaced`).
 """
 from __future__ import annotations
 
@@ -301,16 +302,18 @@ _SPOKEN = re.compile(r'(?:(?<!\S)[^\w\s]+)?(\w+)')
 
 
 def _side_by_side(text: str, words: list) -> tuple:
-    """(the ``words`` that ``text`` has, each in its place there, how many words of ``text`` are none of them). The two
-    are compared as sequences, the longest stretch they share first, so a word that only one of them has moves no other.
-    A capital, a stop or a space that differs makes no other word."""
+    """(the ``words`` that ``text`` has, each in its place there, how many words only ``text`` has, how many only the
+    list). The two are compared as sequences, the longest stretch they share first, so a word that only one of them has
+    moves no other. A capital, a stop or a space that differs makes no other word; a noise the text lacks is no word."""
     ours = list(_SPOKEN.finditer(text))
     theirs = [(said, word) for word in words for said in _SPOKEN.findall(word.text)]
     same = difflib.SequenceMatcher(None, [one[1].lower() for one in ours], [said.lower() for said, _ in theirs],
                                    autojunk=False)
     placed = [dataclasses.replace(theirs[b + n][1], char_start=ours[a + n].start(), char_end=ours[a + n].end())
               for a, b, size in same.get_matching_blocks() for n in range(size)]
-    return placed, len(ours) - len(placed)
+    said = sum(word.kind == contract.WORD for _, word in theirs)
+    found = sum(word.kind == contract.WORD for word in placed)
+    return placed, len(ours) - len(placed), said - found
 
 
 def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool = False) -> contract.Transcript:
@@ -355,10 +358,12 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool =
         start, end, logprob, voice = (item.get(name) for name in ('start', 'end', 'logprob', 'speaker_id'))
         said = (_visit_ms(start, last), _visit_ms(end, last), None) if visit else (_ms(start), _ms(end), _logprob(logprob))
         parsed.append((item['text'], kind, *said, voice if isinstance(voice, str) and voice else None))
-    if visit and not text.strip() and any(entry[1] == contract.WORD for entry in parsed):
-        spaced = any(entry[0] != entry[0].strip() for entry in parsed)  # the items bring the spaces between them
-        text = ('' if spaced else ' ').join(entry[0] for entry in parsed)
-    concatenated = ''.join(entry[0] for entry in parsed) == text
+    own = ''.join(entry[0] for entry in parsed)
+    if visit and own != text and all(entry[0] == entry[0].strip() for entry in parsed):
+        # no item brings a space: one stands between each two
+        parsed = [one for entry in parsed for one in ((' ', None, None, None, None, None), entry)][1:]
+        own = ''.join(entry[0] for entry in parsed)
+    concatenated = visit or own == text  # a visit's words are placed in their own text, and then set beside the other
     words, cursor, aligned = [], 0, True
     for entry_text, kind, start_ms, end_ms, logprob, voice in parsed:
         if concatenated:
@@ -379,7 +384,11 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool =
                 cursor = char_end
         words.append(contract.Word(i=len(words), text=entry_text, kind=kind, char_start=char_start, char_end=char_end,
                                    start_ms=start_ms, end_ms=end_ms, logprob=logprob, voice=voice))
-    words, unplaced = _side_by_side(text, words) if visit and not concatenated else (words, 0)
+    unplaced = 0
+    if visit and own != text:
+        placed, only_text, only_words = _side_by_side(text, words)
+        text, words = (own, words) if only_words > only_text else (text, placed)
+        unplaced = only_text + only_words
     timed = [word for word in words if word.start_ms is not None or word.end_ms is not None]
     timing_valid, previous = True, None
     for word in words:

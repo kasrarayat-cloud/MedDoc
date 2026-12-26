@@ -264,6 +264,21 @@ class ParserTests(SimpleTestCase):
         self.assertEqual(parsed.text, 'One three.')
         self.assertEqual([word.char_start for word in parsed.words], [0, None, 4])
 
+    def test_a_word_that_comes_again_is_looked_for_after_the_one_before(self):
+        value = ok_body(fake.script_from_text('No. No. No.'))
+        value['text'] = 'No.  No.\nNo.'  # other white space than its items', so each is looked for
+        parsed = self.parse(value)
+        self.assertEqual([(word.char_start, word.char_end) for word in parsed.words], [(0, 3), (5, 8), (9, 12)])
+        self.assertEqual([(line.start_ms, line.end_ms) for line in parsed.segments],
+                         [(word.start_ms, word.end_ms) for word in parsed.words])
+
+    def test_no_space_is_put_between_the_items_of_a_dictation(self):
+        value = ok_body(fake.script_from_text('One two.'))
+        one, _, two = value['words']
+        value.update(text='One  two.', words=[one, {**one, 'text': ''}, two])  # with one between each two it would be this
+        parsed = self.parse(value)
+        self.assertEqual(([word.char_start for word in parsed.words], parsed.aligned), ([0, None, 5], False))
+
     def test_times_are_whole_milliseconds_half_up_and_the_range_is_checked_never_clamped(self):
         value = ok_body(fake.script_from_text('a b'))
         value['words'][0].update(start=0.0005, end=0.0014)
@@ -439,23 +454,35 @@ class VisitAnswerTests(SimpleTestCase):
             with self.subTest(raw=raw), self.assertRaises(elevenlabs.Unreadable):
                 elevenlabs.transcript(raw, duration_ms=10_000, visit=True)
 
-    def test_an_empty_text_is_its_words_in_a_row(self):
+    def test_a_text_with_fewer_words_than_the_list_is_the_items_in_a_row(self):
         items = self.value['words']
         spaced = [{**item, 'text': f' {item["text"]}'} for item in items[::2]]
-        for given in ('', ' \n'):
+        for given, differing in (('', 6), (' \n', 6), ('a b c d', 2), ('a b x f', 4)):
             for label, words, text in (
                     ('as they come', items, 'a b c d e f'), ('a space before each', spaced, ' a b c d e f'),
                     ('no space between any', items[::2], 'a b c d e f'),
                     ('two words in one', [{**items[0], 'text': 'a b'}, *items[4::2]], 'a b c d e f')):
                 with self.subTest(label, given=given):
                     parsed = self.parse(text=given, words=words)
-                    self.assertEqual((parsed.text, parsed.unplaced), (text, 0))
+                    self.assertEqual((parsed.text, parsed.unplaced), (text, differing))
                     found = ' '.join(text[one.char_start:one.char_end].strip() for one in parsed.words)
                     self.assertEqual(found, 'a b c d e f')
-            events = self.parse(text=given, words=[{**items[0], 'type': 'audio_event', 'text': '(cough)'}, items[1]])
-            self.assertEqual((events.text, events.unplaced), (given, 0))  # no word: nothing was said
-        alone = elevenlabs.transcript(body({**self.value, 'text': ''}), duration_ms=10_000)
-        self.assertEqual((alone.text, alone.segments, len(alone.words)), ('', (), 6))  # a dictation's stays as it came
+            with self.subTest('a dictation', given=given):  # its text stays as it came
+                alone = elevenlabs.transcript(body({**self.value, 'text': given}), duration_ms=10_000)
+                self.assertEqual((alone.text, alone.unplaced), (given, 0))
+        alike = self.parse(text='abcdef', words=items[::2])  # neither has a space: none is put between them
+        self.assertEqual((alike.text, alike.unplaced, alike.words[1].char_start), ('abcdef', 0, 1))
+
+    def test_a_noise_is_no_word(self):
+        a, _, b, space, c = self.value['words'][:5]
+        noise = {**c, 'type': 'audio_event', 'text': '(cough)'}
+        for given, items, text, differing in (
+                ('', [noise], '', 0), ('a b', [a, space, b, space, noise], 'a b', 0),
+                ('(cough) a b', [noise, space, a, space, b], '(cough) a b', 0),
+                ('(cough)  a b', [noise, space, a, space, b, space, c], '(cough) a b c', 1)):
+            with self.subTest(given=given):
+                parsed = self.parse(text=given, words=items)
+                self.assertEqual((parsed.text, parsed.unplaced), (text, differing))
 
 
 class VisitLinesTests(SimpleTestCase):
@@ -463,8 +490,8 @@ class VisitLinesTests(SimpleTestCase):
     TALK = ((0, 'Any pain in the knee?'), (1, 'No, the knee is fine.'), (0, 'And the hip?'), (1, 'No.'), (0, 'Good.'))
 
     def read(self, items, text=None) -> tuple:
-        """([(who, the words, start, end), ...], how many words of the text are not in the list) of an answer with these
-        ``items``: the vendor's own, or (text, who, start and end in seconds), or a spacing's text alone."""
+        """([(who, the words, start, end), ...], how many words only one of the two has) of an answer with this ``text``
+        and these ``items``: the vendor's own, or (text, who, start and end in seconds), or a spacing's text alone."""
         items = [item if isinstance(item, dict) else {'text': item, 'type': 'spacing'} if isinstance(item, str) else
                  dict(zip(('text', 'speaker_id', 'start', 'end'), item), type='word') for item in items]
         text = ''.join(item['text'] for item in items) if text is None else text
@@ -500,14 +527,15 @@ class VisitLinesTests(SimpleTestCase):
         self.assertEqual(self.lines((0, 'Sit down.'), (None, 'Thank you.'), (0, 'So.')),
                          [('speaker_0', 'Sit down.'), (None, 'Thank you.'), ('speaker_0', 'So.')])
 
-    def test_a_line_break_ends_a_line_and_a_word_that_is_not_in_the_text_is_not_asked(self):
+    def test_a_line_break_ends_a_line_and_a_word_that_is_not_in_the_text_is_not_lost(self):
         self.assertEqual(self.lines((0, 'one two three'), text='one\ntwo three'),
                          [('speaker_0', 'one'), ('speaker_0', 'two three')])
-        self.assertEqual(self.lines((0, 'one'), (1, 'lost'), (0, 'three'), text='one three'), [('speaker_0', 'one three')])
+        self.assertEqual(self.lines((0, 'one'), (1, 'more'), (0, 'three'), text='one three'),
+                         [('speaker_0', 'one'), ('speaker_1', 'more'), ('speaker_0', 'three')])
         self.assertEqual(contract.lines_of(''), [])
 
     def test_where_the_text_and_the_words_differ_no_line_goes_to_somebody_else(self):
-        """A word that only the list has is not taken for the next like it, further on, with all that lies between."""
+        """A word that only one of them has is not taken for the next like it further on, with all that lies between."""
         value = fake.vendor_body(fake.script_of_lines(self.TALK), duration_ms=60_000, transcription_id='', voices=True)
         text, items = value['text'], value['words']
         true, _ = self.read(items)
@@ -518,10 +546,10 @@ class VisitLinesTests(SimpleTestCase):
             return [{**item, 'text': item['text'][:-1]}, {**item, 'text': stop}] if stop in '.,?' else [item]
         the, knee = items[6], items[14]
         for label, changed, written, unplaced in (
-                ('a word twice', items[:7] + [items[1], the] + items[7:], text, 0),
-                ('a word more, which comes later', items[:3] + [{**the, 'text': 'hip'}, items[1]] + items[3:], text, 0),
                 ('a word fewer', [item for item in items if item is not knee], text, 1),
-                ('another word', [{**item, 'text': 'leg'} if item is knee else item for item in items], text, 1),
+                ('another word', [{**item, 'text': 'leg'} if item is knee else item for item in items], text, 2),
+                ('a word twice, one fewer', items[:7] + [items[1], the] + [one for one in items[7:] if one is not knee],
+                 text, 2),
                 ('no capitals and no stops', [{**item, 'text': item['text'].lower().rstrip('.,?')} for item in items],
                  text, 0),
                 ('other spaces in the text', items, f' {text.replace(" ", "  ")}\n', 0),
@@ -531,6 +559,22 @@ class VisitLinesTests(SimpleTestCase):
                  f'{text} ', 0)):
             with self.subTest(label):
                 self.assertEqual(self.read(changed, written), (true, unplaced))
+
+    def test_what_only_the_list_has_stands_in_a_line_with_its_own_voice_and_time(self):
+        value = fake.vendor_body(fake.script_of_lines(self.TALK), duration_ms=60_000, transcription_id='', voices=True)
+        text, items = value['text'], value['words']
+        true, _ = self.read(items)
+        for label, written, differing in (
+                ('empty', '', 15), ('it ends early', 'Any pain in the knee? No, the', 8),
+                ('it begins late', text[len('Any pain in the knee? '):], 5),
+                ('a sentence missing in its middle', text.replace(' And the hip?', ''), 3),
+                ('a word missing', text.replace(' fine', ''), 1)):
+            for spaces, listed in (('with its spaces', items), ('without', items[::2])):
+                with self.subTest(label, spaces=spaces):
+                    self.assertEqual(self.read(listed, written), (true, differing))
+        twice = items[:7] + [items[1], items[6]] + items[7:]
+        true[0] = ('speaker_0', 'Any pain in the the knee?', *true[0][2:])
+        self.assertEqual(self.read(twice, text), (true, 1))
 
     def test_in_a_long_talk_a_word_that_comes_often_is_found_as_well(self):
         value = fake.vendor_body(fake.script_of_lines(self.TALK * 20), duration_ms=1, transcription_id='', voices=True)
