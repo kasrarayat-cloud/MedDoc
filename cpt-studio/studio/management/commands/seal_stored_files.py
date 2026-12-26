@@ -7,8 +7,9 @@ time, so a run can be stopped and run again - by Ctrl-C or a stop signal, which 
 sealed, and end the command with 128 + the signal's number once the run's SecurityEvent is written (dispose.Stopped);
 --limit bounds how many one run seals, and --by names the person who runs it, for that event. The output is counts, and
 the ids of the rows whose file was left because its bytes are not the recorded ones, or it is missing, or it cannot be
-read or sealed now: then the command answers an error. It is refused while FILES_ENCRYPTION is off. Run through the
-installer, as `--phase manage --command seal-stored-files` (ops/install.py).
+read or sealed now: then the command answers an error. So it does where it left a practice out whose file key is
+damaged; how many there are, and their ids, every run says. It is refused while FILES_ENCRYPTION is off. Run through
+the installer, as `--phase manage --command seal-stored-files` (ops/install.py).
 """
 import uuid
 
@@ -64,6 +65,17 @@ class Command(BaseCommand):
                           f'{done.of(sealing.HELD)}.')
         if done.more:
             self.stdout.write(f'It stopped at its limit of {limit}: run it again for the rest.')
+        left = []
+        if done.damaged:
+            self.stdout.write(f'The file keys of {len(done.damaged)} practice(s) are damaged in the database '
+                              f'(studio_filekey): {", ".join(done.damaged)}. Nothing of theirs is counted or sealed, '
+                              'and what is sealed already opens in no release, until those rows are put back from a '
+                              'database backup; then run this again. The key-encryption key itself is right: it opens '
+                              'every other practice\'s.')
+            if workspace_id is None or str(workspace_id) in done.damaged:
+                left.append('What is stored of a practice with a damaged file key was left out.')
         if done.problems:
             named = '; '.join(f'{ROWS[kind]} {pk}: {PROBLEMS[outcome]}' for outcome, kind, pk in done.problems)
-            raise CommandError(f'{len(done.problems)} stored file(s) were left as they are. {named}.')
+            left.append(f'{len(done.problems)} stored file(s) were left as they are. {named}.')
+        if left:
+            raise CommandError(' '.join(left))

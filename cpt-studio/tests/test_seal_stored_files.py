@@ -5,7 +5,7 @@
 - With it every kind of stored file is sealed in its place - originals, converted PDFs, reports, a dictation's segments,
   recording and signed files -, reads as before, and shows none of its words on the disk or in the database.
 - What does not match its record, is missing or cannot be read is left exactly as it is, counted and named by its row's id;
-  so is everything of a practice under a legal hold.
+  so is everything of a practice under a legal hold, and of one whose file key is damaged.
 - Killed at any point - a process ended as kill -9 ends one -, it leaves every file readable, and run again it finishes.
 
 Synthetic data only; every key is made here and lives in the test's environment."""
@@ -174,8 +174,10 @@ class RefusedTests(StoredCase, TestCase):
         self.kek(kek_text())
         for args in ((), ('--write',)):
             refusal = self.assertUntouched(*args)
-            self.assertIn('Put the right one back', refusal)
-            self.assertIn(str(made.ws.pk), refusal)
+            for said in ('opens none of the file keys of 1 practice(s)', 'not the key their files were sealed with',
+                         'or their rows in studio_filekey are damaged', str(made.ws.pk), 'Put the right one back',
+                         'if it is the right one, put those rows back from a database backup'):
+                self.assertIn(said, refusal)
         self.assertEqual(models.FileKey.objects.count(), 1)
 
     def test_a_destroyed_practices_key_stops_nobody(self):
@@ -246,7 +248,7 @@ class SealTests(StoredCase, TestCase):
         self.assertEqual((models.FileKey.objects.count(), dm.RecordingKey.objects.count()), (2, 2))
         event = Event.objects.get(event=sealing.EVENT)
         self.assertEqual(event.data, {'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'failed': 0,
-                                      'more': False, 'problems': []})
+                                      'more': False, 'problems': [], 'damaged': []})
         self.assertEqual(event.actor_label, BY)
         self.turn('off')  # a read never asks the switch
         self.assertEqual(self.reads(made), reads)
@@ -585,6 +587,72 @@ class LeftAloneTests(StoredCase, TestCase):
         execute(disposal.plan(disposal.workspace_scope(made.ws.pk), by='Synthetic Operator', reason='Synthetic: closed.'))
         self.assertFalse(made.paths['original'].exists() or made.paths['recording'].exists())
         self.assertIsNotNone(models.FileKey.objects.get(workspace_id=made.ws.pk).destroyed_at)
+
+
+class DamagedKeyTests(StoredCase, TestCase):
+    """One practice's row in studio_filekey is damaged beside another's that opens, so the site's key is the right one.
+    That practice is left out whole and named; every other is sealed, also one with no file key yet, whose first is made
+    though the damaged row is the first of all."""
+
+    def setUp(self):
+        super().setUp()
+        made, self.new = {each.ws.pk: each for each in (self.practice(), self.practice())}, self.practice()
+        self.read = {each.ws.pk: self.reads(each) for each in (*made.values(), self.new)}
+        self.turn('on')
+        for pk in made:
+            storage.seal_record(pk, 'key', b'')
+        rows = list(models.FileKey.objects.order_by('pk'))
+        self.damaged, self.fine = (made[row.workspace_id] for row in rows)
+        self.row, self.whole = models.FileKey.objects.filter(pk=rows[0].pk), bytes(rows[0].wrapped_key)
+        self.row.update(wrapped_key=self.whole[:-1] + bytes([self.whole[-1] ^ 1]))
+        self.told = ('The file keys of 1 practice(s) are damaged in the database (studio_filekey): '
+                     f'{self.damaged.ws.pk}. ')
+
+    def test_it_is_left_out_and_named_and_every_other_practice_is_sealed(self):
+        rows, files, row = snapshot(), self.on_disk(), self.row.get().wrapped_key
+        out, refusal = self.refused()
+        self.assertIn('Still plain: 12 (', out)
+        self.assertIn(self.told, out)
+        self.assertIn('a damaged file key was left out', refusal)
+        self.assertEqual((changed_rows(rows, snapshot()), self.on_disk()), (set(), files))
+        out, refusal = self.refused('--write')
+        self.assertIn('Sealed now: 12 (', out)
+        for said in (self.told, 'until those rows are put back from a database backup', 'itself is right'):
+            self.assertIn(said, out)
+        self.assertIn('a damaged file key was left out', refusal)
+        self.assertNotIn('were left as they are', refusal)
+        for made in (self.fine, self.new):
+            self.assertSealed(made, self.read[made.ws.pk])
+        # nothing of it is sealed, under its own key or another: its files, its row, and no key for its recording
+        self.assertSealed(self.damaged, self.read[self.damaged.ws.pk], kinds=())
+        self.assertEqual({path: self.on_disk()[path] for path in self.damaged.paths.values()},
+                         {path: files[path] for path in self.damaged.paths.values()})
+        self.assertEqual((self.row.get().wrapped_key, models.FileKey.objects.count()), (row, 3))
+        self.assertFalse(dm.RecordingKey.objects.filter(dictation=self.damaged.dictation).exists())
+        self.assertEqual(Event.objects.get(event=sealing.EVENT).data, {
+            'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'failed': 0, 'more': False,
+            'problems': [], 'damaged': [str(self.damaged.ws.pk)]})
+
+    def test_once_its_row_is_back_the_next_run_seals_it(self):
+        self.refused('--write')
+        self.row.update(wrapped_key=self.whole)
+        out = self.act('--write')
+        self.assertIn('Sealed now: 6 (', out)
+        self.assertNotIn('damaged', out)
+        for made in (self.damaged, self.fine, self.new):
+            self.assertSealed(made, self.read[made.ws.pk])
+
+    def test_a_run_for_one_practice_tells_it_too_and_fails_for_that_one_alone(self):
+        for made in (self.fine, self.new):
+            out = self.act('--write', '--workspace-id', str(made.ws.pk))
+            self.assertIn('Sealed now: 6 (', out)
+            self.assertIn(self.told, out)
+            self.assertSealed(made, self.read[made.ws.pk])
+        out, refusal = self.refused('--write', '--workspace-id', str(self.damaged.ws.pk))
+        self.assertIn('Sealed now: 0 (', out)
+        self.assertIn(self.told, out)
+        self.assertIn('a damaged file key was left out', refusal)
+        self.assertSealed(self.damaged, self.read[self.damaged.ws.pk], kinds=())
 
 
 class KilledTests(StoredCase, TransactionTestCase):

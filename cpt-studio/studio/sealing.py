@@ -25,8 +25,9 @@ worker is unlinking at that very moment can come back sealed, named by no row: t
 
 A file whose bytes are not the recorded ones, one that is missing, and one that cannot be read or sealed now is left
 exactly as it is, counted, and named by the id of its row. Nothing runs while files are not being sealed, without the
-key-encryption key, or with one that does not open a key a practice already has: that is another site's key, and every
-key made under it would be one more that the right one does not open.
+key-encryption key, or with one that opens none of the keys the practices already have: that is another site's key, and
+every key made under it would be one more that the right one does not open. One that opens any of them is the right one:
+a row it does not open is damaged, and that practice is left out whole and named.
 
 What the act cannot reach: a file's old bytes in the disk's freed blocks, a report's in the database's freed pages (a
 VACUUM follows every finished run that finds one sealed, now or by a run before it: one that was stopped had none) and
@@ -98,11 +99,13 @@ KINDS = (
 
 @dataclass
 class Run:
-    """What a run found and did: ``counts`` {(kind, outcome): files}, ``problems`` [(outcome, kind, row id)], and ``more``
-    when it ended - at its limit, or where it was stopped - with files still to look at."""
+    """What a run found and did: ``counts`` {(kind, outcome): files}, ``problems`` [(outcome, kind, row id)], ``more``
+    when it ended - at its limit, or where it was stopped - with files still to look at, and ``damaged`` the ids of the
+    practices whose file key is damaged (see the module), also of one this run was not for."""
     counts: Counter = field(default_factory=Counter)
     problems: list = field(default_factory=list)
     more: bool = False
+    damaged: list = field(default_factory=list)
 
     def add(self, kind, outcome, pk):
         self.counts[kind, outcome] += 1
@@ -177,7 +180,8 @@ def unopened_keys() -> list:
     return unopened
 
 
-def _check_it_runs() -> None:
+def _check_it_runs() -> list:
+    """NotNow, or the ids of the practices whose file key is damaged (see the module)."""
     if not file_crypto.enabled():
         raise NotNow('Stored files are not sealed on this site (FILES_ENCRYPTION is off).')
     try:
@@ -185,21 +189,25 @@ def _check_it_runs() -> None:
     except file_crypto.KeyUnavailable as exc:
         raise NotNow(f'There is no usable key: {exc}') from None
     unopened = unopened_keys()
-    if unopened:
-        raise NotNow('The key-encryption key is not the one these practices\' files were sealed with: '
-                     f'{", ".join(unopened)}. Put the right one back.')
+    if unopened and len(unopened) == FileKey.objects.filter(destroyed_at__isnull=True).count():
+        raise NotNow(f'The key-encryption key opens none of the file keys of {len(unopened)} practice(s): it is not '
+                     'the key their files were sealed with, or their rows in studio_filekey are damaged: '
+                     f'{", ".join(unopened)}. Put the right one back; if it is the right one, put those rows back '
+                     'from a database backup.')
+    return unopened
 
 
 def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
     """The act on one practice, or on every one (see the module). It seals nothing unless ``write``, and at most ``limit``
     files. A run that writes ends with one SecurityEvent, also when it is stopped: its counts, the ids of the problems
-    and who ran it (``by``). One whose process is killed outright leaves none."""
-    _check_it_runs()
-    done, keyed, at_limit = Run(more=True), set(), False
+    and of the damaged practices, and who ran it (``by``). One whose process is killed outright leaves none."""
+    done, keyed, at_limit = Run(more=True, damaged=_check_it_runs()), set(), False
     practices = [workspace_id] if workspace_id is not None else list(
         Workspace.objects.order_by('created_at', 'pk').values_list('pk', flat=True))
     try:
         for practice in practices:
+            if str(practice) in done.damaged:
+                continue
             held = legal_hold.is_held(practice)
             for kind, pk, lock_id in _stored(practice):
                 if limit is not None and done.of(SEALED) >= limit:
@@ -215,7 +223,8 @@ def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
         if write:
             security_events.record(EVENT, actor_label=by, workspace_id=workspace_id, more=done.more,
                                    **{outcome: done.of(outcome) for outcome in (SEALED, ALREADY, HELD, *PROBLEMS)},
-                                   problems=[list(problem) for problem in done.problems[:security_events.DATA_ITEMS]])
+                                   problems=[list(problem) for problem in done.problems[:security_events.DATA_ITEMS]],
+                                   damaged=done.damaged[:security_events.DATA_ITEMS])
     if write and (done.counts['report', SEALED] or done.counts['report', ALREADY]):
         disposal._vacuum([ExportArtifact._meta.db_table])
     return done

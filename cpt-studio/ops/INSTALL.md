@@ -2734,9 +2734,13 @@ The steps, in this order:
    is run again for the rest. A file that is missing, that cannot be read now, or
    whose bytes are not the recorded ones is left as it is, and the act fails
    naming the id of its row. Everything of a practice under a legal hold is left
-   too, and counted: a run after its release seals it. Nothing is sealed while
-   the pair that serves could not read a sealed file, or while an install or a
-   switch-back is in progress: the act refuses.
+   too, and counted: a run after its release seals it. A practice whose own key
+   is damaged beside others that open (its row in `studio_filekey`) is left out
+   whole: the act names it, seals what is stored of the others, and fails; it is
+   run again once that row is back from a database backup. Nothing is sealed
+   with a key that opens no practice's own, while the pair that serves could not
+   read a sealed file, or while an install or a switch-back is in progress: the
+   act refuses.
 
    `segment <id>: missing`, in every run, need not be a loss: a worker killed
    while it removes the pieces of a recording it has joined and stored leaves a

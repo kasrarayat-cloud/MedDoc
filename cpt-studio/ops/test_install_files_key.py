@@ -1372,6 +1372,10 @@ class ManualTests(unittest.TestCase):
                      'Never make a new key for files that are sealed already.',
                      'A run whose time is up ends with the installer\'s words alone (`did not finish within`): what '
                      'was sealed stays sealed, nothing is lost, and the same command is run again for the rest.',
+                     'A practice whose own key is damaged beside others that open (its row in `studio_filekey`) is '
+                     'left out whole: the act names it, seals what is stored of the others, and fails; it is run '
+                     'again once that row is back from a database backup.',
+                     'Nothing is sealed with a key that opens no practice\'s own,',
                      'a database restored from a backup older than they are does not open what was sealed since',
                      'Never the converter'):
             self.assertIn(said, section)
