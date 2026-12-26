@@ -257,7 +257,9 @@ Object.assign(D.env, {
   document: () => doc, listen: (type, handler) => { listeners.push([type, handler]); },
 });
 
+let giveBack = () => {};  // what a visit's test put in the place of these fakes (visiting)
 function reset() {
+  giveBack();
   Object.assign(D.idle, { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null,
     timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null,
     kept: false });
@@ -8278,7 +8280,14 @@ class VisitContext extends FakeContext {
 async function visiting({ address = '', stored = null, cap = 36000, shell = {}, name = SHELL.printName, silent = false } = {}) {
   await settle(20);  // a ping of the page before may still be out
   reset();
-  D.idle.kept = false;
+  const { AudioContext, replaceHash, fetch, wakeLock } = D.env;
+  const { getUserMedia } = media;
+  giveBack = () => {
+    Object.assign(D.env, { AudioContext, replaceHash, fetch, wakeLock });
+    Object.assign(D.page, { visit: null, visits: new Map() });
+    media.getUserMedia = getUserMedia;
+    D.idle.kept = false;
+  };
   Object.assign(D.page, { visit: null, visits: new Map(), visitPressed: -Infinity, visitTabs: null, printName: name,
     shell: { ...SHELL, visit: { ...VISIT, ...shell } } });
   Object.assign(VisitContext, { tones: [], silent });  // silent: a browser gives no tone before the page's first press
@@ -9542,6 +9551,7 @@ test('a microphone the browser holds back is asked for once, taken for what the 
   D.onVisibility();
   await settle(20);
   assert.deepEqual([listening(), media.asks.length], [1, 5], 'given, and still without a sound: no second one beside it');
+  await flow.room(2000);
   media.holdNext = 1;
   unplug('ended');
   await flow.press('visit-pause');
@@ -9771,10 +9781,13 @@ test('the patient typed on the start screen goes with it', async () => {
   D.endAll('test');
 });
 // --- a visit: the end of the sign-in ---
-// All that a page shows whose sign-in ended while the sound of a visit waits on it: one sentence, no name, no title.
-const onlySays = (flow, words, why = '') => {
-  assert.equal(flow.screen.main.innerHTML.replace(/<[^>]*>/g, ''), words, why);
-  assert.deepEqual([doc.title, flow.status.textContent], ['QuillMD Dictation Studio', words], why);
+// All that a page shows whose sign-in ended while the sound of a visit waits on it: one sentence, in the box of a pause, and a
+// link that signs in beside this page. No name, no patient, no number of the visit.
+const onlySays = (flow, words, why = '', title = 'Not recording - ') => {
+  assert.equal(flow.screen.main.innerHTML, `<section class="screen visit"><h1 id="visitSign" class="visit-sign paused" tabindex="-1">${words}</h1>`
+    + '<p><a class="button primary" href="/login/" target="_blank" rel="noopener">Sign in</a></p></section>', why);
+  assert.deepEqual([doc.title, flow.status.textContent], [`${title}QuillMD Dictation Studio`, words], why);
+  assert.equal(flow.screen.state.focused.at(-1), 'visitSign', `${why}: the next Tab is the link`);
   assert.deepEqual([flow.discardDialog.open, flow.idleDialog.open, flow.notice.hidden, assigned.length], [false, false, true, 0], why);
   assert.ok(media.tracks.every(({ readyState }) => readyState === 'ended'), `${why}: a microphone is on`);
   assert.ok(asksToStay(), 'the browser asks before the page is closed');
@@ -10052,7 +10065,7 @@ test('the sign-in ended after Finish: once signed in again the rest goes, and th
   flow.over = true;
   flow.offline = false;
   await flow.room(31000);
-  onlySays(flow, again('3 minutes are'));
+  onlySays(flow, again('3 minutes are'), 'the doctor was done with it', '');
   flow.signIn();
   await flow.room(46000);
   assert.deepEqual([flow.state, D.page.screen, D.page.visits.size], ['transcribing', 'status', 0]);
@@ -10168,6 +10181,27 @@ test('the sign-in ended while a visit\'s Discard is out: nothing of it waits for
     D.endAll('test');
     D.idle.kept = false;
   }
+});
+
+test('the link that signs in opens beside the page that waits: a press on it lets go of nothing', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(50000);
+  flow.capAt = clock.wall;
+  await flow.room(16000);
+  onlySays(flow, `Not recording. ${again('minute is')}`);
+  const waits = () => [D.page.visits.get(flow.id).queue.length, requests.length, hash.value, timers.list.length];
+  const before = waits();
+  let stopped = false;
+  D.onClick({ detail: 1, target: targetOf(flow.one('a')), preventDefault() { stopped = true; } });
+  await settle(20);
+  assert.deepEqual([stopped, waits()], [false, before], 'the browser opens it, and the page does nothing');
+  onlySays(flow, `Not recording. ${again('minute is')}`);
+  flow.signIn();
+  await flow.room(46000);
+  assert.equal(flow.sign(), 'Paused - not recording', 'it goes on by itself');
+  flow.whole();
+  D.endAll('test');
 });
 
 test('a page put away while it waits for the sign-in keeps nothing', async () => {
@@ -10487,13 +10521,14 @@ test('under a line that was changed stand also the words it was changed for, and
     await page.act(doing('show-said'));
   };
   const stands = id => [page.under(id), page.under(id, 'p')];
-  const used = (id, line, said, fix, more) => findingOf(id, 'changed', 'T1', line, 'Is this so?', said, 'replace', fix, { answered: 'used', ...more });
+  // as the server gives one that was used: its words alone are left of its correction (tests.test_dictation_visit_note)
+  const used = (id, line, said, fix, more) => findingOf(id, 'changed', 'T1', line, 'Is this so?', said, '', fix, { answered: 'used', ...more });
   const daily = 'Epigastric burning every day.';
   const halved = ['Ibuprofen', 'Halved'];
   const findings = [used('F1', 'N1', ['S3', 'S2'], daily), used('F2', 'N3', ['S5'], 'He lost weight.'), used('F3', 'N5', ['S1'], halved),
-    used('F4', 'N2', ['S1'], 'No.', { answered: 'kept' }), used('F5', 'N2', ['S1'], 'No.', { answered: '' }),
-    used('F6', '', ['S4'], 'It began in summer.', { do: 'add' })];
-  const doubt = used('F7', 'N2', ['S5', 'S3'], '', { kind: 'unclear', do: '', answered: 'edited' });
+    used('F4', 'N2', ['S1'], '', { answered: 'kept' }), used('F5', 'N2', ['S1'], 'No.', { do: 'replace', answered: '' }),
+    used('F6', '', ['S4'], 'It began in summer.')];
+  const doubt = used('F7', 'N2', ['S5', 'S3'], '', { kind: 'unclear', answered: 'edited' });
   const theirs = more => ({ by: 'doctor', ...more });
   await shows(findings, { N1: theirs({ text: daily }), N3: theirs({ text: 'He lost weight.' }), N5: theirs({ cells: halved }),
     N6: theirs({ text: 'It began in summer.', from: ['S4'] }), N7: theirs({ text: 'Review soon.', from: ['S99'] }) });

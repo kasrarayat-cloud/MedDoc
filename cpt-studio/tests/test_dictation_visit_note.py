@@ -523,6 +523,33 @@ class ReviewTests(VisitCase):
         self.assertEqual(('voices' in shown, [one for one in shown['fields'] if 'heard_day' in one]), (False, []))
         self.assertEqual({one['name']: one['heard'] for one in shown['fields']}['date_of_service'], '')
 
+    def test_a_correction_that_was_used_keeps_its_words(self):
+        """The line is the doctor's from then on, as one they typed: by these words the page tells that AI wrote it, one that
+        moved as it stood too. One that was kept or that they answered by an edit shows none, and none of a dictation does
+        (tests.test_dictation_review)."""
+        stood = a.VISIT_NOTE['sections'][0]['lines'][2]['text']
+        put_in = {'kind': 'missing', 'line': '', 'said': ['S12'], 'note': 'It was said.', 'do': 'add', 'section': 'T1',
+                  'after': 'N2', 'fix': 'No weight loss.'}
+        moved = {'kind': 'misplaced', 'line': 'N3', 'said': ['S8'], 'note': 'It is of the plan.', 'do': 'move',
+                 'section': 'T5', 'after': '', 'fix': ''}
+        others = ({**WRONG_DOSE, 'line': 'N1', 'fix': 'Much better.'}, {**WRONG_DOSE, 'line': 'N2', 'fix': 'No trouble.'})
+        for first, words in ((put_in, put_in['fix']), (moved, stood)):
+            with self.subTest(first['do']):
+                made = self.reviewed(wrong_dose())
+                with a.answering({a.CHECK: [{'findings': [first, WRONG_DOSE, *others]}]}):
+                    self.assertEqual(self.post(made, 'check-again', {'draft': self.review(made)['draft']}).status_code, 200)
+                    self.assertEqual(a.loop(), [(a.CHECK, OK)])
+                after = self.act(made, {'op': 'finding', 'id': 'F1', 'as': 'used'}, {'op': 'finding', 'id': 'F2', 'as': 'used'},
+                                 {'op': 'finding', 'id': 'F3', 'as': 'kept'},
+                                 {'op': 'line', 'id': 'N2', 'text': 'Swallows well.', 'finding': 'F4'})
+                self.assertEqual([(one['answered'], one['do'], one['fix'], one['after'])
+                                  for one in after['check']['findings']],
+                                 [('used', '', words, ''), ('used', '', WRONG_DOSE['fix'], ''), ('kept', '', '', ''),
+                                  ('edited', '', '', '')])
+                self.assertCountEqual([one.get('text', one.get('cells')) for section in after['note']['sections']
+                                       for one in (*section['rows'], *section['lines']) if one['by'] == 'doctor'],
+                                      [words, WRONG_DOSE['fix'], 'Swallows well.'])
+
     def test_the_day_a_visit_was_recorded_on_is_offered_where_nobody_typed_one(self):
         """The day it was where the practice is, whatever was said of it; offered and never filled in: Sign waits for the
         doctor."""

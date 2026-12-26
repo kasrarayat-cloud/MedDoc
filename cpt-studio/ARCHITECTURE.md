@@ -1227,7 +1227,10 @@ until `dictation/owed.py` is empty.
   doctor signs in again; where it is somebody else, all of it is wiped. What stops the sound is said at once, and stands
   in the talk as a break, with its reason and its length.
   The sound stays in its pieces. The worker sends it to the speech service in parts, cut where it is quiet, each a run
-  of its own: a part that was answered is not paid for again, and one that cannot be written down is a break as well.
+  of its own: a part that was answered is not paid for again, and one that cannot be written down, or the rest of one
+  whose answer ends too early, is a break as well. An answer gives its words twice, as a text and as a list with voices
+  and times; where the two disagree, the one that holds more words is taken and the other laid beside it, and a word
+  that the list lacks has no voice and no time.
   The service tells the voices of a part apart and numbers them; they are counted on from part to part, for no rule
   joins them. Who is speaking and what they mean, no code decides: the agents are given every line with its voice's
   number and every break, answer whose voice each is, and name what they could not tell (`agents/visit_words.py`).
