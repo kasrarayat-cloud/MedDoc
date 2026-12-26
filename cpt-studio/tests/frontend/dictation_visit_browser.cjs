@@ -575,15 +575,21 @@ const SCENARIOS = {
   },
 
   // On telephones, upright and on their side, with the browser's bars in the window (INPUT.windows): Start stands far down there, and
-  // the screen that comes after it is a short one.
+  // the screen that comes after it is a short one. Pause is pressed where it stands: the click of these tests may move the page first,
+  // as no finger does.
   async small(tab) {
+    const pauses = async () => {
+      const { x, y, width, height } = await tab.locator(button(DO.pause)).boundingBox();
+      await tab.mouse.click(x + width / 2, y + height / 2);
+      await signs(tab, SIGN.paused);
+    };
     for (const [width, height] of INPUT.windows) {
       await tab.setViewportSize({ width, height });
       await started(tab);
       const hidden = {};
-      for (const [name, turned] of [['recording', null], ['lost', () => pulled(tab, false)], ['paused', () => paused(tab)]]) {
+      for (const [name, turned] of [['recording', null], ['lost', () => pulled(tab, false)], ['paused', pauses]]) {
         await turned?.();
-        await tab.waitForTimeout(300);
+        await tab.waitForTimeout(800);
         hidden[name] = await unseen(tab);
         if (INPUT.shots) await tab.screenshot({ path: `${INPUT.shots}/small_${width}x${height}_${name}.png` });
       }
@@ -909,11 +915,10 @@ const SCENARIOS = {
     await tab.context().setOffline(false);
     await signedOut(tab, 'over');
     await tab.route('**/discard', async route => { await route.fetch(); await route.abort(); }, { times: 1 });
-    const beside = await signsIn(tab, seen, INPUT.username);
+    await signsIn(tab, seen, INPUT.username);
     await tab.bringToFront();
     await tab.waitForFunction(() => !/Sign in again|ZZPATIENTZZ/.test(document.querySelector('#main').innerText));
-    step('gone', { asked: seen.requests.slice(from).map(({ path: at, status }) => [at, status]), main: await tab.innerText('#main'),
-      beside: await beside.innerText('#main') });
+    step('gone', { asked: seen.requests.slice(from).map(({ path: at }) => at), main: await tab.innerText('#main') });
     await look(tab, 'deleted');
   },
 

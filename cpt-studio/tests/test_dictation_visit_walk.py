@@ -500,7 +500,8 @@ class VisitWalkTests(walk.LiveDictation):
                                     'is deleted from here.')
         self.assertEqual(shown['over']['tones'], [880] * 3)
         gone = shown['gone']
-        self.assertEqual([one for one in gone['asked'] if one[0].endswith('/segments')], [], 'no sound after the no')
+        self.assertEqual([at for at in gone['asked'] if at.endswith('/segments')], [], 'no sound after the no')
+        self.assertIn('This visit was discarded or deleted, so it is no longer here.', gone['main'])
         self.assertFalse(dm.Dictation.objects.exists())
 
     def test_another_doctors_sign_in_and_a_sign_out_by_hand_leave_nothing_of_a_visit(self):
