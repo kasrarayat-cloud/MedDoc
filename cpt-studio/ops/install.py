@@ -6977,12 +6977,14 @@ try:
     usable = bool(file_crypto.key_encryption_key())
 except file_crypto.KeyUnavailable:
     usable = False
-# before the first migrate, and in a database restored from a backup older than the keys, there is no table of them:
-# nothing here is sealed with one
-there = models.FileKey._meta.db_table in connection.introspection.table_names()
-found = ({**sealing.sealed_now(), 'keys': models.FileKey.objects.filter(destroyed_at=None).count(),
-          'unopened': len(sealing.unopened_keys())} if there
-         else {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0})
+# before the first migrate there is no table to ask; a database restored from a backup older than the keys has none of
+# them, and its files may be sealed all the same
+tables = connection.introspection.table_names()
+found = {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0}
+if models.ExportArtifact._meta.db_table in tables:
+    found.update(sealing.sealed_now())
+if models.FileKey._meta.db_table in tables:
+    found.update(keys=models.FileKey.objects.filter(destroyed_at=None).count(), unopened=len(sealing.unopened_keys()))
 print(ANSWER + json.dumps({**found, 'usable': usable}))
 '''
 SEALED_FILES_SECONDS = 600  # it reads the first bytes of every stored file when none is sealed
@@ -7002,10 +7004,10 @@ def revision_seals(revision) -> bool:
 
 def sealed_files(image_id, env_bytes, *, files_key=False) -> dict:
     """SEALED_FILES in ``image_id`` (this revision's), with the host's key when it has one (``files_key``): {'originals',
-    'reports'}, whether one of either stands sealed; 'keys', how many practices have a file key - none, and nothing at all
-    is sealed, Dictation's files neither -; 'unopened', how many of those the host's key does not open (without one:
-    all); and 'usable', whether the host's file holds a key at all. An answer it cannot judge raises, never read as
-    none."""
+    'reports'}, whether one of either stands sealed; 'keys', how many practices have a file key - none beside a sealed
+    file: the database is from before it was sealed -; 'unopened', how many of those the host's key does not open
+    (without one: all); and 'usable', whether the host's file holds a key at all. An answer it cannot judge raises,
+    never read as none."""
     answer = app_script(image_id, env_bytes, SEALED_FILES, {}, what='Reading which stored files are sealed',
                         timeout=SEALED_FILES_SECONDS, mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'],
                         **({'files_key': True} if files_key else {}))
@@ -7035,24 +7037,43 @@ def sealed_files_refusal(image_id, env_bytes, target_revision) -> str:
             'stored files)')
 
 
+def anything_sealed(found) -> bool:
+    """Whether something stored is sealed (``found``: sealed_files). A practice's file key says it of Dictation's files,
+    which nothing else tells."""
+    return any(found[name] for name in ('originals', 'reports', 'keys'))
+
+
+# what a file is called that is there and holds no key (files_key_refusal, phase_files_key)
+NO_KEY_IN_IT = ('no key the application could read (it must be the one line CPT_STUDIO_FILES_KEK=... and no other: a '
+                'safe copy that holds more is mended to that line, never replaced)')
+
+
 def files_key_refusal(found, files_key, seals) -> tuple:
     """(why no pair is started on this host, what the owner is told when one is), each '' when there is nothing to say.
     Something stored is sealed (``found``: sealed_files), and its key (``files_key``: whether the host has one) is not
     there, or opens no practice's file key; or the host's file holds no key at all, and the pair to be started ``seals``
-    or a practice has a file key. All the file keys that stand were made under one key, so one that opens any of them is
-    the right one, and a row it does not open is damaged: no key put back would open it, so it is told and refuses
-    nothing."""
+    or something is sealed. All the file keys that stand were made under one key, so one that opens any of them is the
+    right one, and a row it does not open is damaged: no key put back would open it, so it is told and refuses nothing.
+    So is a database that holds no file key beside sealed files: this release makes such a practice no second one, and
+    refused, an owner whose newer rows are gone would have no way on."""
+    sealed = anything_sealed(found)
     back = "Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)"
-    if files_key and not found['usable'] and (seals or found['keys']):
+    if files_key and not found['usable'] and (seals or sealed):
         anew = 'No practice has a file key yet: move it aside (mv), then run --phase files-key'
-        return f'{FILES_KEY["target"]} holds no key the application could read. {back if found["keys"] else anew}', ''
+        return f'{FILES_KEY["target"]} holds {NO_KEY_IN_IT}. {back if sealed else anew}', ''
     if files_key and 0 < found['unopened'] == found['keys']:
         return (f'{FILES_KEY["target"]} opens none of the file keys of {found["keys"]} practice(s): it is not the key '
                 f'their files were sealed with, or their rows in studio_filekey are damaged. {back}; if it is that '
                 'copy already, put the rows back from a database backup'), ''
-    if not files_key and any(found[name] for name in ('originals', 'reports', 'keys')):
+    if not files_key and sealed:
         return (f'stored files are sealed, and the key that opens them is not on this host ({FILES_KEY["target"]}). '
                 f'{back}'), ''
+    if sealed and not found['keys']:
+        return '', ('stored files are sealed, and the database holds no practice\'s file key (studio_filekey): it is '
+                    'from before they were sealed. They open in no release until the rows of studio_filekey and '
+                    'dictation_recordingkey are put back from the newest database there is; until then this release '
+                    'stores nothing new for their practices, and an earlier one may make them a second key that opens '
+                    'none of it (ops/INSTALL.md, The key of the stored files)')
     damaged = (f'the file keys of {found["unopened"]} practice(s) are damaged in the database (studio_filekey): their '
                'stored files open in no release until those rows are put back from a database backup; the key of the '
                'stored files itself is right: it opens every other practice\'s')
@@ -7082,11 +7103,11 @@ def sealing_refusal(files_key) -> str:
 
 def next_pair_key(image_id, env_bytes, *, reads, seals) -> tuple:
     """(whether the pair a way back leads to has the key of the stored files, why it may not serve, what the owner is
-    told: files_key_refusal). One that ``reads`` no sealed file has a use for it only where a practice has a file key -
-    Dictation's own sealed files, which it does read -, and only then is the host's file judged for it. One that
-    ``seals`` serves with a key or not at all."""
+    told: files_key_refusal). One that ``reads`` no sealed file has a use for it only where something is sealed -
+    Dictation's own files, which it does read -, and only then is the host's file judged for it. One that ``seals``
+    serves with a key or not at all."""
     found = sealed_files(image_id, env_bytes, files_key=files_key_installed(judged=False))
-    files_key = (found['keys'] > 0 or reads) and files_key_installed()
+    files_key = (anything_sealed(found) or reads) and files_key_installed()
     refusal, damaged = files_key_refusal(found, files_key, seals)
     return files_key, refusal or (sealing_refusal(files_key) if seals and not files_key else ''), damaged
 
@@ -8356,9 +8377,10 @@ print(ANSWER + json.dumps({'fingerprint': hashlib.sha256(P['prefix'].encode() + 
 def phase_files_key(ctx) -> dict:
     """Make the key of the stored files (FILES_KEY; H_FILES_KEY), once: before anything is sealed, and with time for the
     owner to take the safe copy (ops/INSTALL.md, The key of the stored files). Refused when there is one - naming its
-    fingerprint, so this is also how a safe copy put back by hand is checked - and while a practice's file key stands
-    that was sealed with a key now gone, since a new one would open none of its files. The application then reads it as
-    the containers will, and must find the same one. No container has it until --phase app starts the pair again."""
+    fingerprint, so this is also how a safe copy put back by hand is checked, and telling what files_key_refusal tells -
+    and while anything is sealed with a key now gone, since a new one would open none of it. The application then reads
+    it as the containers will, and must find the same one. No container has it until --phase app starts the pair
+    again."""
     image_id = installed_image(ctx)
     require_db()
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
@@ -8368,11 +8390,12 @@ def phase_files_key(ctx) -> dict:
     if stood['exists'] and stood['kind'] != 'file':
         raise InstallError(f'{not_the_key_file(stood["kind"])}. Nothing was made.', details={'files_key': stood})
     if not stood['exists']:
-        unopened = sealed_files(image_id, env)['unopened']
-        if unopened:
-            raise InstallError(f'The stored files of {unopened} practice(s) are sealed with a key that is not on this '
-                               "host, and a new one would open none of them: put the owner's safe copy back "
-                               '(ops/INSTALL.md, The key of the stored files). Nothing was made.')
+        found = sealed_files(image_id, env)
+        if anything_sealed(found):
+            whose = f'The stored files of {found["keys"]} practice(s)' if found['keys'] else 'Stored files'
+            raise InstallError(f'{whose} are sealed with a key that is not on this host, and a new one would open none '
+                               "of them: put the owner's safe copy back (ops/INSTALL.md, The key of the stored files). "
+                               'Nothing was made.')
     made = run_helper(H_FILES_KEY, {'file': target.name, 'name': FILES_KEY['name'], 'prefix': FILES_KEY['prefix'],
                                     'uid': APP_UID}, mounts=[f'type=bind,src={ETC_DIR},dst=/target'], sensitive=True)
     staged = target.with_name(f'.{target.name}.new')
@@ -8381,12 +8404,17 @@ def phase_files_key(ctx) -> dict:
                            'ever sealed with: remove it by hand (shred -u), then run this phase again. Nothing was '
                            'made.', details={'files_key': made})
     if made['state'] == 'present':
-        holds = (f'the key with the fingerprint {made["fingerprint"]}' if made['fingerprint'] else
-                 'no key the application could read')
-        way_on = '' if made['fingerprint'] else (
-            " Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)."
-            if sealed_files(image_id, env)['keys'] else
-            ' No practice has a file key yet: move it aside (mv), then run this phase again.')
+        holds = f'the key with the fingerprint {made["fingerprint"]}' if made['fingerprint'] else NO_KEY_IN_IT
+        if made['fingerprint']:
+            try:
+                told = files_key_refusal(sealed_files(image_id, env, files_key=True), True, False)[1]
+            except InstallError as error:  # the fingerprint is named whatever else cannot be read
+                told = str(error).rstrip('.')
+            way_on = f' {told[:1].upper()}{told[1:]}.' if told else ''
+        elif anything_sealed(sealed_files(image_id, env)):
+            way_on = " Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)."
+        else:
+            way_on = ' No practice has a file key yet: move it aside (mv), then run this phase again.'
         as_made = made['file'] == {'regular': True, 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}
         raise InstallError(f'{target} is there already and holds {holds}: a key is made once and never replaced, since '
                            'every file sealed with it is read with it alone. The file was left as it is.'

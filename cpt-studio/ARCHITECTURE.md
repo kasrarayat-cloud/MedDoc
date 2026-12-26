@@ -204,6 +204,9 @@ database and the files volume together open nothing without it, and its loss is 
 - *A key that cannot be had is no changed file.* It is an `OSError` (`storage.StoreKeyUnavailable`), as a disk that does
   not answer is: nothing is stored, or the file cannot be read now. A changed byte, or another file's sealed bytes, is
   `OriginalCorrupted`, as a changed plain file is.
+- *A key is made once*, with the first file it seals, for a practice and for a recording. Where its row is gone from the
+  database while a file it sealed lies there, or one that cannot be read now, no second is made, which would open none
+  of them: nothing is stored for that practice, or of that recording, until the row is back (`sealing.key_is_lost`).
 - *What was stored before* stays plain, and is read so, until a ruled act seals it (`studio/sealing.py`; the installer's
   `seal-stored-files`): one file at a time, under the lock every deletion takes and that of the row it belongs to. The
   key is committed before anything is sealed with it; the sealed copy is written beside the file, synced, read back,

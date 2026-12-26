@@ -59,6 +59,15 @@ DAMAGED_SAID = (
     'the file keys of 1 practice(s) are damaged in the database (studio_filekey): their stored files open in no '
     'release until those rows are put back from a database backup; the key of the stored files itself is right: it '
     'opens every other practice\'s')
+LOST = {**NONE_SEALED, 'originals': True}  # the right key, and a database from before the files were sealed
+LOST_SAID = (
+    'stored files are sealed, and the database holds no practice\'s file key (studio_filekey): it is from before they '
+    'were sealed. They open in no release until the rows of studio_filekey and dictation_recordingkey are put back '
+    'from the newest database there is; until then this release stores nothing new for their practices, and an earlier '
+    'one may make them a second key that opens none of it (ops/INSTALL.md, The key of the stored files)')
+NO_KEY_IN_IT = (
+    'holds no key the application could read (it must be the one line CPT_STUDIO_FILES_KEK=... and no other: a safe '
+    'copy that holds more is mended to that line, never replaced)')
 
 
 def setUpModule():
@@ -220,14 +229,20 @@ class KeyMadeOnceTests(TemporaryDirectoryTest):
 
 class KeyWorld:
     """The host of --phase files-key: /etc/cpt-studio a temporary folder, on which the key's helper runs for real; the
-    application's own reading answered from the file it is given, unless ``reads`` says otherwise; ``unopened`` practices
-    with a file key this host has no key for."""
+    application's own reading answered from the file it is given, unless ``reads`` says otherwise; ``sealed`` what the
+    question about the stored files answers, an InstallError raised, and whether it was given the key in self.given."""
 
-    def __init__(self, tmp, *, unopened=0, reads=None):
-        self.etc, self.unopened, self.reads = tmp / 'etc-cpt-studio', unopened, reads
+    def __init__(self, tmp, *, sealed=NONE_SEALED, reads=None):
+        self.etc, self.sealed, self.reads = tmp / 'etc-cpt-studio', sealed, reads
         self.etc.mkdir(mode=0o700, exist_ok=True)
         self.key, self.fake = self.etc / 'files-kek.env', FakeOwnership()
-        self.asked, self.helpers = [], []
+        self.asked, self.helpers, self.given = [], [], []
+
+    def sealed_files(self, image_id, env_bytes, *, files_key=False):
+        self.given.append(files_key)
+        if isinstance(self.sealed, Exception):
+            raise self.sealed
+        return dict(self.sealed)
 
     def run_helper(self, body, params, *, mounts, sensitive=False, **kwargs):
         self.helpers.append((body, params, mounts, sensitive))
@@ -249,9 +264,7 @@ class KeyWorld:
                 read_protected_env=mock.Mock(return_value=b'CPT_STUDIO_SECRET_KEY=synthetic\n'),
                 helper_stat=lambda paths: run_body(
                     install.H_STAT, {'paths': paths}, {"'/host' + p": repr(str(self.key))}, self.fake)['paths'],
-                sealed_files=lambda image_id, env_bytes: {**NONE_SEALED, 'keys': self.unopened,
-                                                          'unopened': self.unopened},
-                run_helper=self.run_helper, app_script=self.app_script):
+                sealed_files=self.sealed_files, run_helper=self.run_helper, app_script=self.app_script):
             return install.phase_files_key(ctx)
 
     def made(self):
@@ -299,13 +312,32 @@ class FilesKeyPhaseTests(TemporaryDirectoryTest):
                       'make it one', self.refusal(world))
         world.key.unlink()
         world.key.write_bytes(b'nothing\n')
-        for world.unopened, way_on in (
-                (0, 'No practice has a file key yet: move it aside (mv), then run this phase again.'),
-                (2, "Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files).")):
+        put_back = "Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)."
+        for world.sealed, way_on in (
+                (NONE_SEALED, 'No practice has a file key yet: move it aside (mv), then run this phase again.'),
+                ({**NONE_SEALED, 'keys': 2, 'unopened': 2}, put_back), (LOST, put_back),
+                ({**NONE_SEALED, 'reports': True}, put_back)):
             said = self.refusal(world)
-            self.assertIn('holds no key the application could read', said)
-            self.assertTrue(said.endswith(way_on), said)
+            self.assertIn(f'{NO_KEY_IN_IT}: a key is made once', said)
+            self.assertTrue(said.endswith(f' {way_on}'), said)
         self.assertEqual(len(world.asked), 1)
+
+    def test_what_the_database_holds_is_told_beside_the_fingerprint(self):
+        """Where a restored site's safe copy is checked, before a pair is started; and the fingerprint is named whatever
+        else cannot be read."""
+        world = KeyWorld(self.tmp)
+        world.run()
+        named = f'holds the key with the fingerprint {fingerprint(key_in(world.key))}'
+        fails = 'Reading which stored files are sealed failed (exit 1)'
+        for world.sealed, told in ((LOST, LOST_SAID), ({**NONE_SEALED, 'reports': True}, LOST_SAID),
+                                   (DAMAGED, DAMAGED_SAID), (install.InstallError(f'{fails}.'), fails), (ONE_KEY, ''),
+                                   (NONE_SEALED, '')):
+            with self.subTest(told=told[:40]):
+                said = self.refusal(world)
+                self.assertIn(named, said)
+                self.assertTrue(said.endswith(f'The file was left as it is.{told and " "}{told[:1].upper()}{told[1:]}'
+                                              f'{told and "."}'), said)
+        self.assertEqual(world.given, [False] + [True] * 6)  # asked with the key that is there
 
     def test_what_is_no_file_is_moved_aside_and_no_owner_or_mode_is_told(self):
         """docker makes a folder of a missing file that is mounted by hand; and through a link chown and chmod would
@@ -368,11 +400,15 @@ class FilesKeyPhaseTests(TemporaryDirectoryTest):
         self.assertNotIn('second name', self.refusal(world))  # and that is told once
 
     def test_no_new_key_is_made_while_files_are_sealed_with_one_that_is_gone(self):
-        world = KeyWorld(self.tmp, unopened=2)
-        said = self.refusal(world)
-        self.assertIn('2 practice(s) are sealed with a key that is not on this host', said)
-        self.assertIn("put the owner's safe copy back", said)
-        self.assertEqual((world.made(), world.key.exists()), ([], False))
+        for sealed, whose in (({**NONE_SEALED, 'keys': 2, 'unopened': 2}, 'The stored files of 2 practice(s)'),
+                              (LOST, 'Stored files'), ({**NONE_SEALED, 'reports': True}, 'Stored files')):
+            with self.subTest(sealed):
+                world = KeyWorld(self.tmp, sealed=sealed)
+                said = self.refusal(world)
+                self.assertTrue(said.startswith(
+                    f'{whose} are sealed with a key that is not on this host, and a new one would open none of them: '
+                    'put the owner\'s safe copy back (ops/INSTALL.md, The key of the stored files)'), said)
+                self.assertEqual((world.made(), world.key.exists()), ([], False))
 
     def test_a_key_the_application_reads_otherwise_fails_the_phase(self):
         self.assertIn('the application read another key from it',
@@ -619,6 +655,11 @@ class RefusalTests(unittest.TestCase):
         # a key that opens one of them made them all: the others are damaged, and no key put back would open them
         self.assertEqual(refusal(True, keys=3, unopened=1), ('', DAMAGED_SAID))
         self.assertEqual(refusal(True, keys=3, unopened=2)[0], '')
+        # nor would one help a database without the rows: it is told, since refused it left an owner whose newer rows
+        # are gone without a way on, and the application makes such a practice no second key
+        for found in ({'originals': True}, {'reports': True}, {'originals': True, 'reports': True}):
+            with self.subTest(no_rows=found):
+                self.assertEqual(refusal(True, **found), ('', LOST_SAID))
         for files_key, found in ((False, {}), (True, {}), (True, {'originals': True, 'reports': True, 'keys': 3})):
             with self.subTest(files_key=files_key, found=found):
                 self.assertEqual(refusal(files_key, **found), ('', ''))
@@ -630,10 +671,11 @@ class RefusalTests(unittest.TestCase):
         put_back = "Put the owner's safe copy back"
         made_anew = 'No practice has a file key yet: move it aside (mv), then run --phase files-key'
         for seals, found, way_on in ((True, unusable, made_anew), (False, one_key, put_back), (True, one_key, put_back),
-                                     (False, unusable, '')):
-            with self.subTest(seals=seals, keys=found['keys']):
+                                     (False, {**unusable, 'originals': True}, put_back),
+                                     (True, {**unusable, 'reports': True}, put_back), (False, unusable, '')):
+            with self.subTest(seals=seals, found=found):
                 said, told = install.files_key_refusal(found, True, seals)
-                self.assertEqual(f'{KEY["target"]} holds no key the application could read' in said, bool(way_on))
+                self.assertEqual(f'{KEY["target"]} {NO_KEY_IN_IT}. ' in said, bool(way_on))
                 self.assertEqual([each for each in (made_anew, put_back) if each in said], [way_on] if way_on else [])
                 self.assertEqual((bool(said), told), (bool(way_on), ''))
         # no file at all: sealing_refusal's to say
@@ -753,12 +795,14 @@ class AppPhaseTests(TemporaryDirectoryTest):
         self.assertIn('it is not the key their files were sealed with',
                       self.refused(KeyAppWorld(self.tmp, key=INSTALLED, sealed={**ONE_KEY, 'unopened': 1})))
 
-    def test_a_damaged_file_key_is_one_more_item_for_the_owner_and_stops_no_install(self):
-        world = KeyAppWorld(self.tmp, key=INSTALLED, sealed=DAMAGED)
-        receipt = self.app(world)
-        self.assertIs(world.files_key, True)
-        self.assertEqual(receipt['install_counts']['report'], [DAMAGED_SAID])
-        self.assertIn('; 1 item(s) for the owner', receipt['summary'])
+    def test_a_damaged_file_key_or_none_at_all_is_one_more_item_for_the_owner_and_stops_no_install(self):
+        for sealed, said in ((DAMAGED, DAMAGED_SAID), (LOST, LOST_SAID)):
+            with self.subTest(sealed):
+                world = KeyAppWorld(self.tmp, key=INSTALLED, sealed=sealed)
+                receipt = self.app(world)
+                self.assertIs(world.files_key, True)
+                self.assertEqual(receipt['install_counts']['report'], [said])
+                self.assertIn('; 1 item(s) for the owner', receipt['summary'])
 
     def test_a_key_file_that_holds_no_key_stops_the_install_that_needs_one(self):
         """Before anything is started, not once the new web serves and the new worker ends on the application's own check."""
@@ -894,14 +938,15 @@ class SwitchTests(TemporaryDirectoryTest):
                 self.assertIn('nothing was started or stopped', str(error))
                 self.assertEqual(world.acts('run', 'stop', 'rename', 'vhost'), [])
 
-    def test_a_switch_back_goes_on_beside_a_damaged_file_key_and_says_so(self):
-        for found in (DAMAGED, ONE_KEY):
-            with self.subTest(unopened=found['unopened']):
+    def test_a_switch_back_goes_on_beside_a_damaged_file_key_or_none_at_all_and_says_so(self):
+        for found, told in ((DAMAGED, DAMAGED_SAID), (LOST, LOST_SAID), (ONE_KEY, '')):
+            with self.subTest(found):
                 details, error, runs = self.started(self.switched_in(), install.phase_switch_back,
                                                     bluegreen.switch_back_args(self.tmp), sealed=found)
                 self.assertIsNone(error, error and str(error))
                 self.assertEqual(set(runs), {'web', 'worker'})
-                self.assertEqual(details['summary'].count(f'; {DAMAGED_SAID}'), found['unopened'])
+                self.assertEqual([each for each in (DAMAGED_SAID, LOST_SAID) if f'; {each}' in details['summary']],
+                                 [told] if told else [])
 
     def test_a_file_that_holds_no_key_holds_up_only_the_way_back_to_a_release_that_seals(self):
         for seals in (True, False):
@@ -1015,14 +1060,18 @@ class RollbackAppTests(TemporaryDirectoryTest):
                     self.assertIn('nothing was stopped or removed', str(error))
                     self.assertEqual((acts, given[-1]), ([], files_key))
 
-    def test_a_damaged_file_key_holds_up_no_way_back_and_is_said(self):
+    def test_a_damaged_file_key_or_none_at_all_holds_up_no_way_back_and_is_said(self):
         for layout in self.LAYOUTS:
-            for found in (DAMAGED, ONE_KEY):
-                with self.subTest(layout, unopened=found['unopened']):
-                    error, acts, _ = self.rollback(layout, files_key=True, found=found, bound=True)
-                    self.assertIsNone(error, error and str(error))
-                    self.assertIn('rm', [act[0] for act in acts])
-                    self.assertEqual(self.receipt['summary'].count(f'; {DAMAGED_SAID}'), found['unopened'])
+            for found, told in ((DAMAGED, DAMAGED_SAID), (LOST, LOST_SAID), (ONE_KEY, '')):
+                if found is LOST and layout == 'no parked pair':
+                    continue  # which release serves next is not known: sealed originals alone refuse that
+                for bound in (True, False):  # the pair it leaves was started with the key, or without one
+                    with self.subTest(layout, found=found, bound=bound):
+                        error, acts, _ = self.rollback(layout, files_key=True, found=found, bound=bound)
+                        self.assertIsNone(error, error and str(error))
+                        self.assertIn('rm', [act[0] for act in acts])
+                        self.assertEqual([each for each in (DAMAGED_SAID, LOST_SAID)
+                                          if f'; {each}' in self.receipt['summary']], [told] if told else [])
 
     def test_a_pair_that_was_started_with_the_key_is_not_left_to_start_without_one(self):
         """Nothing is sealed yet, but docker starts no container whose file is not there."""
@@ -1195,10 +1244,15 @@ class InTheImageTests(DatabaseTest):
         self.key(right)
         models.FileKey.objects.update(wrapped_key=bytes(60), destroyed_at=timezone.now())  # a destroyed practice's row
         self.assertEqual(asked(), {**NONE_SEALED, 'reports': True})
-        with connection.cursor() as cursor:  # a database restored from a backup older than the keys
-            cursor.execute('ALTER TABLE studio_filekey RENAME TO studio_filekey_away')
-            self.assertEqual(asked(), NONE_SEALED)
-            cursor.execute('ALTER TABLE studio_filekey_away RENAME TO studio_filekey')
+        with connection.cursor() as cursor:  # a database restored from a backup older than the keys, its files sealed
+            cursor.execute('DELETE FROM studio_filekey')
+            self.assertEqual(asked(), {**NONE_SEALED, 'reports': True})
+            for table, found in (('studio_filekey', {**NONE_SEALED, 'reports': True}),
+                                 ('studio_exportartifact', NONE_SEALED)):  # and before anything was sealed, or no table
+                cursor.execute(f'ALTER TABLE {table} RENAME TO {table}_away')
+                self.assertEqual(asked(), found)
+            for table in ('studio_filekey', 'studio_exportartifact'):
+                cursor.execute(f'ALTER TABLE {table}_away RENAME TO {table}')
 
     def test_whether_the_file_it_is_given_holds_a_key_is_told_while_no_practice_has_its_own(self):
         """Nothing else would tell it before the first file is to be sealed."""
@@ -1283,6 +1337,24 @@ class ManualTests(unittest.TestCase):
         self.assertGreaterEqual(named, 5)
         self.assertEqual(self.text.count('\n## The key of the stored files\n'), 1)
 
+    def test_the_safe_copy_s_check_passes_only_a_copy_the_installer_reads_the_key_from(self):
+        """The fingerprint and the count of lines, each run as the manual prints it: who copies the whole entry of a
+        password manager has the key's line and the fingerprint kept beside it."""
+        section = self.section('The key of the stored files')
+        [command] = re.findall(r'```bash\n([^`]*sha256sum[^`]*)```', section)
+        self.assertEqual(section.count('`grep -c . copy.env`'), 2)  # step 3, and where the copy is put back
+        key = os.urandom(32)
+        with tempfile.TemporaryDirectory() as folder:
+            for more, passes in ((b'', True), (b'\n', True), (fingerprint(key).encode() + b'\n', False),
+                                 (b'fingerprint: ' + fingerprint(key).encode() + b'\n', False),
+                                 (b'The key of the stored files\n', False)):
+                (Path(folder) / 'copy.env').write_bytes(key_line(key) + more)
+                named, lines = (subprocess.run(['bash', '-c', each], cwd=folder, capture_output=True, text=True,
+                                               check=True).stdout for each in (command, 'grep -c . copy.env'))
+                self.assertEqual((named.strip(), lines), (fingerprint(key), '1\n' if passes else '2\n'), more)
+                read = run_body(install.H_FILES_KEY, {**PARAMS, 'file': 'copy.env'}, {"'/target'": repr(folder)})
+                self.assertEqual(read['fingerprint'], fingerprint(key) if passes else None, more)
+
     def test_the_safe_copy_s_check_is_the_receipts_fingerprint_and_shows_nothing_of_the_key(self):
         """The command is run as the manual prints it."""
         section = self.section('The key of the stored files')
@@ -1303,17 +1375,43 @@ class ManualTests(unittest.TestCase):
         passage = section[section.index('**Its file is gone'):section.index('The steps, in this order')]
         [command] = re.findall(r'```bash\n(.*?)```', passage, re.DOTALL)
         key = key_line(os.urandom(32))
+        web, worker = install.SERVICES['web'], install.SERVICES['worker']
         with tempfile.TemporaryDirectory() as folder:
-            docker, copy = Path(folder) / 'docker', Path(folder) / 'copy.env'
-            docker.write_text(f'#!/bin/sh\n[ "$*" = "exec {install.SERVICES["web"]} cat {KEY["mounted"]}" ] && '
-                              f'printf "%s\\n" "{key.decode().strip()}"\n', encoding='utf-8')
-            docker.chmod(0o700)
-            shown = subprocess.run(['bash', '-c', command], cwd=folder, capture_output=True, check=True,
-                                   env={**os.environ, 'PATH': f'{folder}:{os.environ["PATH"]}'})
-            self.assertEqual((shown.stdout, shown.stderr, copy.read_bytes()), (b'', b'', key))
+            copy = Path(folder) / 'copy.env'
+
+            def take(asked, runs):
+                shown = self.with_docker(folder, asked, f'exec {runs} cat {KEY["mounted"]}', key)
+                self.assertEqual((shown.stdout, shown.stderr), (b'', b''))
+                return shown.returncode, copy.exists() and copy.read_bytes()
+            self.assertEqual(take(command, runs=worker), (1, False))  # the web is down, and the worker has it
+            self.assertEqual(take(command.replace(web, worker), runs=worker), (0, key))
+            self.assertEqual(take(command, runs='none'), (1, key))  # run again once both are: the copy stays
+            copy.unlink()
+            self.assertEqual(take(command, runs=web), (0, key))
             self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
         said = ' '.join(passage.split())
         self.assertIn('do not stop, restart or replace the web or the worker, and do not restart the server', said)
+        self.assertIn(f'or from `{worker}` where the web is the one that is down', said)
+
+    def with_docker(self, folder, command, answers, output):
+        """``command`` run in ``folder`` with a docker that knows only ``answers``, its arguments, and prints
+        ``output``."""
+        docker = Path(folder) / 'docker'
+        docker.write_text(f'#!/bin/sh\n[ "$*" = "{answers}" ] && printf "%s\\n" "{output.decode().strip()}"\n',
+                          encoding='utf-8')
+        docker.chmod(0o700)
+        return subprocess.run(['bash', '-c', command], cwd=folder, capture_output=True,
+                              env={**os.environ, 'PATH': f'{folder}:{os.environ["PATH"]}'})
+
+    def test_the_backup_s_command_is_the_site_s_own_database_into_a_file_for_root_alone(self):
+        [command] = re.findall(r'```bash\n([^`]*pg_dump[^`]*)```', self.section('The key of the stored files'))
+        with tempfile.TemporaryDirectory() as folder:
+            shown = self.with_docker(folder, command, f'exec {install.DB_CONTAINER} pg_dump -U {install.DB_USER} '
+                                                      f'-d {install.DB_NAME} -Fc', b'a dump\n')
+            dump = Path(folder) / 'cptstudio.dump'
+            self.assertEqual((shown.returncode, shown.stdout, shown.stderr), (0, b'', b''))
+            self.assertEqual(dump.read_bytes(), b'a dump\n')
+            self.assertEqual(stat.S_IMODE(dump.stat().st_mode), 0o600)
 
     def test_a_copy_put_back_as_the_manual_says_is_the_file_the_installer_takes(self):
         section, mode = ' '.join(self.section('The key of the stored files').split()), INSTALLED['mode'][2:]
@@ -1345,8 +1443,10 @@ class ManualTests(unittest.TestCase):
         said = ' '.join(passage.split())
         steps = [said.index(step) for step in (
             'when it is the one of step 1 nothing is put back and nothing changed', 'Only where the host has none',
-            'the command of step 3 is run on it: it must print the fingerprint of step 1', '|| install -o',
-            'then `files-key` is run', 'last `shred -u copy.env`', 'it is moved aside first (`mv`, never `shred`)')]
+            'the command of step 3 is run on it: it must print the fingerprint of step 1, and `grep -c . copy.env` '
+            'must print `1`', '|| install -o', 'then `files-key` is run', 'Where it says that the file holds no key, '
+            'that file is moved aside and the copy, mended to its one line, is put in its place',
+            'last `shred -u copy.env`', 'it is moved aside first (`mv`, never `shred`)')]
         self.assertEqual(steps, sorted(steps))
 
     def test_what_the_owner_must_know_is_said(self):
@@ -1377,6 +1477,22 @@ class ManualTests(unittest.TestCase):
                      'again once that row is back from a database backup.',
                      'Nothing is sealed with a key that opens no practice\'s own,',
                      'a database restored from a backup older than they are does not open what was sealed since',
+                     'and again after every later `--write` and after the first file a practice stores: each can make '
+                     'a key that no earlier backup holds.',
+                     'It prints the fingerprint of step 1, and `grep -c . copy.env` prints `1`: the file holds that '
+                     'one line and no other.',
+                     'So a file there is moved aside, never written over.',
+                     '`files-key` refuses to while the host has none and anything stands sealed,',
+                     'What is still plain of a practice under a legal hold is left too, and counted',
+                     '**Files stand sealed and the database holds no practice\'s key:** it is from before they were '
+                     'sealed. The same phases, and `files-key`, tell the owner so, and refuse nothing for it.',
+                     'until the rows of `studio_filekey` and `dictation_recordingkey` are put back from the newest '
+                     'database there is.',
+                     'A second key would open none of them: this release makes none, and stores nothing new for their '
+                     'practices until then. An earlier release may make one, so the rows are put back before a way '
+                     'back.',
+                     'such a practice stores again once nothing of it lies sealed any more (`dispose` destroys a '
+                     'document with its files), and its people can go on in a new one, with new logins (`provision`).',
                      'Never the converter'):
             self.assertIn(said, section)
         for title, said in (('Disposal, returns and the ledger (release 1, D1, D2)', 'never made anew'),
@@ -1387,17 +1503,26 @@ class ManualTests(unittest.TestCase):
                              'sealed and the host does not have the key that opens it'),
                             ('Switching back (post-success rollback without interruption)',
                              'and, sealed or not, to a revision that seals what it stores while the host has no key'),
+                            ('Switching back (post-success rollback without interruption)',
+                             '`studio/sealing.py` (every one before release 6.2, a5a5b77aa) reads only plain'),
                             ('Known limits', "never the database's other rows"),
                             ('Recovery notes', '.files-kek.env.new'),
                             ('Recovery notes', 'Never `shred` it while `files-kek.env` stands')):
             self.assertIn(said, ' '.join(self.section(title).split()))
-        self.assertNotIn('must check the key itself when F1 is switched on', ' '.join(self.text.split()))
+        whole = ' '.join(self.text.split())
+        self.assertIn('stays installable (once a file stands sealed, back to release 6.2 and no further: **Switching '
+                      'back**), by more steps first', whole)
+        self.assertNotIn('must check the key itself when F1 is switched on', whole)
 
     def test_a_restore_looks_for_the_key_before_it_stops_the_containers_that_may_hold_the_last_one(self):
         section = ' '.join(self.section('Disposal, returns and the ledger (release 1, D1, D2)').split())
         restore = section[section.index('**Restoring the database.**'):]
-        self.assertLess(restore.index(f'run as root on `{KEY["target"]}`'),
-                        restore.index('`docker stop cpt-studio-worker`'))
+        steps = [restore.index(step) for step in (
+            f'run as root on `{KEY["target"]}`', '`docker stop cpt-studio-worker`',
+            'the database opens no file whose key was made since that backup: put the rows of `studio_filekey` and '
+            '`dictation_recordingkey` back from the newest database there is, before a pair is started',
+            'Start a pair.')]
+        self.assertEqual(steps, sorted(steps))
 
 
 if __name__ == '__main__':

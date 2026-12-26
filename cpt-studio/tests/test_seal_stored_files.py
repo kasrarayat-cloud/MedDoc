@@ -30,6 +30,7 @@ from unittest import mock
 from django.conf import settings
 from django.core.management import CommandError, call_command
 from django.db import connection
+from django.db.models import QuerySet
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -38,11 +39,13 @@ from dictation import models as dm
 from studio import disposal, exports, file_crypto, legal_hold, maintenance, models, sealing, storage
 from tests import dictation_support as ds
 from tests.support import coding as f
-from tests.test_disposal import changed_rows, installer_idle, snapshot
+from tests.test_disposal import changed_rows, installer_idle, legacy, snapshot
 from tests.test_legal_hold import another_can, hold
 from tests.test_sealed_files import LOOKALIKE, PDF, SENTENCE, Sealing, kek_text
 
 KINDS = ('original', 'converted', 'report', 'segment', 'recording', 'note')
+OLDER = 'older report'  # one of the engine before the Fable build: a table of its own, which nothing reads any more
+VACUUMED = ['studio_exportartifact', 'studio_reportartifact']
 BY = 'Synthetic Operator'  # who runs an act that writes
 Event = models.SecurityEvent
 
@@ -95,13 +98,22 @@ class StoredCase(Sealing):
                    **{kind: audio_store.practice_folder(ws.pk) / str(dictation.pk) / stored.name
                       for kind, stored in (('segment', part), ('recording', wav), ('note', printed))}})
 
+    def older_report(self, made):
+        """The row of an older report of the practice's document, as that engine kept one."""
+        legacy(made.encounter, made.user, 'sealed')
+        text, rows = b'An older export. ' + SENTENCE, models.ReportArtifact.objects.filter(encounter=made.encounter)
+        QuerySet.update(rows, content=text, sha256=hashlib.sha256(text).hexdigest())
+        return rows.get()
+
     def reads(self, made) -> dict:
-        """{kind: its bytes}, each as the app's own reader gives it."""
+        """{kind: its bytes}, each as the app's own reader gives it; an older report's, when there is one, too."""
         view = SimpleNamespace(storage_name=made.view, sha256=models.CodingRound.objects.filter(
             view_pdf_storage_name=made.view).first().view_pdf_sha256)
         segment, note = dm.AudioSegment.objects.get(pk=made.pks['segment']), dm.NoteFile.objects.get(pk=made.pks['note'])
         dictation = dm.Dictation.objects.get(pk=made.dictation.pk)
-        return {'original': storage.read_own_original(made.ws.pk, made.encounter.files.get()),
+        older = models.ReportArtifact.objects.filter(encounter=made.encounter)
+        return {**{OLDER: exports.stored_bytes(made.ws.pk, row) for row in older},
+                'original': storage.read_own_original(made.ws.pk, made.encounter.files.get()),
                 'converted': storage.read_own_original(made.ws.pk, view),
                 'report': exports.stored_bytes(made.ws.pk, models.ExportArtifact.objects.get(pk=made.pks['report'])),
                 'segment': audio_store.read_segment(dictation, segment.stored_name, segment.sha256),
@@ -236,7 +248,7 @@ class SealTests(StoredCase, TestCase):
             out = self.act('--write')
         self.assertIn('Sealed now: 12 (originals 2, converted PDFs 2, reports 2, recording segments 2, recordings 2, signed '
                       'files 2). Sealed already: 0. Left under a legal hold: 0.', out)
-        vacuum.assert_called_once_with(['studio_exportartifact'])  # the old reports' pages
+        vacuum.assert_called_once_with(VACUUMED)  # the old reports' pages
         for practice, expected in ((made, reads), (other, other_reads)):
             self.assertSealed(practice, expected)
             for path in practice.paths.values():
@@ -253,6 +265,23 @@ class SealTests(StoredCase, TestCase):
         self.turn('off')  # a read never asks the switch
         self.assertEqual(self.reads(made), reads)
 
+    def test_a_report_of_the_engine_before_is_sealed_too_and_nothing_else_of_its_row_changes(self):
+        made = self.practice()
+        row = self.older_report(made)
+        reads, rows = self.reads(made), snapshot()
+        self.assertIn(SENTENCE, reads[OLDER])
+        self.turn('on')
+        self.assertIn('Still plain: 7 (originals 1, converted PDFs 1, reports 2, ', self.act())
+        with mock.patch.object(disposal, '_vacuum') as vacuum:
+            self.assertIn('Sealed now: 7 (originals 1, converted PDFs 1, reports 2, ', self.act('--write'))
+        vacuum.assert_called_once_with(VACUUMED)
+        self.assertSealed(made, reads)
+        before, after = rows['studio_reportartifact'][row.pk], snapshot()['studio_reportartifact'][row.pk]
+        self.assertEqual({name for name in before if before[name] != after[name]}, {'content'})
+        self.assertTrue(file_crypto.is_sealed(bytes(after['content'])))
+        self.assertNotIn(SENTENCE, bytes(after['content']))
+        self.assertIn('Sealed already: 7.', self.act())
+
     def test_a_second_run_finds_nothing_left_and_changes_nothing(self):
         made = self.practice()
         reads = self.reads(made)
@@ -263,7 +292,7 @@ class SealTests(StoredCase, TestCase):
             self.assertIn('Still plain: 0 (', self.act())
             vacuum.assert_not_called()  # a count changes nothing
             self.assertIn('Sealed now: 0 (', self.act('--write'))
-        vacuum.assert_called_once_with(['studio_exportartifact'])  # the run that sealed them may have been stopped
+        vacuum.assert_called_once_with(VACUUMED)  # the run that sealed them may have been stopped
         self.assertEqual(self.on_disk(), before)
         self.assertSealed(made, reads)
         self.assertEqual(maintenance.verify_originals(every_file=True)['ok'], 2)  # the weekly check reads them
@@ -339,10 +368,7 @@ class SealTests(StoredCase, TestCase):
     def test_what_a_way_back_must_know_is_told_without_a_key(self):
         """studio.sealing.sealed_now, which the installer asks before it starts a pair (ops/install.py)."""
         made, none = self.practice(), {'originals': False, 'reports': False}
-        with mock.patch.object(storage, '_read_bytes', side_effect=AssertionError('no file is read')):
-            self.assertEqual(sealing.sealed_now(), none)  # no practice ever had a key
         self.turn('on')
-        storage.seal_record(made.ws.pk, 'key', b'')
         with mock.patch.object(storage, '_read_bytes', wraps=storage._read_bytes) as reads:
             self.assertEqual(sealing.sealed_now(), none)
         self.assertEqual({call.args for call in reads.call_args_list},  # a plain file is known by its first bytes
@@ -350,6 +376,7 @@ class SealTests(StoredCase, TestCase):
         self.act('--write')
         self.turn('off')
         self.kek(None)
+        models.FileKey.objects.all().delete()  # a database from before the keys: the files are sealed all the same
         self.assertEqual(sealing.sealed_now(), {'originals': True, 'reports': True})
         with mock.patch.object(storage, '_read_bytes', side_effect=PermissionError), self.assertRaises(PermissionError):
             sealing.sealed_now()  # there and unreadable: nobody can say, so nobody does
@@ -535,6 +562,26 @@ class LeftAloneTests(StoredCase, TestCase):
         hold(made.ws, on=False)
         self.act('--write')
         self.assertSealed(made, reads)
+
+    def test_what_is_sealed_of_a_practice_under_a_legal_hold_is_counted_so_and_what_cannot_be_read_is_named(self):
+        made = self.practice()
+        reads = self.reads(made)
+        self.turn('on')
+        self.act('--write', '--limit', '4')
+        hold(made.ws)
+        rows, files = snapshot(), self.on_disk()
+        self.assertIn('Still plain: 0 (', out := self.act())
+        self.assertIn('Sealed already: 4. Left under a legal hold: 2.', out)
+        self.assertEqual((changed_rows(rows, snapshot()), self.on_disk()), (set(), files))
+        self.assertIn('Sealed already: 4. Left under a legal hold: 2.', self.act('--write'))
+        self.assertSealed(made, reads, kinds=KINDS[:4])
+        event = Event.objects.filter(event=sealing.EVENT).latest('created_at')
+        self.assertEqual({name: event.data[name] for name in ('sealed', 'already', 'held')},
+                         {'sealed': 0, 'already': 4, 'held': 2})
+        made.paths['note'].unlink()
+        out, refusal = self.refused('--write')
+        self.assertIn('Sealed already: 4. Left under a legal hold: 1.', out)
+        self.assertIn(f'signed file {made.pks["note"]}: missing', refusal)
 
     def test_a_hold_set_while_it_runs_is_read_under_the_lock_of_the_deletions(self):
         made = self.practice()
@@ -876,7 +923,7 @@ class KilledTests(StoredCase, TransactionTestCase):
         self.turn('on')
         with mock.patch.object(disposal, '_vacuum', wraps=disposal._vacuum) as vacuum:
             self.act('--write')
-        vacuum.assert_called_once_with(['studio_exportartifact'])
+        vacuum.assert_called_once_with(VACUUMED)
 
     def test_the_run_after_a_stopped_one_vacuums_what_that_one_sealed(self):
         """The old reports' bytes lie in the table's freed pages until then, and the stopped run had no VACUUM."""
@@ -895,7 +942,7 @@ class KilledTests(StoredCase, TransactionTestCase):
             vacuum.assert_not_called()
             self.assertSealed(made, reads, kinds=KINDS[:3])
             self.act('--write')
-        vacuum.assert_called_once_with(['studio_exportartifact'])
+        vacuum.assert_called_once_with(VACUUMED)
         self.assertSealed(made, reads)
 
 

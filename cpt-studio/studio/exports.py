@@ -694,10 +694,10 @@ def stored_bytes(workspace_id, export) -> bytes:
 
 def seal_in_place(workspace_id, export, *, write=True) -> bool:
     """Seal one of the practice's stored exports that is still plain: True when it was, False for one sealed already;
-    OriginalCorrupted, and the row left as it is, when its bytes are not the recorded ones. ``export`` is its row as
-    studio.sealing locked it. The row takes the sealed bytes only if, read back from it, they open to the very same file:
-    the write and that check are one transaction, so the row holds the old bytes or the new ones, and both read. With
-    ``write`` False it only answers."""
+    OriginalCorrupted, and the row left as it is, when its bytes are not the recorded ones. ``export`` is its row, an
+    ExportArtifact or one of the engine before (ReportArtifact), as studio.sealing locked it. The row takes the sealed
+    bytes only if, read back from it, they open to the very same file: the write and that check are one transaction, so
+    the row holds the old bytes or the new ones, and both read. With ``write`` False it only answers."""
     content, sealed = _as_made(workspace_id, export)
     if sealed:
         return False
@@ -706,8 +706,8 @@ def seal_in_place(workspace_id, export, *, write=True) -> bool:
     blob = seal_record(workspace_id, _record(export.pk), content)
     with transaction.atomic():
         # past the immutable manager, on purpose: the report stays the one it was, only how its row keeps it changes
-        db_models.QuerySet(Export).filter(pk=export.pk).update(content=blob)
-        if _as_made(workspace_id, Export.objects.get(pk=export.pk)) != (content, True):
+        db_models.QuerySet(type(export)).filter(pk=export.pk).update(content=blob)
+        if _as_made(workspace_id, type(export).objects.get(pk=export.pk)) != (content, True):
             raise OriginalCorrupted(REPORT_CHANGED)
     return True
 

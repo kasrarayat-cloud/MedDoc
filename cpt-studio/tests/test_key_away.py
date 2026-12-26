@@ -36,6 +36,7 @@ from tests.support import rounds as r
 from tests.test_dictation_review import ReviewCase
 from tests.test_fable_document import private_tempdir
 from tests.test_frontend import PLAIN_STATIC
+from tests.test_lost_key import taken
 from tests.test_operator_console import open_content
 from tests.test_sealed_files import Sealing, kek_text
 
@@ -74,9 +75,9 @@ class KeyAwayCase(Sealing, r.CustomerCase, ReviewCase):
         return self.member.post(f'/api/encounters/{encounter.pk}/reports', json.dumps(
             {'kind': kind, 'fmt': fmt, 'round': 1}), content_type='application/json')
 
-    def segment(self, dictation):
+    def segment(self, dictation, number=1):
         return self.doctor.post(f'/api/dictations/{dictation.pk}/segments', speech.pcm(1600),
-                                content_type='application/octet-stream', HTTP_X_DICTATION_SEGMENT='1',
+                                content_type='application/octet-stream', HTTP_X_DICTATION_SEGMENT=str(number),
                                 HTTP_X_DICTATION_KEY=str(uuid.uuid4()),
                                 HTTP_X_DICTATION_START=str(dictation.client_key))
 
@@ -171,6 +172,31 @@ class WebTests(KeyAwayCase):
         self.assertEqual(list(models.FileKey.objects.values_list('workspace_id', flat=True)), [self.other_ws.pk])
         self.kek(self.right)
         self.assertEqual(first_files(), [201, 201, 200])
+        self.assertEqual(sealing.unopened_keys(), [])
+
+    def test_practices_whose_keys_are_gone_from_the_database_store_nothing_until_they_are_back(self):
+        """A database put back from a backup older than the keys, beside the files as they are. With a second key what
+        came in since would be lost, too, once the right one is back."""
+        f.upload(f.encounter(self.other_ws, self.outsider), self.outsider)  # a third practice's, whose row stands
+        coded, to_sign = self.done(), self.in_review()
+        recording = ds.dictation(self.membership, state=dm.Dictation.RECORDING)
+        self.assertEqual(self.segment(recording).status_code, 201)
+        shown, drawn = self.review(to_sign)['shown_sha256'], self.drawn(to_sign)
+
+        def further_files():
+            with self.captureOnCommitCallbacks(execute=True):
+                return [answer.status_code for answer in (
+                    self.upload(), self.segment(recording, 2), self.report(coded), self.sign(to_sign, shown, **drawn))]
+        back = [taken(models.FileKey.objects.exclude(workspace_id=self.other_ws.pk)),
+                taken(dm.RecordingKey.objects.all())]
+        files = sorted(self.stored())
+        self.assertEqual(further_files(), [500, 503, 503, 503])
+        self.assertEqual(sorted(self.stored()), files)
+        self.assertEqual(list(models.FileKey.objects.values_list('workspace_id', flat=True)), [self.other_ws.pk])
+        self.assertFalse(dm.RecordingKey.objects.exists())
+        for put in back:
+            put()
+        self.assertEqual(further_files(), [201, 201, 201, 200])
         self.assertEqual(sealing.unopened_keys(), [])
 
 

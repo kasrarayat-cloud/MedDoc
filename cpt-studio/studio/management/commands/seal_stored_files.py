@@ -8,8 +8,8 @@ sealed, and end the command with 128 + the signal's number once the run's Securi
 --limit bounds how many one run seals, and --by names the person who runs it, for that event. The output is counts, and
 the ids of the rows whose file was left because its bytes are not the recorded ones, or it is missing, or it cannot be
 read or sealed now: then the command answers an error. So it does where it left a practice out whose file key is
-damaged; how many there are, and their ids, every run says. It is refused while FILES_ENCRYPTION is off. Run through
-the installer, as `--phase manage --command seal-stored-files` (ops/install.py).
+damaged; how many there are, and their ids, every run says but one that is stopped. It is refused while
+FILES_ENCRYPTION is off. Run through the installer, as `--phase manage --command seal-stored-files` (ops/install.py).
 """
 import uuid
 
