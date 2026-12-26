@@ -47,11 +47,15 @@ the stored pieces, which stay as they are, and only one part's is held at a time
 sent again, so Try again sends what is missing. While the service is busy a part is sent again by itself, twice
 (BUSY_WAITS). An answer that cannot be read, or a refusal of its sound, fails the visit the first time; at the second
 (PART_TRIES) the part is passed over, a break in the transcript that says how long it was. Any other failure of a part is
-the visit's; one with an unknown outcome is sent again by nobody but the doctor (dictation.jobs.reserve_run). The parts
-make one transcript: lines, each with its voice (contract.lines_of), the voices numbered as they are first heard, a later
-part's going on where the part before ended, for nothing here can say that two of them are one person. Nobody confirms a
-visit's words, so the transaction that stores them queues what confirming queues for a dictation. Where nothing was said
-on any part it ends `nothing`, or `document` where one was passed over.
+the visit's; one with an unknown outcome is sent again by nobody but the doctor (dictation.jobs.reserve_run). So is one
+that was answered and brought nothing: a job the worker died in before it could say so ends with that when it is run
+again. An answer that covers over 1,000 ms less than was sent is kept, the rest of the part is a break too, and its run
+is marked as a longer one's. The parts make one transcript: lines, each with its voice (contract.lines_of), the voices
+numbered as they are first heard, a later part's going on where the part before ended, for nothing here can say that two
+of them are one person. How many words have no voice and no time, because the service's text has them and its list of
+words has not, stands beside them (`unplaced`). Nobody confirms a visit's words, so the transaction that stores them
+queues what confirming queues for a dictation. Where nothing was said on any part it ends `nothing`, or `document` where
+some of it was not written down.
 
 THE STALE SWEEP (sites 3 and 4 of V1-D-22's no_id row; the coder's `_settle_in_flight` and mark_stale's orphans): a
 running job no thread of this process runs, older than STALE_JOB_SECONDS (every one at the loop's first tick: one
@@ -548,8 +552,10 @@ def _why(run) -> str:
         Run.NOT_SENT: jobs.UNAVAILABLE}.get(run.state, jobs.FAILED_KIND)
 
 
-def _mark_length(run, parsed, recording):
-    if parsed.vendor_duration_ms is not None and parsed.vendor_duration_ms > recording.duration_ms + 1000:
+def _mark_length(run, parsed, recording, *, shorter=False):
+    """``run`` marked where its answer says that it covers over a second more than was sent; ``shorter``: or less."""
+    said, sent = parsed.vendor_duration_ms, recording.duration_ms
+    if said is not None and (said > sent + 1000 or (shorter and said < sent - 1000)):
         Run.objects.filter(pk=run.pk).update(duration_mismatch=True)
 
 
@@ -625,7 +631,9 @@ def _heard(run, recording) -> tuple:
     except elevenlabs.Unreadable:
         log.info('dictation run %s: the answer was not readable', run.pk)
         return None, jobs.UNREADABLE
-    _mark_length(run, parsed, recording)
+    _mark_length(run, parsed, recording, shorter=True)
+    if parsed.unplaced:
+        log.info('dictation run %s: %d words of the text are not in its list of words', run.pk, parsed.unplaced)
     return parsed, ''
 
 
@@ -637,15 +645,19 @@ def _part_heard(job, dictation, engine, requester, sound, *, now):
         request = elevenlabs.build(recording, contract.Options(voices=True))
     except elevenlabs.EngineRefused:
         _fail(dictation, jobs.UNAVAILABLE)
-    against = 0
+    against, ended = 0, ''
     for run in Run.objects.filter(dictation_id=dictation.pk, purpose=Run.TRANSCRIBE,
                                   request_sha256=request.sha256).order_by('-created_at'):
         heard, why = _heard(run, recording)
         if heard is not None:
             return heard
         against += why in UNHEARD
+        if run.job_id == job.pk and run.state in (Run.SUCCEEDED, Run.FAILED) and why != jobs.BUSY:
+            ended = why
     if against >= PART_TRIES:
         return None
+    if ended:  # this very job was answered so; the worker died before it could say it
+        _fail(dictation, ended)
     for wait in (*BUSY_WAITS, None):
         _may_send(dictation, engine, requester)
         heard, why = _heard(_send(job, dictation, engine, request, recording, requester, now=now), recording)
@@ -663,7 +675,7 @@ def _transcribe_visit(job, dictation, engine, requester, *, now):
     """The stage of a visit: every part heard, one after another, and the one transcript of them stored with the job of
     the agents' next step."""
     read, parts = _parts(dictation)
-    text, lines, breaks, voices, sent = '', [], [], 0, 0
+    text, lines, breaks, voices, sent, unplaced = '', [], [], 0, 0, 0
     for first, last, gap in parts:
         at = audio.duration_ms(first)
         here = {'after': len(lines), 'at_ms': at}
@@ -686,8 +698,14 @@ def _transcribe_visit(job, dictation, engine, requester, *, now):
                           'start_ms': None if line.start_ms is None else at + line.start_ms,
                           'end_ms': None if line.end_ms is None else at + line.end_ms})
         voices += len(numbers)
+        unplaced += heard.unplaced
         if said:
             text = f'{text}\n{heard.text}' if text else heard.text
+        if heard.vendor_duration_ms is not None:  # where the answer ends, or its last word if that is later
+            ends = max(heard.vendor_duration_ms, 0, *(word.end_ms or 0 for word in heard.words))
+            if ends < audio.duration_ms(last - first) - 1000:
+                breaks.append({'after': len(lines), 'at_ms': at + ends, 'why': visit.UNREAD,
+                               'seconds': audio.whole_seconds(last - first - ends * audio.RATE // 1000)})
     if not lines:
         _fail(dictation, jobs.DOCUMENT if any(one['why'] == visit.UNREAD for one in breaks) else jobs.NOTHING)
     with transaction.atomic():
@@ -697,7 +715,7 @@ def _transcribe_visit(job, dictation, engine, requester, *, now):
         if dm.TranscriptVersion.objects.filter(dictation_id=locked.pk, kind=dm.TranscriptVersion.MACHINE).exists():
             return {'skipped': 'the dictation already has its machine transcript'}
         version = dm.TranscriptVersion.objects.create(
-            dictation=locked, **visit.transcript_row(text, lines, breaks, parts=sent))
+            dictation=locked, **visit.transcript_row(text, lines, breaks, parts=sent, unplaced=unplaced))
         Job.objects.create(dictation=locked, kind=Job.WRITE_NOTE if locked.template_id else Job.PICK_TYPE,
                            requested_by_id=locked.author_id)
         dm.Dictation.objects.filter(pk=locked.pk).update(state=dm.Dictation.WRITING, failure_kind='',

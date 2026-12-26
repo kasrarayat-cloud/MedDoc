@@ -38,9 +38,14 @@ mistyped required field, or an unknown item type, is Unreadable (shape drift). r
 deterministic: the same bytes give the same transcript, so a stored transcript can be checked against its raw answer.
 A word's voice is its `speaker_id` where that is a string. Of a visit's answer only the words are required: an id, a
 voice, a time, the language or the length that is missing or wrong is None there, never a reason to lose what was said.
+Its `text` and its `words[]` say the same twice: an empty `text` is its words in a row, and where the two are not alike
+they are laid side by side (_side_by_side), for a forward search would take the next word like a missing one for it, and
+the lines from there on for somebody else's.
 """
 from __future__ import annotations
 
+import dataclasses
+import difflib
 import json
 import math
 import re
@@ -291,6 +296,23 @@ def _logprob(value) -> Optional[float]:
     return float(value) if math.isfinite(value) else None
 
 
+# A word as _side_by_side compares it: its letters and digits. The quote or sign it begins with is of its place too.
+_SPOKEN = re.compile(r'(?:(?<!\S)[^\w\s]+)?(\w+)')
+
+
+def _side_by_side(text: str, words: list) -> tuple:
+    """(the ``words`` that ``text`` has, each in its place there, how many words of ``text`` are none of them). The two
+    are compared as sequences, the longest stretch they share first, so a word that only one of them has moves no other.
+    A capital, a stop or a space that differs makes no other word."""
+    ours = list(_SPOKEN.finditer(text))
+    theirs = [(said, word) for word in words for said in _SPOKEN.findall(word.text)]
+    same = difflib.SequenceMatcher(None, [one[1].lower() for one in ours], [said.lower() for said, _ in theirs],
+                                   autojunk=False)
+    placed = [dataclasses.replace(theirs[b + n][1], char_start=ours[a + n].start(), char_end=ours[a + n].end())
+              for a, b, size in same.get_matching_blocks() for n in range(size)]
+    return placed, len(ours) - len(placed)
+
+
 def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool = False) -> contract.Transcript:
     """The transcript of a 200's ``body`` (see the module), for a recording of ``duration_ms`` (our count, from the
     samples); ``boundaries_ms`` are the takes' starts after the first (segments@1); ``visit``: it is a part of a visit.
@@ -333,6 +355,9 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool =
         start, end, logprob, voice = (item.get(name) for name in ('start', 'end', 'logprob', 'speaker_id'))
         said = (_visit_ms(start, last), _visit_ms(end, last), None) if visit else (_ms(start), _ms(end), _logprob(logprob))
         parsed.append((item['text'], kind, *said, voice if isinstance(voice, str) and voice else None))
+    if visit and not text.strip() and any(entry[1] == contract.WORD for entry in parsed):
+        spaced = any(entry[0] != entry[0].strip() for entry in parsed)  # the items bring the spaces between them
+        text = ('' if spaced else ' ').join(entry[0] for entry in parsed)
     concatenated = ''.join(entry[0] for entry in parsed) == text
     words, cursor, aligned = [], 0, True
     for entry_text, kind, start_ms, end_ms, logprob, voice in parsed:
@@ -354,6 +379,7 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool =
                 cursor = char_end
         words.append(contract.Word(i=len(words), text=entry_text, kind=kind, char_start=char_start, char_end=char_end,
                                    start_ms=start_ms, end_ms=end_ms, logprob=logprob, voice=voice))
+    words, unplaced = _side_by_side(text, words) if visit and not concatenated else (words, 0)
     timed = [word for word in words if word.start_ms is not None or word.end_ms is not None]
     timing_valid, previous = True, None
     for word in words:
@@ -370,4 +396,4 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool =
         text=text, words=tuple(words),
         segments=contract.segments_of(text, words, boundaries_ms if timing_valid else ()),
         language=language, timing='word' if timed else 'none', signal=signal, aligned=aligned,
-        timing_valid=timing_valid and bool(words), vendor_duration_ms=vendor_ms)
+        timing_valid=timing_valid and bool(words), vendor_duration_ms=vendor_ms, unplaced=unplaced)

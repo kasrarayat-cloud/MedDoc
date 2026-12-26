@@ -439,9 +439,38 @@ class VisitAnswerTests(SimpleTestCase):
             with self.subTest(raw=raw), self.assertRaises(elevenlabs.Unreadable):
                 elevenlabs.transcript(raw, duration_ms=10_000, visit=True)
 
+    def test_an_empty_text_is_its_words_in_a_row(self):
+        items = self.value['words']
+        spaced = [{**item, 'text': f' {item["text"]}'} for item in items[::2]]
+        for given in ('', ' \n'):
+            for label, words, text in (
+                    ('as they come', items, 'a b c d e f'), ('a space before each', spaced, ' a b c d e f'),
+                    ('no space between any', items[::2], 'a b c d e f'),
+                    ('two words in one', [{**items[0], 'text': 'a b'}, *items[4::2]], 'a b c d e f')):
+                with self.subTest(label, given=given):
+                    parsed = self.parse(text=given, words=words)
+                    self.assertEqual((parsed.text, parsed.unplaced), (text, 0))
+                    found = ' '.join(text[one.char_start:one.char_end].strip() for one in parsed.words)
+                    self.assertEqual(found, 'a b c d e f')
+            events = self.parse(text=given, words=[{**items[0], 'type': 'audio_event', 'text': '(cough)'}, items[1]])
+            self.assertEqual((events.text, events.unplaced), (given, 0))  # no word: nothing was said
+        alone = elevenlabs.transcript(body({**self.value, 'text': ''}), duration_ms=10_000)
+        self.assertEqual((alone.text, alone.segments, len(alone.words)), ('', (), 6))  # a dictation's stays as it came
+
 
 class VisitLinesTests(SimpleTestCase):
     """The lines of a visit (contract.lines_of): a segment, ended besides where the voice changes."""
+    TALK = ((0, 'Any pain in the knee?'), (1, 'No, the knee is fine.'), (0, 'And the hip?'), (1, 'No.'), (0, 'Good.'))
+
+    def read(self, items, text=None) -> tuple:
+        """([(who, the words, start, end), ...], how many words of the text are not in the list) of an answer with these
+        ``items``: the vendor's own, or (text, who, start and end in seconds), or a spacing's text alone."""
+        items = [item if isinstance(item, dict) else {'text': item, 'type': 'spacing'} if isinstance(item, str) else
+                 dict(zip(('text', 'speaker_id', 'start', 'end'), item), type='word') for item in items]
+        text = ''.join(item['text'] for item in items) if text is None else text
+        parsed = elevenlabs.transcript(body({'text': text, 'words': items}), duration_ms=60_000, visit=True)
+        return [(voice, ' '.join(parsed.text[line.char_start:line.char_end].split()), line.start_ms, line.end_ms)
+                for line, voice in contract.lines_of(parsed.text, parsed.words)], parsed.unplaced
 
     def lines(self, *said, text=None):
         """[(voice, words)] of an answer in which ``said`` was heard, (who or None, the words); each line's times are its
@@ -476,6 +505,80 @@ class VisitLinesTests(SimpleTestCase):
                          [('speaker_0', 'one'), ('speaker_0', 'two three')])
         self.assertEqual(self.lines((0, 'one'), (1, 'lost'), (0, 'three'), text='one three'), [('speaker_0', 'one three')])
         self.assertEqual(contract.lines_of(''), [])
+
+    def test_where_the_text_and_the_words_differ_no_line_goes_to_somebody_else(self):
+        """A word that only the list has is not taken for the next like it, further on, with all that lies between."""
+        value = fake.vendor_body(fake.script_of_lines(self.TALK), duration_ms=60_000, transcription_id='', voices=True)
+        text, items = value['text'], value['words']
+        true, _ = self.read(items)
+        self.assertEqual([line[:2] for line in true], [(f'speaker_{who}', said) for who, said in self.TALK])
+
+        def stop_apart(item):
+            stop = item['text'][-1]
+            return [{**item, 'text': item['text'][:-1]}, {**item, 'text': stop}] if stop in '.,?' else [item]
+        the, knee = items[6], items[14]
+        for label, changed, written, unplaced in (
+                ('a word twice', items[:7] + [items[1], the] + items[7:], text, 0),
+                ('a word more, which comes later', items[:3] + [{**the, 'text': 'hip'}, items[1]] + items[3:], text, 0),
+                ('a word fewer', [item for item in items if item is not knee], text, 1),
+                ('another word', [{**item, 'text': 'leg'} if item is knee else item for item in items], text, 1),
+                ('no capitals and no stops', [{**item, 'text': item['text'].lower().rstrip('.,?')} for item in items],
+                 text, 0),
+                ('other spaces in the text', items, f' {text.replace(" ", "  ")}\n', 0),
+                ('no spaces in the list', items[::2], text, 0),
+                ('each stop by itself', [one for item in items for one in stop_apart(item)], f'{text} ', 0),
+                ('two words in one', [{**items[0], 'text': 'Any pain', 'end': items[2]['end']}, *items[3:]],
+                 f'{text} ', 0)):
+            with self.subTest(label):
+                self.assertEqual(self.read(changed, written), (true, unplaced))
+
+    def test_in_a_long_talk_a_word_that_comes_often_is_found_as_well(self):
+        value = fake.vendor_body(fake.script_of_lines(self.TALK * 20), duration_ms=1, transcription_id='', voices=True)
+        found, unplaced = self.read(value['words'], f'So. {value["text"]}')
+        self.assertEqual([(voice, said) for voice, said, *_ in found],
+                         [(None, 'So.')] + [(f'speaker_{who}', said) for who, said in self.TALK * 20])
+        self.assertEqual(unplaced, 1)
+
+    def test_a_word_that_is_not_in_the_list_has_no_voice_and_no_time(self):
+        value = fake.vendor_body(fake.script_of_lines(self.TALK), duration_ms=60_000, transcription_id='', voices=True)
+        true, _ = self.read(value['words'])
+        kept = [item for item in value['words'] if item['text'] != 'No.']  # and not the "No," three lines before it
+        self.assertEqual(self.read(kept, value['text']), (true[:3] + [(None, 'No.', None, None)] + true[4:], 1))
+        self.assertEqual(self.read([], value['text']), ([(None, said, None, None) for _, said in self.TALK], 15))
+
+    def test_a_line_begins_with_the_quote_or_the_sign_of_its_first_word(self):
+        for first, second, text in (('about', '-5', 'about  -5'), ('it is', '"mild"', 'It is "mild"'),
+                                    ('ache?', 'No', 'ache?No')):
+            with self.subTest(text=text):
+                found, unplaced = self.read([(first, 'a', 1, 2), ' ', (second, 'b', 3, 4)], text)
+                self.assertEqual([(who, said.lower(), *times) for who, said, *times in found],
+                                 [('a', first, 1000, 2000), ('b', second.lower(), 3000, 4000)])
+                self.assertEqual(unplaced, 0)
+
+    def test_a_word_is_where_its_visible_characters_are(self):
+        ask, asked = [('Any', 'a', 1, 1.2), ' ', ('pain?', 'a', 1.3, 1.6), ' '], ('a', 'Any pain?', 1000, 1600)
+        say, said = [('No', 'b', 2, 2.2), ' ', ('none.', 'b', 2.3, 2.6)], ('b', 'No none.', 2000, 2600)
+        for label, items, lines in (
+                ('nothing, of the one before', [*ask, ('', 'a', 1.7, 1.7), *say], [asked, said]),
+                ('nothing, of a third', [*ask, ('', 'c', 1.7, 1.7), *say], [asked, said]),
+                ('nothing, last of all', [*ask, *say, ('', 'a', 9, 9)], [asked, said]),
+                ('a space alone', [*ask[:-1], (' ', 'c', 1.7, 1.7), *say], [asked, said]),
+                ('a space before each', [('Any', 'a', 1, 1.2), (' pain?', 'a', 1.3, 1.6), (' No', 'b', 2, 2.2),
+                                         (' good', 'a', 3, 3.2), (' then.', 'a', 3.3, 3.6)],
+                 [asked, ('b', 'No', 2000, 2200), ('a', 'good then.', 3000, 3600)]),
+                ('a line break in one', [('No\nnone', 'b', 2, 2.6), ' ', ('good', 'a', 3, 3.2)],
+                 [('b', 'No', 2000, 2600), ('b', 'none', 2000, 2600), ('a', 'good', 3000, 3200)]),
+                ('two sentences in one', [('Any pain? Tell me.', 'a', 1, 2), ' ', *say],
+                 [('a', 'Any pain?', 1000, 2000), ('a', 'Tell me.', 1000, 2000), said]),
+                ('no letter in one', [*ask, ('...', 'b', 2, 2.6), ' ', ('good', 'a', 3, 3.2)],
+                 [asked, ('b', '...', 2000, 2600), ('a', 'good', 3000, 3200)])):
+            with self.subTest(label):
+                self.assertEqual(self.read(items), (lines, 0))
+        # and a dictation's segments ask no such thing, as they never did
+        words = [contract.Word(0, 'No.', contract.WORD, 0, 3, 2000, 2600, None, 'b'),
+                 contract.Word(1, '', contract.WORD, 3, 3, 9000, 9000, None, 'a')]
+        self.assertEqual([(line.start_ms, line.end_ms) for line in contract.segments_of('No.', words)], [(2000, 9000)])
+        self.assertEqual([(line.start_ms, line.end_ms) for line, _ in contract.lines_of('No.', words)], [(2000, 2600)])
 
     def test_without_voices_the_lines_are_a_dictations_segments(self):
         script = fake.load_script('colonoscopy_short')
