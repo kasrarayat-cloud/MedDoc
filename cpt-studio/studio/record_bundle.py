@@ -229,7 +229,7 @@ def record_json(encounter, membership, *, now=None) -> dict:
     document = customer.encounter_json(encounter, membership, now=now, user=user)
     block = document['document']
     block.pop('can_code_addenda', None)  # what a page offers whoever opens it is no record
-    if (block['kind'], block['name']) == (models.SourceRevision.PASTE, customer.DICTATED):
+    if block['kind'] == models.SourceRevision.PASTE and block['name'] == customer.DICTATED:
         block.update(_visit_facts(encounter))
     rounds = list(Round.objects.filter(encounter_id=encounter.pk).order_by('number'))
     # the lead's D1152: the document's code rows are its round's - the one it shows, by its number -, main's unless that

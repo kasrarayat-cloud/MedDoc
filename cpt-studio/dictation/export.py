@@ -93,6 +93,9 @@ def files(signature) -> list:
         row, data = customer.signed_file(signature, fmt)
         held.append((customer.safe_name(row.download_name, f'note.{fmt}'), data))
     name, words = 'confirmed-words.txt', transcript.text
-    if transcript.kind == TranscriptVersion.MACHINE:  # a visit's, which nobody confirmed
-        name, words = 'conversation-by-machine.txt', conversation(transcript, signature.draft.answer.get('voices', {}))
+    if transcript.kind == TranscriptVersion.MACHINE:  # a visit's, which nobody confirmed; its voices as the page named them
+        current = compose.signed(signature)
+        remark = compose._remark(current, ()) if current else customer.shown
+        name, words = 'conversation-by-machine.txt', conversation(transcript, {
+            voice: remark(said) for voice, said in signature.draft.answer.get('voices', {}).items()})
     return [*held, ('signed-text.txt', signature.text.encode('utf-8')), (name, words.encode('utf-8'))]

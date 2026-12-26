@@ -21,6 +21,7 @@ from django.test.utils import CaptureQueriesContext
 
 from dictation import audio_store, export, sweeps, visit
 from dictation import models as dm
+from dictation.agents import note as notes
 from studio import customer
 from studio import models as house
 from tests import dictation_agent_support as a
@@ -199,6 +200,21 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
                 {'after': 1, 'why': visit.LOST, 'seconds': seconds, 'at_ms': 2000}])
             self.assertEqual(export.conversation(made.transcripts.get(), {}),
                              f'S1 | 1 | Hello.\nNothing was recorded here for {words}.')
+
+    def test_a_voice_is_named_as_on_the_page_by_no_vendor_unless_somebody_there_said_the_name(self):
+        def named(signature):
+            words = dict(export.files(signature))['conversation-by-machine.txt'].decode('utf-8')
+            return {line.split(' | ')[1] for line in words.split('\n')}
+
+        for said, name in ((ds.TALK, 'The system, a machine'), ((*ds.TALK, (3, 'I am Claude.')), 'Claude, a machine')):
+            with mock.patch.dict(a.VISIT_NOTE['voices'], {'V3': 'Claude, a machine'}):
+                made = visit_in_review(self.membership, said)
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.sign(made).status_code, 200)
+            signature = dm.NoteSignature.objects.get(dictation=made)
+            self.assertEqual(named(signature), {'doctor', 'patient', name})
+            with mock.patch.object(notes, 'SCHEMA', 'of another release'):  # whose notes this one cannot read
+                self.assertEqual(named(signature), {'doctor', 'patient', 'The system, a machine'})
 
     def test_a_visit_whose_words_its_doctor_confirmed_is_there_with_those(self):
         """An earlier release, put back while a visit was recorded, wrote it down as the dictation it took it for."""
