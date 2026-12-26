@@ -236,9 +236,16 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
 .visit meter{flex:0 1 240px;min-width:0;height:12px}
 .visit a.button{text-decoration:none}
 .visit #visitTurn{min-width:168px;min-height:56px;font-size:1.0625rem}
+/* nothing takes a Finish back: it stands apart from Resume */
+.visit [data-action="visit-resume"]{margin-right:16px}
 .visit-lines:not(:empty){margin:16px 0;font-weight:600}
 .say{padding:12px 16px;border-left:4px solid var(--accent);border-radius:var(--r-s);background:var(--soft);font-size:1.0625rem}
 .visit-kind summary{min-height:44px;padding:10px 0;cursor:pointer}
+@media (max-width:480px){
+  /* "Paused - not recording" takes two lines here: every sign keeps their height, so Pause stands where Resume stood */
+  .visit-sign{min-height:calc(2.4em + 24px)}
+  .visit [data-action="visit-resume"]{margin:0 calc(100% - 168px) 16px 0}
+}
 
 /* a visit after its Finish: what was said under each line of the note, and the conversation in a place of its own */
 .row-more{display:block;color:var(--muted);font-weight:400}
