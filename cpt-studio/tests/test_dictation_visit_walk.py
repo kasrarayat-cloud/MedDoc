@@ -17,9 +17,9 @@ from unittest import mock
 from django.db.models import F
 
 from dictation import models as dm
-from dictation import visit, worker
+from dictation import jobs, visit, worker
+from dictation.speech import audio, contract, fake
 from dictation.speech import client as speech_client
-from dictation.speech import contract, fake
 from studio import read_audit
 from studio import jobs as house_jobs
 from studio import models as house
@@ -50,6 +50,7 @@ WRONG_DOSE = {**agents.WRONG_SIZE, 'line': 'N4', 'said': ['S10', 'S17'], 'note':
 DOUBT = {**agents.DOUBT, 'line': 'N9', 'said': ['S18', 'S19'], 'note': 'Whether an endoscopy may be needed later was not said.'}
 
 
+NO_NOTE = {**agents.VISIT_NOTE, 'title': '', 'sections': [], 'not_said': []}  # nothing in the talk belongs in a note
 # what the agents answer of a visit in which nothing is to be put right
 NOTHING_TO_CHECK = {agents.HEAR: [agents.heard(ds.VISIT_KIND.id)], agents.WRITE: [visit_note()], agents.CHECK: [agents.NOTHING_WRONG]}
 
@@ -162,7 +163,7 @@ class VisitWalkTests(walk.LiveDictation):
         # it records, and says so; in the pause the microphone is let go
         take, pause, again = shown['take'], shown['pause'], shown['again']
         self.assertEqual((take['title'].split(' - ')[0], take['at']), ('Recording', f'#d/{made.pk}'))
-        self.assertGreater(take['level'][1] - take['level'][0], 5, 'the level moves')
+        self.assertGreater(take['moves'][1] - take['moves'][0], 5, 'the level moves')
         self.assertEqual((take['asked'], take['live'], take['pieces']), (1, 1, 2), 'two pieces went up by themselves')
         self.assertRegex(pause['title'], r'(?i)^(paused - )?not recording - ', 'the tab says it too')
         self.assertEqual((pause['asked'], pause['live']), (1, 0))
@@ -231,7 +232,7 @@ class VisitWalkTests(walk.LiveDictation):
         without, sent, sending = shown['without'], shown['with'], shown['sending']
         self.assertEqual((without['sign'], without['arrived'], without['live']), ('Recording', 0, 1))
         self.assertIn('Not sent yet: 1 minute. Keep this page open.', without['lines'])
-        self.assertGreater(without['level'][1] - without['level'][0], 5, 'it hears the room')
+        self.assertGreater(without['moves'][1] - without['moves'][0], 5, 'it hears the room')
         self.assertEqual((sent['sign'], sent['asked']), ('Recording', 1))
         self.assertGreaterEqual(sent['arrived'], 2)
         self.assertEqual((sending['sign'], sending['live']), ('Sending the last minute. Keep this page open.', 0))
@@ -271,7 +272,7 @@ class VisitWalkTests(walk.LiveDictation):
                                        'It goes on by itself if the same microphone is back within a minute.'])
         self.assertRegex(lost['title'], '^Not recording - ')
         self.assertEqual((back['sign'], back['live']), ('Recording', 1), 'the same microphone goes on by itself')
-        self.assertGreater(back['level'][1] - back['level'][0], 5)
+        self.assertGreater(back['moves'][1] - back['moves'][0], 5)
         self.assertEqual((loose['sign'], loose['live'], loose['asked']), ('Recording', 1, back['asked'] + 1),
                          'a loose plug opens one microphone, not two')
         self.assertEqual((another['sign'], another['live']), ('NOT RECORDING', 0), 'another one does not, and is let go')
@@ -283,6 +284,8 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual([line for line in shown['talk']['lines'] if line.startswith('Not recorded for ')],
                          [f"Not recorded for {seconds} second{'s' * (seconds > 1)}" for seconds in lost_before])
         self.assertEqual(len(shown['talk']['notices']), 1)
+        with self.subTest('while nothing is recorded no level stands there as if it were'):
+            self.assertEqual([one for one in lost['level'] if one > 20], [])
         with self.subTest('nobody is told to say that it records while it does not'):
             self.assertEqual([line for line in lost['lines'] + another['lines'] if line.startswith('Say once')], [])
 
@@ -299,3 +302,86 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertAlmostEqual(recorded, first['seconds'], delta=1)
         self.assertAlmostEqual(recorded, seconds_on(first['clock']), delta=1)
         self.assertEqual([one.state for one in (made, later)], [dm.Dictation.TRANSCRIBING] * 2)
+
+    def test_a_visit_that_comes_to_no_note_says_why_and_what_the_doctor_can_do(self):
+        first_part = {**agents.VISIT_NOTE, 'sections': agents.VISIT_NOTE['sections'][:1]}
+        shown = self.walk('nothing', second='ZZPATIENTZZ Second', talks=([], TAKES[0], None), answers={
+            agents.HEAR: [agents.heard(ds.VISIT_KIND.id)], agents.WRITE: [NO_NOTE, first_part],
+            agents.CHECK: [agents.NOTHING_WRONG]})
+        silent, unread, empty = shown['nobody-spoke'], shown['unreadable'], shown['no-note']
+        self.assertEqual(silent['says'], 'Nothing was heard on this recording. Dictate the note in a new dictation.')
+        self.assertEqual(unread['says'], 'What was written down could not be read. Try again. If it fails again, dictate the '
+                                         'note in a new dictation.')
+        self.assertEqual(empty['says'], 'Nothing was said that belongs in a note. Try again, or dictate the note in a new '
+                                        'dictation.')
+        self.assertEqual([('Try again' in one['buttons'], 'New dictation' in one['buttons'], one['talk'])
+                          for one in (silent, unread, empty)],
+                         [(False, True, False), (True, True, False), (True, True, True)])
+
+        made, _ = dm.Dictation.objects.order_by('-created_at')
+        first, second = self.pieces(made)
+        paused, missed = visit.breaks(made.transcripts.get())
+        seconds = audio.whole_seconds(second.size // 2)
+        self.assertEqual((paused['why'], missed['why'], missed['seconds'], missed['at_ms']),
+                         ('paused', 'unread', seconds, first.size // 32))
+        self.assertEqual([re.fullmatch(r'0:0\d voice \d (.+) Play', line)[1] for line in shown['talk'][:12]],
+                         [said for _, said in TAKES[0]])
+        self.assertEqual(shown['talk'][13:], [f'{seconds} seconds could not be written down'])
+        self.assertEqual(shown['note']['notices'], [f'{seconds} seconds of this visit could not be written down, after 0:02.'])
+
+    def test_every_screen_fits_however_much_was_said(self):
+        """An hour of 23 voices, one of them breathless; a note whose every line rests on ten lines of it."""
+        said = [(number % 23 + 1, f'This is line {number} of a long visit, of the heartburn and the tablets.') for number in range(1, 1251)]
+        said[624] = said[624][0], ' '.join(['heartburn'] * 400)
+        breaks = [{'after': 630, 'why': 'lost', 'seconds': 420, 'at_ms': 630000}, {'after': 630, 'why': 'unread', 'seconds': 95, 'at_ms': 630000}]
+        voices = {f'V{number}': 'nurse' for number in range(1, 24)} | {
+            'V1': 'doctor', 'V2': 'patient', 'V3': 'daughter-in-law of the patient, by phone', 'V4': 'interpreter' * 10}
+        self.assertEqual(len(voices['V3']), 40)
+
+        def ten(first):
+            return [f'S{number}' for number in range(first, first + 10)]
+        row = {'cells': ['Omeprazole', '20 mg', 'By mouth', 'Before breakfast', 'Six months', '3', 'Evening dose stopped'], 'from': ten(621)}
+        note = {**agents.VISIT_NOTE, 'voices': voices, 'not_said': ['Allergies ' * 8] * 8, 'sections': [
+            {'title': 'Interval history', 'as': 'text', 'lines': [
+                {'text': f'Statement {number} of the history, as long as a sentence of a note usually is.', 'from': ten(number * 100)}
+                for number in range(1, 9)]},
+            {'title': 'Medications', 'as': 'table', 'rows': [row] * 3, 'lines': [],
+             'columns': ['Medication', 'Dose', 'Route', 'How often', 'For how long', 'Refills', 'Note']},
+            {'title': 'Assessment and plan', 'as': 'list', 'lines': [{'text': 'Reflux disease, well controlled.', 'from': ten(1241)}] * 8}]}
+        finding = {**DOUBT, 'line': 'N1', 'said': ten(621)}
+        typed = {'patient': 'ZZPATIENTZZ ' + 'Longname' * 20, 'place_of_service': 'Synthetic-' * 20}
+        with agents.answering({agents.WRITE: [note], agents.CHECK: [{'findings': [finding]}]}):
+            review = agents.talked(self.membership, said, breaks=breaks, typed=typed)
+            self.assertEqual([state for _, state in agents.loop()], ['succeeded'] * 2)
+        opened = {'review': str(review.pk)}
+        for state in ds.VISIT_STATES:
+            if state != dm.Dictation.REVIEW:
+                opened[state] = str(ds.visit(self.membership, state=state, said=said, breaks=breaks, typed=typed).pk)
+        ds.talk(dm.Dictation.objects.get(pk=opened['failed']), said, breaks)
+        named = {voice: next(at for at, (one, _) in enumerate(said, 1) if one == voice) for voice in (3, 4)}
+        shown = self.walk('full', opened=opened, under=[
+            ['note-line', '.paper .said[data-said]'], ['note-row', '.row-said'], ['note-finding', '.finding']], lines=[
+            ['breathless', '#said-S625'], ['breaks', '#conversationLines li.break'], ['long-name', f'#said-S{named[3]}'], ['longest-name', f'#said-S{named[4]}'],
+            ['last-line', '#said-S1250']])
+        full = shown['full']
+        self.assertEqual((full['lines'], full['quotes']), (1252, 190))
+        self.assertLess(max(full['said'], full['talk']), 5000)
+        self.assertEqual(shown['escape'], ['in-conversation', 'S621'])
+        self.assertIn(voices['V3'], self.screens['long-name']['text'])
+
+    def test_no_screen_on_which_a_visit_may_stand_speaks_of_a_dictation(self):
+        """Its states, and what stopped it: before there was a talk, in the note's steps, over a note that stands."""
+        opened = [(state, ds.visit(self.membership, state=state)) for state in ds.VISIT_STATES
+                  if state not in (dm.Dictation.REVIEW, dm.Dictation.SIGNED, dm.Dictation.FAILED)]
+        for kind in jobs.FAILURE_KINDS:
+            early, late = (ds.visit(self.membership, state=dm.Dictation.FAILED, failure_kind=kind) for _ in range(2))
+            ds.talk(late)
+            with agents.answering({agents.WRITE: [visit_note()], agents.CHECK: [agents.NOTHING_WRONG]}):
+                kept = agents.talked(self.membership)
+                agents.loop()
+            dm.DictationJob.objects.create(dictation=kept, kind=agents.WRITE, state=dm.DictationJob.FAILED, requested_by=self.user)
+            dm.Dictation.objects.filter(pk=kept.pk).update(failure_kind=kind)
+            opened += [(f'{kind}-early', early), (f'{kind}-late', late), (f'{kind}-kept', kept)]
+        discard = [dm.Dictation.RECORDING, dm.Dictation.CHOOSING, 'failed-early', 'failed-late', 'failed-kept']
+        self.walk('states', opened=[[name, str(made.pk)] for name, made in opened], discard=discard)
+        self.assertEqual(set(self.screens), {name for name, _ in opened} | {f'{name}-discard' for name in discard})

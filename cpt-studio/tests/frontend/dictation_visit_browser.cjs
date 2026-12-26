@@ -20,7 +20,8 @@ const AT = { list: '#listTitle', title: '#visitTitle', patient: '#typed-patient'
   failed: '#failedTitle', signed: '#signedTitle', talk: '#conversation', talkLines: '#conversationLines li', gap: '#conversationLines li.break', quotes: '.said[data-said] li' };
 const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording' };
 const DO = { visit: 'visit', start: 'visit-start', pause: 'visit-pause', resume: 'visit-resume', finish: 'visit-finish', say: 'show-said',
-  play: 'play-line', find: 'in-conversation', back: 'to-note' };
+  play: 'play-line', find: 'in-conversation', back: 'to-note', hearAgain: 'transcribe-again', writeAgain: 'try-again', open: 'conversation',
+  discard: 'discard', keep: 'discard-cancel', anew: 'rewrite' };
 const button = (action, within = '#main') => `${within} [data-action="${action}"]`;
 
 // --- the microphone -------------------------------------------------------------------------------------------------------
@@ -107,6 +108,20 @@ const talkTooWide = tab => tab.evaluate(where => [...document.querySelectorAll(`
   return width && right > edge + 1 ? `${each.tagName}#${each.id}.${each.className}: ${Math.round(right)} of ${Math.round(edge)}` : '';
 }).filter(Boolean), AT.talk);
 
+// The place `at` is brought to the window's middle until it stands still there: a line of the conversation is drawn, and takes
+// its real height, only once it is in view.
+const centred = (tab, at) => tab.evaluate(async where => {
+  const place = document.querySelector(where);
+  for (let [still, was, round] = [0, NaN, 0]; still < 3; round++) {
+    if (round > 200) throw new Error(`${where} never came into view`);
+    place.scrollIntoView({ block: 'center' });
+    await new Promise(resolve => { setTimeout(resolve, 40); });
+    const { top } = place.getBoundingClientRect();
+    still = place.innerText && Math.abs(top - was) < 1 ? still + 1 : 0;
+    was = top;
+  }
+}, at);
+
 // A screen as it stands, at a phone's width and then at the desktop's: what does not fit it, its words, its picture (the whole
 // page from its top, or what the window shows with the place `at` in its middle).
 let pictures = 0;
@@ -115,10 +130,7 @@ async function look(tab, name, at = '') {
   pictures += 1;
   for (const size of [PHONE, DESK]) {
     await tab.setViewportSize(size);
-    if (at) {
-      await tab.locator(at).first().evaluate(place => place.scrollIntoView({ block: 'center' }));
-      await tab.waitForFunction(where => document.querySelector(where).innerText, at);  // the conversation's lines are drawn once they are in view
-    }
+    if (at) await centred(tab, at);
     await tab.waitForTimeout(100);
     wide[size.width] = [...await tooWide(tab), ...await talkTooWide(tab)];
     if (INPUT.shots) {
@@ -185,7 +197,7 @@ async function finished(tab) {
 
 // What the screen of a visit that is not finished says and offers, and what it has of the microphone.
 const stands = async tab => ({ sign: await tab.innerText(AT.sign), title: await tab.title(), clock: await tab.innerText(AT.clock),
-  why: await textsOf(tab, AT.why), lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'),
+  level: await tab.$$eval(AT.level, all => all.map(each => each.value)), why: await textsOf(tab, AT.why), lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'),
   ...await micNow(tab) });
 
 // The lines of the conversation; not by innerText, which Safari's engine leaves empty for a line it has not drawn yet.
@@ -243,7 +255,7 @@ const SCENARIOS = {
     await press(tab, DO.start);
 
     await signs(tab, SIGN.recording);
-    const took = { title: await tab.title(), at: new URL(tab.url()).hash, level: await levels(tab) };
+    const took = { title: await tab.title(), at: new URL(tab.url()).hash, moves: await levels(tab) };
     await look(tab, 'recording');
     await clockAt(tab, 35);
     step('take', { ...took, ...await micNow(tab), pieces: pieces(seen) });
@@ -330,7 +342,7 @@ const SCENARIOS = {
     const from = await started(tab);
     await tab.context().setOffline(true);
     await clockAt(tab, 32);
-    step('without', { ...await stands(tab), level: await levels(tab), arrived: pieces(seen) });
+    step('without', { ...await stands(tab), moves: await levels(tab), arrived: pieces(seen) });
     await look(tab, 'no-connection');
     await tab.context().setOffline(false);
     await tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
@@ -384,7 +396,7 @@ const SCENARIOS = {
     await tab.waitForTimeout(3000);  // the length of the break is told afterwards
     await pluggedIn(tab);
     await signs(tab, SIGN.recording);
-    step('back', { seconds: (Date.now() - gone) / 1000, level: await levels(tab), ...await stands(tab) });
+    step('back', { seconds: (Date.now() - gone) / 1000, moves: await levels(tab), ...await stands(tab) });
     await clockAt(tab, 7);
     await loose(tab);
     await tab.waitForTimeout(2000);  // whatever that opens is open by then
@@ -426,6 +438,102 @@ const SCENARIOS = {
     await clockAt(second, 3);
     await paused(second);
     await finished(second);
+  },
+
+  // Two visits that come to no note: on the first nobody spoke; of the second one part comes back unreadable, twice, and in
+  // the rest there seems to be nothing for a note.
+  async nothing(tab) {
+    const stopped = async name => {  // the server's loop does its steps until the page says that the visit stands still
+      while (!await tab.$(AT.failed)) {
+        const words = await tab.innerText(AT.steps);
+        await ask({ ask: 'step' });
+        await tab.waitForFunction(([at, before]) => document.querySelector(at)?.textContent !== before, [AT.steps, words]);
+      }
+      step(name, { says: await tab.innerText('#main .refusal'), buttons: await textsOf(tab, '#main .actions button'), talk: Boolean(await tab.$(AT.talk)) });
+      await look(tab, name);
+    };
+    await started(tab);
+    await clockAt(tab, 2);
+    await paused(tab);
+    await finished(tab);
+    await stopped('nobody-spoke');
+
+    await started(tab, INPUT.second);
+    await clockAt(tab, 2);
+    await paused(tab);
+    await resumed(tab);
+    await clockAt(tab, 5);
+    await paused(tab);
+    await finished(tab);
+    await stopped('unreadable');
+    await tab.click(button(DO.hearAgain));
+    await tab.waitForSelector(AT.steps);
+    await stopped('no-note');
+    await tab.click(button(DO.open, AT.talk));
+    await tab.waitForSelector(AT.talkLines);
+    step('talk', await talkLines(tab));
+    await look(tab, 'no-note-conversation', AT.gap);
+    await tab.click(button(DO.writeAgain));
+    await tab.waitForSelector(AT.steps);
+    await written(tab);
+    step('note', { title: await tab.innerText('#docTitle'), notices: await textsOf(tab, '.notice') });
+    await look(tab, 'note');
+  },
+
+  // Visits with as much in them as there may be: INPUT.opened names each by the state it is in.
+  async full(tab) {
+    const { review, choosing, failed, recording } = INPUT.opened;
+    const open = async (id, at) => {
+      await tab.goto(`${base}/dictation/#d/${id}`);
+      await tab.waitForSelector(at);
+    };
+    const timed = async (action, within, at) => {
+      const from = Date.now();
+      await tab.click(button(action, within));
+      await tab.waitForSelector(at);
+      return Date.now() - from;
+    };
+    await tab.goto(`${base}/dictation/`);
+    await tab.waitForSelector(AT.list);
+    await look(tab, 'list');
+    await open(review, AT.note);
+    await look(tab, 'note-top', AT.note);
+    const said = await timed(DO.say, '#main', `.paper ${AT.quotes}`);
+    for (const [name, at] of INPUT.under) await look(tab, name, at);
+    const talk = await timed(DO.find, `#main ${AT.quotes}`, AT.talkLines);
+    for (const [name, at] of INPUT.lines) await look(tab, name, at);
+    step('full', { said, talk, lines: await tab.$$eval(AT.talkLines, all => all.length), quotes: await tab.$$eval(`.paper ${AT.quotes}`, all => all.length) });
+    await tab.keyboard.press('Escape');
+    step('escape', await tab.evaluate(() => [document.activeElement.dataset.action, document.activeElement.dataset.label]));
+    for (const [id, name, at] of [[choosing, 'choose', '#chooseTitle'], [failed, 'failed', AT.failed]]) {
+      await open(id, at);
+      await timed(DO.open, AT.talk, AT.talkLines);
+      await look(tab, name);
+    }
+    await open(recording, AT.sign);
+    await look(tab, 'paused');
+    await resumed(tab);
+    await look(tab, 'recording');
+    await pulled(tab, false);
+    await look(tab, 'lost');
+  },
+
+  // Each screen on which a visit may stand (INPUT.opened: its name and the visit's id), loaded anew, with what a press opens
+  // there: the ways to have the note written anew, and on those of INPUT.discard the question before all of it is deleted.
+  async states(tab) {
+    for (const [name, id] of INPUT.opened) {
+      await tab.goto(`${base}/dictation/?${name}#d/${id}`);
+      await tab.waitForSelector('#main h1');
+      const anew = `${button(DO.anew)}[data-as="again"]`;
+      if (await tab.$(anew)) await tab.click(anew);
+      await look(tab, name);
+      if (INPUT.discard.includes(name)) {
+        await tab.click(button(DO.discard));
+        await tab.waitForSelector('dialog[open]');
+        await look(tab, `${name}-discard`);
+        await tab.click(button(DO.keep, 'dialog[open]'));
+      }
+    }
   },
 };
 
