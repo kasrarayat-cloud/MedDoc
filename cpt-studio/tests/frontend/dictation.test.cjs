@@ -8661,6 +8661,12 @@ test('the microphone lost for twenty seconds: told at once, with three tones, an
   D.endAll('test');
 });
 
+test('the sign is as high whatever it says, so Pause stays under the hand as a loss is told', () => {
+  const [, ...states] = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8').match(/^\.visit-sign.*$/gm);
+  assert.ok(states.length);
+  for (const rule of states) assert.doesNotMatch(rule, /[{;](?:padding|margin|border|font|line-height)(?:-(?:block|top|bottom|width|size))?:/);
+});
+
 test('the microphone lost for two minutes: after one the visit is paused, and only Resume goes on', async () => {
   const flow = await visiting();
   await flow.start();
