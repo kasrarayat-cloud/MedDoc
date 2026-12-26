@@ -8479,13 +8479,14 @@ test('a visit from the list to its Finish: asked first, recorded in takes, each 
   assert.deepEqual([flow.sign(), doc.title, flow.buttons()], ['Recording', 'Recording - QuillMD Dictation Studio', ['Pause']]);
   assert.match(flow.one('.subtitle').text, /^Synthetic <Patient>/);
   assert.match(flow.lines(), /Say once: “We're recording now/);
+  assert.deepEqual(textsOf(flow.all('.note')), [D.PAUSE_WHEN_TEXT, D.PHONE_TEXT], 'what counts while it records');
   assert.equal(flow.pieces.length, 1, 'the first fifteen seconds are stored while it goes on');
   await flow.room(50000);
   assert.doesNotMatch(flow.lines(), /Say once/, 'the first minute is over');
   await flow.press('visit-pause');
   assert.deepEqual([flow.sign(), doc.title, flow.buttons()], ['Paused - not recording', 'Not recording - QuillMD Dictation Studio', ['Resume', 'Finish', 'Discard']]);
   assert.equal(media.live.readyState, 'ended', 'the microphone is let go');
-  for (const words of [D.SAY_REST_TEXT, D.RESUME_WHEN_TEXT, D.NOT_WANTED_TEXT]) assert.ok(flow.one('.visit').text.includes(words));
+  assert.deepEqual(textsOf(flow.all('.note')), [D.SAY_REST_TEXT, D.RESUME_WHEN_TEXT, D.NOT_WANTED_TEXT]);
   const kept = flow.kept;
   await flow.room(60000);
   assert.deepEqual([flow.kept, media.asks.length, FakeNode.made.length], [kept, 1, 1], 'a pause asks for no microphone');

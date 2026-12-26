@@ -199,6 +199,7 @@ const VISIT_SIGNS = { opening: 'Not recording yet', recording: 'Recording', lost
 const NAME_FIRST_TEXT = 'Save your name as it prints on your notes first.';
 const AGREE_FIRST_TEXT = 'Confirm that everyone in the room knows about the recording and said yes.';  // the server's own
 const PAUSE_WHEN_TEXT = 'Leaving the room, or something private? Press Pause. A visitor comes in? Pause and ask them too.';
+const PHONE_TEXT = 'On a phone keep the screen on and this page in front.';
 const SAY_REST_TEXT = 'What nobody said aloud is not in the note. When the patient has left, press Resume and say what you found and what you plan.';
 const RESUME_WHEN_TEXT = 'Resume only when everyone who can be heard has said yes.';
 const NOT_WANTED_TEXT = 'Somebody does not want it? Press Discard: all of it is deleted.';
@@ -3143,7 +3144,7 @@ function visitView(visit, detail) {
     : state === 'sending' ? button('visit-list', 'Your dictations')
       : (state === 'paused' ? button('visit-resume', 'Resume', first) : '')
         + (visit.offset > 0 ? button('visit-finish', 'Finish') : '') + discardButton(detail);
-  const hints = running ? [PAUSE_WHEN_TEXT] : state === 'sending' ? []
+  const hints = running ? [PAUSE_WHEN_TEXT, PHONE_TEXT] : state === 'sending' ? []
     : [...(state === 'paused' ? [SAY_REST_TEXT, RESUME_WHEN_TEXT] : []), ...(detail?.held === true ? [] : [NOT_WANTED_TEXT])];
   const asks = (words, ...answers) => `<div class="notice" role="alert"><p>${escapeHtml(words)}</p>${answers.join(' ')}</div>`;
   const name = [text(detail?.typed_as_started?.patient) || 'No name typed', text(timesOf(detail).started)].filter(Boolean).join(' - ');
@@ -3343,7 +3344,7 @@ function leaveVisit() {
   visit.closeEngine();
 }
 
-const VISIT_ACTS = {
+const RECORDING_ACTS = {
   'visit-start': startVisit,
   'visit-pause': visit => visit.halt('paused', '', true),
   'visit-resume': resumeVisit,
@@ -3368,7 +3369,7 @@ function visitAct(action) {
   page.visitPressed = now;
   if (again || !page.visit) return;
   say('');
-  if (action === 'visit-pause' || !waits(page.visit.dictationId)) VISIT_ACTS[action](page.visit);
+  if (action === 'visit-pause' || !waits(page.visit.dictationId)) RECORDING_ACTS[action](page.visit);
 }
 
 // --- Dictate -----------------------------------------------------------------------------------------------------------
@@ -4966,7 +4967,7 @@ function onClick(event) {
     if ((event.detail || 0) < 2) documentAct(action, data, event);  // a double click's second click is no act of its own
     return;
   }
-  if (Object.hasOwn(VISIT_ACTS, action)) visitAct(action);
+  if (Object.hasOwn(RECORDING_ACTS, action)) visitAct(action);
   else if (action === 'new') go('#new');
   else if (action === 'visit') go(VISIT_PATH);
   else if (action === 'add' && UUID.test(data.id || '')) go(`#add/${data.id}`);
@@ -5194,7 +5195,7 @@ if (typeof module === 'object' && module.exports) {
     SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, STATE_LABELS, PAUSED_TEXT,
     // a visit: recording it
     isVisit, Visit, VISIT_PATH, VISIT_CHANNEL, VISIT_NEWS, GIVE_UP_MS, MOST_WAITING, VISIT_TITLE, VISIT_AUTO_TITLE, VISIT_SIGNS,
-    NAME_FIRST_TEXT, AGREE_FIRST_TEXT, PAUSE_WHEN_TEXT, SAY_REST_TEXT, RESUME_WHEN_TEXT, NOT_WANTED_TEXT, VISIT_DISCARD_TEXT,
+    NAME_FIRST_TEXT, AGREE_FIRST_TEXT, PAUSE_WHEN_TEXT, PHONE_TEXT, SAY_REST_TEXT, RESUME_WHEN_TEXT, NOT_WANTED_TEXT, VISIT_DISCARD_TEXT,
     STILL_TEXT, NOBODY_TEXT, COMES_BACK_TEXT, OTHER_TAB_TEXT, HOUR_WAITS_TEXT, TRIED_AGAIN_TEXT, NO_TONES_TEXT,
     LEAVE_RUNNING_TEXT, LEAVE_SENDING_TEXT, LEAVE_LOST_TEXT, VISIT_LOST_TEXT, visitLines, visitView, visitStartView, showVisit,
     visitBusy,
