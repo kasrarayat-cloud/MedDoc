@@ -10583,8 +10583,10 @@ test('a new password asked for in mid-visit: the visit pauses, its sound waits f
   onlySays(flow, `Not recording. ${again('minute is')}`);
   assert.match(flow.tones(since)[0], / loud$/);
   const sent_ = flow.calls('/segments').length;
+  const [kept, sign] = [D.idle.kept, flow.one('#visitSign')];
   await flow.room(60000);
   assert.equal(flow.calls('/segments').length, sent_, 'the ping is answered, the visit is not: nothing of it goes yet');
+  assert.ok(D.idle.kept === kept && flow.one('#visitSign') === sign, 'and the page that waits is not drawn and said anew each time it asks');
   onlySays(flow, `Not recording. ${again('minute is')}`);
   flow.answer = () => undefined;
   await flow.room(16000);
@@ -11095,6 +11097,21 @@ test('signed in again with two visits here, one of them discarded in another tab
   await D.sendActivity();
   await settle(20);
   assert.deepEqual([[...D.page.visits.keys()], ends], [[DICTATION_ID], ['signed-out']]);
+  D.endAll('test');
+});
+
+test('the times of a new sign-in are taken from the answer that tells of it: the end of the old one signs nobody out', async () => {
+  const flow = await visiting();
+  await flow.start();
+  flow.capAt = clock.wall + 60000;
+  await D.sendActivity();  // so much is known here
+  await flow.room(65000, { step: 500 });
+  onlySays(flow, `Not recording. ${again('minute is')}`);
+  let pings = 0;
+  flow.signIn({ answer: url => (url === D.ACTIVITY_URL && ++pings > 1 ? 'offline' : undefined) });
+  await flow.room(61000);
+  assert.deepEqual([pings > 1, D.idle.gone, flow.sign()], [true, false, 'Paused - not recording']);
+  flow.whole();
   D.endAll('test');
 });
 
