@@ -167,7 +167,7 @@ async function fillForm(tab) {
 }
 
 module.exports = { base, INPUT, WAIT_MS, ENGINE, DESK, PHONE, step, ask, watch, prepared, browse, textsOf, saidIn, tooWide, hold, fillForm,
-  posted, written };
+  posted, act, written };
 
 // --- the walk ---------------------------------------------------------------------------------------------------------------
 // A press and what the server answered it; a refusal ends the walk, in the server's own words.
