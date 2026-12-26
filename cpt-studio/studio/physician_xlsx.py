@@ -35,8 +35,8 @@ line of it with none of them leaves O to R empty but their headers. Every other 
 2a9ff087's, byte for byte (tests/test_live_category_parity.py): columns A to N, and a line printing an anesthesia line
 refuses it (line-notes-differ), never drops it.
 
-An addendum signed to the dictated note (ruling DA-18): the PDF's sentence, that the codes were made without it, opens
-the title row of the codes sheet and of the diagnoses', which stays in sight whatever is scrolled, and has a row on
+An addendum signed to the dictated note (ruling DA-18): the PDF's sentence, that the codes were made with or without it,
+opens the title row of the codes sheet and of the diagnoses', which stays in sight whatever is scrolled, and has a row on
 About. Every other report's file is byte for byte as before, so the writers keep their names.
 
 A text cell is the PDF's printed form of its value: clean_text, then the white space a ReportLab Paragraph prints

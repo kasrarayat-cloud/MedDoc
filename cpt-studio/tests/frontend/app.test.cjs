@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-28 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-29 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -190,7 +190,9 @@ const posted = calls => calls.filter(call => call.method === 'POST').map(call =>
 
 // A click the page's own handler receives (onClick): the target's closest(selector) is an element with `dataset`.
 function click(selector, dataset) {
-  app.onClick({ target: { closest: wanted => (wanted === selector ? fakeElement({ dataset }) : null) } });
+  const pressed = fakeElement({ dataset });
+  app.onClick({ target: { closest: wanted => (wanted === selector ? pressed : null) } });
+  return pressed;
 }
 
 // Lets the page's own asynchronous work run until `done()` holds (at most 50 turns of the event loop).
@@ -276,7 +278,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-28');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-29');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -1035,6 +1037,359 @@ test('an approval, an Undo or an answer on a page drawn before an addendum was s
   assert.equal((await after(clone(drawn), found(clone(drawn))))[0], 'Decision undone for 43239.');
   assert.ok(waits.includes(4200) && !waits.includes(12000), 'as long as it always had');
   assert.match((await after(clone(drawn), { status: 500, body: { error: 'Try again.' } }))[0], /^The review could not be refreshed\./);
+});
+
+const DAYS = [SIGNED_AT, '15 Jan 2027, 8:30 AM PST', '16 Jan 2027, 7:15 AM PST'];
+const LATER = ADDED.map((id, index) => ({ id, signed: DAYS[index] }));
+
+// A dictated note's page as it is served to a reviewer: `coded` are the addenda its codes were made with, `left` those they
+// were made without.
+function dictatedDoc(coded, left, round = {}, name = 'encounter-ready.json') {
+  const doc = clone(fixture(name));
+  Object.assign(doc.document, { name: 'Dictated note', kind: 'paste' }, coded.length && { addenda_coded: coded },
+    left.length && { addenda: left, can_code_addenda: true });
+  Object.assign(doc.round, round);
+  assert.deepEqual(contractProblems(doc, CONTRACT.encounter, 'doc'), []);
+  return doc;
+}
+
+test('a note coded with its addendum says so beside the review\'s number and in a notice of its own, above that of one signed since', () => {
+  const [first, second, third] = LATER;
+  const head = doc => {
+    const page = dom(app.reviewView(doc, {})).one('#reviewHead');
+    return [page.one('.review-meta').text.match(/Coding review.*/)[0], ...page.all('.notice').map(one => `${one.attr('id')}: ${one.text}`)];
+  };
+  const retry = { number: 2, trigger: 'retry' };
+  assert.deepEqual(head(dictatedDoc([first], [], retry)), ['Coding review 2, with the addendum',
+    `addendaCoded: This coding review is made from the note and its addendum signed on ${DAYS[0]} (PDF, Word).`]);
+  assert.deepEqual(head(dictatedDoc([first, second], [], { ...retry, number: 3 })), ['Coding review 3, with the addenda',
+    `addendaCoded: This coding review is made from the note and its addenda signed on ${DAYS[0]} (PDF, Word) and on ${DAYS[1]} (PDF, Word).`]);
+  // one signed since: told below it as before, alone
+  const both = dictatedDoc([first, second], [third], { ...retry, number: 3 });
+  delete both.document.can_code_addenda;
+  assert.deepEqual(head(both).slice(1).map(said => said.split(':')[0]), ['addendaCoded', 'addendaNotice']);
+  assert.equal(head(both)[2], `addendaNotice: An addendum to this document was signed on ${DAYS[2]} (PDF, Word). The codes on this page are made without it.`);
+  // what started the review shown is said as ever; so is a retry of a note coded alone
+  assert.equal(head(dictatedDoc([first], [], { number: 3, trigger: 'answers' }))[0], 'Coding review 3, after your answers');
+  assert.equal(head(dictatedDoc([first], [], { number: 3, trigger: 'answers', date_correction: true }))[0], 'Coding review 3, after a date correction');
+  assert.equal(head(dictatedDoc([], [first], retry))[0], 'Coding review 2, after a retry');
+  // no time where the server could tell none; each file under its own name, and no link of another shape
+  const untold = dom(app.reviewHeading(dictatedDoc([{ id: ADDED[0], signed: null }, { id: '../admin', signed: DAYS[1] }], [], retry))).one('#addendaCoded');
+  assert.equal(untold.text, 'This coding review is made from the note and its addendum (PDF, Word).');
+  assert.deepEqual(untold.all('a').map(link => [link.attr('href'), link.attr('aria-label')]),
+    [[`/signed/${ADDED[0]}/pdf`, 'PDF of the addendum signed'], [`/signed/${ADDED[0]}/docx`, 'Word of the addendum signed']]);
+  assert.ok(!app.reviewHeading(dictatedDoc([{ id: ADDED[0], signed: '<b>"day' }], [], retry)).includes('<b>'), 'the time is printed as text');
+});
+
+test('the text a note was coded again with is drawn in the viewer anew, and is a dictated note as before, no converted file', () => {
+  const original = `/api/encounters/${UUID}/original`;
+  const shown = (doc, conversion) => Object.assign(doc, { document: { ...doc.document, media_type: 'text/plain', view_media_type: 'text/plain', converted: false,
+    original_url: original, view_url: `${original}?view=1`, view_conversion: conversion } });
+  const alone = shown(dictatedDoc([], [LATER[0]]), null);
+  const joined = shown(dictatedDoc([LATER[0]], [], { number: 2, trigger: 'retry' }), UUID);
+  assert.notEqual(app.viewerKey(joined), app.viewerKey(alone), 'the server names the other text, at the same address');
+  const panel = dom(app.viewerPanel(joined));
+  assert.deepEqual([panel.one('.viewer-name').text, panel.one('.viewer-note'), ...panel.all('.viewer-bottom a').map(link => link.text)],
+    ['Dictated note', null, 'Download PDF', 'Download Word']);
+});
+
+test('the notice offers to code the note again with every addendum, where the server offers it alone', () => {
+  const button = doc => dom(app.reviewHeading(doc)).one('#addendaNotice [data-action]');
+  const [first, second] = LATER;
+  const one = button(dictatedDoc([], [first]));
+  assert.deepEqual([one.attr('data-action'), one.attr('class'), one.text], ['code-addenda', 'button secondary', 'Code again with the addendum']);
+  assert.equal(button(dictatedDoc([], [first, second])).text, 'Code again with the addenda');
+  assert.equal(button(dictatedDoc([first], [second])).text, 'Code again with the addenda', 'the one it was made with is read again');
+  // a viewer, a review at work, an agent on real documents: the server leaves the key out
+  for (const other of [undefined, false, 'true', 1]) {
+    const doc = dictatedDoc([], [first]);
+    doc.document.can_code_addenda = other;
+    assert.equal(button(doc), null, String(other));
+  }
+  assert.equal(dom(app.reviewHeading(dictatedDoc([first], []))).one('[data-action="code-addenda"]'), null, 'none is left to be read');
+  assert.match(fs.readFileSync(STYLES, 'utf8'), /#addendaNotice\{flex-wrap:wrap\}\n#addendaNotice span\{flex:1 1 min\(100% - 28px,380px\)\}/,
+    'where the words would be squeezed beside it, on a phone above all, the button stands below them');
+});
+
+test('beside a question the note\'s own doctor reads that an answer can go into the record too, with the way to an addendum', () => {
+  const doc = dictatedDoc([], [], {}, 'encounter-awaiting-answer.json');
+  const plain = app.questionsPanel(doc, ui(doc));
+  assert.equal(dom(plain).all('.questions-head p').length, 1);
+  doc.document.own_note = ADDED[0];
+  assert.deepEqual(contractProblems(doc, CONTRACT.encounter, 'doc'), []);
+  const head = dom(app.questionsPanel(doc, ui(doc))).one('.questions-head');
+  assert.equal(head.all('p')[1].text, 'An answer can also go into the record of your note: add an addendum.');
+  assert.deepEqual(head.all('a').map(link => [link.text, link.attr('href')]), [['add an addendum', `/dictation/#add/${ADDED[0]}`]]);
+  for (const other of [undefined, null, true, 'x', `${ADDED[0]}"`]) {
+    doc.document.own_note = other;
+    assert.equal(app.questionsPanel(doc, ui(doc)), plain, String(other));
+  }
+});
+
+test('Code again asks first, naming what becomes of the codes and of an approval, and sends the review and the addenda the page showed', async () => {
+  const [first, second] = LATER;
+  const asked = async (doc, answers, then = async () => {}) => {
+    let said;
+    await withPage({ answers }, async page => {
+      const { calls, element } = page;
+      Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 41, docKey: '', viewerKey: app.viewerKey(doc) });
+      click('[data-action]', { action: 'code-addenda' });
+      await settle(() => element('#confirmDialog').open);
+      assert.deepEqual(posted(calls), [], 'nothing before its button');
+      said = [element('#confirmTitle').textContent, element('#confirmText').textContent, element('#confirmGo').textContent];
+      await then(page);
+    });
+    return said;
+  };
+  const replaced = 'These codes and the decisions on them leave this page when it starts; the new codes appear when it finishes.';
+  assert.deepEqual(await asked(dictatedDoc([], [first])), ['Code again with the addendum?',
+    `A new coding review reads the note and its addendum. ${replaced}`, 'Code again']);
+  assert.deepEqual(await asked(dictatedDoc([first], [second])), ['Code again with the addenda?',
+    `A new coding review reads the note and its addenda. ${replaced}`, 'Code again']);
+  // approved codes are named by their number, a rejected one is none
+  const reviewed = dictatedDoc([], [first], {}, 'encounter-reviewed.json');
+  assert.equal((await asked(reviewed))[1], `A new coding review reads the note and its addendum. ${replaced} 2 codes are approved. The new codes need a new approval.`);
+  const single = clone(reviewed);
+  single.codes[0].decision = null;
+  assert.equal((await asked(single))[1], `A new coding review reads the note and its addendum. ${replaced} 1 code is approved. The new codes need a new approval.`);
+  // an approved diagnosis is a code as any other
+  const listed = dictatedDoc([], [first]);
+  listed.diagnoses = [{ line: 'D1', code: 'K63.5', status: 'ready', decision: { ...reviewed.codes.find(code => code.decision).decision, action: 'approve' } }];
+  assert.equal((await asked(listed))[1], `A new coding review reads the note and its addendum. ${replaced} 1 code is approved. The new codes need a new approval.`);
+  // an answer typed, or one picked, and not sent; one typed to an earlier review's question, or taken out again, is none
+  const open = dictatedDoc([], [first], {}, 'encounter-awaiting-answer.json');
+  const [question] = open.questions;
+  for (const [answers, picks, lost] of [[[[question.id, 'With a cold snare.']], [], true], [[], [[question.id, 'use']], true],
+    [[[question.id, ' ']], [], false], [[[UUID, 'With a cold snare.']], [[UUID, 'use']], false]]) {
+    Object.assign(app.state, { answers: new Map(answers), picks: new Map(picks) });
+    assert.equal((await asked(open))[1], `A new coding review reads the note and its addendum. ${replaced}${lost ? ' Answers you have typed and not sent are lost when it starts.' : ''}`);
+  }
+  Object.assign(app.state, { answers: new Map(), picks: new Map() });
+  // a review that made none has none to replace
+  assert.equal((await asked(dictatedDoc([], [first], {}, 'encounter-failed.json')))[1], 'A new coding review reads the note and its addendum.');
+
+  const doc = dictatedDoc([first], [second], { number: 4 });
+  const address = `/api/encounters/${doc.id}`;
+  const started = dictatedDoc([first, second], [], { number: 5, trigger: 'retry' });
+  await asked(doc, [{ match: (method, url) => method === 'POST' && url === `${address}/addenda`, status: 201, body: { round: 5 } },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: started }], async ({ calls, element }) => {
+    // one more was signed, and the page read it behind the box: what is sent is what the box spoke of
+    app.state.doc = dictatedDoc([first], LATER.slice(1), { number: 4 });
+    app.confirmChosen();
+    await settle(() => app.state.doc.round.number === 5);
+    assert.deepEqual(posted(calls), [{ url: `${address}/addenda`, body: { round: 4, addenda: [second.id] } }], 'those its codes were made without, once');
+    assert.equal(element('#toast').textContent, 'A new coding review has started.');
+    assert.match(element('#reviewHead').innerHTML, /Coding review 5, with the addenda/);
+  });
+});
+
+test('a refused Code again says why in the server\'s words, and reads the document again where it is another by now', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 });
+  const address = `/api/encounters/${doc.id}`;
+  const press = async (status, error, read) => {
+    let page;
+    await withPage({ answers: [{ match: method => method === 'POST', status, body: { error } }, { match: (method, url) => method === 'GET' && url === address, status: 200, body: read }] }, async ({ calls, element }) => {
+      Object.assign(app.state, { session: fixture('session.json'), doc: clone(doc), route: { name: 'doc', id: doc.id }, routeSerial: 42, docKey: '', viewerKey: app.viewerKey(doc) });
+      const button = click('[data-action]', { action: 'code-addenda' });
+      await settle(() => element('#confirmDialog').open);
+      app.confirmChosen();
+      assert.equal(button.disabled, true, 'while it is sent');
+      await settle(() => element('#toast').textContent && !app.state.pending.size);
+      assert.equal(button.disabled, false, 'it can be pressed again');
+      page = [element('#toast').textContent, calls.filter(call => call.url === address).length, app.state.doc.document.addenda.length];
+    });
+    return page;
+  };
+  const signed = dictatedDoc([], LATER.slice(0, 2), { number: 1 });
+  assert.deepEqual(await press(409, 'This coding review has changed. Reload to see the latest.', signed),
+    ['This coding review has changed. Reload to see the latest.', 1, 2]);
+  assert.deepEqual(await press(403, 'On real documents a person codes a note again with its addendum.', signed),
+    ['On real documents a person codes a note again with its addendum.', 0, 1]);
+});
+
+test('an addendum signed between Code again and the read after it is told of by the word', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 });
+  const since = Object.assign(dictatedDoc([LATER[0]], [LATER[1]], { number: 2, trigger: 'retry' }, 'encounter-reading.json'), { id: doc.id });
+  await withPage({ answers: [{ match: method => method === 'POST', status: 201, body: { round: 2 } },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${doc.id}`, status: 200, body: since }] }, async ({ element }) => {
+    Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 43, docKey: '', viewerKey: app.viewerKey(doc) });
+    click('[data-action]', { action: 'code-addenda' });
+    await settle(() => element('#confirmDialog').open);
+    app.confirmChosen();
+    await settle(() => element('#toast').textContent && !app.state.pending.size);
+    assert.equal(element('#toast').textContent, `A new coding review has started. An addendum to this document was signed on ${DAYS[1]}. The coding review is made without it.`);
+  });
+});
+
+test('Code again is sent once for a document, and on another one while the first one\'s answer is still out', async () => {
+  const docs = [UUID, ADDED[2]].map(id => Object.assign(dictatedDoc([], [LATER[0]], { number: 1 }), { id }));
+  await withPage({}, async ({ calls, element }) => {
+    const asks = global.fetch;
+    let answer;
+    global.fetch = (url, init = {}) => (init.method === 'POST' ? new Promise(done => { asks(url, init); answer ??= done; }) : asks(url, init));
+    for (const doc of docs) {
+      Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 44, docKey: '', viewerKey: app.viewerKey(doc) });
+      for (let time = 0; time < 2; time += 1) {  // the button drawn anew, its box answered again
+        const button = click('[data-action]', { action: 'code-addenda' });
+        await settle(() => element('#confirmDialog').open);
+        app.confirmChosen();
+        assert.equal(button.disabled, time === 0);
+      }
+    }
+    assert.deepEqual(posted(calls).map(({ url }) => url), docs.map(({ id }) => `/api/encounters/${id}/addenda`));
+    app.state.route = null;
+    answer(response({ status: 201 }));
+    await settle(() => app.state.pending.size === 1);
+  });
+});
+
+test('leaving the document closes what it asked: neither Code again nor Don\'t code it is done on another one, or on the one that was left', async () => {
+  const [left, shown] = [[UUID, dictatedDoc([], [LATER[0]])], [ADDED[2], stoppedDoc()]].map(([id, doc]) => Object.assign(doc, { id }));
+  for (const [doc, action] of [[left, 'code-addenda'], [shown, 'not-coded']]) {
+    const listeners = [];
+    const confirmDialog = fakeElement({ addEventListener: (type, fn) => listeners.push(fn), close() { this.open = false; listeners.splice(0).forEach(fn => fn()); } });
+    await withPage({ elements: { confirmDialog } }, async ({ calls }) => {
+      Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 45, docKey: '', viewerKey: app.viewerKey(doc) });
+      click('[data-action]', { action });
+      await settle(() => confirmDialog.open);
+      global.location.hash = '#how-it-works';
+      app.route();
+      assert.equal(confirmDialog.open, false, action);
+      app.state.doc = shown;  // the next one, and a press that was on its way to the box
+      app.confirmChosen();
+      await settle(() => false);
+      assert.deepEqual(posted(calls), [], action);
+      const asked = app.registry().confirm('Turn it off?');
+      app.route();
+      assert.equal(await asked, false, 'what waits for the box is told no');
+    });
+  }
+});
+
+test('answers refused once their place is gone from the page are said to be not sent, with the reason', async () => {
+  const doc = fixture('encounter-awaiting-answer.json');
+  const [{ id }] = doc.questions;
+  const reason = 'There are no questions to answer now.';
+  const refused = async (elements, sent, shown = doc) => {
+    let said;
+    await withPage({ elements, answers: [{ status: 409, body: { error: reason } }] }, async ({ element }) => {
+      Object.assign(app.state, { doc, route: null, answers: new Map(), dateDraft: '', ...sent });
+      const sending = app.sendAnswers(fakeElement(sent.dateDraft ? { dataset: { place: 'date' } } : {}));
+      app.state.doc = shown;
+      await sending;
+      said = [element('#toast').textContent, element('#answersError')?.textContent];
+    });
+    return said;
+  };
+  const typed = { answers: new Map([[id, 'With a cold snare.']]) };
+  assert.deepEqual(await refused({}, typed), ['', reason], 'in its place while it is there');
+  assert.deepEqual(await refused({ answersError: null }, typed), [`Your answers were not sent. ${reason}`, undefined]);
+  assert.deepEqual(await refused({}, typed, { ...clone(doc), id: UUID }), [`Your answers were not sent. ${reason}`, ''], 'never beside another document\'s questions');
+  doc.can_correct_date = true;
+  assert.deepEqual(await refused({ dateError: null }, { dateDraft: '2026-11-02' }), [`Nothing was sent. ${reason}`, ''], 'a date alone is no answer');
+  assert.deepEqual(await refused({}, { ...typed, pending: new Set([`code-addenda:${UUID}`]) }), ['', reason], 'a press on another document draws nothing here');
+});
+
+// Every answer but the session's waits until the test gives it, named by its method and its address after /api/encounters/.
+function heldAnswers() {
+  const asks = global.fetch;
+  const out = new Map();
+  global.fetch = (url, init = {}) => (url === '/api/session' ? asks(url, init)
+    : new Promise(done => { asks(url, init); out.set(`${init.method || 'GET'} ${url.replace('/api/encounters/', '')}`, done); }));
+  return (request, answer) => out.get(request)(response(answer));
+}
+
+test('answers refused behind a press of Code again that was taken are said as a word too: the read after it draws their place away', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
+  const since = Object.assign(dictatedDoc([LATER[0]], [], { number: 2, trigger: 'retry' }, 'encounter-reading.json'), { id: doc.id });
+  const reason = 'There are no questions to answer now.';
+  await withPage({}, async ({ element }) => {
+    const give = heldAnswers();
+    Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 46, docKey: '',
+      viewerKey: app.viewerKey(doc), answers: new Map([[doc.questions[0].id, 'With a cold snare.']]) });
+    click('[data-action]', { action: 'code-addenda' });
+    await settle(() => element('#confirmDialog').open);
+    app.confirmChosen();
+    const sending = app.sendAnswers(fakeElement());
+    give(`POST ${doc.id}/addenda`, { status: 201, body: { round: 2 } });  // the server's own order: the press first
+    await settle(() => element('#toast').textContent);
+    assert.equal(element('#toast').textContent, 'A new coding review has started.');
+    give(`POST ${doc.id}/answers`, { status: 409, body: { error: reason } });
+    await sending;
+    give(`GET ${doc.id}`, { body: since });
+    await settle(() => !app.state.pending.size);
+    assert.equal(app.state.doc.round.number, 2, 'the questions are gone from the page');
+    assert.equal(element('#toast').textContent, `Your answers were not sent. ${reason}`);
+  });
+});
+
+test('the sentence of a refused found answer stands beside the coding review it was refused on, never beside the next one\'s questions', async () => {
+  const doc = r3Doc();
+  const [now, next] = [0, 1].map(more => ({ ...doc, round: { ...doc.round, number: doc.round.number + more } }));
+  // when it comes, the page shows the review it was sent on, or the next one, read meanwhile: then it is a word; what is no
+  // refusal goes with the next draw
+  for (const [shown, status, said] of [[now, 409, ['', R3_HOLD, R3_HOLD]], [next, 409, [`Nothing was sent. ${R3_HOLD}`, '', '']], [now, 503, ['', R3_HOLD, '']]]) {
+    await withPage({ answers: [{ status, body: { error: R3_HOLD } }] }, async ({ element }) => {
+      Object.assign(app.state, { doc: now, route: null, answers: new Map(), picks: new Map([[doc.questions[0].id, 'use']]) });
+      const sending = app.sendAnswers(fakeElement());
+      app.state.doc = shown;
+      await sending;
+      const drawn = one => dom(app.questionsPanel(one, app.uiState())).one('#answersError').text;
+      assert.deepEqual([element('#toast').textContent, element('#answersError').textContent, drawn(now)], said);
+      assert.equal(drawn(next), '');
+    });
+  }
+});
+
+test('a send that is never answered, or answered by a server error, is not said to be not sent: it may have been taken', async () => {
+  const doc = fixture('encounter-awaiting-answer.json');
+  const unknown = 'This action is not available right now. Reload the page to see the latest state.';  // studio/db_unavailable.py CHANGE_UNKNOWN
+  for (const [answer, said] of [[null, 'The server could not be reached. Check the connection and try again.'],
+    [{ status: 503, body: { error: unknown } }, unknown], [{ status: 503, type: 'text/plain' }, app.errorText(503, null)]]) {
+    await withPage({ elements: { answersError: null }, answers: [answer].filter(Boolean) }, async ({ element }) => {
+      if (!answer) global.fetch = async () => { throw new TypeError('Failed to fetch'); };
+      Object.assign(app.state, { doc, route: null, answers: new Map([[doc.questions[0].id, 'With a cold snare.']]) });
+      await app.sendAnswers(fakeElement());
+      assert.equal(element('#toast').textContent, said);
+    });
+  }
+});
+
+test('two documents\' answers are sent side by side, and what becomes of one changes nothing that was picked or said on the other', async () => {
+  const docs = [UUID, ADDED[2]].map(id => Object.assign(r3Doc(), { id }));
+  const bothOut = async then => withPage({}, async ({ element, calls }) => {
+    const give = heldAnswers();
+    const sends = docs.map(doc => {
+      Object.assign(app.state, { doc, route: null, answers: new Map(), picks: new Map([[doc.questions[0].id, 'use']]) });
+      const sending = app.sendAnswers(fakeElement());
+      app.sendAnswers(fakeElement());  // pressed again meanwhile: sent once
+      return sending;
+    });
+    assert.deepEqual(posted(calls).map(({ url }) => url), docs.map(({ id }) => `/api/encounters/${id}/answers`));
+    await then(async (which, answer) => { give(`POST ${docs[which].id}/answers`, answer); await sends[which]; }, element);
+  });
+  await bothOut(async answered => {
+    await answered(0, { status: 201 });
+    assert.equal(app.state.picks.size, 1, 'the one shown, not answered yet');
+    await answered(1, { status: 201 });
+    assert.equal(app.state.picks.size, 0);
+  });
+  await bothOut(async (answered, element) => {
+    await answered(1, { status: 409, body: { error: R3_HOLD } });
+    await answered(0, { status: 409, body: { error: 'These questions are no longer asked.' } });
+    assert.equal(element('#toast').textContent, 'Nothing was sent. These questions are no longer asked.');
+    assert.equal(dom(app.questionsPanel(docs[1], app.uiState())).one('#answersError').text, R3_HOLD);
+  });
+});
+
+test('after a switch-back, the HTML 404 of a release without the act reads as an update; the server\'s own 404 stays not found', async () => {
+  const address = `/api/encounters/${UUID}/addenda`;
+  for (const [answer, said] of [[RELEASE_1_NOT_FOUND, app.OUTDATED_TEXT], [{ status: 404, body: { error: 'Not found.' } }, 'Not found.']]) {
+    await withPage({ elements: { updateNotice: fakeElement({ hidden: true }) }, answers: [{ match: () => true, ...answer }] }, async ({ element }) => {
+      await assert.rejects(app.api(address, { method: 'POST', json: { round: 1, addenda: [] } }), { message: said });
+      assert.equal(element('#updateNotice').hidden, said !== app.OUTDATED_TEXT);
+    });
+  }
 });
 
 test('a Word document is viewed as the PDF the coding review read, with the note saying so under the viewer', () => {
@@ -3025,7 +3380,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-28', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-29', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -3315,6 +3670,9 @@ function decidedAtOnce() {
   const address = `/api/encounters/${doc.id}`;
   const decision = (status, body) => ({ match: (method, url) => method === 'POST' && url === `${address}/decisions`, status, body });
   const read = body => ({ match: (method, url) => method === 'GET' && url === address, status: 200, body });
+  // the document `one` as it is read once its first line is approved
+  const approved = (one = doc) => ({ ...one, codes: one.codes.map(row => (row.line === 'L1'
+    ? { ...row, decision: fixture('encounter-reviewed.json').codes[0].decision, allowed_actions: ['revoke'] } : row)) });
   const late = body => {
     let give;
     return [new Promise(resolve => { give = resolve; }), () => give(body)];
@@ -3334,7 +3692,7 @@ function decidedAtOnce() {
     };
     await fn({ calls, element, dialog, approve });
   });
-  return { doc, decision, read, late, onPage };
+  return { doc, approved, decision, read, late, onPage };
 }
 
 test('two lines can be decided at once: an answer closes, frees and writes into its own dialog alone, and a read still out stops no press', async () => {
@@ -3378,12 +3736,14 @@ test('two lines can be decided at once: an answer closes, frees and writes into 
   });
 });
 
-test("a line's dialog opened again while its act is on its way is that act's own: the answer closes it, a refusal stands in it and frees its button", async () => {
-  const { doc, decision, read, late, onPage } = decidedAtOnce();
-  for (const [status, ticked, left] of [[201, false, [false]], [409, true, [false]],
-    [500, false, [true, '43239', true, false, false]], [500, true, [true, '43239', false, false, false]]]) {
+test("a line's dialog opened again while its act is on its way: the answer closes it once the page shows the line decided, a refusal stands in it and frees its button", async () => {
+  const { doc, approved, decision, read, late, onPage } = decidedAtOnce();
+  // the act of another tab, or of an answer that comes very late, was undone by the time the page reads the line
+  for (const [status, shown, ticked, left] of [[201, approved(), false, [false]], [201, approved(), true, [false]],
+    [201, doc, false, [true, '43239', true, false, true]], [201, doc, true, [true, '43239', false, false, true]], [409, doc, true, [false]],
+    [500, doc, false, [true, '43239', true, false, false]], [500, doc, true, [true, '43239', false, false, false]]]) {
     const [answer, give] = late({ error: 'The decision was not saved.' });
-    await onPage([decision(status, answer), read(doc)], async ({ element, dialog, approve }) => {
+    await onPage([decision(status, answer), read(shown)], async ({ element, dialog, approve }) => {
       const [, act] = await approve('L1');
       element('#reviewDialog').close();  // Cancel, or Escape
       await app.handleDecision('approve', 'L1', fakeElement());
@@ -3395,10 +3755,22 @@ test("a line's dialog opened again while its act is on its way is that act's own
       if (status === 500) assert.equal(element('#reviewError').textContent, 'The decision was not saved.');
     });
   }
+  // and one opened again when the act was recorded, while the page is still being read
+  const [page, show] = late(approved());
+  await onPage([decision(201, {}), read(page)], async ({ element, dialog, approve }) => {
+    const [, act] = await approve('L1');
+    await settle(() => !element('#reviewDialog').open);
+    assert.equal(element('#toast').textContent, 'Approval recorded for 43239.');
+    await app.handleDecision('approve', 'L1', fakeElement());
+    assert.deepEqual(dialog(), [true, '43239', true, false, true], 'the row offers it until it is read');
+    show();
+    await act;
+    assert.equal(dialog()[0], false);
+  });
 });
 
 test('the dialog of another act, line, code, coding review or document is not that of the act on its way: its answer leaves it as it was', async () => {
-  const { doc, decision, read, late, onPage } = decidedAtOnce();
+  const { doc, approved, decision, read, late, onPage } = decidedAtOnce();
   const other = change => Object.assign(clone(doc), change(clone(doc)));
   const recoded = (line, code) => ({ codes }) => ({ codes: codes.map(one => (one.line === line ? { ...one, code } : one)) });
   for (const [what, page, action, line, code] of [
@@ -3409,8 +3781,8 @@ test('the dialog of another act, line, code, coding review or document is not th
     ['the same line of another document', other(() => ({ id: UUID })), 'approve', 'L1', '43239']]) {
     for (const [status, said] of [[201, 'Approval recorded for 43239.'], [500, '43239: The decision was not saved.']]) {
       const [answer, give] = late({ error: 'The decision was not saved.' });
-      const reads = { match: (method, url) => method === 'GET' && url === `/api/encounters/${page.id}`, status: 200, body: page };
-      await onPage([decision(status, answer), read(doc), reads], async ({ element, dialog, approve }) => {
+      const reads = { match: (method, url) => method === 'GET' && url === `/api/encounters/${page.id}`, status: 200, body: approved(page) };
+      await onPage([decision(status, answer), reads], async ({ element, dialog, approve }) => {
         const [, act] = await approve('L1');
         element('#reviewDialog').close();
         Object.assign(app.state, { doc: page, route: { name: 'doc', id: page.id }, viewerKey: app.viewerKey(page) });
@@ -11050,16 +11422,16 @@ test('the Overview names the documents an addendum was signed to of late: how ma
   const said = some => some.map(row => `${row.title} · addendum signed ${row.addendum_signed}`);
   const texts = (box, place) => box.all(`${place} li`).map(item => item.text);
   const box = dom(app.addendaMarkup(rows, 14, 7));
-  assert.equal(box.one('[role="status"] strong').text, '14 documents have addenda signed in the last 7 days. Their codes are made without them.');
+  assert.equal(box.one('[role="status"] strong').text, '14 documents have addenda signed in the last 7 days. The codes are made without them.', 'though some of them have none');
   assert.deepEqual(texts(box, '[role="status"]'), said(rows.slice(0, 5)));
   assert.equal(box.one('details summary').text, 'and 9 more');
   assert.deepEqual(texts(box, 'details'), [...said(rows.slice(5)), 'and 2 more in Signed documents']);
   assert.deepEqual(box.all('li a').map(link => link.attr('href')), [...rows.map(row => `#doc/${row.id}`), '/signed/'], 'each leads there; the signed documents name the rest');
   assert.equal(box.one('[role="status"] details'), null);
-  // the days are the server's, or none; and what was made without them is the codes, a coding review, or nothing
+  // the days are the server's; and what was made without them is the codes, a coding review, or nothing
   const row = state => ({ ...rows.find(item => item.state === state), addendum_signed: null });
   const one = (state, days) => dom(app.addendaMarkup([row(state)], 1, days));
-  for (const [state, days, words] of [['ready', null, 'since your previous sign-in. Its codes are made without it.'], ['reviewed', 1, 'in the last 1 day. Its codes are made without it.'],
+  for (const [state, days, words] of [['ready', 7, 'in the last 7 days. Its codes are made without it.'], ['reviewed', 15, 'in the last 15 days. Its codes are made without it.'],
     ['no_codes', 7, 'in the last 7 days. The coding review is made without it.'], ['processing', 7, 'in the last 7 days. The coding review is made without it.'], ['failed', 7, 'in the last 7 days.']]) {
     assert.equal(one(state, days).one('strong').text, `One document has an addendum signed ${words}`, state);
   }

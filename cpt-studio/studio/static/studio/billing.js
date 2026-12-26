@@ -88,7 +88,7 @@
   // whatever its number - a retry after a review that could not finish included - and only the reviews after it are free
   const KNOW = [
     'You are charged once per document, the first time one of its coding reviews finishes, whatever it found.',
-    'Once a document is charged, its later coding reviews are free: after your answers, a retry or a date correction.',
+    'Once a document is charged, its later coding reviews are free: after your answers, a retry, a date correction or an addendum.',
     'You are not charged when a coding review cannot finish, or when it is stopped before it finishes.',
     'A document reviewed before billing started is never charged.',
     'A bonus or a refund from CPT Studio shows in the list above, with its reason.',
@@ -587,8 +587,8 @@
     const price = money(block.price_cents);
     return '<div class="billing-view" data-billing-view="shown"><div class="billing-head"><div><h1>Billing</h1>'
       + `<p class="billing-lead">What your practice pays for CPT Studio: one flat price of <b>${escapeHtml(price)}</b> per `
-      + 'document. It covers every coding review of that document: the first one, and any after your answers, a retry or a '
-      + 'date correction.</p></div>'
+      + 'document. It covers every coding review of that document: the first one, and any after your answers, a retry, a '
+      + 'date correction or an addendum.</p></div>'
       + (prepaidOwner(block) ? '<button type="button" class="billing-button" data-billing-act="add-funds">Add funds</button>' : '')
       + '</div>'
       + noticesMarkup(block)

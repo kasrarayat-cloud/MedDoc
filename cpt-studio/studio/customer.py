@@ -1,4 +1,4 @@
-"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-28): every payload the customer page reads,
+"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-29): every payload the customer page reads,
 built from stored rows on each request.
 
 - session_json: GET /api/session.
@@ -69,9 +69,10 @@ for the documents list, a state filter and a sort with a cursor of its own (sect
 adds whether the round was coded with ICD-10-CM on (icd10) and whether a send that corrected the date of service started
 it (date_correction, derived from the rounds' own contexts: started_by_date_correction).
 
-An addendum signed to a dictated note (ruling DA-18) changes no code, so it is said wherever the note's document is met:
-on its page (addenda), on its row in every list (list_rows_of), in the list of the documents added to of late
-(list=addenda), and in the reports made from then on (studio.exports) - with one time, Dictation's own (signed_stamp).
+An addendum signed to a dictated note (ruling DA-18) changes no code until the note is coded again with it
+(addenda_coded), so until then it is said wherever the note's document is met: on its page (addenda), on its row in every
+list (list_rows_of), in the list of the documents added to of late (list=addenda), and in the reports made from then on
+(studio.exports) - with one time, Dictation's own (signed_stamp).
 """
 from __future__ import annotations
 
@@ -87,6 +88,7 @@ from datetime import date as dt_date, timedelta, timezone as dt_timezone
 from types import SimpleNamespace
 from typing import NamedTuple, Optional
 
+from django.conf import settings
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db import DatabaseError, connection, transaction
 from django.db.models import (BooleanField, Case, CharField, Count, Exists, ExpressionWrapper, F, Func, IntegerField,
@@ -489,13 +491,13 @@ def document_kind(encounter, has_file=None) -> str:
 #   Processing or Could not finish. With no previous sign-in to read (a first sign-in, or a session whose own sign-in
 #   row names no reference) the list is empty: it claims nothing. The documents list's shape, order and cursor, 50 rows a
 #   page, its total on a first page.
-# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed in the last
-#   ADDENDA_DAYS days, or since the member's previous sign-in where that is longer ago (addenda_since): an approved
-#   document waits in no list, and an idle session soon ends, so since the sign-in alone it would be told of once.
-#   Whatever their coding rounds did since, for no round reads an addendum. The one with the newest addendum first,
-#   however old the document; one page as recent is, of at most 50 rows, with its total and since_days, how many days
-#   it looks back: null for since the previous sign-in. Read from the addenda (added_to_since): order, total and the
-#   rows' ids in one statement, the rows then by those ids.
+# - list=addenda (ruling DA-18): the practice's live documents to whose dictated note an addendum was signed that their
+#   codes are made without (addenda_left_out), in the last ADDENDA_DAYS days, or in as many whole days as reach back to the
+#   member's newest sign-in that old (addenda_since): an approved document waits in no list, and an idle session soon ends,
+#   so an addendum is told of for ADDENDA_DAYS from the member's first sign-in after it was signed. The one with the newest
+#   addendum first, however old the document; one page as recent is, of at most 50 rows, with its total and since_days, the
+#   days it looks back. Read from the addenda (added_to_since): order, total and the rows' ids in one statement, the rows
+#   then by those ids.
 # - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
 #   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
 #   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
@@ -519,7 +521,7 @@ LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT = 'documents', 'queue', 'recent'
 LIST_FINISHED = 'finished'  # release 4 (lane SV; CONTRACT J7)
 LIST_ADDENDA = 'addenda'  # ruling DA-18
 LIST_NAMES = (LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT, LIST_FINISHED, LIST_ADDENDA)
-LISTS_SINCE = (LIST_FINISHED, LIST_ADDENDA)  # their bound is read from the member's previous sign-in
+LISTS_SINCE = (LIST_FINISHED, LIST_ADDENDA)  # their bound is read from the member's sign-ins
 LISTS_OF_ONE_PAGE = (LIST_RECENT, LIST_ADDENDA)  # no cursor is written for one or read
 ADDENDA_DAYS = 7  # list=addenda tells of a signed addendum at least this long
 LIST_PAGE_ROWS, LIST_RECENT_ROWS = 50, 5
@@ -541,9 +543,9 @@ def list_rows_of(found) -> list:
     page's ids that have a coding round, then each one's first stored file (one DISTINCT ON read), each row then built
     by release 1's rules, with opens_pdf. The rounds' read also tells which documents a signed dictation made: the
     hand-over writes the document, its round and its link in one transaction, so such a document is never without one.
-    For those alone one read more finds the signed addenda (ruling DA-18): a document with any carries
-    ``addendum_signed``, when the newest was signed (signed_stamp), and every other row is without the key. The page
-    draws it outside the row's text, which stays the one the search rebuilds (search_row_text_sql)."""
+    For those alone one read more finds the signed addenda (ruling DA-18): a document with any its codes are made without
+    carries ``addendum_signed``, when the newest of those was signed (signed_stamp), and every other row is without the
+    key. The page draws it outside the row's text, which stays the one the search rebuilds (search_row_text_sql)."""
     ids = [row['pk'] for row in found]
     from_dictation = Exists(dictation_models.DictationLink.objects.filter(revision=OuterRef('revision')))
     rounds, dictated = set(), set()
@@ -576,7 +578,7 @@ def list_rows_of(found) -> list:
     return out
 
 
-def previous_sign_in(user, sign_in_ref):
+def previous_sign_in(user, sign_in_ref, by=None):
     """When ``user`` signed in before the sign-in of the session carrying ``sign_in_ref`` (CONTRACT J7: list=finished's
     bound), or None: no such sign-in, no reference, or a reference no sign-in row of the account carries. Read from the
     sign-in records, B1's LoginAttempt rows (no new model): the account's successful sign-ins - signed_in, at the cpt
@@ -585,7 +587,8 @@ def previous_sign_in(user, sign_in_ref):
     successful sign-ins. One statement, each part a LIMIT 1 read in the order of studio_login_name_signed_in (the
     name's successful sign-ins by time), the name written as a one-value array, as latest_sign_ins reads it (models'
     LoginAttemptQuerySet: a name holding most of the table cannot turn the plan into a scan). The rows a name keeps
-    are an account's own (maintenance hashes only names that match no account)."""
+    are an account's own (maintenance hashes only names that match no account). ``by`` (list=addenda's): the newest of
+    them made by then, asked in that statement."""
     if sign_in_ref is None:
         return None
     meta = models.LoginAttempt._meta
@@ -594,14 +597,16 @@ def previous_sign_in(user, sign_in_ref):
     username, created_at, succeeded, door, ref = (quote(meta.get_field(name).column)
                                                   for name in ('username', 'created_at', 'succeeded', 'door',
                                                                'sign_in_ref'))
+    until = f'AND earlier.{created_at} <= %s ' if by is not None else ''
     with connection.cursor() as cursor:
         cursor.execute(f'SELECT earlier.{created_at} FROM {table} AS earlier WHERE earlier.{succeeded} '
                        f'AND earlier.{username} = ANY(ARRAY[%s]) AND (earlier.{door} = %s OR earlier.{door} IS NULL) '
                        f'AND earlier.{created_at} < (SELECT own.{created_at} FROM {table} AS own WHERE own.{succeeded} '
                        f'AND own.{username} = ANY(ARRAY[%s]) AND own.{ref} = %s '
-                       f'ORDER BY own.{username} DESC, own.{created_at} DESC LIMIT 1) '
+                       f'ORDER BY own.{username} DESC, own.{created_at} DESC LIMIT 1) {until}'
                        f'ORDER BY earlier.{username} DESC, earlier.{created_at} DESC LIMIT 1',
-                       [str(user.username), request_meta.CPT, str(user.username), str(sign_in_ref)])
+                       [str(user.username), request_meta.CPT, str(user.username), str(sign_in_ref),
+                        *([by] if until else ())])
         found = cursor.fetchone()
     return found[0] if found is not None else None
 
@@ -618,11 +623,13 @@ def finished_since(queryset, since):
     return queryset.alias(finished_since=Subquery(latest, output_field=BooleanField())).filter(finished_since=True)
 
 
-def addenda_since(previous, now) -> tuple:
-    """(what list=addenda looks back to, how many days that is): ADDENDA_DAYS before ``now``, or ``previous``, the member's
-    previous sign-in, and None where that is the earlier of the two."""
-    days = now - timedelta(days=ADDENDA_DAYS)
-    return (previous, None) if previous is not None and previous < days else (days, ADDENDA_DAYS)
+def addenda_since(signed_in, now) -> tuple:
+    """(what list=addenda looks back to, how many days that is): as many whole days before ``now`` as reach back to
+    ``signed_in``, the member's newest sign-in at least ADDENDA_DAYS old, or ADDENDA_DAYS where there is none. So each
+    addendum is told of for ADDENDA_DAYS from the member's first sign-in after it was signed, however often they signed in
+    since, and the list holds what was signed in the days the page names."""
+    days = -((signed_in - now) // timedelta(days=1)) if signed_in else ADDENDA_DAYS
+    return now - timedelta(days=days), days
 
 
 def added_to_since(workspace_id, since) -> list:
@@ -777,7 +784,7 @@ def list_page(membership, which, before=None, *, since=None, now=None, state=Non
     the cursor the page starts after (None: the first page; never for LISTS_OF_ONE_PAGE) - both read by the API before
     this, which refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or
     None}; for list=addenda, addenda_page's.
-    Release 4 (lane SV): ``since``, the member's previous sign-in, bounds LISTS_SINCE (None: an empty list=finished, and
+    Release 4 (lane SV): ``since``, a sign-in of the member's, bounds LISTS_SINCE (None: an empty list=finished, and
     list=addenda's days alone, which end ``now``); for the documents list, ``state`` (None, or one of FILTER_STATES)
     filters it and ``sort`` (one of LIST_SORTS) orders it; a later sorted page starts after ``position``,
     sorted_position's reading of ``before`` (read here when not given). With neither, a page is read exactly as release
@@ -992,8 +999,8 @@ def original_file(encounter):
 
 def signed_note(encounter):
     """The signature, with its dictation, a pasted document was made from (dictation.handoff's DictationLink), or None for
-    any other document: the one its first revision is linked to. A release after this one links an addendum too, to the
-    later revision it was coded with."""
+    any other document: the one its first revision is linked to. An addendum it was coded with is linked too, to the later
+    revision it came in with (dictation.handoff.code_with_addenda)."""
     return (dictation_models.NoteSignature.objects.select_related('dictation')
             .filter(link__revision__encounter_id=encounter.pk, link__revision__number=1).first())
 
@@ -1004,12 +1011,12 @@ ADDED_TO = 'adds_to__link__revision__encounter_id'  # an addendum's: the documen
 def signed_addenda(**to):
     """The signed addenda (Dictation.adds_to), oldest first, limited by ``to``: one begun and not signed is its doctor's
     alone, and nothing here ever tells of it."""
-    return dictation_models.Dictation.objects.filter(signed_at__isnull=False, **to).order_by('signed_at')
+    return dictation_models.Dictation.objects.filter(signed_at__isnull=False, **to).order_by('signed_at', 'pk')
 
 
 def addenda_left_out(**to):
-    """Those of signed_addenda their document's codes were made without: every one in this release. One a later release
-    coded together with its document is linked to that very document, and of it nothing is said."""
+    """Those of signed_addenda their document's codes were made without. One it was coded with is linked to that very
+    document (addenda_coded), and of it nothing of this is said."""
     return signed_addenda(**to).exclude(link__revision__encounter_id=F(ADDED_TO))
 
 
@@ -1027,6 +1034,23 @@ def addenda(encounter) -> list:
     without: each one's id (/signed/<id>/pdf) and when it was signed (signed_stamp)."""
     return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at)}
             for one in addenda_left_out(**{ADDED_TO: encounter.pk})]
+
+
+def addenda_coded(encounter) -> list:
+    """The signed addenda the document's codes were made with (dictation.handoff.code_with_addenda: each then has a link of
+    its own to a later revision of the document), told as ``addenda`` tells the others."""
+    return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at)}
+            for one in signed_addenda(adds_to__isnull=False, link__revision__encounter_id=encounter.pk)]
+
+
+def addenda_word(count) -> str:
+    return 'addendum' if count == 1 else 'addenda'
+
+
+def agent_on_real_documents(user) -> bool:
+    """Whether ``user`` is the automated agent on a site that holds real documents, where a person codes a note again with
+    its addenda (dictation.handoff.code_with_addenda, which refuses it there, and the page, which then offers it none)."""
+    return not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT
 
 
 # why Dictation's store refuses a file that says nothing against it (dictation.audio_store.REASONS): an OSError, as for an
@@ -1245,8 +1269,11 @@ def document_json(encounter, page_facts=None) -> dict:
     7, C8) serves another PDF at the same view_url, so the page redraws its viewer whole when this changes (integrated
     refutation round 1, viewer-0) - and only then: a later round that reads back the same file names the same
     conversion, so the page keeps its viewer, its zoom and its place (integrated refutation round 2, viewer-1).
-    shown_view is read once, as before: no statement is added. ``addenda``: the signed addenda to a dictated note (one
-    statement asks for them); a document with none is served without the key, as before."""
+    shown_view is read once, as before: no statement is added. ``addenda``: the signed addenda to a dictated note its codes
+    were made without (one statement asks for them); a document with none is served without the key, as before. Once a note
+    was coded with its addenda, ``addenda_coded`` names those (one statement, asked of no other document), the text shown
+    is the note's and then theirs, and ``view_conversion`` names that text by its revision, so the page redraws its viewer
+    when it changes."""
     base = f'/api/encounters/{encounter.pk}/original'
     source = original_file(encounter)
     if source is None:
@@ -1254,12 +1281,15 @@ def document_json(encounter, page_facts=None) -> dict:
         text = revision.pasted_text if revision is not None and revision.kind == Revision.PASTE else None
         # a dictated note: its text is shown and coded, and its download is the note as signed
         dictated = made_by_dictation(encounter)
-        added = addenda(encounter) if dictated else []
+        joined = dictated and revision.number > 1  # its text is the note's and then its addenda's
+        told = {'addenda': addenda(encounter) if dictated else [],
+                'addenda_coded': addenda_coded(encounter) if joined else []}
         return {'name': DICTATED if dictated else None, 'media_type': TEXT,
                 'size': len(text.encode('utf-8')) if text is not None else None, 'kind': Revision.PASTE,
                 'original_url': base if dictated else None, 'view_url': f'{base}?view=1' if text is not None else None,
-                'view_media_type': TEXT if text is not None else None, 'converted': False, 'view_conversion': None,
-                'page_check': pagecheck.page_check(page_facts), **({'addenda': added} if added else {})}
+                'view_media_type': TEXT if text is not None else None, 'converted': False,
+                'view_conversion': str(revision.pk) if joined else None,
+                'page_check': pagecheck.page_check(page_facts), **{key: rows for key, rows in told.items() if rows}}
     view_type, converted, conversion = None, False, None
     if source.media_type in (PDF, TEXT):
         view_type = source.media_type
@@ -3008,6 +3038,8 @@ def _activity_text(event, numbers, members, dictated=False) -> str:
         if data.get('automatic') is True:  # release 3 (R3-12): written with no actor, never a member's act
             return AUTOMATIC_ROUND_TEXT
         return f'{who} asked for the coding review again.' if data.get('trigger') == Round.RETRY else ''
+    if name == 'encounter.addenda_added':
+        return f'{who} added the signed {addenda_word(data.get("count"))} to the text that is coded.'
     if name == 'answers.recorded' and type(data.get('count')) is int:
         return f'{who} answered {_plural(data["count"], "question", "questions")}.'
     if name in RELEASE_3_EVENTS:
@@ -3051,7 +3083,8 @@ def _activity_text(event, numbers, members, dictated=False) -> str:
 # into the page. Reads of the document are AccessRecords, in their own table, and never reach it.
 ACTIVITY_EVENTS = ('encounter.created', 'coding.round_queued', 'answers.recorded', 'coding.round_done',
                    'coding.round_failed', 'decision.recorded', 'export.created', 'pipeline.stopped', 'pipeline.resumed',
-                   *RELEASE_3_EVENTS, 'specialty.code_it', 'specialty.not_coded')  # D572: the practice's choices
+                   *RELEASE_3_EVENTS, 'specialty.code_it', 'specialty.not_coded',  # D572: the practice's choices
+                   'encounter.addenda_added')
 
 
 class ActivityRead(NamedTuple):
@@ -3162,6 +3195,12 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     codes, diagnoses = coded_rows(round_, current, can_review, user=user, withdrawn=withdrawn, page_facts=page_facts)
     dates_shown = icd10_on or round_icd10_mode(round_) is not None  # a round coded with ICD-10 on keeps its date
     document = document_json(encounter, page_facts)
+    # what a send that starts the next round is offered for, but for the date's own ICD-10
+    restarts = (can_review and round_ is not None and not running
+                and value not in (state.OTHER_SPECIALTY, state.NOT_CODED))  # D572: Code it first
+    # coding the note again with the addenda its codes were made without: a page's offer, which a record leaves out
+    if restarts and 'addenda' in document and not agent_on_real_documents(user):
+        document['can_code_addenda'] = True
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),
         'updated_at': iso(encounter.updated_at), 'state': value, 'state_label': ROW_STATE_LABELS.get(value, value),
@@ -3191,8 +3230,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'date_read': bulk.date_read_json(encounter) if bulk.is_bulk(encounter) else None,
         # the correction goes into the next round, which codes the latest round's revision (D-X-64): an earlier review
         # has none, and lane A's endpoint refuses it there (decisions.record_changes; refutation round 1, truth-1)
-        'can_correct_date': (can_review and icd10_on and round_ is not None and not running
-                             and value not in (state.OTHER_SPECIALTY, state.NOT_CODED)),  # D572: Code it first
+        'can_correct_date': restarts and icd10_on,
     }
 
 

@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-28: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-29: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-28';
+const CLIENT_VERSION = 'customer-2026-12-29';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -1585,15 +1585,15 @@ function finishedMarkup(rows, total) {
   return sinceMarkup('circle-check', rows, total, count => `${count === 1 ? 'One coding review' : `${count} coding reviews`} finished since your previous sign-in.`);
 }
 
-// The documents to whose dictated note an addendum was signed (list=addenda), with when the newest was: in the server's
-// `days`, or since the previous sign-in where it says none. The practice's signed documents name every one.
+// The documents to whose dictated note an addendum was signed (list=addenda) in the server's `days`, seven or more, with
+// when the newest was. The practice's signed documents name every one.
 function addendaMarkup(rows, total, days) {
-  const time = Number.isInteger(days) ? `in the last ${plural(days, 'day', 'days')}` : 'since your previous sign-in';
+  const time = `in the last ${days} days`;
   const states = objects(rows).map(row => row.state);
   const coded = states.some(name => name === 'reviewed' || QUEUE_STATES.has(name));
   return sinceMarkup('info', rows, total, count => (count === 1
     ? `One document has an addendum signed ${time}.${madeWithout(coded && 'Its codes are', states, 'it')}`
-    : `${count} documents have addenda signed ${time}.${madeWithout(coded && 'Their codes are', states, 'them')}`),
+    : `${count} documents have addenda signed ${time}.${madeWithout(coded && 'The codes are', states, 'them')}`),
   row => (text(row.addendum_signed) ? ` · addendum signed ${row.addendum_signed}` : ''), ' in <a href="/signed/">Signed documents</a>');
 }
 
@@ -1692,16 +1692,22 @@ function reviewMeta(doc) {
   const items = [date ? `Date of service ${date}` : 'Date of service not entered', insuranceText(context.insurance)];
   const round = record(doc?.round);
   if (Number.isInteger(round.number) && round.number > 0) {
-    // release 4: a round a date correction started says so (J7's round.date_correction)
-    const trigger = round.date_correction === true ? 'after a date correction' : lookup(TRIGGER_TEXT, round.trigger, '');
+    // release 4: a round a date correction started says so (J7's round.date_correction); so does one of a note and its addenda
+    const coded = addendaOf(doc, 'addenda_coded').length;
+    const trigger = round.date_correction === true ? 'after a date correction'
+      : coded && round.trigger === 'retry' ? `with the ${addendaWord(coded)}` : lookup(TRIGGER_TEXT, round.trigger, '');
     items.push(`Coding review ${round.number}${trigger ? `, ${trigger}` : ''}`);
   }
   return [`<span>${stateBadge(doc?.state, doc?.state_label)}</span>`, ...items.map(item => `<span>${escapeHtml(item)}</span>`)].join('');
 }
 
-// The signed addenda to a dictated note.
-function addendaOf(doc) {
-  return objects(doc?.document?.addenda).filter(one => UUID.test(one.id));
+// The signed addenda to a dictated note: those its codes were made without, or (`addenda_coded`) with.
+function addendaOf(doc, key = 'addenda') {
+  return objects(doc?.document?.[key]).filter(one => UUID.test(one.id));
+}
+
+function addendaWord(count) {
+  return count === 1 ? 'addendum' : 'addenda';
 }
 
 // What is made without the addenda (`them`): the `codes`, where there are any, else the coding review - one that found none,
@@ -1724,17 +1730,26 @@ function addendaWords(doc, addenda) {
   return addenda.length ? addendaSaid(doc, addenda.length > 1, [...new Set(times)]) : '';
 }
 
-// The heading's notice: when each was signed, and its files, which every member may open.
-function addendaNotice(doc) {
-  const addenda = addendaOf(doc);
-  if (!addenda.length) return '';
-  const signed = addenda.map(one => {
+// Of each: when it was signed, and its files, which every member may open.
+function addendaSigned(addenda) {
+  return addenda.map(one => {
     const on = text(one.signed) ? `on ${escapeHtml(one.signed)} ` : '';
     const link = (format, word) => `<a href="/signed/${one.id}/${format}" aria-label="`
       + `${`${word} of the addendum signed ${on}`.trim()}">${word}</a>`;
     return `${on}(${link('pdf', 'PDF')}, ${link('docx', 'Word')})`;
   });
-  return `<p class="notice info" id="addendaNotice">${icon('info')}<span>${addendaSaid(doc, addenda.length > 1, signed)}</span></p>`;
+}
+
+// The heading's notices: the addenda the coding review was made with, and those it was made without, there with the way to
+// code the note again with every one of them, where the server offers it.
+function addendaNotice(doc) {
+  const coded = addendaOf(doc, 'addenda_coded');
+  const addenda = addendaOf(doc);
+  const notice = (id, words, act = '') => `<p class="notice info" id="${id}">${icon('info')}<span>${words}</span>${act}</p>`;
+  const signed = coded.some(one => text(one.signed)) ? ' signed' : '';
+  return (coded.length ? notice('addendaCoded', `This coding review is made from the note and its ${addendaWord(coded.length)}${signed} ${addendaSigned(coded).join(' and ')}.`) : '')
+    + (addenda.length ? notice('addendaNotice', addendaSaid(doc, addenda.length > 1, addendaSigned(addenda)),
+      doc.document.can_code_addenda === true ? `<button type="button" class="button secondary" data-action="code-addenda">Code again with the ${addendaWord(coded.length + addenda.length)}</button>` : '') : '');
 }
 
 function reviewHeading(doc) {
@@ -1920,10 +1935,10 @@ function foundBlock(question, index, editable, pick, doc) {
     + `</ul>${chosen ? `<p class="found-chosen">${escapeHtml(chosen.choice)}</p>` : ''}</div>`;
 }
 
-// A refused send's sentence, kept across redraws.
+// A refused send's sentence, kept across redraws of the coding review it was refused on.
 function sendNote(doc, ui, place) {
   const note = record(ui.note);
-  return note.id === doc?.id && note.place === place ? text(note.text) : '';
+  return note.id === doc?.id && note.round === roundNumber(doc) && note.place === place ? text(note.text) : '';
 }
 
 function questionsPanel(doc, ui = {}) {
@@ -1947,9 +1962,11 @@ function questionsPanel(doc, ui = {}) {
       + '</li>';
   }).join('');
   const useAll = questions.filter(question => foundOf(question)?.state === 'found').length > 1 ? '<button type="button" class="button secondary" data-action="use-all">Use all found answers</button>' : '';
+  const own = doc.document?.own_note;  // the note, for its own doctor alone
+  const ownLine = UUID.test(own) ? `<p>An answer can also go into the record of your note: <a href="/dictation/#add/${own}">add an addendum</a>.</p>` : '';
   const note = sendNote(doc, ui, 'answers');
   const send = editable ? `<p class="form-error" id="answersError" role="alert"${note ? '' : ' hidden'}>${escapeHtml(note)}</p><div class="questions-actions">${useAll}<button type="button" class="button primary" id="sendAnswers" data-action="send-answers">Send answers ${icon('arrow')}</button><p>Your answers start a new coding review of the whole document. Its codes replace these when it finishes, and decisions on these codes do not carry over.</p></div>` : '';
-  return `<section class="questions-panel" id="questionsPanel" aria-labelledby="questionsTitle"><div class="questions-head">${icon('help')}<div><h2 id="questionsTitle">Questions for you</h2><p>${escapeHtml(questionsLead(questions.length, editable, busy))}</p></div></div><ol class="question-list">${rows}</ol>${send}</section>`;
+  return `<section class="questions-panel" id="questionsPanel" aria-labelledby="questionsTitle"><div class="questions-head">${icon('help')}<div><h2 id="questionsTitle">Questions for you</h2><p>${escapeHtml(questionsLead(questions.length, editable, busy))}</p>${ownLine}</div></div><ol class="question-list">${rows}</ol>${send}</section>`;
 }
 
 // Release 3 (D-X-73).
@@ -2385,8 +2402,9 @@ async function api(path, { method = 'GET', json, form, poll = false, whole = fal
     if (whole) return { status: 403, body: data };
     throw new ApiError('Choose a new password to continue.', 403, data);
   }
-  // a 404 to the search that is no JSON is release 1's web after a switch-back, which has no search (I1-3)
-  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && path === SEARCH_URL)) {
+  // a 404 that is no JSON, to the search or to coding with the addenda, is after a switch-back the web of a release without
+  // that address (I1-3)
+  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && (path === SEARCH_URL || path.endsWith('/addenda')))) {
     showUpdateNotice();
     if (whole) return { status: response.status, body: data };
     throw new ApiError(OUTDATED_TEXT, 409, data);
@@ -2441,8 +2459,10 @@ function closeDocumentDialogs() {
   state.review = null;
   state.exporting = null;
   state.rereading = null;
+  state.confirming = null;  // what was asked on the page that is left is not done
   closeDialog('reviewDialog');
   closeDialog('exportDialog');
+  closeDialog('confirmDialog');
 }
 
 function closeNavigation() {
@@ -4924,8 +4944,10 @@ function submitReview(event) {
     const body = decisionBody(review, review.action, approve ? said : '', $('#reviewNote').value);
     try {
       await postDecision(review.encounter, body);
-      if (own()) closeDialog('reviewDialog');
+      if (state.review === review) closeDialog('reviewDialog');
       await afterChange(approve ? `Approval recorded for ${review.code}.` : `Rejection recorded for ${review.code}.`, review);
+      // opened again, it closes where the page now shows the line decided: the decision may be undone by then
+      if (own() && currentDecision(findLine(state.doc, review.line))) closeDialog('reviewDialog');
     } catch (error) {
       if (changedUnderPage(error)) {
         if (own()) closeDialog('reviewDialog');
@@ -4979,21 +5001,27 @@ function sendAnswers(button) {
     return undefined;
   }
   const encounter = state.doc.id;
-  return guarded('answers', async () => {
+  const round = roundNumber(state.doc);
+  return guarded(`answers:${encounter}`, async () => {
     setBusy(button, true);
     hideError(errorId);
     state.sendNote = null;
     try {
       await api(`/api/encounters/${encodeURIComponent(encounter)}/answers`, { method: 'POST', json: payload });
       for (const item of payload.answers) state.answers.delete(item.question_id);
-      forgetPicks();
+      if (state.doc?.id === encounter) forgetPicks();  // a document opened since keeps its own
       const count = payload.answers.length;
       await afterChange(count === 1 ? 'Answer sent. A new coding review has started.' : count ? `${count} answers sent. A new coding review has started.` : 'A new coding review has started.');
     } catch (error) {
+      const shown = state.doc?.id === encounter && roundNumber(state.doc) === round;
       // release 2's shape is answered as release 2 does
       const found = payload.found || payload.changes || payload.service_date;
-      if (found && error.status === 409 && error.code !== 'client_outdated') state.sendNote = { id: encounter, place, text: error.message };
-      showError(errorId, error.message);
+      if (shown && found && changedUnderPage(error)) state.sendNote = { id: encounter, round, place, text: error.message };
+      const stands = shown && $(`#${errorId}`);
+      if (stands) showError(errorId, error.message);
+      const unknown = !error.status || error.status >= 500;  // they may have been taken
+      // a word too while "Code again" is on its way: the read after it draws that place away
+      if (!stands || state.pending.has(`code-addenda:${encounter}`)) toast(`${unknown ? '' : payload.answers.length ? 'Your answers were not sent. ' : 'Nothing was sent. '}${error.message}`);
       setBusy(button, false);
     }
   });
@@ -5318,6 +5346,32 @@ function progressAction(action, button) {
       setBusy(button, false);
     }
   });
+}
+
+// A note coded again with every addendum signed to it, once its box is answered. What the page showed is sent: another
+// review or another addendum by now is refused, and the page then reads the document again.
+function codeAddenda(button) {
+  const doc = state.doc;
+  const addenda = addendaOf(doc);
+  const word = addendaWord(addendaOf(doc, 'addenda_coded').length + addenda.length);
+  const rows = rowsOf(doc);
+  const approved = rows.filter(code => currentDecision(code)?.action === 'approve').length;
+  askConfirm({ title: `Code again with the ${word}?`,
+    text: [`A new coding review reads the note and its ${word}.`,
+      rows.length && 'These codes and the decisions on them leave this page when it starts; the new codes appear when it finishes.',
+      approved && `${approved === 1 ? '1 code is' : `${approved} codes are`} approved. The new codes need a new approval.`,
+      questionsOf(doc).some(({ id }) => state.picks.has(id) || text(state.answers.get(id))) && 'Answers you have typed and not sent are lost when it starts.'].filter(Boolean).join(' '),
+    action: 'Code again', run: () => guarded(`code-addenda:${doc.id}`, async () => {
+      setBusy(button, true);
+      try {
+        await api(`/api/encounters/${encodeURIComponent(doc.id)}/addenda`, { method: 'POST', json: { round: doc.round.number, addenda: addenda.map(one => one.id) } });
+        await afterChange('A new coding review has started.');
+      } catch (error) {
+        toast(error.message);
+        setBusy(button, false);
+        if (changedUnderPage(error)) await refreshDocument();
+      }
+    }) });
 }
 
 // The export dialog is built from the document and coding review it was opened on, and a download names that review, so
@@ -6069,6 +6123,7 @@ function onClick(event) {
     resume: () => progressAction('resume', action),
     retry: () => progressAction('retry', action),
     'not-coded': async () => { if (await confirmAsk(NOT_CODED_ASK, "Don't code it")) progressAction('not-coded', action); },
+    'code-addenda': () => codeAddenda(action),
     reload: () => location.reload(),
     'reload-view': route,
     confirm: confirmChosen,

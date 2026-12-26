@@ -49,7 +49,7 @@ def record(signature) -> dict:
     if note:  # an addendum signed by a release that knew none printed no line that names its document
         note['header'] = [line for line in note['header'] if line['key'] != 'addendum_to' or line['text'] in signature.text]
     return {'format': FORMAT, 'id': str(signature.dictation_id),
-            'document': str(link.revision.encounter_id) if link else None,  # the coded one made from it
+            'document': str(link.revision.encounter_id) if link else None,  # the coded one made from it, or with it
             'adds_to': str(signature.dictation.adds_to_id) if signature.dictation.adds_to_id else None,  # an addendum's
             'signed_by': signature.print_name.name, 'signed_at': customer.iso(signature.signed_at),
             'passkey': str(signature.passkey_id) if signature.passkey_id else None,  # the one they approved it with

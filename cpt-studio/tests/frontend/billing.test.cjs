@@ -2055,7 +2055,7 @@ test('the view reads GET /api/billing and draws the server\'s summary, ledger, b
   await drawing;
   assert.deepEqual(shown.calls.map(call => [call.url, call.options]), [[billing.BILLING_URL, undefined]]);
   const html = slot.innerHTML;
-  assert.match(html, /<h1>Billing<\/h1><p class="billing-lead">What your practice pays for CPT Studio: one flat price of <b>\$8\.00<\/b> per document\. It covers every coding review of that document: the first one, and any after your answers, a retry or a date correction\.<\/p>/);
+  assert.match(html, /<h1>Billing<\/h1><p class="billing-lead">What your practice pays for CPT Studio: one flat price of <b>\$8\.00<\/b> per document\. It covers every coding review of that document: the first one, and any after your answers, a retry, a date correction or an addendum\.<\/p>/);
   assert.match(html, /data-billing-figure="available">\$48\.00</);
   assert.equal((html.match(/<tr>/g) || []).length, 1 + everyRow().length + 1 + 1 + 1 + 1, 'header rows and one row for each entry');
   assert.match(html, /<a class="billing-button billing-quiet" href="\/api\/billing\/activity\.csv" download aria-label="Download the account activity as a spreadsheet file">Download<\/a>/);
@@ -2626,7 +2626,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Uploads, and retries of documents not yet charged, are paused.', 'What is available is low: 1 document left.',
     "Only your practice's owners can add funds, and not while the practice is closed.",
     // the Billing view's lead and read-only notice (C:290-291)
-    'What your practice pays for CPT Studio: one flat price of', 'It covers every coding review of that document: the first one, and any after your answers, a retry or a date correction.',
+    'What your practice pays for CPT Studio: one flat price of', 'It covers every coding review of that document: the first one, and any after your answers, a retry, a date correction or an addendum.',
     "Only your practice's owners can add funds or change the method, and not while the practice is closed. You can read everything here.",
     "Only your practice's owners can change how it pays, and not while the practice is closed. You can read everything here.",
     // the prepaid card (C:292)
@@ -2642,7 +2642,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Nothing yet. Your first upload or payment shows here.',
     // what to know (C:300)
     'You are charged once per document, the first time one of its coding reviews finishes, whatever it found.',
-    'Once a document is charged, its later coding reviews are free: after your answers, a retry or a date correction.',
+    'Once a document is charged, its later coding reviews are free: after your answers, a retry, a date correction or an addendum.',
     'You are not charged when a coding review cannot finish',
     'A bonus or a refund from CPT Studio shows in the list above, with its reason.',
     // Add funds (C:303-307)
@@ -2687,6 +2687,6 @@ test('the charge rule as the server applies it: the first of a document\'s revie
     row({ id: '1', kind: 'not_charged', text: 'Not charged', detail: 'The coding review could not finish.', amount_cents: 0, balance_after_cents: null })] }));
   const text = domTexts(billing.viewMarkup(page)).join(' ');
   assert.match(text, /You are charged once per document, the first time one of its coding reviews finishes, whatever it found\./);
-  assert.match(text, /Once a document is charged, its later coding reviews are free: after your answers, a retry or a date correction\./);
+  assert.match(text, /Once a document is charged, its later coding reviews are free: after your answers, a retry, a date correction or an addendum\./);
   assert.doesNotMatch(text, /(?<!Once a document is charged, its )later coding reviews[^.]*free/i);
 });

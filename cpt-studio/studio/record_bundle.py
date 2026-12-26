@@ -82,7 +82,8 @@ under dictations/ (dictation.export), an addendum's inside that of the document 
 and its manifest, and counts those that are not signed, which are their authors' alone. No recording is in it. The
 folder of a document made of a dictated note holds that note as its bundle does, so its signed files stand in both
 places: under original/ the note's, and under addenda/ those of each addendum signed to it, which are part of the
-note's record though no code rests on them (ruling DA-18; document_files).
+note's record whether its codes were made with them or not (ruling DA-18; document_files); its pasted-text.txt is the
+text its current codes were made from, the note's and then that of each addendum it was coded with.
 """
 from __future__ import annotations
 
@@ -209,6 +210,7 @@ def record_json(encounter, membership, *, now=None) -> dict:
     members = customer.workspace_members(encounter) if found.rows else frozenset()
     user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
     document = customer.encounter_json(encounter, membership, now=now, user=user)
+    document['document'].pop('can_code_addenda', None)  # what a page offers whoever opens it is no record
     rounds = list(Round.objects.filter(encounter_id=encounter.pk).order_by('number'))
     # the lead's D1152: the document's code rows are its round's - the one it shows, by its number -, main's unless that
     # round is an anesthesia round
@@ -298,7 +300,7 @@ def _zipped(entries, now) -> bytes:
 RELEASE_4_ROUND_KEYS = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: release 4's keys in the round block
 LATER_DOCUMENT_KEYS = ('date_read',)  # the bulk upload (the lead's D630): a key the document block took after release 3
 # keys the document's own block (record.document.document) took: release 4.5's page_check, a dictated note's addenda
-LATER_BLOCK_KEYS = ('page_check', 'addenda')
+LATER_BLOCK_KEYS = ('page_check', 'addenda', 'addenda_coded')
 LATER_LINE_KEYS = ('page_note',)  # release 4.5: a key every code and diagnosis row took, the document's and each round's
 # the anesthesia build's S6: the keys every code row took (customer.code_json), the document's and each round's
 ANESTHESIA_LINE_KEYS = (customer.fable_result.ANESTHESIA_BLOCK, 'second_check_anesthesia', 'base_units')

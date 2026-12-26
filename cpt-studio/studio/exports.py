@@ -79,13 +79,14 @@ before the line's words changed is never answered again as current: the next req
 it is now, and the stored copy stays listed, earlier, and is served exactly as stored. This module is otherwise as
 release 3 left it.
 
-An addendum signed to the dictated note a document was made of (ruling DA-18). No coding review reads one, so a report
-made once one is signed says it, with when, and that its codes, or the coding review that found none, were made without
-it (physician_report's words, the PDF's and the Excel file's), whenever they were approved: the snapshot carries the
-signed addenda under 'addenda' and the state names their ids (customer.MADE_FROM), both from one reading, made under the
-document's lock, and both only when there are any: any other report and its state are as before, and of a document no
-dictation made the statements too. An addendum signed later makes a stored report earlier (customer.changed_since) and
-the next request makes it again, with the sentence.
+An addendum signed to the dictated note a document was made of (ruling DA-18). No coding review reads one until the note
+is coded again with it, so a report made before that, once one is signed, says it, with when, and that its codes, or the
+coding review that found none, were made without it (physician_report's words, the PDF's and the Excel file's), whenever
+they were approved: the snapshot carries those addenda under 'addenda' and the state names their ids (customer.MADE_FROM),
+both from one reading, made under the document's lock, and both only when there are any: any other report and its state
+are as before, and of a document no dictation made the statements too. An addendum signed later makes a stored report
+earlier (customer.changed_since) and the next request makes it again, with the sentence. A report of a coding review that
+read the note with its addendum says that: the snapshot carries it under 'addenda_coded', and the state names none.
 """
 from __future__ import annotations
 
@@ -628,11 +629,16 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         # the next request make it again (customer.changed_since)
         made_from = customer.report_state(locked.pk, round_, fmt)  # release 4.5: a PDF's names its page check
         added = customer.addenda(locked) if locked.dictated else []
+        coded = customer.addenda_coded(locked) if locked.dictated and round_.revision.number > 1 else []
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
         made_from['offers'] = snap['release_3']['offers']
         if added:  # what the report says of them and what its state names: the one reading above
             snap['addenda'], made_from['addenda'] = added, [one['id'] for one in added]
+        if coded:  # those the round read: its revision's, so no state names them
+            snap['addenda_coded'] = coded
+            if round_.trigger == Round.RETRY:
+                snap['trigger'] = f', with the {customer.addenda_word(len(coded))}'
         content = (render_xlsx if fmt == XLSX else render_pdf)(snap, locked, round_)
         stamp = now.astimezone(dt_timezone.utc).strftime('%Y%m%dT%H%M%S')
         export_id = uuid.uuid4()  # named before the row is written: a sealed report is sealed for it

@@ -192,7 +192,8 @@ class PhysicianReport:
     page_checks_title: str = ''                 # the Page checks section's heading; '' for none
     page_checks_side_note: str = ''
     page_checks: tuple[str, ...] = ()           # its sentences, the server's words as the page shows them
-    # Ruling DA-18: that an addendum was signed to the dictated note, drawn above the codes only when set.
+    # Ruling DA-18: that an addendum was signed to the dictated note, and whether the codes were made with it, drawn above
+    # them only when set.
     addenda_note: str = ''
 
 
@@ -846,7 +847,7 @@ def _story(report: PhysicianReport) -> list:
         _metrics(report, s),
         Spacer(1, 22),
     ]
-    if report.addenda_note:  # ruling DA-18: read before the codes, which were made without the addendum
+    if report.addenda_note:  # ruling DA-18: read before the codes, which were made with or without the addendum
         story += [_shaded(report.addenda_note, s), Spacer(1, 22)]
     heading = _section_heading(report.codes_heading, report.codes_side_note, s)
     if report.rows:

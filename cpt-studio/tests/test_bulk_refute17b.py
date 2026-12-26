@@ -77,8 +77,8 @@ NOT_LEFT_OUT = 'This document is not left out any more, so it was not brought ba
 # release 4.5's build (the page warnings) did, release 4.7's (the quote check) did, and the anesthesia build's
 # (its surfaces) did - kept over release 4.7's by the merge of main into the anesthesia build (D795) - and Dictation by
 # agents', its safety features', its passkeys', and its addenda's and letterhead's did, and the one that shows those
-# addenda to the person who bills does
-NEW_BUILD = 'customer-2026-12-28'
+# addenda to the person who bills, and the one that codes a note again with them does
+NEW_BUILD = 'customer-2026-12-29'
 
 
 def act(words, **changes):

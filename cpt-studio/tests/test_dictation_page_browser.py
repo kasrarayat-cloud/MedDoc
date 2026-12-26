@@ -1,6 +1,7 @@
 """What only a real browser shows of the Dictation page (tests/frontend/dictation_page_browser.cjs, one scenario a
 test): a recording that could not be stored is said and never called stored, a Finish and a Discard act once, the
-sign-out warning covers no open box, the document fits a phone, its lines are changed by the keyboard alone.
+sign-out warning covers no open box, the document fits a phone, its lines are changed by the keyboard alone; and, on CPT
+Studio's own page, a note coded again with its addendum.
 
 The harness is tests/test_dictation_walk.py's: the live site, its session and its recording routes are real. A document
 in review is answered in the browser, from the page tests' own example documents; the walk holds the real one. Synthetic
@@ -8,7 +9,9 @@ data only."""
 from django.test import override_settings
 
 from dictation import models as dm
+from studio import customer, state
 from tests import dictation_support as ds
+from tests import test_dictation_coded_again as again
 from tests import test_dictation_walk as walk
 
 BUSY = 'The server could not do this just now. Try again in a moment.'
@@ -118,3 +121,18 @@ class PageBrowserTests(walk.LiveDictation):
         self.assertEqual(result['discards'], 1, 'nothing discards it later')
         self.assertTrue(any(BUSY in said for said in result['said']), result['said'])
         self.assertEqual(dm.Dictation.objects.get().state, dm.Dictation.RECORDING)
+
+    # --- the coded document's own page --------------------------------------------------------------------------------
+    def test_a_note_is_coded_again_with_its_addendum_and_the_page_then_shows_the_text_of_both(self):
+        document, _note, (addendum,) = again.coded(self.membership, again.FIRST)
+        on = customer.signed_stamp(addendum.signed_at)
+        result = self.scenario('code_again', document=str(document.pk))
+        self.assertEqual(result['before'], {'meta': 'Coding review 1', 'text': again.NOTE, 'notices': [
+            f'An addendum to this document was signed on {on} (PDF, Word). The codes on this page are made without it. '
+            'Code again with the addendum']})
+        self.assertEqual(result['box'], 'A new coding review reads the note and its addendum. These codes and the decisions on '
+                                        'them leave this page when it starts; the new codes appear when it finishes.')
+        self.assertEqual(result['after'], {'meta': 'Coding review 2, with the addendum', 'text': f'{again.NOTE}\n\n{again.FIRST}',
+                                           'notices': [f'This coding review is made from the note and its addendum signed on {on} (PDF, Word).']})
+        self.assertEqual(result['said'], 'A new coding review has started.')
+        self.assertEqual(state.latest_round(document).revision.pasted_text, f'{again.NOTE}\n\n{again.FIRST}')

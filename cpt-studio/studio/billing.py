@@ -1830,7 +1830,8 @@ def _guarded_restart(encounter):
 def restart_guard(encounter):
     """The hook of every path that starts a document's next round, around its call into studio.jobs or
     studio.decisions - studio.api.answers (answers, a change, a date correction: decisions.record_answers and
-    record_changes), studio.api.resume, studio.api.retry and studio.operator.retry: a context manager.
+    record_changes), studio.api.resume, studio.api.retry, studio.api.addenda (a dictated note with its addenda) and
+    studio.operator.retry: a context manager.
     contextlib.nullcontext() while billing is off - no transaction, nothing read. Else a transaction - holding the
     practice's account lock across the restart's commit for a billable document not yet charged (the account first,
     then the encounter, which the restart locks inside it); a document charged or written done, never refused and its

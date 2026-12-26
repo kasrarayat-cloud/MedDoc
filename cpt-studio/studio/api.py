@@ -1,4 +1,4 @@
-"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-28). Session auth; CSRF enforced on every POST by
+"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-29). Session auth; CSRF enforced on every POST by
 the middleware; every response no-store (access.SecurityHeadersMiddleware).
 
 Every handler resolves the caller's ACTIVE membership first and scopes every row through it, so another workspace's
@@ -25,6 +25,8 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
                                                     line of the round the page shows; an undo names the decision it
                                                     undoes (409 when the round or that decision changed)
     POST /api/encounters/<id>/stop | resume | retry
+    POST /api/encounters/<id>/addenda               {round, addenda: [ids]}: ruling DA-18, a dictated note coded again
+                                                    with every addendum signed to it -> a new round
     POST /api/encounters/<id>/not-coded              D572: "Don't code it" for a document the specialty check stopped
                                                     (studio.specialty.leave): final, never charged; its "Code it" is
                                                     retry
@@ -54,6 +56,9 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
+
+from dictation import access as dictation_access
+from dictation import handoff
 
 from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
 from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty
@@ -388,10 +393,11 @@ def encounters(request):
                 raise ApiError(400, LIST_CURSOR_UNREADABLE)
         if before is not None:
             _later_page_counted(request, membership)
-        # release 4 (lane SV; CONTRACT J7): the finished list's bound - and the addenda's, where it is the earlier one
-        since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request))
-                 if which in customer.LISTS_SINCE else None)
         as_of = timezone.now()
+        # release 4 (lane SV; CONTRACT J7): the finished list's bound - and the addenda's, a sign-in some days old
+        by = as_of - timedelta(days=customer.ADDENDA_DAYS) if which == customer.LIST_ADDENDA else None
+        since = (customer.previous_sign_in(request.user, request_meta.sign_in_ref(request), by)
+                 if which in customer.LISTS_SINCE else None)
         page = customer.list_page(membership, which, before, since=since, now=as_of, state=state,
                                   sort=sort or customer.DEFAULT_SORT, position=position)
         shown = [row['id'] for row in page['encounters']]
@@ -551,11 +557,19 @@ def encounter_detail(request, encounter_id):
     """The document as the page shows it, recorded as member.detail on every call - except the page's poll while coding
     runs (X-CPT-Poll: 1), which writes at most one row per sign-in and document a minute (read_audit.detail_seen_recently;
     TEC-9 (4)). Who opens it is the request's user, already read by the sign-in: the actions offered need it (an agent
-    is never offered an approval the decision refuses, release 3's decisions-6 U-FIX) and read no statement for it."""
+    is never offered an approval the decision refuses, release 3's decisions-6 U-FIX) and read no statement for it.
+    Where the coding asks a question about a dictated note, the note's own doctor is told of the note (own_note), while
+    they may dictate: an answer can go into the record too, by an addendum, which is theirs alone to make."""
     encounter, membership = _scoped(request, encounter_id, read_audit.MEMBER_DETAIL)
     if not (request_meta.is_poll(request) and read_audit.detail_seen_recently(request, encounter.pk)):
         _recorded(request, read_audit.MEMBER_DETAIL, workspace_id=encounter.workspace_id, encounter_ids=[encounter.pk])
-    return JsonResponse(customer.encounter_json(encounter, membership, user=request.user))
+    shown = customer.encounter_json(encounter, membership, user=request.user)
+    document = shown['document']
+    if shown['questions'] and (document['kind'], document['name']) == (models.SourceRevision.PASTE, customer.DICTATED):
+        note = customer.signed_note(encounter).dictation
+        if (note.author_id, note.adds_to_id) == (request.user.pk, None) and dictation_access.on_for(membership):
+            document['own_note'] = str(note.pk)
+    return JsonResponse(shown)
 
 
 # release 3 (R3-14; ruling D-X-64): api._service_date reads an empty value as no date, which a correction may not be
@@ -667,6 +681,20 @@ def retry(request, encounter_id):
                                                agent=getattr(request.user, 'actor_kind', None) == models.User.AGENT))
     with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
         round_ = decisions.retry(encounter, request.user)
+    return JsonResponse({'round': customer.round_json(round_)}, status=201)
+
+
+@require_POST
+@api_view
+def addenda(request, encounter_id):
+    """{round: the round number the page shows, addenda: the ids of the signed addenda it says the codes were made
+    without} -> 201 {round}: the note is coded again with every addendum signed to it, a new round of the document
+    (dictation.handoff.code_with_addenda, which refuses it; ruling DA-18)."""
+    data = _payload(request)
+    encounter, membership = scoped_encounter(request.user, encounter_id)
+    _require_reviewer(membership)
+    with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
+        round_ = handoff.code_with_addenda(encounter, request.user, data.get('round'), data.get('addenda'))
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
 
 
