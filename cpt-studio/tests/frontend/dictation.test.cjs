@@ -1474,8 +1474,7 @@ test('a Discard refused on the Transcribing screen is shown there, a poll of the
   doc = documentWith({ '#main': main, '#statusError': shown, '#statusWords': element({ tagName: 'P', textContent: 'Transcribing' }) });
   const detail = { id: DICTATION_ID, state: 'transcribing', failure_kind: '', template: { id: 'gi.egd', version: 1, name: 'Upper endoscopy' },
     times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' } };
-  const refusal = 'Transcribing. You can discard it when this ends.';  // lane A's discard_while_sending
-  assert.equal(CONTRACT.sentences.discard_while_sending, refusal);
+  const refusal = CONTRACT.sentences.discard_on_hold;
   respond = url => (url.endsWith('/discard') ? { status: 409, body: { error: refusal } } : { status: 200, body: detail });
   await D.openDictation(DICTATION_ID);
   assert.equal(D.page.screen, 'status');
@@ -4733,7 +4732,7 @@ test('P5-PG-2 (c): a Discard refused on the Transcribing screen stays said when 
   const screen = liveDocument({ '#discardDialog': dialogElement(), '#discardText': element({ tagName: 'P' }) });
   doc = screen.doc;
   let responding = true;
-  const refusal = 'Transcribing. You can discard it when this ends.';
+  const refusal = CONTRACT.sentences.discard_on_hold;
   respond = (url, init) => ((init.method || 'GET') === 'POST' && url.endsWith('/discard') ? { status: 409, body: { error: refusal } }
     : url === `/api/dictations/${DICTATION_ID}` ? { status: 200, body: { id: DICTATION_ID, state: 'transcribing', failure_kind: '',
       template: { id: 'gi.egd', version: 1, name: 'Upper endoscopy' }, times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' },
@@ -7061,8 +7060,8 @@ test('a hold set or released since the page was loaded is known by the next read
 });
 
 test('a hold set while a step runs takes Discard off its screen, and a refusal said there stays', async () => {
-  for (const [state, job, words] of [['transcribing', null, 'Transcribing. You can discard it when this ends.'],
-    ['writing', { kind: 'write_note', state: 'running' }, 'Writing the document. You can discard it when this ends.']]) {
+  const words = CONTRACT.sentences.discard_on_hold;
+  for (const [state, job] of [['transcribing', null], ['writing', { kind: 'write_note', state: 'running' }]]) {
     const flow = await opened({ ...signable(), state, held: false, processing: { job, waits: false, responding: true } });
     flow.answer = () => ({ status: 409, body: { error: words } });
     press(flow, doing('discard'));

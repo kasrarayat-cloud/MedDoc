@@ -37,7 +37,7 @@ def signed(workspace):
 
 
 def unsigned(workspace) -> int:
-    """The dictations of ``workspace`` nobody signed; what is kept of a deleted one for a hold (sweeps.keep_holds) is none."""
+    """The dictations of ``workspace`` nobody signed; what is kept of a deleted one (sweeps.keep_runs) is none."""
     return Dictation.objects.filter(workspace=workspace, signature__isnull=True).exclude(state=sweeps.HELD_ANCHOR).count()
 
 
