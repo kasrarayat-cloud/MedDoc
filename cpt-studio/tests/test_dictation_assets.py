@@ -114,6 +114,30 @@ NAMED_TESTS = (
     "why a visit's note is not there is said in a sentence of its own, and the way on asks for what is missing",
     'a signed visit shows neither its conversation nor its sound',
     'the styles of a finished visit touch nothing that a dictation shows, and hide nothing that may hold the focus',
+    # a visit where two things happen at once: a press, an answer, the end of a sign-in, a list read twice
+    'an answer made before the last piece was stored, and read after it, takes nothing back: the next take is '
+    'stored behind that piece',
+    'another doctor signs in, and a piece is the first to be refused: what waits is told as lost, not let go of '
+    'like a visit discarded',
+    'a Start that does not get through is told aloud, in the title and in words, whatever stopped it; one that '
+    'works makes no sound',
+    'a Discard with no answer goes out again until there is one, wherever the doctor is; nothing of the visit is '
+    'sent meanwhile',
+    "the sign-in ended while a visit's Discard is out: it goes out again with the same doctor's next one, and "
+    "nothing else of the visit; a Discard refused before changes nothing",
+    'from its press on a Resume is one that opens: Pause alone stands there and takes it back, and no late word '
+    'of the server opens a microphone',
+    'the server has five seconds for its word on a sign-in that ends too soon, from each press on: then Start and'
+    ' Resume are refused aloud, and stay so',
+    'a Resume that comes through behind the open Discard box stops with the confirmed Discard, whatever becomes '
+    'of that',
+    'signed in beside this page when all that waited here is sent: the visit on the screen goes on at the first '
+    'press, for its own doctor alone',
+    'signed in beside, and the visit on the screen was discarded on another device: that is said there, and the '
+    'one before it goes on being sent',
+    'the newest list that was drawn stands: an older read answered late, or failed, draws nothing over it; but it'
+    ' is drawn while the newer one is out',
+    'while nothing may be discarded no start is made anew to be discarded, nor one whose screen was left',
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

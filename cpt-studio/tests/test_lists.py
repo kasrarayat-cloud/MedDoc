@@ -421,6 +421,14 @@ def bulk_practice(ws, by, count, *, queue_every=3):
     return encounters
 
 
+def rows_counted(*more):
+    """For a class that makes thousands of rows in its one open transaction: an autovacuum that passes meanwhile sees none
+    of them and tells the planner that the tables are empty. A page's read takes seconds then, with addenda over 20."""
+    with connection.cursor() as cursor:
+        for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision', *more):
+            cursor.execute(f'ANALYZE {table}')
+
+
 @override_settings(STORAGES=PLAIN_STATIC)
 class ListStatementTests(TestCase):
     """C1: a first or a later list page is at most 13 statements per request, the same at 51 documents as at 5,000 (one
@@ -2273,6 +2281,7 @@ class NewListStatementTests(TestCase):
         Round.objects.filter(encounter_id__in=[enc.pk for enc in made]).update(finished_at=cls.finished)
         for user in (cls.small_user, cls.large_user):
             signed_in(user, cls.finished - timedelta(days=1))
+        rows_counted()
 
     def client_of(self, user):
         client = member_client(user)
@@ -2333,6 +2342,7 @@ class DictatedListStatementTests(TestCase):
             cls.users[name] = user = f.member(ws)
             bulk_notes(bulk_practice(ws, user, count, queue_every=1), user, cls.signed, every=1)
             signed_in(user, cls.signed - timedelta(days=1))
+        rows_counted('dictation_dictation', 'dictation_dictationlink', 'dictation_notesignature')
 
     def test_each_page_is_the_same_number_of_statements_at_51_and_5000_documents(self):
         counted = {}
