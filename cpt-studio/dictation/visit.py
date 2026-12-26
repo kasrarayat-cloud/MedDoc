@@ -35,7 +35,8 @@ SAY_FIRST = ("I'd like to record our visit so AI can draft my note. The recordin
              'us. You can say no, or stop me any time; your care stays the same. Is that okay with everyone?')
 SAY_ON = "We're recording now, and everyone here has agreed."
 TIPS = ('For one patient, in English, in a room of its own, not by video or telephone.',
-        'Lay the phone or microphone between you, no headset. On a phone keep the screen on and this page in front.')
+        'Lay the phone or microphone between you, no headset. On a phone keep the screen on and this page in front.',
+        "Switch an iPhone's silent mode off: it can mute the tones that tell you when nothing is recorded.")
 
 
 IF_ASKED_HELD = ('If they ask: this practice must keep all its records for now, the sound too. The written-out conversation '
