@@ -103,9 +103,10 @@ def locked(dictation):
 
 
 def waits(dictation_id) -> bool:
-    """Whether a send of the dictation, its outcome not known, waits for an operator (DS-D-12): nothing more is sent."""
-    return DictationRun.objects.filter(dictation_id=dictation_id, state=DictationRun.UNKNOWN,
-                                       reconciled_at__isnull=True).exists()
+    """Whether a send of the dictation, its outcome not known, waits for an operator (DS-D-12): nothing more is sent. Never
+    of a visit: nobody can record it again, so such a send holds back nothing its doctor asks for."""
+    return DictationRun.objects.filter(dictation_id=dictation_id, state=DictationRun.UNKNOWN, reconciled_at__isnull=True
+                                       ).exclude(dictation__recorded_as=Dictation.VISIT).exists()
 
 
 def _utc_day_start(moment):

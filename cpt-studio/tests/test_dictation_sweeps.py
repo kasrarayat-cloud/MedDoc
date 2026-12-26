@@ -243,6 +243,75 @@ class OrphanSweepTests(SweepCase):
         self.assertFalse(stray.parent.exists())
 
 
+class WholeVisitTests(SweepCase):
+    """A visit recorded whole (dictation.visit), whose sound stays in the pieces it was sent in and is never made one file:
+    kept and deleted as a dictation is."""
+
+    def recorded(self, state, *, now=NOW, pieces=3, when=NOW - 40 * DAY):
+        """A visit in ``state`` since ``now``, its pieces stored and dated ``when``."""
+        made = ds.visit(self.membership, state=state, now=now)
+        for index in range(1, pieces + 1):
+            piece = audio_store.store_segment(made, PCM)
+            dm.AudioSegment.objects.create(dictation=made, index=index, client_key=uuid.uuid4(), size=piece.size,
+                                           sha256=piece.sha256, stored_name=piece.name)
+        self.date_files(made, when)
+        return made
+
+    def assert_nothing_left(self, made):
+        for model, path in sweeps.SWEEP_TABLES:
+            self.assertFalse(model._base_manager.filter(**{path or 'pk': made.pk}).exists(), model._meta.db_table)
+        self.assertFalse(self.folder(made).exists())
+
+    def test_every_piece_goes_with_the_sound_at_the_window_after_the_signature_and_the_talk_stays(self):
+        kept, gone = (self.recorded(dm.Dictation.SIGNED, now=NOW - 30 * DAY + ahead) for ahead in (SECOND, -SECOND))
+        ds.speech_run(gone, now=NOW - 31 * DAY)  # it was sent in two parts
+        note = self.with_note_file(gone)
+        self.assertEqual(self.sweep()['audio_deleted'], 1)
+        gone.refresh_from_db()
+        self.assertEqual((len(self.files(kept)), self.files(gone), gone.audio_deleted_at), (3, [note.name], NOW))
+        self.assertEqual(list(gone.segments.values_list('removed_at', flat=True)), [NOW] * 3)
+        self.assertEqual((gone.transcripts.count(), dm.NoteSignature.objects.filter(dictation=gone).count()), (1, 1))
+        self.assertEqual(dm.VendorCopyDeletion.objects.filter(dictation_id=gone.pk).count(), 2, 'one for each part')
+        self.assertEqual(self.sweep()['audio_deleted'], 0)
+
+    def test_one_nobody_signed_goes_whole_at_its_window_also_one_that_was_never_finished(self):
+        for state in (dm.Dictation.RECORDING, dm.Dictation.REVIEW, dm.Dictation.FAILED):
+            with self.subTest(state=state):
+                kept, gone = (self.recorded(state, now=NOW - 30 * DAY + ahead) for ahead in (SECOND, -SECOND))
+                self.assertEqual(self.sweep()['expired'], 1)
+                self.assert_nothing_left(gone)
+                self.assertEqual((dm.Dictation.objects.filter(pk=kept.pk).exists(), len(self.files(kept))), (True, 3))
+                told = models.AuditEvent.objects.get(event='dictation.expired', data__dictation=str(gone.pk)).data
+                self.assertEqual(told['recorded_as'], 'visit')
+
+    def test_a_discard_takes_all_of_it_at_once(self):
+        for state in (dm.Dictation.RECORDING, dm.Dictation.CHOOSING, dm.Dictation.REVIEW, dm.Dictation.FAILED):
+            with self.subTest(state=state), self.captureOnCommitCallbacks(execute=True):
+                made = self.recorded(state, when=NOW)
+                self.assertEqual(len(self.files(made)), 3)
+                sweeps.discard(made, self.doctor)
+            self.assert_nothing_left(made)
+
+    def test_the_pieces_of_a_living_one_are_nobodys_orphans_however_old(self):
+        living = [self.recorded(state, when=NOW - 400 * DAY) for state in ds.VISIT_STATES]
+        files = [self.files(one) for one in living]
+        stray = self.folder(living[0]) / ('a' * 48 + '.pcm')
+        stray.write_bytes(PCM)
+        self.date_files(living[0], NOW - 400 * DAY)
+        self.assertEqual(self.sweep()['orphan_files'], 1, 'the stray alone')
+        self.assertEqual([self.files(one) for one in living], files)
+
+    def test_what_stands_in_for_one_while_a_hold_stands_is_still_a_visits(self):
+        """Its runs, which stay, are counted as a visit's on the operator's page."""
+        made = self.recorded(dm.Dictation.FAILED, now=NOW - 31 * DAY)
+        refused = ds.speech_run(made, state=dm.DictationRun.FAILED, transcription_id='', now=NOW - 31 * DAY)
+        dm.DictationHold.objects.create(account='elevenlabs', reason='auth', http_status=401, run=refused)
+        self.assertEqual(self.sweep()['expired'], 1)
+        anchor = dm.Dictation.objects.get(runs=refused)
+        self.assertEqual((anchor.recorded_as, anchor.typed, anchor.agreed_words), ('visit', {}, ''))
+        self.assertFalse(self.folder(made).exists())
+
+
 class SweepRecordTests(SweepCase):
     def test_every_run_writes_one_event_with_counts_only_also_when_it_deleted_nothing(self):
         self.sweep()
@@ -420,7 +489,7 @@ class AutoSweepTests(SweepCase):
                 with self.assertRaises(sweeps.DiscardRefused) as refused:
                     self.discard(dictation)
                 self.assertEqual(refused.exception.message,
-                                 'The kind of document is being heard from what you said. You can discard it when this ends.')
+                                 'The kind of document is being worked out. You can discard it when this ends.')
                 self.assertEqual(refused.exception.reason, sweeps.PICKING)
                 for other in (sweeps.SENDING, sweeps.WRITING):
                     self.assertNotEqual(refused.exception.message, sweeps.DISCARD_REFUSALS[other])

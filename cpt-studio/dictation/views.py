@@ -9,7 +9,8 @@ dictation.access.on_for holds; ``request.dictation_membership`` is their members
 - A route that names a dictation answers only the doctor who started it (dictation.reads.scoped, DS-D-36): another
   doctor's, another practice's and a missing dictation are the same 404, with a refused row when it exists.
 - Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence
-  of the note or the name to print. The page reads text back through the recorded reads (the list and the detail).
+  of the note or the name to print. The page reads text back through the recorded reads (the list, the detail and the
+  words of a visit).
 - A read writes its AccessRecord before any byte leaves (dictation.reads.record), or answers 503 and serves nothing;
   every time a read shows is the print zone's text (dictation.reads.times), and while the zone cannot load the list and
   the detail answer V1-D-3's sentence and carry no time.
@@ -118,7 +119,7 @@ SENTENCES = {
     'signed_not_discarded': 'A signed document cannot be discarded.',
     'discard_while_sending': 'Transcribing. You can discard it when this ends.',
     'discard_while_writing': 'Writing the document. You can discard it when this ends.',
-    'discard_while_picking': 'The kind of document is being heard from what you said. You can discard it when this ends.',
+    'discard_while_picking': 'The kind of document is being worked out. You can discard it when this ends.',
     'discard_on_hold': 'Your practice must keep all its records for now, so nothing can be discarded.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
@@ -574,9 +575,28 @@ def _latest_transcript(dictation, kind):
     return TranscriptVersion.objects.filter(dictation=dictation, kind=kind).order_by('-id').first()
 
 
+def _transcripts(dictation) -> dict:
+    """What the detail tells of what was said: a dictation's two transcripts. A visit's words are `words`' to answer: here,
+    where the page asks every few seconds, the digest of the transcript that route answers (visit.words_of), read without
+    its text, and where the recording stopped."""
+    if visit.is_visit(dictation):
+        version = (TranscriptVersion.objects.filter(dictation=dictation).only('sha256', 'counts')
+                   .order_by('kind', '-id').first())  # 'doctor' before 'machine'
+        return {'machine': None, 'doctor': None, 'machine_sha256': None if version is None else version.sha256,
+                'breaks': [] if version is None else visit.breaks(version)}
+    machine = _latest_transcript(dictation, TranscriptVersion.MACHINE)
+    # machine_sha256 (DICT-R-10, laneINT2/WALK-REPAIR.md): the machine transcript's digest again, under the key the
+    # confirmation sends it back by, so the page's source never carries the bare word its hygiene scan refuses
+    # (DS-32: the shared denylist's pattern on the page bundle)
+    return {'machine': _transcript(machine),
+            'doctor': _transcript(_latest_transcript(dictation, TranscriptVersion.DOCTOR)),
+            'machine_sha256': None if machine is None else machine.sha256}
+
+
 def _run(dictation, *purposes):
-    run = DictationRun.objects.filter(dictation=dictation, purpose__in=purposes).order_by('-created_at').first()
-    return None if run is None else {'state': run.state, 'outcome': run.outcome}
+    """The state and outcome of the newest run for ``purposes``, or None; what it sent and was answered is not read."""
+    return (DictationRun.objects.filter(dictation=dictation, purpose__in=purposes).order_by('-created_at')
+            .values('state', 'outcome').first())
 
 
 NOTE_STEPS = (DictationRun.PICK_TYPE, DictationRun.WRITE_NOTE, DictationRun.CHECK_NOTE, DictationRun.FIX_NOTE)
@@ -593,13 +613,16 @@ def _detail_payload(request, dictation) -> dict:
     membership = request.dictation_membership
     held = legal_hold.is_held(dictation.workspace_id)
     times = reads.times(dictation, held=held)
-    segments = [{'index': row['index'], 'size': row['size']}
-                for row in AudioSegment.objects.filter(dictation=dictation).order_by('index').values('index', 'size')]
-    audio = None
-    if dictation.wav_name and dictation.wav_size and dictation.audio_deleted_at is None:
+    pieces = list(AudioSegment.objects.filter(dictation=dictation).order_by('index').values('index', 'size', 'created_at'))
+    audio, kept = None, dictation.audio_deleted_at is None
+    if visit.is_visit(dictation):  # its sound stays in its pieces, and each is a part of it
+        if pieces and dictation.state == Dictation.RECORDING:
+            times['last_sound'] = printzone.stamp(max(piece['created_at'] for piece in pieces))
+        if kept and dictation.audio_ms is not None:
+            audio = {'parts': len(pieces), 'bytes': sum(piece['size'] for piece in pieces), 'ms': dictation.audio_ms}
+    elif kept and dictation.wav_name and dictation.wav_size:
         audio = {'parts': audio_parts(dictation.wav_size), 'bytes': dictation.wav_size, 'ms': dictation.audio_ms}
     job = DictationJob.objects.filter(dictation=dictation).order_by('-created_at', '-id').first()
-    machine = _latest_transcript(dictation, TranscriptVersion.MACHINE)
     files = set(NoteFile.objects.filter(signature__dictation=dictation).values_list('fmt', flat=True))
     link = DictationLink.objects.filter(dictation=dictation).select_related('revision').first()
     # signed while its practice's uploads were paused, a coded note's coding waits; a letter or a schedule is never coded
@@ -616,13 +639,8 @@ def _detail_payload(request, dictation) -> dict:
         'template': _type(dictation),
         'choose_mode': dictation.choose_mode,
         'typed_as_started': {name: str((dictation.typed or {}).get(name, '')) for name in TYPED_FIELDS},
-        'times': times, 'held': held, 'segments': segments, 'audio': audio,
-        # machine_sha256 (DICT-R-10, laneINT2/WALK-REPAIR.md): the machine transcript's digest again, under the key the
-        # confirmation sends it back by, so the page's source never carries the bare word its hygiene scan refuses
-        # (DS-32: the shared denylist's pattern on the page bundle)
-        'transcript': {'machine': _transcript(machine),
-                       'doctor': _transcript(_latest_transcript(dictation, TranscriptVersion.DOCTOR)),
-                       'machine_sha256': None if machine is None else machine.sha256},
+        'times': times, 'held': held, 'segments': [{'index': piece['index'], 'size': piece['size']} for piece in pieces],
+        'audio': audio, 'transcript': _transcripts(dictation),
         'document': _document(dictation),
         'review': compose.review_payload(dictation),
         'processing': {'job': None if job is None else {'kind': job.kind, 'state': job.state},
@@ -786,7 +804,8 @@ def _finish_answer(dictation, joined, job) -> dict:
 
 def finish(request, dictation_id):
     """POST /api/dictations/<id>/finish (the contract's "finish"): the count and byte total must equal the stored
-    segments, numbered 1 to the count; X-Dictation-Capture's two counts are stored; the transcription is queued."""
+    segments, numbered 1 to the count; X-Dictation-Capture's two counts are stored; the transcription is queued. The sound
+    of a visit stays in its segments: its length is known here (audio_ms), and from now on it can be played."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='finish')
     data = house_api._payload(request)
@@ -818,8 +837,10 @@ def finish(request, dictation_id):
         locked.segment_count, locked.byte_total = count, total
         locked.capture_drift_takes, locked.capture_clipped_takes = drift, clipped
         locked.state, locked.finished_at, locked.last_change_at = Dictation.TRANSCRIBING, now, now
+        if visit.is_visit(locked):
+            locked.audio_ms = total * 1000 // BYTES_PER_SECOND
         locked.save(update_fields=['segment_count', 'byte_total', 'capture_drift_takes', 'capture_clipped_takes',
-                                   'state', 'finished_at', 'last_change_at'])
+                                   'state', 'finished_at', 'last_change_at', 'audio_ms'])
         job = DictationJob.objects.create(dictation=locked, kind=DictationJob.TRANSCRIBE, requested_by=request.user)
         audit.record(membership.workspace, 'dictation.finished', actor=request.user, dictation=str(locked.pk),
                      count=count, bytes=total, segments_sha256=joined)
@@ -828,11 +849,38 @@ def finish(request, dictation_id):
 
 # --- the recording, in parts (V1-D-4, V1-D-11) ------------------------------------------------------------------------
 
+def _visit_audio(dictation, part) -> bytes:
+    """Piece ``part`` + 1 of a visit's recording, as it was sent; cut out of the WAV where an earlier release, which knows
+    no visit, joined its pieces into one and removed their files."""
+    if dictation.audio_ms is None:
+        _refuse(409, 'audio_not_ready')
+    on = AudioSegment.objects.filter(dictation=dictation, index__gt=part).order_by('index')  # this piece and all after it
+    piece = on.first()
+    if piece is None:
+        _refuse(400, 'audio_part_required')
+    if dictation.wav_name:
+        start = dictation.wav_size - sum(on.values_list('size', flat=True))
+        return audio_store.read_wav(dictation, dictation.wav_name, dictation.wav_sha256)[start:start + piece.size]
+    return audio_store.read_segment(dictation, piece.stored_name, piece.sha256)
+
+
+def _wav_part(dictation, part) -> bytes:
+    """Part ``part`` of the WAV made of a dictation's recording."""
+    if not dictation.wav_name or not dictation.wav_size:
+        _refuse(409, 'audio_not_ready')
+    if part >= audio_parts(dictation.wav_size):
+        _refuse(400, 'audio_part_required')
+    wav = audio_store.read_wav(dictation, dictation.wav_name, dictation.wav_sha256)
+    if len(wav) != dictation.wav_size:
+        _refuse(409, 'audio_unreadable')
+    return wav[part * AUDIO_PART_BYTES:(part + 1) * AUDIO_PART_BYTES]
+
+
 @read_audit.phi_read(read_audit.DICTATION_AUDIO)
 def audio(request, dictation_id):
-    """GET /api/dictations/<id>/audio?part=<n> (the contract's "audio"): part n of the stored WAV, opened by its own
-    format through dictation.audio_store (never the stored bytes: a sealed WAV is opened first), recorded as
-    dictation.audio before any byte, one row per part."""
+    """GET /api/dictations/<id>/audio?part=<n> (the contract's "audio"): part n of the stored WAV, or piece n + 1 of a
+    visit, opened by its own format through dictation.audio_store (never the stored bytes: a sealed file is opened first),
+    recorded as dictation.audio before any byte, one row per part."""
     dictation = reads.scoped(request, dictation_id, kind=reads.AUDIO)
     asked = request.GET.getlist('part')
     if len(asked) != 1 or not asked[0].isascii() or not _PART.fullmatch(asked[0]):
@@ -840,17 +888,10 @@ def audio(request, dictation_id):
     part = int(asked[0])
     if dictation.audio_deleted_at is not None:
         _refuse(409, 'audio_deleted')
-    if not dictation.wav_name or not dictation.wav_size:
-        _refuse(409, 'audio_not_ready')
-    if part >= audio_parts(dictation.wav_size):
-        _refuse(400, 'audio_part_required')
     try:
-        wav = audio_store.read_wav(dictation, dictation.wav_name, dictation.wav_sha256)
+        piece = (_visit_audio if visit.is_visit(dictation) else _wav_part)(dictation, part)
     except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError):
         _refuse(409, 'audio_unreadable')
-    if len(wav) != dictation.wav_size:
-        _refuse(409, 'audio_unreadable')
-    piece = wav[part * AUDIO_PART_BYTES:(part + 1) * AUDIO_PART_BYTES]
     _recorded(request, reads.AUDIO, dictation.workspace_id, reads.dictation_filters(dictation.pk, part=part))
     return HttpResponse(piece, content_type='application/octet-stream')
 
@@ -1032,9 +1073,11 @@ def transcript(request, dictation_id):
     the note queued (one write_note job). The same words again answer the stored version.
 
     An Auto dictation with no type yet queues the hearing agent's step instead, which stores the type and queues the
-    note (dictation.agents); the dictation is `writing` throughout."""
+    note (dictation.agents); the dictation is `writing` throughout. The words of a visit are nobody's to confirm."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='transcript')
+    if visit.is_visit(dictation):
+        _refuse(409, 'words_not_ready')
     data = house_api._payload(request)
     text, shown, plays = data.get('text'), data.get('machine_sha256'), data.get('plays', 0)
     if not isinstance(text, str) or not isinstance(shown, str) or not _SHA256.fullmatch(shown):
@@ -1099,7 +1142,7 @@ def choose_type(request, dictation_id):
     with transaction.atomic():
         locked = reads.locked(dictation)
         if (locked.state != Dictation.CHOOSING or locked.choose_mode != Dictation.AUTO or locked.template_id != ''
-                or not TranscriptVersion.objects.filter(dictation=locked, kind=TranscriptVersion.DOCTOR).exists()
+                or visit.words_of(locked)[0] is None
                 or DictationJob.objects.filter(dictation=locked, state__in=(DictationJob.QUEUED,
                                                                             DictationJob.RUNNING)).exists()
                 or DictationRun.objects.filter(dictation=locked, state__in=(DictationRun.RESERVED,
@@ -1141,7 +1184,7 @@ def discard(request, dictation_id):
                           sweeps.LEGAL_HOLD: 'discard_on_hold'}.get(refused.reason, 'discard_while_sending'))
         # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what its sends cost
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk),
-                     sends=gone['sends'])
+                     sends=gone['sends'], **({'recorded_as': locked.recorded_as} if visit.is_visit(locked) else {}))
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})
 
 
@@ -1152,6 +1195,8 @@ def discard(request, dictation_id):
 # been the key or the disk, and nothing was sent. Never one the vendor refused the audio for, too long, unreadable or at
 # the ceiling.
 TRANSCRIBE_AGAIN_KINDS = ('busy', 'failed', 'unknown', 'reconcile', 'hold', 'unavailable', 'storage')
+# A visit cannot be recorded again, and only its parts without an answer are sent again: so it is tried from these too
+VISIT_AGAIN_KINDS = (*TRANSCRIBE_AGAIN_KINDS, 'too_long', 'unreadable', 'document')
 
 
 def transcribe_again(request, dictation_id):
@@ -1159,8 +1204,8 @@ def transcribe_again(request, dictation_id):
     transcription that failed for a passing reason - one transcribe job queued again for the stored recording, under
     the dictation's lock. Lane W's stage reuses a paid answer of the same request (never resent, FAIL-6) and sends
     anything else once, inside the ceiling. Refused, writing nothing, for any other state or failure, while a job is
-    queued or running or a run is reserved or sending, while an unknown run waits for an operator (DS-D-12), and while a
-    hold of the speech account stands."""
+    queued or running or a run is reserved or sending, while an unknown run waits for an operator (DS-D-12; a visit's never
+    does: dictation.reads.waits), and while a hold of the speech account stands."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='transcribe-again')
     data = house_api._payload(request)
@@ -1170,7 +1215,7 @@ def transcribe_again(request, dictation_id):
     with transaction.atomic():
         locked = reads.locked(dictation)
         if (locked.state != Dictation.FAILED or locked.finished_at is None
-                or locked.failure_kind not in TRANSCRIBE_AGAIN_KINDS
+                or locked.failure_kind not in (VISIT_AGAIN_KINDS if visit.is_visit(locked) else TRANSCRIBE_AGAIN_KINDS)
                 or TranscriptVersion.objects.filter(dictation=locked).exists()
                 or DictationJob.objects.filter(dictation=locked, state__in=(DictationJob.QUEUED,
                                                                             DictationJob.RUNNING)).exists()

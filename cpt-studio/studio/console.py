@@ -62,7 +62,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from dictation import jobs as dictation_jobs
-from dictation import passkeys
+from dictation import passkeys, visit
 
 from . import audit, dates, jobs, legal_hold, models, paging, read_audit, security_events, session_store
 from . import specialty, spend
@@ -295,7 +295,11 @@ DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username',
 # A dictation's note is written, checked and corrected by several agents through the same events: each row says which
 # (`read`) - for those events only, so no other event's data shows anything it did not before
 READ_DETAIL_KEYS = ('read',)
+VISIT_DETAIL_KEYS = ('recorded_as',)  # named by the rows of a visit recorded whole alone (dictation.visit)
 EVENT_DETAIL_KEYS = {
+    'dictation.started': VISIT_DETAIL_KEYS,
+    'dictation.discarded': VISIT_DETAIL_KEYS,
+    'dictation.expired': VISIT_DETAIL_KEYS,
     'dictation.note_counting': READ_DETAIL_KEYS,
     'dictation.note_count_failed': READ_DETAIL_KEYS,
     'dictation.note_sending': READ_DETAIL_KEYS,
@@ -1100,30 +1104,36 @@ def upload_figures(runs) -> dict:
 
 
 def _dictation_sends():
-    """(the practice, the dictation's id, dictation.jobs.sent_record) of every send that reached a vendor: from its own
-    row, and once its dictation was discarded, or deleted unsigned at its window, from that act's audit row."""
+    """(the practice, the dictation's id, whether it is a visit recorded whole, dictation.jobs.sent_record) of every send
+    that reached a vendor: from its own row, and once its dictation was discarded, or deleted unsigned at its window, from
+    that act's audit row."""
     runs = (dictation_jobs.Run.objects.filter(sent=True).select_related('dictation__workspace')
-            .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name').order_by('created_at', 'pk'))
+            .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name', 'dictation__recorded_as')
+            .order_by('created_at', 'pk'))
     read = set()
     for run in runs.iterator(chunk_size=500):
         read.add(str(run.dictation_id))
-        yield run.dictation.workspace, str(run.dictation_id), dictation_jobs.sent_record(run)
+        yield (run.dictation.workspace, str(run.dictation_id), visit.is_visit(run.dictation),
+               dictation_jobs.sent_record(run))
     gone = (models.AuditEvent.objects.filter(event__in=('dictation.discarded', 'dictation.expired'))
             .select_related('workspace').only('data', 'workspace__name').order_by('created_at', 'pk'))
     for event in gone.iterator(chunk_size=500):
         if event.data.get('dictation') not in read:  # one that went between the two reads is counted by now
             for record in event.data.get('sends', ()):
-                yield event.workspace, event.data['dictation'], record
+                yield (event.workspace, event.data['dictation'],
+                       event.data.get('recorded_as') == dictation_jobs.dm.Dictation.VISIT, record)
 
 
 def dictation_spending(first_day, range_label) -> dict:
     """What Dictation's sends have cost, apart from the coding runs' figures: the speech, the agents and both over the
     range (``first_day``, None for every day), and since the start for each practice; and what one dictation cost over the
-    range, one with a send of unknown cost left out. A send counts on the day it was sent, as a coding run does, and stays
-    when its dictation is deleted (_dictation_sends). No title and no word of a dictation is read."""
-    speech, agents, both, practices, each, unknown = _bucket(), _bucket(), _bucket(), {}, {}, set()
+    range, and apart from it (``visits``) one visit recorded whole, one with a send of unknown cost left out. A send counts
+    on the day it was sent, as a coding run does, and stays when its dictation is deleted (_dictation_sends). No title and
+    no word of a dictation is read."""
+    speech, agents, both, practices = _bucket(), _bucket(), _bucket(), {}
+    each, unknown = ({}, {}), (set(), set())  # the dictations', and the visits'
     of = {id(bucket): set() for bucket in (speech, agents, both)}
-    for workspace, dictation, (what, day, units, known) in _dictation_sends():
+    for workspace, dictation, whole, (what, day, units, known) in _dictation_sends():
         usd = Decimal(units) / dictation_jobs.UNITS_PER_USD
         spent = (usd, None) if known else (None, usd)
         entry = practices.setdefault(workspace.pk, {'workspace': workspace.name, 'seen': set(), **_bucket()})
@@ -1135,15 +1145,16 @@ def dictation_spending(first_day, range_label) -> dict:
             _add(bucket, spent)
             of[id(bucket)].add(dictation)
         if known:
-            each[dictation] = each.get(dictation, Decimal(0)) + usd
+            each[whole][dictation] = each[whole].get(dictation, Decimal(0)) + usd
         else:
-            unknown.add(dictation)
+            unknown[whole].add(dictation)
     rows = [{'label': f'{range_label}: {what}', 'workspace': '', 'dictations': len(of[id(bucket)]), **_shown(bucket)}
             for what, bucket in (('speech to words', speech), ('the AI agents', agents), ('both', both))]
     rows += [{**_shown(entry), 'label': 'Since the start', 'dictations': len(entry['seen'])}
              for entry in sorted(practices.values(), key=lambda item: (-(item['cost'] + item['worst']), item['workspace']))]
-    return {'rows': rows if practices else [], 'left_out': len(unknown),
-            'each': _figure([cost for key, cost in each.items() if key not in unknown])}
+    one, one_visit = ({'left_out': len(out), 'each': _figure([cost for key, cost in costs.items() if key not in out])}
+                      for costs, out in zip(each, unknown))
+    return {'rows': rows if practices else [], **one, 'visits': one_visit}
 
 
 def spending(now=None, range_=DEFAULT_RANGE) -> dict:
