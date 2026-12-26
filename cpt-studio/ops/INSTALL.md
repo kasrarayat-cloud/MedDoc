@@ -1040,7 +1040,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-12-29`), which the server pins (specification 3.6), so that
+  customer-2026-12-30`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1869,6 +1869,27 @@ always. An addendum that was coded there has a document of its own: this
 release refuses to destroy the document it adds to and names that one, which is
 disposed of first. One that is written there and signed here is not coded here,
 but it is if that release ever serves again.
+
+**Recorded visits after a switch-back to release 6.5 or an earlier one**
+(Dictation Studio; ruling DA-21). That release reads the tables as they are and
+nothing stored is lost, but it knows no visit and takes each for a dictation.
+Switch back, where it can wait, while nobody is recording: a page of this
+release sends its sound to a release that knows visits and to no other, and what
+it has not sent goes with the page. A switched-back pair sends nothing for
+Dictation, so a visit whose note is not written ends there as not available; its
+recording stays, and its doctor presses Try again once a release that knows
+visits serves. A note that is written can be corrected and signed there, but
+nothing of what was said is shown behind its lines. A signed one is a signed
+document like any other.
+
+Do not let such a release serve with Dictation's sends on (an `app` of its own
+with `--speech-mode live`) while a visit waits for its note: its page asks the
+doctor to hold the button and speak into it, and its worker sends the sound as
+one doctor's words, no voice told from another. A visit whose words were written
+down there can only be discarded here. And take the export of a practice that
+leaves from this revision's checkout, as the note on addenda above says of a
+disposal: that release's own writes the talk of a visit into
+`confirmed-words.txt`, as if its doctor had confirmed it.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this

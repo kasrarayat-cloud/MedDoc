@@ -50,7 +50,7 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    `unknown`, and no one may resume or retry its round until an operator has reconciled it (5.4). The one exception: a step
    of Dictation's note (5.14) whose answer could not be read, or whose vendor was busy, is asked ONCE more by itself, as a
    job of its own under every guard of a send, never a third time and never after an unknown outcome; both runs count in
-   the dictation's spend.
+   the dictation's spend. So is a part of a recorded visit's sound that met a busy vendor, twice more at most.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row
@@ -1196,11 +1196,12 @@ back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch
 practice's wait for a person's date, and the person's batches going; the documents list's status filter takes
 `needs_date` (Need your date) and `left_out` (Left out).
 
-### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-20, D1304)
+### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-21, D1304, D1335)
 
 A doctor holds a button and speaks; the speech service writes the words; the doctor confirms them; agents write the note;
 the doctor reviews, corrects and signs it; the signed text is coded as if it had been pasted (`dictation/handoff.py`).
-Synthetic patients only, until `dictation/owed.py` is empty.
+Or the doctor records the whole visit, and the agents write the note from what was said there. Synthetic patients only,
+until `dictation/owed.py` is empty.
 
 - *The recording* (`static/dictation/dictation.js`'s `Recorder`, `dictation-worklet.js`; ruling DA-20): held to talk,
   by a mouse, a finger or the Space bar, in any current browser. The audio thread keeps what was said while the button
@@ -1216,8 +1217,26 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   microphone can still be finished. Finish waits for a piece on its way and does not go on without one that was refused;
   a piece refused after its screen was left is said on the screen the doctor is on by then. The sound of a recording
   played back is made in the press that asks for it, for Safari starts none later.
+- *A visit recorded whole* (`Dictation.recorded_as`, `dictation/visit.py`; ruling DA-21): in place of dictating, the
+  doctor may record the visit itself, everybody in the room, and the note is written from the talk. It is a dictation in
+  everything this section says but what stands here, and no request sent for a dictation moved by a byte. Before the
+  first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
+  without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
+  (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page while there is no connection. What stops
+  the sound is said at once, and stands in the talk as a break, with its reason and its length.
+  The sound stays in its pieces. The worker sends it to the speech service in parts, cut where it is quiet, each a run
+  of its own: a part that was answered is not paid for again, and one that cannot be written down is a break as well.
+  The service tells the voices of a part apart and numbers them; they are counted on from part to part, for no rule
+  joins them. Who is speaking and what they mean, no code decides: the agents are given every line with its voice's
+  number and every break, answer whose voice each is, and name what they could not tell (`agents/visit_words.py`).
+  Nobody confirms the talk and nobody changes it, so nothing is written by hand from it either. The review shows, under
+  each line of the note, what was said and by whom, and plays it; the whole talk is there to be read
+  (`GET /api/dictations/<id>/words`, each reading recorded). An earlier send whose outcome is not known holds nothing
+  back here: it counts at its worst case toward `VISIT_CEILING_USD`, and the doctor may try again. The talk goes where a
+  dictation's words go, to its doctor and into the export of a practice that leaves, and is called there what it is
+  (`conversation-by-machine.txt`). With real patients only dictating is offered until `owed.VISIT` is empty as well.
 - *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
-  document this is (only when the doctor chose no type), WRITE it, CHECK every line against the confirmed words, FIX what
+  document this is (only when the doctor chose no type), WRITE it, CHECK every line against what was said, FIX what
   the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
   table (`steps.AGENTS`). No code reads what was said: an answer is taken as a note only in its form
   (`dictation/agents/note.py`), and one of another form is asked for once more. The name of a kind that was heard may say
@@ -1245,13 +1264,14 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
   stays the document until the new one is kept; only a note that was never written has failed. The page says why
-  (`failure_kind`, until the doctor's next act), and offers a step the dictation's limit stopped no more. A send
-  whose outcome is not known waits for an operator: until they settle it the page offers nothing that would send
+  (`failure_kind`, until the doctor's next act), and offers a step the dictation's limit stopped no more. A dictation's
+  send whose outcome is not known waits for an operator: until they settle it the page offers nothing that would send
   (`processing.waits`), and after it what it always does.
-- *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
-  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Its title
-  is the name of the kind they chose; of one that was heard, only what sort of document it is ("Visit note"). Nothing is
-  sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
+- *What they dictated the doctor can always write themself* (`views_note.by_hand`): the words they confirmed become the
+  document, each sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in
+  above them. Its title is the name of the kind they chose; of one that was heard, only what sort of document it is
+  ("Visit note"). Nothing is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them
+  from it.
 - *A signature is the doctor's own act* (V1-D-11; `dictation/passkeys.py`): once real patients are allowed, every Sign
   asks for a passkey (WebAuthn) that checks the person: a fingerprint, a face or a PIN. Before that it asks from the day
   the doctor has set one up, and once that one was removed the next is set up first. The question is bound to the
@@ -1275,8 +1295,8 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   asked for at the press and recorded like its files, never held by the page.
   The recording, the words and an unsigned document stay with the doctor
   who dictated. When a practice leaves (D448), its export holds each signed dictation, coded or not, with its files, its
-  text, the words the doctor confirmed and the note as data (`dictation/export.py`); no recording, and of what is not
-  signed only the count.
+  text, the words the doctor confirmed (of a visit, the talk) and the note as data (`dictation/export.py`); no
+  recording, and of what is not signed only the count.
 - *An addendum* (`Dictation.adds_to`; ruling DA-18): a signed document never changes. What its doctor finds wrong in it
   or adds to it is a dictation of its own that stands beside it, begun on the signed document's page and then heard,
   written, checked, read and signed as any other. The document it adds to is that doctor's own, signed, and no addendum
@@ -1315,9 +1335,9 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   recording, so what is left of the file on the disk opens no more. A signed document's files stay sealed with the
   practice's key.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
-  speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
-  deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).
-  One that a disposal destroys counts no more, as its coding does not.
+  speech and the agents over the range, one dictation, one visit, and each practice since the start. A dictation
+  discarded, or deleted unsigned at its window, still counts: that act's audit row keeps what each send cost
+  (`sweeps.sent_records`). One that a disposal destroys counts no more, as its coding does not.
 
 ## 6. Security
 
@@ -1410,7 +1430,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-29` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-30` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

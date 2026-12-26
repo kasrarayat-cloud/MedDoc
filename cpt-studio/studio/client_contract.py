@@ -89,10 +89,14 @@ HEADER = 'X-CPT-Studio-Client'
 # The build of 2026-12-28 (release 6.4, an addendum seen where the person who bills looks; ruling DA-18): the review
 # dialog names the addenda a code was suggested without, and the word after an approval any signed since that dialog was
 # opened. A page of release 6.3 left open across that install approved without a word of them, so it was told to reload.
-# customer-2026-12-29 (a note coded again with its addenda; ruling DA-18): the page says which addenda the codes it shows
-# were made with, and offers to code the note again with those they were made without. A page of release 6.4 left open
-# across this install says nothing of the first, so it is told to reload.
-VERSION = 'customer-2026-12-29'
+# The build of 2026-12-29 (release 6.5, a note coded again with its addenda; ruling DA-18): the page says which addenda
+# the codes it shows were made with, and offers to code the note again with those they were made without. A page of
+# release 6.4 left open across that install said nothing of the first, so it was told to reload.
+# customer-2026-12-30 (a visit recorded whole; ruling DA-21): Dictation's page records a visit, lists it and shows what was
+# said on it. A page of release 6.5 left open across this install would draw a visit begun in another window as a
+# dictation, to be held and spoken into, so it is told to reload; the sound it still holds of a dictation gets through all
+# the same (dictation/urls.py: a piece of a recording and Finish are outside this check).
+VERSION = 'customer-2026-12-30'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 

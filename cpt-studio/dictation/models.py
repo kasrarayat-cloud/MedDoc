@@ -191,8 +191,9 @@ class DictationRun(models.Model):
     coder's, studio/jobs.py `_send`). `request_body` is exactly what was (or would be) sent, with the audio and the text
     named by their sha256 (`audio_sha256`, `text_sha256`), never their bytes; `response_bytes` is the vendor's answer as
     received. Money is whole units of $0.00000001 (DS-D-43): `worst_case_units` reserved, `cost_units` once priced. An
-    `unknown` run blocks every new send of its dictation until `dictation_reconcile` settles it (`reconciled_*`; `by` a
-    label, as the installer's --by names a person). `purpose` is the kind of the job that sent it (DictationJob)."""
+    `unknown` run blocks every new send of its dictation, though not of a recorded visit (ruling DA-21), until
+    `dictation_reconcile` settles it (`reconciled_*`; `by` a label, as the installer's --by names a person). `purpose`
+    is the kind of the job that sent it (DictationJob)."""
     TRANSCRIBE, PICK_TYPE, WRITE_NOTE = 'transcribe', 'pick_type', 'write_note'
     CHECK_NOTE, FIX_NOTE = 'check_note', 'fix_note'
     ELEVENLABS, ANTHROPIC = 'elevenlabs', 'anthropic'
