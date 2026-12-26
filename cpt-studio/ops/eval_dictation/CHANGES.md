@@ -14,9 +14,9 @@ date and name in the header, and a pathology result that came later.
 
 On 26 December 2026 five visits recorded whole joined it. They were written that day, each with its key, for the trial of
 the app's visits before release 6.6, where other agents stood in for the app's; the two planted visits are notes of that
-trial. The app's own code cut their talk into lines. What a note there "should" hold is of the kind `lesser` here, and
-what the doctor should be asked stands in what is right at a doubt. Two things were added by hand: the kind of each other
-fact, and the lists of what was never said.
+trial, one with a reason written out that it only hinted at. The app's own code cut their talk into lines. What a note
+there "should" hold is of the kind `lesser` here, and what the doctor should be asked stands in what is right at a doubt.
+Two things were added by hand: the kind of each other fact, and the lists of what was never said.
 
 | Date | File | What was changed, and why |
 |---|---|---|
