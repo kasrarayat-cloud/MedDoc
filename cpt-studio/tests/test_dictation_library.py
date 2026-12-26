@@ -81,6 +81,7 @@ class TheLibraryTests(SimpleTestCase):
         self.assertGreaterEqual(len(held), 50)
         self.assertEqual(len(library.types()), 10 * len(held))  # no id twice
         self.assertEqual({kind.kind for kind in library.types().values()}, set(library.KINDS))
+        self.assertEqual(tuple(library.SORTS), library.KINDS)
         for kind in library.types().values():
             self.assertEqual((library.find(kind.id), kind.version, len(kind.sha256)), (kind, library.RELEASE, 64))
         for unknown in ('', 'other', 'gi.colonoscopy', None, ['general.letter'], 5):
