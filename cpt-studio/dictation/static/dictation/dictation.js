@@ -659,7 +659,7 @@ async function call(path, { method = 'GET', json, body, headers: extra = {}, pol
   let isJson = false;
   let data = null;
   const over = giveUp ? new AbortController() : null;  // an answer that never comes counts as no connection
-  const timer = over && env.setTimeout(() => over.abort(), GIVE_UP_MS);
+  if (over) env.setTimeout(() => over.abort(), GIVE_UP_MS);
   try {
     if (!idle.gone) response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store',
       ...(over && { signal: over.signal }) });
@@ -667,8 +667,6 @@ async function call(path, { method = 'GET', json, body, headers: extra = {}, pol
     if (isJson) data = await response.json().catch(() => null);
   } catch {
     // no answer came: said below
-  } finally {
-    env.clearTimeout(timer);
   }
   // signed out, here or in another window, before it was sent or while it was out: the wiped page draws nothing of it
   if (idle.gone) throw new ApiError(SIGNED_OUT_TEXT, 401);
@@ -2809,14 +2807,12 @@ class Visit extends Recorder {
     if (!this.stopped) this.segmenter.noteEnd({ first: -1, release: this.offset, samples: this.segmenter.open.length });
   }
 
-  listen() {}  // a dictation's watch over a held button: a room may well be silent for a while (tick)
-
   // The microphone, for Start and Resume, or asked for again after a loss: then only the same one goes on by itself. One
   // ask at a time, for a browser may hold one back until its page is in front, and answers it then.
   async open(same = false) {
-    while (this.asking) await this.asking.catch(() => {});
     await this.ending;
-    if (this.node || this.pausing) return;
+    while (this.asking) await this.asking.catch(() => {});
+    if (this.pausing) return;
     this.stopped = '';
     this.microphone = same ? { ...MICROPHONE, deviceId: { exact: this.device[0] } } : MICROPHONE;
     this.asking = this.arm();
@@ -2935,7 +2931,7 @@ class Visit extends Recorder {
 
   // After a loss: at once, when a device comes or goes, and when the page is shown again.
   async again() {
-    if (this.state === 'lost' && !this.asking && this.device?.[0]) await this.open(true).catch(() => {});
+    if (!this.asking && this.device?.[0]) await this.open(true).catch(() => {});
   }
 
   shown() {
@@ -4113,7 +4109,7 @@ async function discardDictation() {
       return;
     }
     announce(said);
-    const again = { note: showReview, words: showWords, visit: () => page.visit.draw() }[page.screen];
+    const again = { note: showReview, words: showWords }[page.screen];
     if (again) {  // drawn again, with the recording this Discard let go of; said by every drawing (draw)
       page.said = said;
       again(page.dictation);
