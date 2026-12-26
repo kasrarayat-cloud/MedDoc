@@ -24,7 +24,8 @@ VARIABLES = ('DICTATION', 'SPEECH_MODE', 'SPEECH_ENGINE', 'SPEECH_CREDENTIALS_FI
              'SPEECH_FAKE_SCRIPT', 'SPEECH_AUTHORIZATION_REF', 'SPEECH_READ_TIMEOUT_SECONDS', 'NOTE_MODE',
              'NOTE_REPLAY_DIR', 'NOTE_AUTHORIZATION_REF', 'DICTATION_CEILING_USD', 'CONCURRENT_DICTATIONS',
              'DICTATION_MAX_SECONDS', 'DICTATION_PREROLL_MS', 'DICTATION_POSTROLL_MS', 'DICTATION_AUDIO_KEEP_DAYS',
-             'DICTATION_UNSIGNED_KEEP_DAYS', 'DICTATION_PRINT_TIME_ZONE', 'DICTATION_VENDOR_DELETE')
+             'DICTATION_UNSIGNED_KEEP_DAYS', 'DICTATION_PRINT_TIME_ZONE', 'DICTATION_VENDOR_DELETE', 'VISIT_CEILING_USD',
+             'VISIT_MAX_SECONDS')
 # (variable, value, words the refusal holds): DS-2's own cases, revision 5's additions, and the edges of each range
 REFUSED = [
     ('DICTATION', 'maybe', 'must be off or on'), ('DICTATION', 'ON', 'must be off or on'),
@@ -34,6 +35,8 @@ REFUSED = [
     ('NOTE_MODE', 'fake', 'disabled, replay or live'), ('NOTE_MODE', 'LIVE', 'disabled, replay or live'),
     ('DICTATION_CEILING_USD', '-1', 'non-negative amount'), ('DICTATION_CEILING_USD', 'NaN', 'non-negative amount'),
     ('DICTATION_CEILING_USD', 'Infinity', 'non-negative amount'), ('DICTATION_CEILING_USD', 'three', 'non-negative'),
+    ('VISIT_CEILING_USD', '-1', 'non-negative amount'), ('VISIT_CEILING_USD', '', 'non-negative amount'),
+    ('VISIT_MAX_SECONDS', '59', 'from 60 to 5400'), ('VISIT_MAX_SECONDS', '5401', 'from 60 to 5400'),
     ('CONCURRENT_DICTATIONS', '0', 'at least 1'), ('CONCURRENT_DICTATIONS', '-2', 'at least 1'),
     ('CONCURRENT_DICTATIONS', '1.5', 'at least 1'), ('CONCURRENT_DICTATIONS', '２', 'at least 1'),
     ('DICTATION_MAX_SECONDS', '0', 'at least 1'), ('SPEECH_READ_TIMEOUT_SECONDS', '0', 'at least 1'),
@@ -93,11 +96,11 @@ class DefaultsTests(SimpleTestCase):
     def test_the_defaults_install_dictation_off_and_sending_nothing(self):
         module = load_settings()
         expected = {'DICTATION': 'off', 'SPEECH_MODE': 'disabled', 'SPEECH_ENGINE': 'scribe_v2_medical',
-                    'NOTE_MODE': 'disabled', 'DICTATION_CEILING_USD': '3', 'CONCURRENT_DICTATIONS': 2,
-                    'DICTATION_MAX_SECONDS': 900, 'DICTATION_PREROLL_MS': 400, 'DICTATION_POSTROLL_MS': 300,
+                    'NOTE_MODE': 'disabled', 'DICTATION_CEILING_USD': '3', 'CONCURRENT_DICTATIONS': 4,
+                    'VISIT_CEILING_USD': '12', 'VISIT_MAX_SECONDS': 3600, 'DICTATION_MAX_SECONDS': 900, 'DICTATION_PREROLL_MS': 400, 'DICTATION_POSTROLL_MS': 300,
                     'DICTATION_AUDIO_KEEP_DAYS': 30, 'DICTATION_UNSIGNED_KEEP_DAYS': 30,
                     'DICTATION_PRINT_TIME_ZONE': 'America/Los_Angeles', 'DICTATION_VENDOR_DELETE': 'hold',
-                    'SPEECH_READ_TIMEOUT_SECONDS': 300, 'DICTATION_SEGMENT_LIMIT_PER_MEMBER': (120, 600),
+                    'SPEECH_READ_TIMEOUT_SECONDS': 300, 'DICTATION_SEGMENT_LIMIT_PER_MEMBER': (300, 600),
                     'SPEECH_CREDENTIALS_FILE': '', 'SPEECH_REPLAY_DIR': '', 'SPEECH_FAKE_SCRIPT': '',
                     'SPEECH_AUTHORIZATION_REF': '', 'NOTE_REPLAY_DIR': '', 'NOTE_AUTHORIZATION_REF': ''}
         self.assertEqual({name: getattr(module, name) for name in expected}, expected)
@@ -108,10 +111,12 @@ class DefaultsTests(SimpleTestCase):
         cases = {'DICTATION': ('on', 'on'), 'SPEECH_MODE': ('replay', 'replay'), 'NOTE_MODE': ('live', 'live'),
                  'DICTATION_PREROLL_MS': ('300', 300), 'DICTATION_POSTROLL_MS': ('500', 500),
                  'DICTATION_VENDOR_DELETE': ('delete', 'delete'), 'DICTATION_CEILING_USD': ('0', '0'),
+                 'VISIT_CEILING_USD': ('12.50', '12.50'),
                  'DICTATION_PRINT_TIME_ZONE': ('Etc/GMT+8', 'Etc/GMT+8')}
         for name, (given, read) in cases.items():
             with self.subTest(variable=name):
                 self.assertEqual(getattr(load_settings(**{name: given}), name), read)
+        self.assertEqual([load_settings(VISIT_MAX_SECONDS=given).VISIT_MAX_SECONDS for given in ('60', '5400')], [60, 5400])
         both = load_settings(DICTATION_PREROLL_MS='500', DICTATION_POSTROLL_MS='300')
         self.assertEqual((both.DICTATION_PREROLL_MS, both.DICTATION_POSTROLL_MS), (500, 300))
 

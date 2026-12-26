@@ -39,6 +39,34 @@ WRONG_SIZE = {'kind': 'changed', 'line': 'N2', 'said': ['S3'],
               'fix': ['Ascending colon', '6 mm', 'Sessile', 'Cold snare']}
 DOUBT = {'kind': 'unclear', 'line': 'N3', 'said': ['S4'], 'note': 'The shape of the sigmoid polyp was not said.',
          'do': '', 'section': '', 'after': '', 'fix': ''}
+# the note of the visit ds.TALK, as WRITE answers it: who it takes each voice for stands first
+VISIT_NOTE = {
+    'voices': {'V1': 'doctor', 'V2': 'patient', 'V3': "patient's daughter"},
+    'title': 'Gastroenterology Follow-up Visit',
+    'sections': [
+        {'title': 'Interval history', 'as': 'text', 'lines': [
+            {'text': 'Heartburn much better on omeprazole: twice this month, once after a late meal.',
+             'from': ['S2', 'S3', 'S4']},
+            {'text': 'No trouble swallowing, no black stools, weight unchanged.', 'from': ['S5', 'S6', 'S11', 'S12']},
+            {'text': 'Forgets the evening tablet about three times a week.', 'from': ['S8']}]},
+        {'title': 'Medications', 'as': 'table', 'columns': ['Medication', 'Dose', 'How often', 'Note'], 'rows': [
+            {'cells': ['Omeprazole', '20 mg', 'Before breakfast', 'Evening dose stopped today'],
+             'from': ['S2', 'S10', 'S17']}], 'lines': []},
+        {'title': 'Examination', 'as': 'text', 'lines': [
+            {'text': 'Abdomen soft, no tenderness, no mass.', 'from': ['S13', 'S14']}]},
+        {'title': 'Results', 'as': 'list', 'lines': [
+            {'text': 'Blood count last week normal, hemoglobin 13.2.', 'from': ['S15']},
+            {'text': 'Endoscopy in March normal.', 'from': ['S18', 'S19']}]},
+        {'title': 'Assessment and plan', 'as': 'list', 'lines': [
+            {'text': 'Reflux disease, well controlled: stop the evening omeprazole, continue 20 mg before breakfast.',
+             'from': ['S16', 'S17']},
+            {'text': 'No endoscopy now.', 'from': ['S18', 'S19']}]},
+        {'title': 'Follow-up', 'as': 'text', 'lines': [
+            {'text': 'In six months; sooner if swallowing gets hard or the heartburn comes back.',
+             'from': ['S20', 'S21']}]}],
+    'not_said': ['Vital signs', 'Allergies'],
+    'heard': {'patient': '', 'date_of_birth': '', 'date_of_service': '', 'place_of_service': '',
+              'referring_clinician': ''}}
 LIVE = {'DICTATION': 'on', 'NOTE_MODE': 'live', 'NOTE_AUTHORIZATION_REF': 'D-SYNTHETIC (a test value)',
         'SYNTHETIC_ONLY': True}
 
@@ -87,6 +115,8 @@ class Sender:
         self.requests = []
         self.step_of = {agent.system + more: step for step, agent in steps.AGENTS.items()
                         for more in ('', agent.addendum)}
+        # a visit's instruction stands in the place of a dictation's
+        self.step_of.update({agent.visit: step for step, agent in steps.AGENTS.items() if getattr(agent, 'visit', '')})
 
     def count_input_tokens(self, request):
         return self.counted.pop(0) if isinstance(self.counted, list) else self.counted
@@ -138,6 +168,16 @@ def says(made, said, step=WRITE):
     if step:
         dm.DictationJob.objects.create(dictation=made, kind=step, requested_by=made.author)
     made.refresh_from_db()
+
+
+def talked(membership, said=ds.TALK, *, breaks=(), kind=ds.VISIT_KIND.id, typed=None, queue=True):
+    """A visit whose talk ``said`` has just been written down, ``breaks`` in it: in Auto without a ``kind``; its first step
+    queued."""
+    made = ds.visit(membership, state=dm.Dictation.WRITING, kind=library.find(kind) if kind else None, typed=typed,
+                    said=said, breaks=breaks)
+    if queue:
+        dm.DictationJob.objects.create(dictation=made, kind=WRITE if kind else HEAR, requested_by=made.author)
+    return made
 
 
 def confirmed(membership, said=SAID, *, kind=COLONOSCOPY, typed=None, queue=True):

@@ -2787,15 +2787,7 @@ test('FAIL-5: Try again of a failed transcription sends lane A\'s transcribe-aga
 // write-again, each by lane A's own refusals (dictation/views.py), so a sequence meets the server's answers. A request
 // the model holds is 'after' (the server acts at once; its answer is late) or 'before' (it reaches the server late).
 const KEY_B = '3b8a1f2e-9c4d-4e5f-8a6b-7c8d9e0f1a2b';
-const MODEL_SAYS = {
-  start_key_other: 'This recording was made for another dictation, so it was not stored. Reload the page.',
-  segment_conflict: 'Another piece of the recording was already stored under this number or key. Reload the page.',
-  dictation_finished: 'This dictation is finished. Nothing more can be added to it.',
-  nothing_recorded: 'Nothing was recorded. Hold to talk, then press Finish.',
-  recording_incomplete: 'Not every piece of the recording has been stored yet. Reload the page and press Finish again.',
-  already_finished: 'This dictation is already finished.',
-  segment_not_stored: 'This piece of the recording could not be stored. Try again.',
-};
+const MODEL_SAYS = CONTRACT.sentences;
 const model = { ids: [], rows: new Map(), hold: () => false, segmentsDown: false, offline: false };
 const modelRow = (id, key, more = {}) => ({ id, key, state: 'recording', template: { id: 'gi.colonoscopy', version: 1, name: 'Colonoscopy' },
   typed: {}, segments: new Map(), ...more });
@@ -4983,6 +4975,9 @@ test('a chosen kind shows what such a document usually holds and what is often f
   assert.deepEqual(D.readShell({ libraryJson: '{not json', linesJson: '["one", 2, null]' }).library, []);
   assert.deepEqual(D.readShell({ libraryJson: '[]', linesJson: '["one", 2, null]' }).lines, ['one']);
   assert.deepEqual(D.readShell({}).lines, []);
+  assert.deepEqual(D.readShell({ visitJson: '{"open":true,"seconds":3600}' }).visit, { open: true, seconds: 3600 });
+  for (const none of [undefined, '', '{not json', '[]', 'null', '"open"', '7']) assert.equal(D.readShell({ visitJson: none }).visit, null);
+  assert.deepEqual([{ recorded_as: 'visit' }, { recorded_as: 'dictation' }, {}, null].map(D.isVisit), [true, false, false, false]);
   D.endAll('test');
 });
 

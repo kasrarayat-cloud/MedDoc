@@ -54,11 +54,18 @@ class Dictation(models.Model):
 
     `adds_to` makes it an addendum (library.ADDENDUM): a document of its own, dictated, read and signed as any other,
     that stands beside the signed document it names - the same doctor's in the same practice, never an addendum
-    itself. That document never changes, and is never destroyed without its addenda (studio.disposal)."""
+    itself. That document never changes, and is never destroyed without its addenda (studio.disposal).
+
+    `recorded_as` says what was recorded: the doctor's own dictation (DICTATED, the database's default too), or a whole
+    visit, doctor and patient together (VISIT), which never changes after the start. Of a visit `agreed_at` is when the
+    doctor confirmed that everybody in the room was asked and said yes, and `agreed_words` the name of the wording they
+    confirmed; its recording stays in its segments (no WAV is built), and its transcript is the machine's alone.
+    dictation.visit holds what is true of a visit and not of a dictation."""
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
     CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it
     DOCTOR, AUTO = 'doctor', 'auto'  # choose_mode: who chooses the kind of document
+    DICTATED, VISIT = 'dictation', 'visit'  # recorded_as: what was recorded
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey('studio.Workspace', on_delete=models.PROTECT, related_name='+')
     author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
@@ -74,6 +81,10 @@ class Dictation(models.Model):
     # a doctor's (ops/install.py migration_verdict reads it safe)
     choose_mode = models.CharField(max_length=10, default=DOCTOR, db_default=DOCTOR)
     adds_to = models.ForeignKey('self', null=True, on_delete=models.PROTECT, related_name='addenda')
+    # migration 0012, each null or with a DATABASE default, so an older release's insert is a dictation's
+    recorded_as = models.CharField(max_length=10, default=DICTATED, db_default=DICTATED)
+    agreed_at = models.DateTimeField(null=True)
+    agreed_words = models.CharField(max_length=40, default='', db_default='')
     typed = models.JSONField(default=dict)
     state = models.CharField(max_length=20, default=RECORDING)
     failure_kind = models.CharField(max_length=30, blank=True)
@@ -112,7 +123,9 @@ class AudioSegment(models.Model):
     """One uploaded segment of raw 16 kHz mono PCM (SPEC 3.2-3.3): no audit row per segment (DS-D-48); the row keeps
     index, size and sha256 after the transcription job joins the segments into the WAV and removes their files
     (`removed_at`). `presses`, `prerolls` and `releases` are V1-D-24's sample offsets, digits and commas only, as the
-    page sent them in X-Dictation-Presses, -Prerolls and -Releases (lane A refuses any other shape)."""
+    page sent them in X-Dictation-Presses, -Prerolls and -Releases (lane A refuses any other shape). `gap` stands on the
+    first piece of a visit's later take, as the page sent it in X-Dictation-Gap: `paused:<seconds>` or `lost:<seconds>`,
+    how long nothing was recorded before it and why; '' on every other."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='segments')
     index = models.PositiveSmallIntegerField()
     client_key = models.UUIDField()
@@ -123,6 +136,7 @@ class AudioSegment(models.Model):
     presses = models.TextField(blank=True)
     prerolls = models.TextField(blank=True)
     releases = models.TextField(blank=True)
+    gap = models.CharField(max_length=16, default='', db_default='')
     created_at = models.DateTimeField(auto_now_add=True)
     removed_at = models.DateTimeField(null=True, blank=True)
 
@@ -263,7 +277,11 @@ class DictationHoldRelease(ImmutableModel):
 class TranscriptVersion(ImmutableModel):
     """A transcript, stored once (SPEC 3.5): `machine` as the vendor answered (from `run`), shown character for
     character, never cleaned; `doctor` as the doctor confirmed it, canonical, segmented again. `sha256` is of its canonical
-    JSON. `counts` holds counts only (words changed, plays), never text."""
+    JSON. `counts` holds counts only (words changed, plays), never text.
+
+    A visit's is `machine` alone, made from several runs (`run` none) with no words kept: `segments` are its lines, each
+    with the number of its voice, and `counts` also names where the recording broke off (dictation.visit.breaks: places,
+    seconds and fixed words)."""
     MACHINE, DOCTOR = 'machine', 'doctor'
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='transcripts')
     kind = models.CharField(max_length=10)

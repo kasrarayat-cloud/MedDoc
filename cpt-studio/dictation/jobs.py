@@ -63,8 +63,9 @@ FAILED_KIND = 'failed'  # any other definite failure
 UNAVAILABLE = 'unavailable'  # nothing sent: disabled, credentials unusable, no rate, the live gate
 STORAGE = 'storage'  # the stored audio could not be read back unchanged, or does not match its uploads
 DECLINED = 'declined'  # the note writer declined (lane T)
+NOTHING = 'nothing'  # a visit alone: nothing was heard on its recording, or nothing in it belongs in a note
 FAILURE_KINDS = (UNREADABLE, CEILING, HOLD, BUSY, DOCUMENT, TOO_LONG, UNKNOWN_KIND, RECONCILE, FAILED_KIND, UNAVAILABLE,
-                 STORAGE, DECLINED)
+                 STORAGE, DECLINED, NOTHING)
 # DictationHold.reason of an account refusal (dm.DictationHold's constants)
 AUTH, QUOTA, PERMISSION, REFUSED = dm.DictationHold.AUTH, dm.DictationHold.QUOTA, dm.DictationHold.PERMISSION, \
     dm.DictationHold.REFUSED
@@ -95,10 +96,29 @@ TRANSCRIPTION_TEXT = {
     UNAVAILABLE: 'Transcription is not available right now.',
     STORAGE: 'The recording could not be read back. Try again. If it fails again, record it again.',
 }
+# The same for a visit recorded whole, which nobody can record again and whose words are not the doctor's alone.
+_INTERRUPTED = 'Writing down what was said was interrupted, and whether it finished is not known. Try again.'
+VISIT_TRANSCRIPTION_TEXT = {
+    CEILING: 'This visit has reached its limit, so nothing more can be done with it. Dictate the note in a new dictation.',
+    HOLD: 'Transcription is paused on this installation. Try again later.',
+    BUSY: 'Transcription is busy. Try again in a few minutes.',
+    DOCUMENT: 'The recording could not be written down. Try again. If it fails again, dictate the note in a new dictation.',
+    UNREADABLE: 'What was written down could not be read. Try again. If it fails again, dictate the note in a new '
+                'dictation.',
+    UNKNOWN_KIND: _INTERRUPTED,
+    RECONCILE: _INTERRUPTED,
+    FAILED_KIND: 'Writing down what was said did not finish. Try again.',
+    UNAVAILABLE: 'Transcription is not available right now.',
+    STORAGE: 'The recording could not be read back. Try again. If it fails again, dictate the note in a new dictation.',
+    TOO_LONG: 'The recording could not be written down in one piece. Try again.',
+    NOTHING: 'Nothing was heard on this recording. Dictate the note in a new dictation.',
+}
 
 
-def transcription_text(kind: str) -> str:
-    """The doctor's sentence for a transcription that failed with ``kind``."""
+def transcription_text(kind: str, visit: bool = False) -> str:
+    """The doctor's sentence for a transcription that failed with ``kind``: a dictation's, or a visit's."""
+    if visit:
+        return VISIT_TRANSCRIPTION_TEXT.get(kind, VISIT_TRANSCRIPTION_TEXT[FAILED_KIND])
     if kind == TOO_LONG:
         minutes = int(settings.DICTATION_MAX_SECONDS) // 60
         return f'This dictation is longer than {minutes} minutes. Record the rest as a new dictation.'

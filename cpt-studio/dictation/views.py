@@ -32,6 +32,7 @@ from difflib import SequenceMatcher
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 
@@ -42,7 +43,7 @@ from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
 from studio.models import Membership, User
 
-from . import audio_store, compose, handoff, library, printzone, reads, sweeps
+from . import audio_store, compose, handoff, library, printzone, reads, sweeps, visit
 from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
 from .render import note_document
@@ -51,6 +52,11 @@ from .render import note_document
 
 SENTENCES = {
     'attestation_required': 'Confirm that the dictation is synthetic and contains no real patient information.',
+    # a visit recorded whole (dictation.visit)
+    'recorded_as_unreadable': 'How this is recorded could not be read. Reload the page and start again.',
+    'agreement_required': 'Confirm that everyone in the room knows about the recording and said yes.',
+    'visit_not_open': 'Recording a visit is not open yet. Dictate the note instead.',
+    'talk_not_ready': 'The conversation has not been written down yet.',
     'template_required': 'Choose the kind of document before you dictate.',
     'template_unavailable': 'That kind of document is not available. Choose another.',
     # Auto: the start names no type
@@ -76,7 +82,7 @@ SENTENCES = {
     'practice_name_not_printable': "This practice's name cannot be printed, so a dictation cannot start. Ask "
                                    'CPT Studio to correct it.',
     'segment_raw_only': 'Send each piece of the recording as raw audio.',
-    'segment_index_required': 'Each piece of the recording must carry its number, 1 to 60.',
+    'segment_index_required': 'Each piece of the recording must carry its number.',
     'segment_key_required': 'Each piece of the recording must carry its key.',
     'segment_empty': 'A piece of the recording cannot be empty.',
     'segment_not_whole': 'A piece of the recording must hold whole 16-bit samples.',
@@ -84,12 +90,11 @@ SENTENCES = {
     'segment_timing_unreadable': "The recording's timing could not be read. Reload the page.",
     'segment_not_stored': 'This piece of the recording could not be stored. Try again.',
     'dictation_finished': 'This dictation is finished. Nothing more can be added to it.',
-    'recording_full': 'The recording has reached its length limit. Finish this dictation and start a new one for the '
-                      'rest.',
+    'recording_full': 'The recording has reached its length limit. Finish it.',
     'segment_conflict': 'Another piece of the recording was already stored under this number or key. Reload the page.',
     'finish_counts_required': 'Send the number of pieces and the bytes recorded.',
     'capture_unreadable': "The recording's capture counts could not be read. Reload the page.",
-    'nothing_recorded': 'Nothing was recorded. Hold to talk, then press Finish.',
+    'nothing_recorded': 'Nothing was recorded.',
     'recording_incomplete': 'Not every piece of the recording has been stored yet. Reload the page and press Finish '
                             'again.',
     'already_finished': 'This dictation is already finished.',
@@ -151,9 +156,10 @@ SAMPLES_PER_MS = 16
 MIC_KEYS = {'echoCancellation': bool, 'noiseSuppression': bool, 'autoGainControl': bool, 'sampleRate': int,
             'channelCount': int, 'sampleSize': int, 'latency': float}
 
-_SEGMENT_INDEX = re.compile(r'(?:[1-9]|[1-5][0-9]|60)')
+_SEGMENT_INDEX = re.compile(r'[1-9][0-9]{0,2}')  # how many a recording may have: visit.max_pieces
 _UUID_TEXT = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
 _OFFSETS = re.compile(r'(?:[0-9]{1,7}(?:,[0-9]{1,7}){0,399})?')
+_GAP = re.compile(r'(?:(?:paused|lost):[0-9]{1,5})?')
 _CAPTURE = re.compile(r'[0-9]{1,6},[0-9]{1,6}')
 _PART = re.compile(r'(?:0|[1-9][0-9]{0,3})')
 _SHA256 = re.compile(r'[0-9a-f]{64}')
@@ -349,11 +355,12 @@ def library_type(type_id, version=None):
     return kind.id, kind.version, kind.sha256
 
 
-def _same_start(stored, user, template_id, version, typed, auto=False, adds_to=None) -> bool:
-    """Whether ``stored`` is the dictation this start repeats: its author's, started the same way with the same typed
-    fields - by hand in the same type, or in Auto, whatever type was stored on it since - or as an addendum to the same
-    document."""
-    if stored.author_id != user.pk or stored.adds_to_id != adds_to:
+def _same_start(stored, user, template_id, version, typed, auto=False, adds_to=None,
+                recorded_as=Dictation.DICTATED) -> bool:
+    """Whether ``stored`` is the dictation this start repeats: its author's, recorded and started the same way with the
+    same typed fields - by hand in the same type, or in Auto, whatever type was stored on it since - or as an addendum to
+    the same document."""
+    if stored.author_id != user.pk or stored.adds_to_id != adds_to or stored.recorded_as != recorded_as:
         return False
     if adds_to is not None:
         return True
@@ -373,13 +380,22 @@ def start(request, membership):
     hand. Every other refusal holds for both.
 
     An addendum: a body with `adds_to`, a signed document of the doctor's own, names no type and no typed field (else
-    'addendum_alone'): its type is library.ADDENDUM, and its header that document's as it was signed."""
+    'addendum_alone'): its type is library.ADDENDUM, and its header that document's as it was signed.
+
+    A visit: `recorded_as` "visit" records doctor and patient together. Its start names the wording its doctor confirmed,
+    that everybody in the room was asked and said yes (`everyone_agreed`, visit.AGREED); no other start is asked for it."""
     data = house_api._payload(request)
     if data.get('synthetic_attestation') is not True:
         _refuse(400, 'attestation_required')
+    recorded_as = data.get('recorded_as', Dictation.DICTATED)
+    if recorded_as not in (Dictation.DICTATED, Dictation.VISIT):
+        _refuse(400, 'recorded_as_unreadable')
+    whole = recorded_as == Dictation.VISIT
+    if whole and data.get('everyone_agreed') != visit.AGREED:
+        _refuse(400, 'agreement_required')
     auto, adds_to = data.get('auto') is True, None
     if 'adds_to' in data:
-        if {'auto', 'template_id', 'template_version', 'typed'}.intersection(data):
+        if {'auto', 'template_id', 'template_version', 'typed', 'recorded_as', 'everyone_agreed'}.intersection(data):
             _refuse(400, 'addendum_alone')
         adds_to = reads.scoped(request, data['adds_to'], kind=reads.DETAIL, route='start').pk
         template_id, version = library.ADDENDUM.id, library.ADDENDUM.version
@@ -396,9 +412,11 @@ def start(request, membership):
     mic = _mic_settings(data.get('mic_settings'))
     stored = Dictation.objects.filter(workspace_id=membership.workspace_id, client_key=client_key).first()
     if stored is not None:
-        if _same_start(stored, request.user, template_id, version, typed, auto, adds_to):
+        if _same_start(stored, request.user, template_id, version, typed, auto, adds_to, recorded_as):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
+    if whole and not visit.open_now():
+        _refuse(409, 'visit_not_open')
     problem = name_in_force_problem(membership, request.user)
     if problem is not None:
         _refuse(409, problem)
@@ -427,14 +445,17 @@ def start(request, membership):
             made = Dictation.objects.create(
                 workspace_id=membership.workspace_id, author=request.user, client_key=client_key, attested_at=now,
                 attested_by=request.user, template_id=chosen[0], template_version=chosen[1], template_sha256=chosen[2],
-                choose_mode=Dictation.AUTO if auto else Dictation.DOCTOR, adds_to_id=adds_to,
+                choose_mode=Dictation.AUTO if auto else Dictation.DOCTOR, adds_to_id=adds_to, recorded_as=recorded_as,
+                agreed_at=now if whole else None, agreed_words=visit.AGREED if whole else '',
                 typed=typed, state=Dictation.RECORDING, mic_settings=mic, last_change_at=now)
             audit.record(membership.workspace, 'dictation.started', actor=request.user, dictation=str(made.pk),
                          template=chosen[0], version=chosen[1], **({'auto': True} if auto else {}),
-                         **({'adds_to': str(adds_to)} if adds_to is not None else {}))
+                         **({'adds_to': str(adds_to)} if adds_to is not None else {}),
+                         **({'recorded_as': recorded_as, 'agreed': made.agreed_words} if whole else {}))
     except IntegrityError:  # the same key started at the same moment: the other start won; answer as a repeat
         stored = Dictation.objects.filter(workspace_id=membership.workspace_id, client_key=client_key).first()
-        if stored is not None and _same_start(stored, request.user, template_id, version, typed, auto, adds_to):
+        if stored is not None and _same_start(stored, request.user, template_id, version, typed, auto, adds_to,
+                                              recorded_as):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
     return JsonResponse({'id': str(made.pk), 'state': made.state}, status=201)
@@ -483,9 +504,25 @@ def _document(dictation):
             **({'begun': begun} if begun and dictation.state == Dictation.SIGNED else {})}
 
 
-def _list_row(dictation, held, added) -> dict:
+def _recorded_ms(shown) -> dict:
+    """How much is recorded of each visit of ``shown``, in milliseconds: its length once it is finished, else what its
+    pieces hold so far."""
+    lengths = {item.pk: item.audio_ms for item in shown if visit.is_visit(item)}
+    running = [pk for pk, length in lengths.items() if length is None]
+    if running:
+        held = dict(AudioSegment.objects.filter(dictation__in=running).values('dictation').annotate(
+            bytes=Sum('size')).values_list('dictation', 'bytes'))
+        lengths.update({pk: held.get(pk, 0) * 1000 // BYTES_PER_SECOND for pk in running})
+    return lengths
+
+
+def _list_row(dictation, held, added, recorded_ms) -> dict:
     first = dictation.adds_to
     return {'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
+            'recorded_as': dictation.recorded_as,
+            # a visit is found again by its patient and its length: nobody chose or dictated a title for it
+            **({'visit': {'patient': str((dictation.typed or {}).get('patient', '')), 'ms': recorded_ms[dictation.pk]}}
+               if visit.is_visit(dictation) else {}),
             'template': _type(dictation),
             'adds_to': None if first is None else {'id': str(first.pk), 'name': _type(first)['name'],
                                                    'signed': printzone.stamp(first.signed_at)},
@@ -512,8 +549,8 @@ def dictations(request):
     shown = unsigned + signed[:room]
     try:
         held = legal_hold.is_held(membership.workspace_id)
-        added = addenda([item.pk for item in shown])
-        rows = [_list_row(item, held, added) for item in shown]
+        added, recorded_ms = addenda([item.pk for item in shown]), _recorded_ms(shown)
+        rows = [_list_row(item, held, added, recorded_ms) for item in shown]
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
     answer = {'dictations': rows, 'more': more, 'held': held,
@@ -572,6 +609,8 @@ def _detail_payload(request, dictation) -> dict:
         waits = signed is not None and handoff.coded(signed)
     return {
         'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
+        'recorded_as': dictation.recorded_as,
+        'agreed': None if dictation.agreed_at is None else printzone.stamp(dictation.agreed_at),
         # the start's key, which every upload and Finish names again (PAGE-1: X-Dictation-Start)
         'client_key': str(dictation.client_key),
         'template': _type(dictation),
@@ -613,16 +652,32 @@ def detail(request, dictation_id):
     return JsonResponse(answer)
 
 
+@read_audit.phi_read(read_audit.DICTATION_DETAIL)
+def words(request, dictation_id):
+    """GET /api/dictations/<id>/words: what was said on a visit, line by line (the contract's "words"). The detail, which
+    the page reads every few seconds, names only its digest; every read here writes a row of its own."""
+    dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='words')
+    if not visit.is_visit(dictation):
+        raise Http404()
+    version, lines = visit.words_of(dictation)
+    if version is None:
+        _refuse(409, 'talk_not_ready')
+    _recorded(request, reads.DETAIL, dictation.workspace_id, reads.dictation_filters(dictation.pk, words=True))
+    return JsonResponse({'id': str(dictation.pk), 'machine_sha256': version.sha256, 'lines': lines,
+                         'breaks': visit.breaks(version)})
+
+
 # --- segments (DS-11, V1-D-24) ----------------------------------------------------------------------------------------
 
 def _offset_values(text):
     return [int(item) for item in text.split(',')] if text else []
 
 
-def capture_offsets(request, samples):
+def capture_offsets(request, samples, whole=False):
     """The three offset headers of a segment of ``samples`` samples, verbatim, when each is digits and commas in
     V1-D-24's shape (absent or empty: none); press and pre-roll lists of equal length; each press below the segment's
-    sample count, each release at most it, each pre-roll at most DICTATION_PREROLL_MS x 16. Anything else refused."""
+    sample count, each release at most it, each pre-roll at most DICTATION_PREROLL_MS x 16. Of a visit (``whole``) a
+    piece holds at most one press, a take's beginning at its first sample, with no pre-roll. Anything else refused."""
     texts = []
     for header in OFFSET_HEADERS:
         text = request.headers.get(header, '')
@@ -632,9 +687,18 @@ def capture_offsets(request, samples):
     presses, prerolls, releases = (_offset_values(text) for text in texts)
     if (len(presses) != len(prerolls) or any(press >= samples for press in presses)
             or any(release > samples for release in releases)
-            or any(preroll > settings.DICTATION_PREROLL_MS * SAMPLES_PER_MS for preroll in prerolls)):
+            or any(preroll > settings.DICTATION_PREROLL_MS * SAMPLES_PER_MS for preroll in prerolls)
+            or (whole and (presses, prerolls) not in (([], []), ([0], [0])))):
         _refuse(400, 'segment_timing_unreadable')
     return texts
+
+
+def capture_gap(request) -> str:
+    """X-Dictation-Gap of a visit's piece, verbatim: how long nothing was recorded before it, and why; '' for none."""
+    text = request.headers.get('X-Dictation-Gap', '')
+    if not isinstance(text, str) or not text.isascii() or not _GAP.fullmatch(text):
+        _refuse(400, 'segment_timing_unreadable')
+    return text
 
 
 def _segment_answer(row) -> dict:
@@ -674,7 +738,9 @@ def segments(request, dictation_id):
         _refuse(413, 'segment_too_large')
     if len(data) % 2:
         _refuse(400, 'segment_not_whole')
-    presses, prerolls, releases = capture_offsets(request, len(data) // 2)
+    whole = visit.is_visit(dictation)
+    presses, prerolls, releases = capture_offsets(request, len(data) // 2, whole)
+    gap = capture_gap(request) if whole else ''
     digest = _sha256(data)
     with transaction.atomic():
         locked = reads.locked(dictation)
@@ -688,7 +754,8 @@ def segments(request, dictation_id):
             _refuse(409, 'segment_conflict')
         if locked.finished_at is not None or locked.state != Dictation.RECORDING:
             _refuse(409, 'dictation_finished')
-        if sum(row.size for row in stored.values()) + len(data) > settings.DICTATION_MAX_SECONDS * BYTES_PER_SECOND:
+        if (index > visit.max_pieces(locked) or sum(row.size for row in stored.values()) + len(data)
+                > visit.max_seconds(locked) * BYTES_PER_SECOND):
             _refuse(409, 'recording_full')  # refused whole: a recording is never cut
         try:
             saved = audio_store.store_segment(locked, data)
@@ -699,7 +766,7 @@ def segments(request, dictation_id):
         row = AudioSegment.objects.create(
             dictation=locked, index=index, client_key=key, size=len(data), sha256=digest,
             request_id=request_meta.request_id(request), stored_name=saved.name, presses=presses, prerolls=prerolls,
-            releases=releases)
+            releases=releases, gap=gap)
         locked.last_change_at = timezone.now()
         locked.save(update_fields=['last_change_at'])
     return JsonResponse(_segment_answer(row), status=201)

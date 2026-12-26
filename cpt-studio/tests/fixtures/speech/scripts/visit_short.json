@@ -1,0 +1,29 @@
+{
+  "name": "visit_short",
+  "synthetic": true,
+  "about": "Written for the speech fake (DS-17); not from any paid-test script. A visit: each line the number of who says it, from 0 as first heard (the doctor, the patient, the patient's daughter), and one sentence.",
+  "lines": [
+    [0, "Good morning, thanks for coming back."],
+    [0, "How has the heartburn been since we started the omeprazole?"],
+    [1, "Much better, I only had it twice this month."],
+    [1, "Once was after a late pizza."],
+    [0, "Any trouble swallowing, or food getting stuck?"],
+    [1, "No, nothing like that."],
+    [2, "Mom, tell the doctor about the tablets."],
+    [1, "Oh yes, I forget the evening one about three times a week."],
+    [0, "How much do you take, and when?"],
+    [1, "Twenty milligrams in the morning and twenty at night."],
+    [0, "Any black stools or weight loss?"],
+    [1, "No black stools, and my weight is the same."],
+    [0, "I'll press on your belly now."],
+    [0, "Soft, no tenderness, no mass."],
+    [0, "Your blood count from last week is normal, hemoglobin thirteen point two."],
+    [0, "So this is reflux disease, and it's well controlled."],
+    [0, "Let's stop the evening tablet and keep twenty milligrams before breakfast."],
+    [2, "Does she need another endoscopy?"],
+    [0, "Not now, the one in March was normal."],
+    [0, "Call me if swallowing gets hard or the heartburn comes back."],
+    [0, "I'd like to see you again in six months."],
+    [1, "Thank you, doctor."]
+  ]
+}

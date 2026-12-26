@@ -11260,3 +11260,27 @@ tear-duct surgery, strabismus, pediatric eye care, refraction and contact lenses
 (c) "Released with 4.6": its own branch from main (f638499c), merged after release 4.6, installed in the same act under
 one declaration covering both. The owner's D1117 applies: a paid test on a test copy as soon as it is built (keys
 frozen before the documents), a repair only for what that test fails, and the one pre-merge refutation pass.
+
+### Session record, 2026-12-26 — Dictation Studio: what holds for a dictation and not for a recorded visit (DA-21)
+
+Recorded in the first commit of the branch that lets a doctor record the whole visit (`feat/dictation-visit-20261226`), the owner's
+"i approve your idea" of 2026-12-26 (DA-21 in `2026-12-24-cpt-studio-dictation-by-agents.md`). The points named here stay as they were
+written, and stay in force for a dictation. For a visit, and for a visit alone, each is amended as follows; nothing above is changed.
+
+| point | for a visit |
+|---|---|
+| DS-D-4 (one WAV built by the worker) | no WAV is built: the recording stays in its pieces, and the sound of one part at a time is joined in the worker's memory for its send |
+| DS-D-5 (15-second segments) | the same pieces; one that cannot be sent waits in the page's memory, up to an hour of them, and what a lost connection holds up is not lost |
+| DS-D-6 (a 15-minute cap, refused, never cut) | 60 minutes and 480 pieces, refused, never cut |
+| DS-D-7 (recording counts as activity only while the button is held) | nothing is held: a visit counts as activity while it records and while its pieces are being sent, never in a pause; the sign-in's own end does not move |
+| DS-D-9 (one ceiling, $3) | $12, for speech and note sends together |
+| DS-D-10 (`CONCURRENT_DICTATIONS`, 2) | 4, for both: a visit's work takes longer, and a doctor who dictated waits behind it otherwise |
+| DS-D-12 (an unknown outcome waits for an operator) | nothing is sent again by itself, as ever. The doctor's own press on "Try again" is let through for a visit: a visit cannot be said a second time, and a person's press is no automatic resend. The unknown send counts at its worst case against the $12 and stays on the operator's list |
+| DS-D-42 (the recording is served in parts of at most 4 MiB) | it is served piece by piece, in the same download class |
+| V1-D-6 (no key terms) | stands |
+| V1-D-7 (one engine, one golden request) | the same engine; a visit's request is a second pinned one, the first with `diarize=true` in place of `false` |
+| V1-D-24 (a pre-roll and a post-roll, each take's offsets) | a take runs from Start or Resume to Pause, a loss or the limit: it has no pre-roll and no post-roll, and its first piece carries what the page knows of the time before it |
+| D-DB-20 (the golden request's field list, `diarize=false`) | stands for a dictation; a visit's list is pinned beside it |
+
+What a page of the release before may still do is changed for both: it can send the pieces of the recording it is making, and finish it
+(`segments` and `finish` stand outside the client contract), because an update in the middle of a recording must not cost it.

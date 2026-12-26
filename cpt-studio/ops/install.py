@@ -1548,7 +1548,7 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                # D572: a practice's specialties (the console's act) and a member's "Don't code it"
                'specialties', 'not-coded',
                # Dictation Studio (DS-14, D-DB-12): every fixed word of dictation/urls.py, which the test reads too
-               'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript',
+               'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript', 'words',
                'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard',
                # the review repair (laneINT2/REVIEW-REPAIR-1.md, FAIL-5): a failed transcription's Try again
                'transcribe-again',

@@ -129,6 +129,23 @@ const TRANSCRIPTION_FAILURES = {
   storage: ['The recording could not be read back. Try again. If it fails again, record it again.', true],
   too_long: ['This dictation is longer than 15 minutes. Record the rest as a new dictation.', false],
 };
+// The same for a visit recorded whole: nobody can record it again, and its words are not the doctor's alone. The server's
+// own (VISIT_TRANSCRIPTION_TEXT), and `settled` as above.
+const VISIT_TRANSCRIPTION_FAILURES = {
+  ceiling: ['This visit has reached its limit, so nothing more can be done with it. Dictate the note in a new dictation.', false],
+  hold: ['Transcription is paused on this installation. Try again later.', true],
+  busy: ['Transcription is busy. Try again in a few minutes.', true],
+  document: ['The recording could not be written down. Try again. If it fails again, dictate the note in a new dictation.', true],
+  unreadable: ['What was written down could not be read. Try again. If it fails again, dictate the note in a new dictation.', true],
+  unknown: ['Writing down what was said was interrupted, and whether it finished is not known. Try again.', true],
+  reconcile: ['Writing down what was said was interrupted, and whether it finished is not known. Try again.', true],
+  settled: ['Writing down what was said was interrupted, and whether it finished is not known. Try again.', true],
+  failed: ['Writing down what was said did not finish. Try again.', true],
+  unavailable: ['Transcription is not available right now.', true],
+  storage: ['The recording could not be read back. Try again. If it fails again, dictate the note in a new dictation.', true],
+  too_long: ['The recording could not be written down in one piece. Try again.', true],
+  nothing: ['Nothing was heard on this recording. Dictate the note in a new dictation.', false],
+};
 // What a doctor reads of a document that could not be written, by the server's `failure_kind`, and whether Try again is
 // offered: never while someone must look at what was sent first, nor once its limit is reached. No sentence speaks of
 // Discard: its button stands beside, but not while the practice must keep all its records.
@@ -2196,6 +2213,9 @@ function finishingOf(form) {
     && (page.finishingKeys.has(form.key) || (Boolean(form.dictationId) && page.finishingKeys.has(form.dictationId)));
 }
 
+// Whether a dictation, or a row of the list, is a visit recorded whole, doctor and patient together.
+const isVisit = detail => detail?.recorded_as === 'visit';
+
 // --- the page ---------------------------------------------------------------------------------------------------------
 // `form` is the Dictate screen's one dictation (PAGE-1): {key (its start's client_key), dictationId, first (the signed
 // document an addendum adds to), starting (the start in flight), startBody, discarded, recorders}; a recorder is made
@@ -2260,7 +2280,9 @@ function readShell(dataset) {
     const number = Number(value);
     return Number.isInteger(number) && number >= 300 && number <= 500 ? number : fallback;
   };
+  const visit = parsed(data.visitJson);  // what a visit needs (dictation/visit.py page_data), or null: none is offered
   return { library: items(parsed(data.libraryJson)), lines: strings(parsed(data.linesJson)),
+    visit: visit && typeof visit === 'object' && !Array.isArray(visit) ? visit : null,
     printName: typeof data.printName === 'string' ? data.printName : '',
     prerollMs: ms(data.prerollMs, 400), postrollMs: ms(data.postrollMs, 300), held: data.held === '1',
     workletUrl: typeof data.worklet === 'string' ? data.worklet : '' };
@@ -4437,12 +4459,15 @@ if (typeof module === 'object' && module.exports) {
     talkDown, talkUp, finishDictation, sendFinish, discardDictation, confirmWords, onClick, onChange, onInput, onKeyDown,
     onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE, saveName, canArm, clearTyped, CANNOT_RECORD_TEXT,
     durationText, TYPED_FIELDS, THEME_COOKIE, startTheme, storedOf, resumeOf, machineWords, showWords, dictationTitle,
-    WAITS_TEXT, ASK_WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
+    WAITS_TEXT, ASK_WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, VISIT_TRANSCRIPTION_FAILURES, NOTE_FAILURES,
     newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo, somethingToDiscard, discardLate, adoptId,
     transcribeAgain, pauseInFlight, NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn,
     LEFT_NOT_KEPT_TEXT, FIRST_GONE_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT,
     finishingOf, openBox, closeActs,
     SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, STATE_LABELS, PAUSED_TEXT,
+    // a visit: recording it
+    isVisit,
+    // a visit: what comes after its Finish
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,

@@ -13,7 +13,9 @@ because the worker measures the WAV before any transport sees it.
   redirect, bad JSON, shape drift (the id lost), drift that keeps the id, times out of range, a longer vendor duration,
   empty, an event tag, a masked word, an answer over the size read, and nothing sent.
 - Scripts: synthetic text and its words with times (`tests/fixtures/speech/scripts/*.json`, written for the fake, never
-  from the paid tests' scripts); script_from_text makes one from plain text by fixed rules (no clock, no random number).
+  from the paid tests' scripts); script_from_text makes one from plain text by fixed rules (no clock, no random number),
+  script_of_lines a visit's, who says each word beside it. The answer names the speakers only where the request asked
+  for them (`diarize`), as the vendor's does; one person's script has one.
 - `transcription_id`: 'fake' and the first 16 hex characters of the request's sha256 (20 characters, as D-DB-21's
   synthetic ids), unless a test names one.
 - SPEECH_MODE=fake with SPEECH_FAKE_SCRIPT=<name> (the test stack, the walk, the free test instance: never an install,
@@ -23,7 +25,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import audio, contract
@@ -48,10 +50,12 @@ def scripts_dir() -> Path:
 
 @dataclass(frozen=True)
 class Script:
-    """Synthetic text and its words: ((text, start_ms, end_ms, logprob), ...), the text the words joined by one space."""
+    """Synthetic text and its words: ((text, start_ms, end_ms, logprob), ...), the text the words joined by one space;
+    ``voices``: who says each word, a number from 0 or None where nobody could tell, () for one person's words."""
     name: str
     text: str
     words: tuple = field(default_factory=tuple)
+    voices: tuple = ()
 
 
 def script_from_text(text: str, *, name: str = 'inline', start_ms: int = 300, ms_per_char: int = 55,
@@ -68,12 +72,21 @@ def script_from_text(text: str, *, name: str = 'inline', start_ms: int = 300, ms
     return Script(name=name, text=' '.join(word[0] for word in words), words=tuple(words))
 
 
+def script_of_lines(lines, *, name: str = 'inline', **timing) -> Script:
+    """A visit's script: ``lines`` of (who says it, a number from 0 or None; what they say, its words one space apart),
+    timed by script_from_text's rules."""
+    made = script_from_text(' '.join(said for _, said in lines), name=name, **timing)
+    return replace(made, voices=tuple(who for who, said in lines for _ in said.split(' ')))
+
+
 def load_script(name: str) -> Script:
     """The script ``name`` (a file under scripts_dir(), by name only: no path is taken from a setting); ValueError for
     a name of another shape or a file that is not a script."""
     if not isinstance(name, str) or not SCRIPT_NAME.fullmatch(name):
         raise ValueError('A fake script is named by a lowercase name, not a path.')
     data = json.loads((scripts_dir() / f'{name}.json').read_text(encoding='utf-8'))
+    if isinstance(data, dict) and isinstance(data.get('lines'), list):
+        return script_of_lines(data['lines'], name=name)
     if not isinstance(data, dict) or not isinstance(data.get('text'), str):
         raise ValueError('A fake script is an object with a text.')
     if 'words' not in data:
@@ -84,24 +97,31 @@ def load_script(name: str) -> Script:
     return Script(name=name, text=data['text'], words=tuple(words))
 
 
-def vendor_body(script: Script, *, duration_ms: int, transcription_id: str, events=(), language: str = LANGUAGE) -> dict:
+def vendor_body(script: Script, *, duration_ms: int, transcription_id: str, events=(), language: str = LANGUAGE,
+                voices: bool = False) -> dict:
     """The vendor's 200 answer for ``script``: `text`, `words[]` (word items with spacing items between them, times in
     seconds, logprobs), `language_code`, `transcription_id`, `audio_duration_secs` (our duration). ``events``: audio-
-    event items to add, as (text, start_ms, end_ms) after the last word."""
+    event items to add, as (text, start_ms, end_ms) after the last word. ``voices``: every item also names its speaker
+    (`speaker_id`), a spacing the one before it, an event nobody."""
+    who = script.voices or (0,) * len(script.words)
+
+    def by(number):
+        return {'speaker_id': None if number is None else f'speaker_{number}'} if voices else {}
+
     items, previous_end = [], None
     for index, (text, start_ms, end_ms, logprob) in enumerate(script.words):
         if index:
             items.append({'text': ' ', 'type': 'spacing', 'start': previous_end / 1000, 'end': start_ms / 1000,
-                          'logprob': 0.0})
+                          'logprob': 0.0, **by(who[index - 1])})
         items.append({'text': text, 'type': 'word', 'start': start_ms / 1000, 'end': end_ms / 1000,
-                      'logprob': logprob})
+                      'logprob': logprob, **by(who[index])})
         previous_end = end_ms
     text = script.text
     for event_text, start_ms, end_ms in events:
         items.append({'text': ' ', 'type': 'spacing', 'start': (previous_end or 0) / 1000, 'end': start_ms / 1000,
-                      'logprob': 0.0})
+                      'logprob': 0.0, **by(None)})
         items.append({'text': event_text, 'type': 'audio_event', 'start': start_ms / 1000, 'end': end_ms / 1000,
-                      'logprob': -0.2})
+                      'logprob': -0.2, **by(None)})
         text += ' ' + event_text
         previous_end = end_ms
     return {'language_code': language, 'language_probability': 0.99, 'text': text, 'words': items,
@@ -163,7 +183,8 @@ class FakeTransport:
         def ended(failure, sent=True):
             return contract.Answer(sent=sent, failure=failure, latency_ms=LATENCY_MS,
                                    error=f'The fake ended the send: {behaviour}.')
-        ok = vendor_body(self.script, duration_ms=duration, transcription_id=tid)
+        voices = ('diarize', 'true') in tuple(request.fields)
+        ok = vendor_body(self.script, duration_ms=duration, transcription_id=tid, voices=voices)
         if behaviour == 'ok':
             return status(200, ok)
         if behaviour == 'busy':
@@ -224,7 +245,7 @@ class FakeTransport:
             return status(200, dict(ok, text='', words=[]))
         if behaviour == 'event_tag':
             end = self.script.words[-1][2] if self.script.words else 0
-            return status(200, vendor_body(self.script, duration_ms=duration, transcription_id=tid,
+            return status(200, vendor_body(self.script, duration_ms=duration, transcription_id=tid, voices=voices,
                                            events=(('(synthetic cough)', end + 100, end + 400),)))
         if behaviour == 'masked':
             masked = dict(ok)

@@ -146,3 +146,37 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   front of the page ends the take in the same way, and is said. What is said of the microphone has a place of its own: it covers no other
   message, and nothing is called kept that was not. A second finger on the screen ends no take. What the server has of a recording is what
   the next take goes on after, whatever ended the last.
+
+**Added 2026-12-26, with the pull request that lets a doctor record the whole visit (the wording above stands as it was written).**
+
+**Owner decision, 2026-12-26, 03:13 UTC, verbatim:** "i approve your idea". It answers this, the last paragraph of what they were told at
+02:43 UTC the same night: "One idea, not started: today the note comes from what the doctor dictates. It could also listen to the whole
+visit, doctor and patient together. That's a bigger step: the patient has to agree to be recorded, and each visit would cost more. If you
+ever want it, tell me." At 03:48 UTC they were told how it will work, and that a rough estimate for a visit of 20 minutes is 30 to 80 cents
+before coding. No paid test and no real patient is part of that word.
+
+- *DA-21. A doctor may record the whole visit instead of dictating, and the agents write the note from it.* The two ways stand side by side.
+  A dictation stays exactly what it was, to the byte of what is sent for it. What the session decided under the owner's word:
+  - *Who speaks, and what a sentence of a visit means, is an agent's read.* The speech service gives every voice a number, names nobody and
+    is sometimes wrong. No code turns a number into a person, joins two of them or drops a line for one. The agent that writes the note says
+    whom it took each voice for, the agent that checks it reads that as a claim, and the doctor sees it beside every quote.
+  - *Everybody in the room agrees first.* The doctor asks them and confirms it at every visit, in a box that is empty every time; without it
+    nothing is recorded, sent or signed. The time and the wording that was confirmed are kept. One rule for every state, the strictest
+    one's. The note never says of itself that anybody agreed to be recorded.
+  - *Nobody confirms an hour of talk.* The note is written from what the machine wrote down, and every line of it shows what was said, by
+    which voice, and plays it. The talk is no document of the doctor's, so DA-7 (the doctor can always write the document themself, from
+    their own words) does not hold for a visit: where no note can be made, they try again or dictate it.
+  - *What is left out harms as much as what is invented.* The agent that checks the note first lists the facts of the talk and looks for each
+    of them in the note, and only then takes the note's sentences back to the talk.
+  - *Nobody talks into nothing.* While a visit runs the page shows that it records, and says it loudly when it does not. Whatever was not
+    recorded, or could not be written down, is told to the agents in its place and to the doctor above the note, in minutes.
+  - *Limits of its own:* 60 minutes and 12 dollars for a visit; a dictation keeps its 15 minutes and 3 dollars.
+  - *It is written down in parts.* A visit is sent to the speech service in parts of about fifteen minutes at most, each a send like a
+    dictation's, and trying again sends only the parts that are missing.
+  - *The recording stays in the pieces it came in*, and is kept and deleted as a dictation's: thirty days after the signature, which is the
+    default the session set under D448, not a number the owner chose.
+  - *Real patients wait for more than a dictation does:* the list `VISIT` in `cpt-studio/dictation/owed.py`, each item with the work or the
+    word that settles it.
+  - *Not built:* a visit by video or telephone, one in another language, correcting the written-out talk, and naming the voices by hand.
+  The older points that hold for a dictation and not for a visit are named in one entry of 2026-12-26 at the end of
+  `2026-10-23-cpt-studio-gi.md`; the authority to send stands in `2026-12-06-dictation-studio-live.md`, with its own addition.

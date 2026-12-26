@@ -129,9 +129,10 @@ def _seen_recently(request, kind, **match) -> bool:
 
 
 def detail_seen_recently(request, dictation_id) -> bool:
-    """Whether this sign-in already has a served dictation.detail row for ``dictation_id`` within the minute, on
-    today's UTC day: the detail then writes no row of its own (SPEC 3.10)."""
-    return _seen_recently(request, DETAIL, filters__dictation=str(uuid.UUID(str(dictation_id))))
+    """Whether this sign-in already has a served row of the detail of ``dictation_id`` within the minute, on today's UTC
+    day: the detail then writes no row of its own (SPEC 3.10). A read of what was said on a visit, recorded under the same
+    kind, names more and is another read."""
+    return _seen_recently(request, DETAIL, filters=dictation_filters(uuid.UUID(str(dictation_id))))
 
 
 def list_seen_recently(request, workspace_id, dictation_ids) -> bool:
