@@ -156,11 +156,13 @@ async function press(tab, action) {
 
 const reads = (tab, where, words) => tab.waitForFunction(([at, said]) => document.querySelector(at)?.textContent.includes(said), [where, words]);
 
-// The sign says what the page does now. Where that is not recording, the microphone is let go of a moment later: the last sound
-// of the take comes first.
+// The microphone is let go of a moment after the page no longer records: the last sound of the take comes first.
+const letGo = tab => tab.waitForFunction(() => window.mic.tracks.every(track => track.readyState === 'ended'), null, { timeout: 2000 });
+
+// The sign says what the page does now.
 async function signs(tab, words) {
   await reads(tab, AT.sign, words);
-  if (words !== SIGN.recording) await tab.waitForFunction(() => window.mic.tracks.every(track => track.readyState === 'ended'), null, { timeout: 2000 });
+  if (words !== SIGN.recording) await letGo(tab);
 }
 
 const clockAt = (tab, seconds) => tab.waitForFunction(([at, least]) => {
@@ -176,14 +178,42 @@ async function toStart(tab) {
   await tab.waitForSelector(AT.agreed);
 }
 
-// The visit begun by a doctor who has done it before, to its first sound: when that came.
-async function started(tab, patient = INPUT.typed.patient) {
+// Start, pressed by a doctor who has done it before.
+async function pressesStart(tab, patient) {
   await toStart(tab);
   await tab.fill(AT.patient, patient);
   await tab.check(AT.agreed);
   await press(tab, DO.start);
+}
+
+// The visit so begun, to its first sound: when that came.
+async function started(tab, patient = INPUT.typed.patient) {
+  await pressesStart(tab, patient);
   await signs(tab, SIGN.recording);
   return Date.now();
+}
+
+// A visit whose start the server answers late: the doctor is back at their list by then, which has it already, and it is
+// discarded as they meant. How the list stands at last.
+async function leftEarly(tab) {
+  let [stored, come] = [null, null];
+  const [there, late] = [new Promise(resolve => { stored = resolve; }), new Promise(resolve => { come = resolve; })];
+  await tab.route('**/api/dictations', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const answer = await route.fetch();
+    stored();
+    await late;
+    return route.fulfill({ response: answer });
+  });
+  await pressesStart(tab, INPUT.typed.patient);
+  await there;
+  await tab.goBack();
+  await tab.waitForSelector(button(DO.enter));
+  await letGo(tab);
+  come();
+  await tab.waitForSelector(button(DO.enter), { state: 'detached' });
+  await tab.unrouteAll({ behavior: 'wait' });
+  return tab.innerText('#main');
 }
 
 // Pause: when it was pressed.
@@ -353,10 +383,12 @@ async function toldLate(tab, seen, what, waiting = 1) {
 }
 
 // The doctor goes to their list while the page still sends, which asks first, and opens the visit again from there.
-async function byTheList(tab, name = '') {
+async function byTheList(tab) {
   await tab.goBack();
-  if (name) await look(tab, name);
+  await look(tab, 'leaves-while-it-sends');
   await press(tab, DO.leave);
+  await tab.waitForSelector(button(DO.enter));
+  await look(tab, 'list-while-it-sends');
   await tab.click(button(DO.enter));
 }
 
@@ -475,9 +507,10 @@ const SCENARIOS = {
     step('next', { agreed: await tab.isChecked(AT.agreed), patient: await tab.inputValue(AT.patient) });
   },
 
-  // No connection for half a minute in mid-visit, and none again when it is finished; as it is sent then, the doctor looks at
-  // their list and at the visit again.
+  // A slow connection as the visit is started, which the doctor leaves and starts anew; none for half a minute in mid-visit, and
+  // none again when it is finished; as it is sent then, the doctor looks at their list and at the visit again.
   async offline(tab, seen) {
+    step('left', { main: await leftEarly(tab) });
     const from = await started(tab);
     await tab.context().setOffline(true);
     await clockAt(tab, 32);
@@ -671,7 +704,7 @@ const SCENARIOS = {
     await clockAt(tab, 25);
     await toldLate(tab, seen, 'segments');
     await paused(tab);
-    await byTheList(tab, 'leaves-while-it-sends');
+    await byTheList(tab);
     await signs(tab, SIGN.paused);
     await tab.unrouteAll({ behavior: 'wait' });
     step('returned', await stands(tab));
@@ -884,11 +917,13 @@ const SCENARIOS = {
     await look(tab, 'lost');
   },
 
-  // Each screen on which a visit may stand (INPUT.opened: its name and the visit's id), loaded anew, with what a press opens
-  // there: the ways to have the note written anew, and on those of INPUT.discard the question before all of it is deleted.
+  // Each screen on which a visit may stand (INPUT.opened: its name and its address), loaded anew, with what a press opens there:
+  // the ways to have the note written anew, and on those of INPUT.discard the question before all of it is deleted. From the
+  // one named INPUT.held on, the practice must keep all its records.
   async states(tab) {
-    for (const [name, id] of INPUT.opened) {
-      await tab.goto(`${base}/dictation/?${name}#d/${id}`);
+    for (const [name, at] of INPUT.opened) {
+      if (name === INPUT.held) await ask({ ask: 'hold' });
+      await tab.goto(`${base}/dictation/?${name}#${at}`);
       await tab.waitForSelector('#main h1');
       const anew = `${button(DO.anew)}[data-as="again"]`;
       if (await tab.$(anew)) await tab.click(anew);

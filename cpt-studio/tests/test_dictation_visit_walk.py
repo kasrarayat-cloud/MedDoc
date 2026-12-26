@@ -20,7 +20,7 @@ from django.contrib.sessions.models import Session
 from django.db.models import F
 
 from dictation import models as dm
-from dictation import jobs, visit, worker
+from dictation import audio_store, jobs, visit, worker
 from dictation.speech import audio, contract, fake
 from dictation.speech import client as speech_client
 from studio import jobs as house_jobs
@@ -28,6 +28,7 @@ from studio import models as house
 from studio import read_audit, request_meta
 from studio.session_store import SessionStore
 from tests import dictation_agent_support as agents
+from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 from tests import test_dictation_walk as walk
 
@@ -131,6 +132,11 @@ class VisitWalkTests(walk.LiveDictation):
     def ask_visit(self):
         """A visit whose talk has just been written down: the loop's next job writes its note."""
         return {'id': str(agents.talked(self.membership).pk)}
+
+    def ask_hold(self):
+        house.LegalHold.objects.create(workspace_id=self.membership.workspace_id, on=True, by='Synthetic Operator',
+                                       reason_sha256='0' * 64)
+        return {}
 
     def ask_sign_in_over(self, by):
         """By the server's clock the sign-in is over: nobody did anything for too long, or its longest time is past."""
@@ -257,8 +263,8 @@ class VisitWalkTests(walk.LiveDictation):
         for change, at, rests in (
                 ('the correction that was used', 4, rest_on('S2', 'S9', 'S10', 'S17')),
                 ('the line that a correction put in', 3, rest_on('S9', 'S10')),
-                ("the doctor's own words", 0, rest_on(
-                    'S2', 'S3', 'S4', told='You changed this line. What was said about the one before it:'))):
+                ("the doctor's own words", 0, rest_on('S2', 'S3', 'S4', told=(
+                    'You changed this line. What was said about it, or about the one it replaced:')))):
             with self.subTest(change):
                 self.assertEqual(under(checked['under'][at]), rests)
         signature = dm.NoteSignature.objects.get(dictation=made)
@@ -281,6 +287,7 @@ class VisitWalkTests(walk.LiveDictation):
     def test_without_a_connection_a_visit_goes_on_and_all_of_it_arrives_once_and_in_order(self):
         shown = self.walk('offline')
         without, sent, sending = shown['without'], shown['with'], shown['sending']
+        self.assertIn('Nothing to finish.', shown['left']['main'], 'a start that was left before its answer is gone')
         self.assertEqual((without['sign'], without['arrived'], without['live']), ('Recording', 0, 1))
         self.assertIn('Not sent yet: 1 minute. Keep this page open.', without['lines'])
         self.assertGreater(without['moves'][1] - without['moves'][0], 5, 'it hears the room')
@@ -288,6 +295,8 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertGreaterEqual(sent['arrived'], 2)
         self.assertEqual((sending['sign'], sending['live']), ('Sending the last minute. Keep this page open.', 0))
         self.assertIn('The server cannot be reached now. It is tried again by itself.', sending['lines'])
+        self.assertIn('Finished. What is left of it is being sent: keep this page open.',
+                      self.screens['list-while-it-sends']['text'])
         made = dm.Dictation.objects.get()
         rows = self.pieces(made)
         self.assertEqual((made.state, [row.presses for row in rows], {row.gap for row in rows}),
@@ -579,7 +588,8 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertIn(voices['V3'], self.screens['long-name']['text'])
 
     def test_no_screen_on_which_a_visit_may_stand_speaks_of_a_dictation(self):
-        """Its states, and what stopped it: before there was a talk, in the note's steps, over a note that stands."""
+        """Its states, and what stopped it: before there was a talk, in the note's steps, over a note that stands. While
+        the practice must keep all its records, each that offers Discard offers the way back instead."""
         opened = [(state, ds.visit(self.membership, state=state)) for state in ds.VISIT_STATES
                   if state not in (dm.Dictation.REVIEW, dm.Dictation.SIGNED, dm.Dictation.FAILED)]
         for kind in jobs.FAILURE_KINDS:
@@ -593,5 +603,17 @@ class VisitWalkTests(walk.LiveDictation):
             dm.Dictation.objects.filter(pk=kept.pk).update(failure_kind=kind)
             opened += [(f'{kind}-early', early), (f'{kind}-late', late), (f'{kind}-kept', kept)]
         discard = [dm.Dictation.RECORDING, dm.Dictation.CHOOSING, 'failed-early', 'failed-late', 'failed-kept']
-        self.walk('states', opened=[[name, str(made.pk)] for name, made in opened], discard=discard)
-        self.assertEqual(set(self.screens), {name for name, _ in opened} | {f'{name}-discard' for name in discard})
+        opened = [(name, f'd/{made.pk}') for name, made in opened]
+        begun, _ = speech.recorded_visit(self.membership, [b'\1\0' * 16000], store=audio_store)
+        dm.Dictation.objects.filter(pk=begun.pk).update(state=dm.Dictation.RECORDING)
+        held = [('start-held', 'visit'), ('begun-held', f'd/{begun.pk}'),
+                *((f'{name}-held', at) for name, at in opened if name in discard)]
+        self.walk('states', opened=opened + held, held='start-held', discard=discard)
+        self.assertEqual(set(self.screens),
+                         {name for name, _ in opened + held} | {f'{name}-discard' for name in discard})
+        for name, _ in held:
+            with self.subTest(name):
+                text = self.screens[name]['text']
+                self.assertEqual(('Discard' in text, 'Your dictations' in text), (False, True))
+        self.assertIn('this cannot be deleted. Do not press Finish: then it is sent to nobody.',
+                      self.screens['begun-held']['text'])
