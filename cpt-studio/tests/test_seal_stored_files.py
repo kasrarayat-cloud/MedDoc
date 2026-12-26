@@ -34,9 +34,12 @@ from django.db.models import QuerySet
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from dictation import audio_store, recording_key, sweeps
+from dictation import audio_store, recording_key, sweeps, worker
 from dictation import models as dm
+from dictation.speech import audio
+from dictation.speech import client as speech_client
 from studio import disposal, exports, file_crypto, legal_hold, maintenance, models, sealing, storage
+from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 from tests.support import coding as f
 from tests.test_disposal import changed_rows, installer_idle, legacy, snapshot
@@ -387,6 +390,38 @@ class SealTests(StoredCase, TestCase):
         with override_settings(ORIGINALS_DIR=self.state / 'lost'):  # the whole store gone, as a restore can find it
             self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': True})
             self.assertFalse((self.state / 'lost').exists())
+
+    @override_settings(DICTATION='on', SYNTHETIC_ONLY=True)
+    def test_a_visit_is_sealed_while_it_is_recorded_and_is_written_down_whole(self):
+        """Its sound stays in its pieces: two were stored before the act, which stops between them, and two come in later."""
+        take, said = speech.noise(4), []
+
+        def store_segment(dictation, data):
+            if dictation.segments.count() == 2:
+                self.turn('on')
+                said.extend((self.act(), self.act('--write', '--limit', '1')))
+            return audio_store.store_segment(dictation, data)
+        made, job = speech.recorded_visit(ds.owner(ds.practice())[1], [take], piece=32_000,
+                                          store=SimpleNamespace(store_segment=store_segment))
+        pieces = list(made.segments.order_by('index'))
+        folder = audio_store.practice_folder(made.workspace_id) / str(made.pk)
+
+        def sealed() -> list:
+            return [recording_key.is_sealed((folder / piece.stored_name).read_bytes()) for piece in pieces]
+        self.assertEqual(sealed(), [True, False, True, True])
+        service = speech.InTurn(speech.fake.load_script('visit_short'))
+        with mock.patch.object(speech_client, 'engine', return_value=service):
+            worker.run_job(worker.claim_next())
+        job.refresh_from_db()
+        self.assertEqual((job.state, [one['data'][audio.HEADER_BYTES:] == take for one in service.sent]),
+                         (job.SUCCEEDED, [True]))
+        said.append(self.act('--write'))
+        for out, counted, already in zip(said, ('Still plain: 2', 'Sealed now: 1', 'Sealed now: 1'), (0, 0, 3)):
+            segments = counted.split()[-1]
+            self.assertIn(f'{counted} (originals 0, converted PDFs 0, reports 0, recording segments {segments}, recordings '
+                          f'0, signed files 0). Sealed already: {already}.', out)
+        self.assertEqual((sealed(), b''.join(audio_store.read_segment(made, piece.stored_name, piece.sha256)
+                                             for piece in pieces) == take), ([True] * 4, True))
 
     def test_a_report_that_only_begins_as_a_sealed_one_does_is_plain(self):
         made = self.practice()

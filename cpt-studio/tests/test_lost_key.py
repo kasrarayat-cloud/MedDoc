@@ -11,6 +11,7 @@ Synthetic data only; every key is made here and lives in the test's environment.
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 from unittest import mock
 
 from django.db import transaction
@@ -94,6 +95,21 @@ class PracticeTests(LostCase, TestCase):
                 back()
                 self.assertEqual(self.reads(made), reads)
                 self.assertEqual(self.stores(made), STORED)
+
+    def test_a_visit_is_found_by_its_pieces_and_is_recorded_on_once_the_rows_are_back(self):
+        """All that lies sealed of its practice is what was recorded of it so far."""
+        ws = ds.practice()
+        made = SimpleNamespace(ws=ws, dictation=ds.visit(ds.owner(ws)[1]))
+        piece = audio_store.store_segment(made.dictation, SENTENCE)
+        dm.AudioSegment.objects.create(dictation=made.dictation, index=1, client_key=uuid.uuid4(), size=piece.size,
+                                       sha256=piece.sha256, stored_name=piece.name)
+        back = self.lost(made)
+        rows, files = snapshot(), self.on_disk()
+        self.assertEqual(self.stores(made), REFUSED)
+        self.assertEqual((changed_rows(rows, snapshot()), self.on_disk()), (set(), files))
+        back()
+        self.assertEqual(self.stores(made), STORED)
+        self.assertEqual(audio_store.read_segment(made.dictation, piece.name, piece.sha256), SENTENCE)
 
     def test_a_file_that_cannot_be_read_now_may_be_a_sealed_one_and_one_missing_or_changed_is_none(self):
         """Nobody can say that the first is plain, so no key is made beside it; the others hold up nothing."""

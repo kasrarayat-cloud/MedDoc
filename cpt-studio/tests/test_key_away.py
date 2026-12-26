@@ -20,11 +20,11 @@ from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.utils import timezone
 
-from dictation import audio_store, worker
+from dictation import audio_store, visit, worker
 from dictation import jobs as dictation_jobs
 from dictation import models as dm
+from dictation.speech import audio, fake
 from dictation.speech import client as speech_client
-from dictation.speech import fake
 from studio import bulk, file_crypto, jobs, models, sealing, state
 from studio.fable import document as fable_document
 from tests import dictation_speech_support as speech
@@ -34,6 +34,7 @@ from tests.support import coding as f
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_dictation_review import ReviewCase
+from tests.test_dictation_visit_speech import ONE, TWO
 from tests.test_fable_document import private_tempdir
 from tests.test_frontend import PLAIN_STATIC
 from tests.test_lost_key import taken
@@ -268,13 +269,16 @@ class WorkerTests(KeyAwayCase):
         self.assertEqual(bulk.read_again(encounter, self.reviewer), {'outcome': 'reading'})
 
     def test_a_transcription_waits_for_the_key_and_nobody_records_again(self):
-        """The recording itself sealed, or stored before anything was: its key is needed for the WAV made of it then."""
-        for switch in ('on', 'off'):
-            with self.subTest(recorded_while=switch):
+        """The recording itself sealed, or stored before anything was: its key is needed for the WAV made of it then; or that
+        WAV made already, by a try before."""
+        for switch, joined in (('on', False), ('off', False), ('on', True)):
+            with self.subTest(recorded_while=switch, joined=joined):
                 self.kek(self.right)
                 self.turn(switch)
                 dictation = self.recorded()
                 self.turn('on')
+                if joined:
+                    worker._the_wav(dictation, now=timezone.now())
                 kept = self.pieces(dictation)
                 self.kek(None)
                 sent = self.worker_runs()
@@ -282,7 +286,7 @@ class WorkerTests(KeyAwayCase):
                 self.assertEqual((dictation.state, dictation.failure_kind),
                                  (dm.Dictation.FAILED, dictation_jobs.UNAVAILABLE))
                 self.assertEqual(dictation_jobs.transcription_text(dictation.failure_kind), RECORDING)
-                self.assertEqual((sent, self.pieces(dictation), dictation.wav_name), ([], kept, ''))
+                self.assertEqual((sent, self.pieces(dictation), dictation.wav_name > ''), ([], kept, joined))
                 self.kek(self.right)
                 again = self.doctor.post(f'/api/dictations/{dictation.pk}/transcribe-again', '{}',
                                          content_type='application/json')
@@ -290,6 +294,38 @@ class WorkerTests(KeyAwayCase):
                 self.assertEqual(len(self.worker_runs()), 1)
                 dictation.refresh_from_db()
                 self.assertEqual(dictation.state, dm.Dictation.TRANSCRIBED)
+
+    def test_a_visit_waits_for_the_key_and_is_then_written_down_whole_each_part_sent_once(self):
+        """Nobody can record a visit again. The key is away when its turn comes, and goes away again once the first of its
+        two parts is heard."""
+        takes = [speech.noise(2, seed=seed) for seed in range(2)]
+        made, _ = speech.recorded_visit(self.membership, [takes[0], ('paused:30', takes[1])], store=audio_store,
+                                        piece=32_000)
+        kept = self.pieces(made)
+        self.assertEqual(len(kept), 4)
+
+        def sent(service) -> list:
+            """Which takes the worker sends."""
+            with mock.patch.object(speech_client, 'engine', return_value=service):
+                worker.run_job(worker.claim_next())
+            made.refresh_from_db()
+            return [takes.index(one['data'][audio.HEADER_BYTES:]) for one in service.sent]
+        for key, goes, first in ((None, None, []), (self.right, lambda _: self.kek(None), [0])):
+            with self.subTest(sent=first):
+                self.kek(key)
+                self.assertEqual(sent(speech.InTurn(ONE, before_send=goes)), first)
+                self.assertEqual((made.state, made.failure_kind), (dm.Dictation.FAILED, dictation_jobs.UNAVAILABLE))
+                self.assertEqual(dictation_jobs.transcription_text(made.failure_kind, visit=True), RECORDING)
+                self.assertEqual((self.pieces(made), dm.DictationRun.objects.count()), (kept, len(first)))
+                self.kek(self.right)
+                again = self.doctor.post(f'/api/dictations/{made.pk}/transcribe-again', '{}',
+                                         content_type='application/json')
+                self.assertEqual(again.status_code, 200, again.content)
+        self.assertEqual(sent(speech.InTurn(TWO)), [1])
+        self.assertEqual((made.state, self.pieces(made)), (dm.Dictation.WRITING, kept))
+        version = dm.TranscriptVersion.objects.get(dictation=made)
+        self.assertEqual(' '.join(line['text'] for line in visit.lines(version.text, version.segments)),
+                         f'{ONE.text} {TWO.text}')
 
     def worker_runs(self) -> list:
         """What the speech fake was sent by one pass of the worker."""

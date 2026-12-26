@@ -1252,10 +1252,10 @@ until `dictation/owed.py` is empty.
   days after the signature); the talk in `TranscriptVersion.text`, in the speech service's stored answers
   (`DictationRun.response_bytes`) and, whole, in the stored request of every agent's send (`DictationRun.request_body`:
   five for a note, two more for each change asked for); the names of the voices, what was heard for the header, findings
-  and what was not said in the agents' answers (`NoteDraft.answer`, `response_bytes`) and in `NoteEdit.op`. No address
-  gives out a stored request or answer. All of it but the sound stays as long as the note, and a Discard, the sweep of an
-  unsigned one and a disposal take all of it (`dictation/sweeps.py`, `studio/disposal.py`). Beside it stand the copies
-  at the two companies (`owed.VISIT`) and the server's backups.
+  and what was not said in the agents' answers (`NoteDraft.answer`, `response_bytes`) and in `NoteEdit.op`. Of all this
+  the sound alone is sealed (5.1). No address gives out a stored request or answer. All of it but the sound stays as
+  long as the note, and a Discard, the sweep of an unsigned one and a disposal take all of it (`dictation/sweeps.py`,
+  `studio/disposal.py`). Beside it stand the copies at the two companies (`owed.VISIT`) and the server's backups.
 - *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against what was said, FIX what
   the check found, then CHECK once more. FIX answers the whole document anew, what it names as not said too, and is told
