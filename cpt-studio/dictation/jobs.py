@@ -104,7 +104,7 @@ TRANSCRIPTION_TEXT = {
     RECONCILE: 'Transcription was interrupted, and whether it finished is not known. It can be tried again once it '
                'has been checked.',
     FAILED_KIND: 'Transcription did not finish. Try again.',
-    UNAVAILABLE: 'Transcription is not available right now.',
+    UNAVAILABLE: 'Transcription is not available right now. Try again later.',
     STORAGE: 'The recording could not be read back. Try again. If it fails again, record it again.',
 }
 # The same for a visit recorded whole, which nobody can record again and whose words are not the doctor's alone.
@@ -119,7 +119,7 @@ VISIT_TRANSCRIPTION_TEXT = {
     UNKNOWN_KIND: _INTERRUPTED,
     RECONCILE: _INTERRUPTED,
     FAILED_KIND: 'Writing down what was said did not finish. Try again.',
-    UNAVAILABLE: 'Transcription is not available right now.',
+    UNAVAILABLE: 'Transcription is not available right now. Try again later.',
     STORAGE: 'The recording could not be read back. Try again. If it fails again, dictate the note in a new dictation.',
     TOO_LONG: 'The recording could not be written down in one piece. Try again.',
     NOTHING: 'Nothing was heard on this recording. Dictate the note in a new dictation.',

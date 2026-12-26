@@ -871,8 +871,8 @@ const SCENARIOS = {
   },
 
   // The sign-in would end before the visit could, so the doctor signs in anew first: in this tab while nothing of a visit waits
-  // here, at Start and in a pause after the page was loaded again, and stands where they stood; else in another one, and until they are
-  // back from there all of it has been sent, or not.
+  // here, at Start and in a pause, and stands where they stood, from their first press on one Back from their list; else in another one,
+  // and until they are back from there all of it has been sent, or not.
   async renewed(tab, seen) {
     const ends = () => ask({ ask: 'sign_in', by: 'longest', left: 1800 });
     const refused = async (name, pressed) => {  // and told aloud
@@ -911,17 +911,23 @@ const SCENARIOS = {
     });
     await refused('before-start', () => begins(tab));
     await here(AT.agreed);
+    await tab.click(AT.agreed);
+    await tab.goBack();
+    await tab.waitForSelector(AT.list);
+    await tab.goForward();
+    await tab.waitForSelector(AT.agreed);
     await begins(tab);
     await signs(tab, SIGN.recording);
     await clockAt(tab, 3);
     await paused(tab);
-    await arrived(tab, seen, 1);
+    await rests(tab);
+    await tab.waitForFunction(() => !idle.checking);  // which the page then asks by itself
     await ends();
-    await tab.reload();
-    await signs(tab, SIGN.paused);
+    await tab.evaluate(() => checkSession());
     await refused('before-resume', () => press(tab, DO.resume));
     await here(AT.sign);
     await resumed(tab);
+    step('rested', { main: await tab.innerText('#main') });
     await clockAt(tab, 6);
     let come = await waits();
     await refused('while-it-sends', () => press(tab, DO.resume));
@@ -1034,17 +1040,24 @@ const SCENARIOS = {
     step('ended', await emptied(tab, 'lost-while-recording'));
   },
 
-  // The sign-in ends in mid-visit once more, and this time the doctor goes on in the tab in which they sign in again, while the
-  // first one, whose answers are slow, still holds the sound. Once all of it is sent the visit is finished in that second tab;
-  // or (INPUT.then) resumed there first.
+  // The sign-in ends in mid-visit once more, by its longest time, which a page of CPT Studio in another tab hears first; and this
+  // time the doctor goes on in the tab in which they sign in again, while the first one, whose answers are slow, still holds the
+  // sound. Once all of it is sent the visit is finished in that second tab; or (INPUT.then) resumed there first.
   async elsewhere(tab, seen) {
+    const beside = await nextTab(tab.context(), seen);
+    await beside.goto(`${base}/`);
+    await tab.bringToFront();
     const from = await started(tab);
     await clockAt(tab, 3);
     await tab.context().setOffline(true);
     await clockAt(tab, INPUT.until);
-    await ask({ ask: 'sign_in', by: 'idle', left: -60 });
+    await ask({ ask: 'sign_in', by: 'longest', left: -60 });
+    await tab.route('**/segments', route => route.abort());
     await tab.context().setOffline(false);
+    await beside.evaluate(() => { checkSession(); });
     const over = await signedOut(tab, 'over');
+    await tab.unroute('**/segments');
+    await beside.close();
     let send;
     const slow = new Promise(resolve => { send = resolve; });
     await tab.route('**/segments', async route => { await slow; await route.continue(); });
