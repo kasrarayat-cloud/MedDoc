@@ -312,21 +312,24 @@ class TheAppsOwnSpeechRequestsForAVisitTests(VisitSpeechCase):
         """The talk the agents get of the recorded ``takes`` ([sound], or [sound, why it stands after a break, how many
         seconds]), or the kind of failure, once the app's job and the accuracy test are seen to send the same parts and
         to make the same of what they hear, ``turns`` (dictation_speech_support.InTurn)."""
+        def plain(words):
+            return words if isinstance(words, str) else [
+                tuple(one['gap'][name] for name in ('after', 'why', 'seconds')) if 'gap' in one
+                else (one['label'], one['voice'], one['text']) for one in words]
         made, _job = self.at_finish(*((f'{gap[0]}:{gap[1]}', sound) if gap else sound for sound, *gap in takes))
         app, here, money = speech.InTurn(*turns), speech.InTurn(*turns), Money()
         self.work(app)
         made.refresh_from_db()
         breaks = [{'after': 1, 'why': gap[0], 'seconds': gap[1]} for _sound, *gap in takes if gap]
         try:
-            heard = visit_words.talk(agents.Asker(None, money, whole=True).talk_heard(
-                [(here, sound) for sound, *_gap in takes], breaks))
+            heard = agents.Asker(None, money, whole=True).talk_heard([(here, sound) for sound, *_gap in takes], breaks)
         except agents.Stopped as stopped:
             heard = stopped.kind
         self.assertEqual([one['sha256'] for one in here.sent], [one['sha256'] for one in app.sent])
         self.assertEqual([one[:2] for one in money.log],
                          [('reserved', agents.SPEECH), ('settled', agents.SPEECH)] * len(app.sent))
-        self.assertEqual(heard, made.failure_kind or visit_words.talk(steps._words(made)[2]))
-        return heard
+        self.assertEqual(plain(heard), plain(made.failure_kind or steps._words(made)[2]))
+        return heard if isinstance(heard, str) else visit_words.talk(heard)
 
     def test_each_take_and_each_part_of_a_long_one_is_sent_as_the_app_sends_it(self):
         self.assertIn('\nS2 | V2 | My stomach hurts after meals.', self.both([ONE], [speech.noise(3)]))
@@ -341,6 +344,8 @@ class TheAppsOwnSpeechRequestsForAVisitTests(VisitSpeechCase):
             'recording here)\n(the doctor paused the recording here)\nS6 | V5 | One more thing, doctor.',
             self.both([ONE, (TWO, {'audio_duration_secs': 100}), THREE], [speech.noise(15 * 60 + 40)],
                       [speech.noise(0.05), 'paused', 9], [speech.noise(2), 'paused', 9]))
+        self.assertIn('could not be written down)',  # its last word stands behind the length its answer names
+                      self.both([(TWO, {'audio_duration_secs': 1})], [speech.noise(9)]))
 
     def test_a_recording_that_brings_no_talk_ends_as_in_the_app(self):
         self.assertEqual(self.both(['empty'], [speech.noise(2)]), dictation_jobs.NOTHING)
@@ -497,10 +502,10 @@ class OneDocumentTests(SimpleTestCase):
 class AVisitInTheSetTests(SimpleTestCase):
     def test_its_lines_are_cut_as_the_app_cuts_them(self):
         for name in VISITS:
-            item = item_of(name)
+            item, seconds = item_of(name), 2 if name != 'visit-nothing-01' else 15 * 60 + 40  # in two parts
             self.assertEqual(items.set_problems(item, name), [], name)
             heard = agents.Asker(None, Money(), whole=True).talk_heard(
-                [(inside.Take(take), speech.noise(2)) for take in agents.takes(item)], item['breaks'])
+                [(inside.Take(take), speech.noise(seconds)) for take in agents.takes(item)], item['breaks'])
             self.assertEqual(heard, agents.talk(item), name)
 
     def test_what_is_not_in_the_form_of_one(self):
@@ -662,11 +667,19 @@ class WholeRunsWithAVisitTests(SimpleTestCase):
         self.assertEqual(run.MOST * audio.RATE, audio.PART_FRAMES)
 
     def test_a_container_that_listens_alone_has_the_key_of_the_speech_service_alone(self):
-        def keys(*asked):
-            command = run.container('an-image', 'listen', *asked)
-            return [one for one in (install.coder_mount(), install.speech_mount()) if one in command]
-        self.assertEqual(keys(True, False), [install.speech_mount()])
-        self.assertEqual(keys(True), [install.coder_mount(), install.speech_mount()])
+        started = []
+
+        def stands_in(*asked, **more):
+            started.append(container(*asked, **more))
+            return [sys.executable, '-c', 'print(\'{"event": "document", "voices": 2}\\n{"event": "end"}\')']
+        self.addCleanup(os.umask, os.umask(0o077))  # which run.main sets for good
+        container, words = run.container, ['--cap', '1', '--image', 'an-image', '--ledger', f'{self.folder}/L']
+        with mock.patch.object(run, 'container', side_effect=stands_in), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(run.main(['listen', str(self.sound('some')), str(self.folder / 'd'), *words]), 0)
+        self.assertIn('answers: sent\nvoices: 2\n', said.getvalue())
+        for command, held in ((started[0], [False, True]), (container('an-image', 'letter-01', True), [True, True])):
+            self.assertEqual([one in command for one in (install.coder_mount(), install.speech_mount())], held)
 
 
 @here_only

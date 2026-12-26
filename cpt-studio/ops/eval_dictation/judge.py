@@ -1,6 +1,6 @@
-"""The two agents of the test itself: the judge, who reads a finished document against its dictation and its key, and
-the ear, who reads a transcript against the words that were spoken. What each is told and given to read, how an answer is
-read, and the counting.
+"""The two agents of the test itself: the judge, who reads a finished document against its dictation, or the talk of its
+visit, and its key, and the ear, who reads a transcript against the words that were spoken. What each is told and given
+to read, how an answer is read, and the counting.
 
 All the judgment is theirs. Code checks that an answer has its form (one that has not is asked for once more) and counts
 it; nothing here reads a document. An answer written by hand (run.py count) goes through the same reader. Standard

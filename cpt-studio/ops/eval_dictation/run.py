@@ -263,8 +263,8 @@ def report(folder, ledger=None) -> list:
     about = meta.get('about', {'agents': {}, 'versions': [], 'speech': []})
     head = [*(f'{key}: {value}' for key, value in meta.items() if key != 'about'),
             f"made: {min((row['at'] for row in rows), default='')} to {max((row['at'] for row in rows), default='')}",
-            *(f"{step}: {one['model']}, effort {one['effort']}, {one['max_tokens']} tokens, instruction "
-              f"{one['instruction']}" for step, one in about['agents'].items()),
+            *(f"{step}: {one['model']}, effort {one['effort']}, {one['max_tokens']} tokens, {one['of a visit']} for a "
+              f"visit, instruction {one['instruction']}" for step, one in about['agents'].items()),
             f"versions: {', '.join((*about['versions'], *about['speech']))}"]
     body = [text for row in rows for text in (line(row), *(f'    {name}: {why}' for name, why in row['why'].items()),
                                               *(f'    not caught: {what}' for what in row['missed']))]
