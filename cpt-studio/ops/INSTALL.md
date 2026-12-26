@@ -1882,10 +1882,12 @@ and `recorded_as` `visit`: `last_change_at` says when each had its last piece, a
 one that was left unfinished stands there until it expires. A switched-back pair
 sends nothing for Dictation, so a visit whose note is not written ends there as
 not available, or asks for its kind of document where that was still being heard,
-which cannot be chosen there. Its recording stays: once a release that knows
-visits serves, its doctor presses Try again, or chooses the kind. A note that is
-written can be corrected and signed there, but nothing of what was said is shown
-behind its lines. A signed one is a signed document like any other.
+which cannot be chosen there; one whose send was cut off as its worker stopped
+ends as unknown, and its page says that CPT Studio has to check it. Its recording
+stays: once a release that knows visits serves, its doctor presses Try again, or
+chooses the kind. A note that is written can be corrected and signed there, but
+nothing of what was said is shown behind its lines. A signed one is a signed
+document like any other.
 
 Do not let such a release serve with Dictation's sends on (an `app` of its own
 with `--speech-mode live`) while a visit waits for its note: its page asks the
