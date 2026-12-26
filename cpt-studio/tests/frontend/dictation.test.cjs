@@ -9377,8 +9377,8 @@ test('Finish with sound still to send: how much, and that the page must stay; tr
   await flow.room(130000, { step: 500 });
   await flow.press('visit-pause');
   await flow.press('visit-finish');
-  assert.deepEqual([flow.sign(), flow.buttons(), doc.title, flow.lines()], ['Sending the last 3 minutes. Keep this page open.', ['Your dictations'],
-    'QuillMD Dictation Studio', D.TRIED_AGAIN_TEXT]);
+  assert.deepEqual([flow.sign(), flow.buttons(), doc.title, flow.lines(), flow.last()], ['Sending the last 3 minutes. Keep this page open.', ['Your dictations'],
+    'QuillMD Dictation Studio', D.TRIED_AGAIN_TEXT, '']);
   await flow.room(120000);
   assert.equal(flow.state, 'recording');
   await flow.press('visit-list');
@@ -10636,6 +10636,39 @@ test('the sign-in ended after Finish: told aloud, for nobody may be there, and a
     flow.whole();
     await flow.room(200000, { step: 500 });
     assert.equal(flow.tones(since).length, 3, `${screen}: nothing waits any more`);
+    D.endAll('test');
+  }
+});
+
+test('the sign-in ends over a visit whose microphone is gone and of which nothing waits: it is heard, alone or beside one that is still being sent', async () => {
+  for (const beside of [false, true]) {
+    const flow = await visiting();
+    await flow.start();
+    await flow.room(5000);
+    if (beside) {
+      let more = 0;
+      flow.answer = (url, method) => (url === '/api/dictations' && method === 'POST' ? { status: 201, body: { id: SECOND_ID, state: 'recording' } }
+        : url === `/api/dictations/${SECOND_ID}/segments` ? { status: 201, body: { index: ++more } } : url.endsWith('/segments') ? NO_ANSWER : undefined);
+      await flow.press('visit-pause');
+      await at('#visit');
+      await flow.press('visit-leave');
+      await at(hash.value);
+      flow.tick();
+      await flow.press('visit-start');
+      await flow.room(5000);
+    }
+    unplug('ended');
+    await flow.room(3000);
+    const [gone, since] = [flow.visit(), clock.wall];
+    assert.deepEqual([flow.sign(), gone.unsent, gone.busy, D.page.visits.size], ['NOT RECORDING', 0, true, beside ? 2 : 1]);
+    flow.over = true;
+    await D.checkSession();
+    await settle(20);
+    assert.deepEqual([flow.tones(since), gone.wiped, assigned.length], [['0 loud'], true, 0], 'and the page does not go before its tones are over');
+    if (beside) onlySays(flow, again('minute is'), 'the page stays for the other');
+    else assert.equal(doc.title, 'Not recording - QuillMD Dictation Studio');
+    await flow.room(2000);
+    assert.equal(assigned.length, beside ? 0 : 1);
     D.endAll('test');
   }
 });
@@ -12214,6 +12247,54 @@ test('a list that cannot be shown while a visit is being discarded says that it 
   assert.deepEqual(await says(), [`${away}A visit is not deleted yet: keep this page open.`, DICTATION_ID]);
   D.page.visits.set(SECOND_ID, { dictationId: SECOND_ID, busy: true, state: 'sending', end() {} });
   assert.deepEqual(await says(), [`${away}A visit is still being sent from this page: keep it open.`, SECOND_ID]);
+  D.endAll('test');
+});
+
+test('a list on the screen whose read has no answer is read again until there is one, one read after another; one that was refused is not', async () => {
+  const lists = from => requests.slice(from).filter(({ url, method }) => url === '/api/dictations' && method === 'GET').length;
+  const flow = await visiting();
+  await flow.start();
+  await flow.press('visit-pause');
+  const dictated = state => ({ status: 200, body: { held: false, dictations: [{ id: SECOND_ID, state, template: {}, times: { started: STARTED } }] } });
+  let list = dictated('writing');
+  flow.answer = (url, method) => (url === '/api/dictations' && method === 'GET' ? list : url.endsWith('/discard') ? { hold: true } : undefined);
+  press(flow, doing('discard'));
+  click({ action: 'discard-go' });
+  await settle(20);
+  await at('');
+  let from = requests.length;
+  heldOut(url => url.endsWith('/discard')).release({ status: 200, body: { id: DICTATION_ID, discarded: true } });
+  await flow.room(13000);
+  assert.equal(lists(from), 1 + 4, 'read at once for the visit, then every three seconds as before');
+  list = NO_ANSWER;
+  from = requests.length;
+  await flow.room(39000);
+  assert.deepEqual([lists(from), D.page.screen, flow.said('listError')], [4, 'list', ''], 'after three seconds, then every twelve');
+  assert.ok(requests.slice(from).every(({ headers }) => headers['X-CPT-Poll'] === '1'), 'as nobody\'s activity');
+  const words = flow.one('.row-state').text;
+  list = dictated('ready');
+  await flow.room(12000);
+  assert.notEqual(flow.one('.row-state').text, words);
+  from = requests.length;
+  await flow.room(60000);
+  assert.equal(lists(from), 0, 'nothing is waited for any more');
+  // refused, or answered after the doctor went on to a screen with a clock of its own
+  for (const end of [{ status: 403, body: { error: 'Not now.' } }, NO_ANSWER]) {
+    list = dictated('writing');
+    await at('');
+    list = { hold: true };
+    await flow.room(3000);
+    if (end === NO_ANSWER) {
+      flow.state = 'transcribing';
+      await at(`#d/${DICTATION_ID}`);
+      assert.equal(D.page.screen, 'status');
+    }
+    from = requests.length;
+    heldOut(url => url === '/api/dictations').release(end);
+    await flow.room(30000);
+    assert.equal(lists(from), 0);
+    if (end === NO_ANSWER) assert.ok(requests.slice(from).filter(({ url }) => url === `/api/dictations/${DICTATION_ID}`).length > 5, 'which goes on');
+  }
   D.endAll('test');
 });
 
