@@ -331,6 +331,24 @@ async function arrived(tab, seen, count) {
   }
 }
 
+// The next `waiting` pieces go up while the page reads the visit anew. The server makes its second answer about the visit before
+// it has the last of them, and that answer comes after the piece's own: it is older than what the page has sent.
+async function toldLate(tab, seen, waiting) {
+  const all = pieces(seen) + waiting;
+  let [posts, reads] = [0, 0];
+  await tab.route('**/segments', async route => {
+    posts += 1;
+    for (let n = 0; posts === waiting && reads < 2 && n < 150; n++) await tab.waitForTimeout(100);
+    await route.continue();
+  });
+  await tab.route(/\/api\/dictations\/[0-9a-f-]{36}$/, async route => {
+    const answer = await route.fetch();
+    reads += 1;
+    if (reads === 2) await arrived(tab, seen, all);
+    await route.fulfill({ response: answer });
+  });
+}
+
 const SCENARIOS = {
   // From the list to the signed note: two takes, the first long enough for two pieces to go up by themselves.
   async whole(tab, seen) {
@@ -610,8 +628,8 @@ const SCENARIOS = {
     step('opened', await stands(tab));
   },
 
-  // The doctor's sign-in ends on the server while the visit records without a connection. They sign in again in another tab,
-  // and the visit goes on to its note.
+  // The doctor's sign-in ends on the server while the visit records without a connection. They sign in again in another tab, and
+  // the visit goes on; they look at their list while its last piece is on the way, and it goes on once more, to its note.
   async signin(tab, seen) {
     const asked = [];
     tab.on('request', request => asked.push([Date.now(), new URL(request.url()).pathname, request.headers()['x-cpt-poll']]));
@@ -625,16 +643,30 @@ const SCENARIOS = {
     const since = () => asked.filter(([at]) => at > over);
     while (!since().length) await tab.waitForTimeout(200);  // a page that went on sending its pieces would do so sooner
     step('meanwhile', since().map(([, ...what]) => what));
+    await toldLate(tab, seen, await tab.evaluate(() => [...page.visits.values()][0].queue.length));
     await signsIn(tab, seen, INPUT.username);
     await signs(tab, SIGN.paused);
     const again = Date.now();
     await tab.bringToFront();
     await sent(tab);
+    await tab.unrouteAll({ behavior: 'wait' });
     step('back', { seconds: (over - from) / 1000, waited: (Date.now() - again) / 1000, ...await stands(tab) });
     await look(tab, 'signed-in-again');
     const seconds = (await resumed(tab) - over) / 1000;
     await clockAt(tab, 25);
+    await toldLate(tab, seen, 1);
     await paused(tab);
+    await tab.goBack();
+    await look(tab, 'leaves-while-it-sends');
+    await press(tab, DO.leave);
+    await tab.click(button(DO.enter));
+    await signs(tab, SIGN.paused);
+    await tab.unrouteAll({ behavior: 'wait' });
+    step('returned', await stands(tab));
+    await resumed(tab);
+    await clockAt(tab, 28);
+    await paused(tab);
+    step('end', await stands(tab));
     await finished(tab);
     await written(tab);
     step('talk', { seconds, ...await talkOf(tab) });

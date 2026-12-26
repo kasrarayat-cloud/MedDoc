@@ -399,7 +399,7 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertNotIn('ZZPATIENTZZ', screen['text'] + screen['title'])
 
     def test_a_sign_in_that_ends_in_mid_visit_keeps_its_sound_for_the_same_doctor(self):
-        shown = self.walk('signin', talks=TAKES, answers=ALL_RIGHT)
+        shown = self.walk('signin', talks=[ds.TALK[:12], ds.TALK[12:16], ds.TALK[16:]], answers=ALL_RIGHT)
         back, talk = shown['back'], shown['talk']
         self.assertSignedOut(shown, f'Not recording. {SIGN_IN}')
         self.assertEqual(shown['over']['colour'], back['colour'])
@@ -410,9 +410,11 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertLess(back['waited'], 3, 'what waited is sent at once')
         made = dm.Dictation.objects.get()
         rows = self.pieces(made)
-        first = [row.presses for row in rows].index('0', 1)  # the first piece of the second take
+        _, first, then = [at for at, row in enumerate(rows) if row.presses == '0']  # where each take begins
         self.assertGreater(first, 1, 'more than one piece waited')
         self.assertRecorded(rows[:first], back, back['seconds'])
+        self.assertEqual([sum(row.size for row in rows[:upto]) for upto in (then, None)],
+                         [shown[name]['samples'] * 2 for name in ('returned', 'end')], 'each take is there, whole')
         self.assertAlmostEqual(self.lost(rows[first]), talk['seconds'], delta=2)
         self.assertEqual((made.state, talk['lines'][12]),
                          (dm.Dictation.REVIEW, f'Not recorded for {self.lost(rows[first])} seconds'))
