@@ -366,6 +366,8 @@ async function buttonsAt(tab) {
 // The colour of the sign's box, by which it is known from two metres; the tones by which the page called so far.
 const colour = tab => tab.$eval(AT.sign, sign => getComputedStyle(sign).backgroundColor);
 const tones = tab => tab.evaluate(() => window.mic.tones);
+// The words of a refused start stand first; its three tones follow as soon as the browser's loudspeaker is there, within ten seconds.
+const toned = (tab, count) => tab.waitForFunction(least => window.mic.tones.length >= least, count, { timeout: 12000 });
 
 // What the screen of a visit that is not finished says and offers, what it has of the microphone, and how much it has recorded.
 const stands = async tab => ({ sign: await tab.innerText(AT.sign), title: await tab.title(), clock: await tab.innerText(AT.clock),
@@ -462,6 +464,7 @@ const SCENARIOS = {
       await press(tab, DO.start);
       await tab.waitForSelector(`${AT.refused}:not([hidden])`);
       start.refused.push(await tab.innerText(AT.refused));
+      await toned(tab, 3 * start.refused.length);
     };
     await refused();
     await tab.fill('#printName', INPUT.name);
@@ -566,8 +569,10 @@ const SCENARIOS = {
   // browser asks about the microphone, and nobody answers it for longer than ten seconds. Each is a start of its own, for another
   // patient; the last one records.
   async starting(tab, seen) {
+    let refused = 0;
     const told = async name => {
       await tab.waitForSelector(`${AT.refused}:not([hidden])`);
+      await toned(tab, 3 * (refused += 1));
       step(name, { says: await tab.innerText(AT.refused), title: await tab.title(), agreed: await tab.isChecked(AT.agreed),
         tones: await tones(tab), ...await micNow(tab) });
       await look(tab, name);
@@ -576,6 +581,7 @@ const SCENARIOS = {
     await tab.context().setOffline(true);
     await begins(tab, 'ZZPATIENTZZ First');
     await told('no-connection');
+    const unreached = (await tab.innerText(AT.refused)).includes('The server could not be reached');
     await tab.context().setOffline(false);
     await tab.route('**/api/dictations', async route => { await route.fetch(); await route.abort(); }, { times: 1 });
     await begins(tab, 'ZZPATIENTZZ Second');
@@ -586,7 +592,9 @@ const SCENARIOS = {
     await tab.evaluate(() => window.mic.answered());
     await signs(tab, SIGN.recording);
     step('begun', { ...await stands(tab), tones: await tones(tab) });
-    await arrived(tab, seen, 1, 'discard');
+    // both starts that failed are made anew, only to be discarded: the lost one at once, that without a connection after 15 seconds,
+    // where it was the server that could not be reached
+    await arrived(tab, seen, unreached ? 2 : 1, 'discard');
   },
 
   // On telephones, upright and on their side, with the browser's bars in the window (INPUT.windows): Start stands far down there, and
@@ -744,7 +752,10 @@ const SCENARIOS = {
     const from = await started(tab);
     await clockAt(tab, 3);
     const second = await nextTab(tab.context(), seen);
-    const to = await started(second, INPUT.second);
+    await toStart(second);
+    await begins(second, INPUT.second);
+    const to = Date.now();  // the first is paused by the press on Start over there, not by its first sound
+    await signs(second, SIGN.recording);
     await signs(tab, SIGN.paused);
     step('first', { seconds: (to - from) / 1000, ...await stands(tab) });
     step('second', await stands(second));
