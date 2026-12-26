@@ -14397,6 +14397,22 @@ test('the list a hand opens is asked for as something the doctor did, which keep
   assert.deepEqual(askedSince(from), ['/api/dictations ', '/api/dictations poll']);
 });
 
+test('a dictation is told of in its own words while it is written, before it is written anew, in what was not said, where its kind is asked for, and when it failed for a reason this page does not know', () => {
+  const drawn = (state, more) => ({ ...needsYou(), state, review: null, ...more });
+  const first = (view, selector) => dom(view).one(selector).text;
+  D.page.rewriting = 'again';
+  const review = dom(D.reviewView(signable({ not_said: ['The withdrawal time'] }), SHELL));
+  D.page.rewriting = '';
+  const failed = dom(D.failedView(drawn('failed', { failure_kind: 'of a later release', transcript: { machine: null, doctor: null } }), SHELL));
+  assert.deepEqual([first(D.statusView(drawn('writing'), ''), '.note'), review.one('#rewritePanel p').text, review.one('#notSaidTitle').text,
+    first(D.chooseView(drawn('choosing', { template: { id: '', version: 0, name: '' } }), SHELL), '.note'), failed.one('.refusal').text],
+  ['This goes on by itself. You may leave this page, or start the next dictation meanwhile.',
+    'It is written anew from your words. The changes you made to this one are lost.', 'You did not say',
+    'We could not tell for certain from what you said. It is written as the kind you choose.',
+    'This recording could not be transcribed. Record it again.']);
+  assert.deepEqual(failed.all('button').map(each => each.attr('data-action')), ['discard'], 'and Try again is not offered');
+});
+
 // --- a visit: sound that comes late, a second microphone, the last piece, a long silence, its tones, its row in the list ---
 test('a page held up while the audio thread goes on has lost nothing: what comes late, all at once, says when it was heard', async () => {
   for (const ms of [3000, 90000]) {

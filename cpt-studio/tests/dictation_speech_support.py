@@ -161,7 +161,8 @@ def recorded(membership, parts, *, store, typed=None, now=None, queue=True):
 
 def recorded_visit(membership, takes, *, store, piece=PIECE, **more):
     """(visit, job): a visit of ``membership``'s doctor at Finish with its transcribe job queued. ``takes`` are its takes
-    in order, each its sound or (the gap before it, its sound); ``more`` is for dictation_support.visit."""
+    in order, each its sound or (the gap before it, its sound), and each ended as a page ends one: its last piece names the
+    release; ``more`` is for dictation_support.visit."""
     made, index, total = ds.visit(membership, state=dm.Dictation.TRANSCRIBING, **more), 0, 0
     for take in takes:
         gap, sound = take if isinstance(take, tuple) else ('', take)
@@ -170,7 +171,8 @@ def recorded_visit(membership, takes, *, store, piece=PIECE, **more):
             stored = store.store_segment(made, sound[at:at + piece])
             dm.AudioSegment.objects.create(
                 dictation=made, index=index, client_key=uuid.uuid4(), size=stored.size, sha256=stored.sha256,
-                stored_name=stored.name, presses='' if at else '0', prerolls='' if at else '0', gap='' if at else gap)
+                stored_name=stored.name, presses='' if at else '0', prerolls='' if at else '0', gap='' if at else gap,
+                releases='' if at + piece < len(sound) else str(stored.size // 2))
         total += len(sound)
     made.segment_count, made.byte_total, made.audio_ms = index, total, total // 32
     made.save(update_fields=['segment_count', 'byte_total', 'audio_ms'])

@@ -201,9 +201,12 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
                 {'after': 1, 'why': visit.LOST, 'seconds': seconds, 'at_ms': 2000}])
             self.assertEqual(export.conversation(made.transcripts.get(), {}),
                              f'S1 | 1 | Hello.\nNothing was recorded here for {words}.')
-        made = ds.visit(self.membership, state=dm.Dictation.CHOOSING, said=((1, 'Hello.'),), breaks=[
-            {'after': 1, 'why': visit.LOST, 'seconds': 0, 'at_ms': 2000}])
-        self.assertEqual(export.conversation(made.transcripts.get(), {}), 'S1 | 1 | Hello.\nThe recording broke off here.')
+        for why, words in ((visit.LOST, 'The recording broke off here.'),
+                           (visit.PAUSED, export.STOPPED[visit.PAUSED].format('1 second')),
+                           (visit.UNREAD, export.STOPPED[visit.UNREAD].format('1 second'))):
+            made = ds.visit(self.membership, state=dm.Dictation.CHOOSING, said=((1, 'Hello.'),), breaks=[
+                {'after': 1, 'why': why, 'seconds': 0, 'at_ms': 2000}])
+            self.assertEqual(export.conversation(made.transcripts.get(), {}), f'S1 | 1 | Hello.\n{words}')
 
     def test_a_voice_is_named_as_on_the_page_by_no_vendor_unless_somebody_there_said_the_name(self):
         def named(signature):

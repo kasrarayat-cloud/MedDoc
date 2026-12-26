@@ -106,11 +106,12 @@ def last_sound(dictation, pieces):
     return min(pieces[-1]['created_at'], dictation.created_at + timedelta(seconds=told))
 
 
-def broke_off(dictation, sizes) -> bool:
-    """Whether a visit's recording ends in the middle of a take, by the ``sizes`` of its pieces: a page cuts a take into
-    whole ones, and only its end makes a smaller one. After a whole last one the page was gone with what it had not sent,
-    unless the visit was full."""
-    return (sizes[-1:] == [FULL_PIECE] and len(sizes) < max_pieces(dictation)
+def broke_off(dictation, pieces) -> bool:
+    """Whether a visit's recording ends in the middle of a take, by its stored ``pieces``: a page cuts a take into whole
+    ones, and the one with which the take ends names its release, whatever its length. After a whole last one without a
+    release the page was gone with what it had not sent, unless the visit was full."""
+    sizes = [piece.size for piece in pieces]
+    return (sizes[-1:] == [FULL_PIECE] and not pieces[-1].releases and len(sizes) < max_pieces(dictation)
             and sum(sizes) < max_seconds(dictation) * BYTES_PER_SECOND)
 
 

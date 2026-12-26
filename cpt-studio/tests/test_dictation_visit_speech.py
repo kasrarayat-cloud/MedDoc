@@ -133,19 +133,24 @@ class WrittenDownTests(VisitSpeechCase):
         self.assertEqual((self.store.removed, len(self.store.blobs)), ([], 7))
 
     def test_a_recording_that_broke_off_ends_with_a_break_of_a_length_nobody_knows(self):
-        """A page sends whole pieces, and a smaller one only where a take ends: after a whole last one it was gone."""
+        """A page sends whole pieces, and the last of a take names its release: after a whole one without it the page was
+        gone. A take that ends just where a piece is whole ends as any other."""
         whole = speech.noise(15)
         self.assertEqual((len(whole), views.SEGMENT_MAX_BYTES), (visit.FULL_PIECE, visit.FULL_PIECE))
         off = [{'after': 2, 'why': 'lost', 'seconds': 0, 'at_ms': 15_000}]
-        for takes, limits, breaks in (([whole], {}, off), ([whole[:-2]], {}, []), ([whole + whole[:-2]], {}, []),
-                                      ([whole], {'VISIT_MAX_SECONDS': 15}, [])):
-            with self.subTest(bytes=[len(take) for take in takes], **limits), self.settings(**limits):
-                made, _ = self.at_finish(*takes)
+        for sound, gone, limits, breaks in ((whole, True, {}, off), (whole, False, {}, []), (whole[:-2], True, {}, []),
+                                            (whole + whole[:-2], False, {}, []), (whole, True, {'VISIT_MAX_SECONDS': 15}, [])):
+            with self.subTest(bytes=len(sound), gone=gone, **limits), self.settings(**limits):
+                made, _ = self.at_finish(sound)
+                if gone:
+                    dm.AudioSegment.objects.filter(dictation=made).update(releases='')
                 service = speech.InTurn(ONE)
                 self.work(service)
                 self.assertEqual((len(service.sent), self.talk(made)[1]), (1, breaks), 'nothing is sent for it')
+        pieces = list(dm.AudioSegment.objects.filter(dictation=made))
+        self.assertTrue(visit.broke_off(made, pieces))
         with mock.patch.object(visit, 'VISIT_PIECES', 1):
-            self.assertFalse(visit.broke_off(made, [visit.FULL_PIECE]), 'it could hold no more pieces')
+            self.assertFalse(visit.broke_off(made, pieces), 'it could hold no more pieces')
         self.assertFalse(visit.broke_off(made, []))
 
     def test_the_agents_go_on_from_it_in_the_doctors_name(self):

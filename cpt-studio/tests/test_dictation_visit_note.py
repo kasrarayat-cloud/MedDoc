@@ -552,18 +552,22 @@ class ReviewTests(VisitCase):
                                       [words, WRONG_DOSE['fix'], 'Swallows well.'])
 
     def test_what_the_doctor_typed_stays_theirs_where_a_correction_moves_it(self):
-        """The check is told to leave it alone; where it moves it all the same, its words are not given as the correction's."""
-        made = self.reviewed(a.VISIT_NOTE)
-        self.act(made, {'op': 'line', 'id': 'N3', 'text': 'Walks every day.'})
-        with a.answering({a.CHECK: [{'findings': [{'kind': 'misplaced', 'line': 'N3', 'said': [], 'note': 'It is of the plan.',
-                                                   'do': 'move', 'section': 'T5', 'after': '', 'fix': ''}]}]}):
-            self.assertEqual(self.post(made, 'check-again', {'draft': self.review(made)['draft']}).status_code, 200)
-            self.assertEqual(a.loop(), [(a.CHECK, OK)])
-        [found] = self.review(made)['check']['findings']
-        after = self.act(made, {'op': 'finding', 'id': found['id'], 'as': 'used'})
-        self.assertEqual([(one['answered'], one['fix']) for one in after['check']['findings']], [('used', '')])
-        self.assertEqual([(section['id'], one['text']) for section in after['note']['sections'] for one in section['lines']
-                          if one['by'] == 'doctor'], [('T5', 'Walks every day.')])
+        """The check is told to leave it alone; where it moves it all the same, its words are not given as the correction's:
+        not where it says them again either. Words of its own are."""
+        for fix, words in (('', ''), ('Walks every day.', ''), ('Walks daily.', 'Walks daily.')):
+            with self.subTest(fix=fix):
+                made = self.reviewed(a.VISIT_NOTE)
+                self.act(made, {'op': 'line', 'id': 'N3', 'text': 'Walks every day.'})
+                with a.answering({a.CHECK: [{'findings': [{'kind': 'misplaced', 'line': 'N3', 'said': [], 'do': 'move',
+                                                           'note': 'It is of the plan.', 'section': 'T5', 'after': '',
+                                                           'fix': fix}]}]}):
+                    self.assertEqual(self.post(made, 'check-again', {'draft': self.review(made)['draft']}).status_code, 200)
+                    self.assertEqual(a.loop(), [(a.CHECK, OK)])
+                [found] = self.review(made)['check']['findings']
+                after = self.act(made, {'op': 'finding', 'id': found['id'], 'as': 'used'})
+                self.assertEqual([(one['answered'], one['fix']) for one in after['check']['findings']], [('used', words)])
+                self.assertEqual([(section['id'], one['text']) for section in after['note']['sections']
+                                  for one in section['lines'] if one['by'] == 'doctor'], [('T5', words or 'Walks every day.')])
 
     def test_the_day_a_visit_was_recorded_on_is_offered_where_nobody_typed_one(self):
         """The day it was by the print zone (V1-D-3), whatever was said of it; offered and never filled in: Sign waits for

@@ -624,7 +624,7 @@ def _parts(dictation) -> tuple:
     parts = [(first, last, '' if number else gap)
              for (begin, gap), stop in zip(takes, [begin for begin, _ in takes[1:]] + [end])
              for number, (first, last) in enumerate(audio.parts_of(begin, stop, read))]
-    if visit.broke_off(dictation, [segment.size for segment in segments]):
+    if visit.broke_off(dictation, segments):
         parts.append((end, end, f'{visit.LOST}:0'))
     return read, parts
 
