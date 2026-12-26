@@ -84,6 +84,10 @@ folder of a document made of a dictated note holds that note as its bundle does,
 places: under original/ the note's, and under addenda/ those of each addendum signed to it, which are part of the
 note's record whether its codes were made with them or not (ruling DA-18; document_files); its pasted-text.txt is the
 text its current codes were made from, the note's and then that of each addendum it was coded with.
+
+A document made of the note of a visit recorded whole (dictation.visit): record.json's document says that it was one and
+that its doctor confirmed that everyone had agreed (_visit_facts). What was said on the visit is no part of the document's
+record: only the practice's export holds it, in that dictation's own folder.
 """
 from __future__ import annotations
 
@@ -100,6 +104,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from dictation import export as dictation_export
+from dictation import visit
 
 from . import ama, customer, models, state
 from . import exports
@@ -202,6 +207,18 @@ def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=f
             'found_answers': _found_answers(round_, found, members)}
 
 
+def _visit_facts(encounter) -> dict:
+    """What a document made of a signed dictation says of where its note comes from, when that was a visit recorded whole;
+    {} for the doctor's own dictation."""
+    dictation = customer.signed_note(encounter).dictation
+    if not visit.is_visit(dictation):
+        return {}
+    when = customer.signed_stamp(dictation.agreed_at)
+    return {'recorded_as': dictation.recorded_as,
+            'agreed': f'The doctor confirmed at the start{f", {when}," if when else ""} that everyone in the room then had '
+                      'agreed.'}
+
+
 def record_json(encounter, membership, *, now=None) -> dict:
     """record.json of ``encounter`` for ``membership`` (anything with ``can_review``) - see the module."""
     now = now or timezone.now()
@@ -210,7 +227,10 @@ def record_json(encounter, membership, *, now=None) -> dict:
     members = customer.workspace_members(encounter) if found.rows else frozenset()
     user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
     document = customer.encounter_json(encounter, membership, now=now, user=user)
-    document['document'].pop('can_code_addenda', None)  # what a page offers whoever opens it is no record
+    block = document['document']
+    block.pop('can_code_addenda', None)  # what a page offers whoever opens it is no record
+    if (block['kind'], block['name']) == (models.SourceRevision.PASTE, customer.DICTATED):
+        block.update(_visit_facts(encounter))
     rounds = list(Round.objects.filter(encounter_id=encounter.pk).order_by('number'))
     # the lead's D1152: the document's code rows are its round's - the one it shows, by its number -, main's unless that
     # round is an anesthesia round

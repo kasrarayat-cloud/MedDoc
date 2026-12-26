@@ -10,7 +10,8 @@ row), locks it, and answers ids, states, counts and sha256 values only (DS-D-41)
     write-again  {template, draft, revision}  a new note, as the same type of document or another; the one the page
                                         drew (null, null for none) stays until there is a new one
     by-hand      {template, draft, revision}  the doctor's confirmed words themselves as the document, which they go on
-                                        with: no agent and no send, so nothing that stops the writer stops the doctor
+                                        with: no agent and no send, so nothing that stops the writer stops the doctor.
+                                        Never of a visit, whose words are not the doctor's own
     check-again  {draft}                the check made once more
     sign-options {draft, revision, shown_sha256}  what the browser needs to ask the doctor's passkey for this drawing
     sign         {draft, revision, shown_sha256, passkey}  signs exactly the note the page drew, prints both files and
@@ -39,7 +40,7 @@ from studio import audit, file_crypto, storage
 from studio.api import UNSTORABLE
 from studio.fable.document import canonical_text
 
-from . import audio_store, compose, handoff, library, passkeys, printzone, reads, views_passkeys
+from . import audio_store, compose, handoff, library, passkeys, printzone, reads, views_passkeys, visit
 from . import models as dm
 from .agents import note as notes
 from .render import note_document, note_docx, note_pdf, note_text
@@ -58,11 +59,15 @@ REFUSED = {'text': 'This text cannot be kept. Type it again, shorter or without 
 OPEN_ITEMS = 'Something in the document still waits for you before you can sign.'
 NAME_TO_PRINT = 'Set the name to print before you sign.'
 ATTESTATION = 'This dictation has no synthetic-data confirmation of yours, so it cannot be signed.'
+AGREEMENT = 'This visit has no confirmation of yours that everyone agreed, so it cannot be signed.'
 NOT_SIGNED = 'The document could not be printed and sent for coding, so nothing was signed. Try again.'
 WRITING = 'The document is already being written.'
 OPERATOR = 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.'
 NO_TEMPLATE = 'That kind of document is not available.'
 NO_TRANSCRIPT = 'Confirm the words before the document is written.'
+NO_TALK = 'The conversation has not been written down yet.'  # the same of a visit, whose words nobody confirms
+NOT_FOR_A_VISIT = ('The conversation of a visit is not your own text. Try again, or dictate the note in a new '
+                   'dictation.')
 NO_FIRST = 'The signed document this addendum adds to was not found, so nothing was signed. Reload the page.'
 IDENTITY_LINE = ('A line of the document reads exactly like its patient or date of birth line, which the text sent for coding '
                  'may not hold. Change or delete that line, then sign.')
@@ -221,9 +226,8 @@ def check_again(request, dictation_id):
                          'job': job.pk})
 
 
-def _anew(request, dictation_id, route) -> dict:
+def _anew(request) -> dict:
     """What the page asks of a document made anew, {template, draft, revision}: read before the dictation is locked."""
-    _probed(request, dictation_id, route)
     none = type(None)
     data = _payload(request, template=str, draft=(int, none), revision=(int, none))
     if (data['draft'] is None) != (data['revision'] is None):
@@ -233,15 +237,14 @@ def _anew(request, dictation_id, route) -> dict:
 
 def _made_anew(request, dictation_id, data, ready, *states):
     """(the dictation, locked, with its type now ``data``'s: the one it has or another of the library; that type; whether it
-    had it; the doctor's confirmed words; the note the page drew, or None); 409 where none can be made now: only in review,
-    failed or one of ``states``, and once it is ``ready`` (_idle or _may_send)."""
+    had it; the words it is written from (visit.words_of); the note the page drew, or None); 409 where none can be made now:
+    only in review, failed or one of ``states``, and once it is ``ready`` (_idle or _may_send)."""
     dictation = _own(request, dictation_id)
     if dictation.state not in (dm.Dictation.REVIEW, dm.Dictation.FAILED, *states):
         raise _refused(NOT_NOW, 'state')
-    transcript = dm.TranscriptVersion.objects.filter(dictation_id=dictation.pk, kind=dm.TranscriptVersion.DOCTOR
-                                                     ).order_by('-id').first()
+    transcript, _lines = visit.words_of(dictation)
     if transcript is None:
-        raise _refused(NO_TRANSCRIPT, 'transcript')
+        raise _refused(NO_TALK if visit.is_visit(dictation) else NO_TRANSCRIPT, 'transcript')
     current = _drawn(dictation, data['draft'], data['revision'])
     same = data['template'] == (library.ADDENDUM.id if dictation.adds_to_id else dictation.template_id)
     kind = compose.kind_of(dictation) if same and dictation.template_id else library.find(data['template'])
@@ -258,7 +261,8 @@ def write_again(request, dictation_id):
     """POST /api/dictations/<id>/write-again {template, draft, revision}: the note written anew from the same words, as
     the type it has or as another of the library; the typed header's edits go with it. The note there is stays the
     dictation's until the new one is written (dictation.agents.steps), whatever becomes of the send."""
-    data = _anew(request, dictation_id, 'write-again')
+    _probed(request, dictation_id, 'write-again')
+    data = _anew(request)
     with transaction.atomic():
         dictation, kind, same, _transcript, _current = _made_anew(request, dictation_id, data, _may_send)
         job = _start(request, dictation, dm.DictationJob.WRITE_NOTE)
@@ -273,8 +277,11 @@ def by_hand(request, dictation_id):
     """POST /api/dictations/<id>/by-hand {template, draft, revision}: the doctor writes the document themself. Their
     confirmed words become it (agents.note.own_words), as the type named, in place of the note there is: a doubt still open
     about what they said goes with it, and it counts as not checked. Nothing is sent, so neither a limit reached nor a send
-    whose outcome is not known keeps the doctor from it."""
-    data = _anew(request, dictation_id, 'by-hand')
+    whose outcome is not known keeps the doctor from it. Refused of a visit before anything else is read: what was said on
+    one is not the doctor's own text."""
+    if visit.is_visit(_probed(request, dictation_id, 'by-hand')):
+        raise _refused(NOT_FOR_A_VISIT, 'not_for_a_visit')
+    data = _anew(request)
     with transaction.atomic():
         dictation, kind, same, transcript, current = _made_anew(request, dictation_id, data, _idle, dm.Dictation.CHOOSING)
         made = notes.own_words(kind.name, transcript.text, transcript.segments)
@@ -397,6 +404,8 @@ def _ready(dictation, membership, user, shown):
     _waits(dictation)
     if dictation.attested_at is None or dictation.attested_by_id != user.pk:
         raise _refused(ATTESTATION, 'attestation')
+    if not visit.agreed(dictation):
+        raise _refused(AGREEMENT, 'agreement')
     # the draft and the revision too: what the printed words do not show - the insurance, whether it is coded - signs
     # as it was drawn
     current, row = _drawn(dictation, shown['draft'], shown['revision']), compose.print_name(membership)
