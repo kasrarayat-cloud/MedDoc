@@ -13,7 +13,7 @@ transcript with segments_of); nothing here sends.
 - Word, Segment, Transcript: the parsed answer (dictation.speech.elevenlabs.transcript). Rules, all plumbing: `text` is
   never changed; character offsets come from the vendor's items, else a forward search, else `aligned` is False; times
   are whole milliseconds with a range check (`timing_valid`), never clamped; no invented value (no timing is None, a
-  logprob is never turned into a 0-1 confidence, a non-finite number is None).
+  logprob is never turned into a 0-1 confidence, a non-finite number is None). A visit's differs in what is said there.
 - segments_of(text, words, boundaries_ms): segments@1 - a new segment at each press boundary and after each sentence end
   in the text ('.', '?' or '!' followed by white space, or a line break); a segment never holds a line break; labels
   S1..Sn in text order; times from its first word's start to its last word's end. Characters and positions only: no
@@ -26,13 +26,15 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 SCHEMA = 'cptstudio-transcript@1'
 SEGMENTS_SCHEMA = 'segments@1'
 WORD, EVENT = 'word', 'event'
 SENTENCE_ENDS = '.?!'
+_VISIBLE = re.compile(r'\S+')
 
 
 def canonical(value) -> bytes:
@@ -133,7 +135,7 @@ class Segment:
 
 @dataclass(frozen=True)
 class Transcript:
-    text: str  # the vendor's full text, character for character
+    text: str  # the vendor's full text, character for character (of a visit without one, its words in a row)
     words: tuple
     segments: tuple
     language: Optional[str]  # as the vendor reported it
@@ -143,6 +145,7 @@ class Transcript:
     timing_valid: bool  # every word timed, times in order and inside the recording (plus 1,000 ms)
     vendor_duration_ms: Optional[int]
     schema: str = SCHEMA
+    unplaced: int = 0  # how many words of a visit's text its list of words has not: they have no voice and no time
 
     def stored(self) -> dict:
         """The transcript as TranscriptVersion stores it; its sha256 is of canonical(stored())."""
@@ -221,8 +224,11 @@ def segments_of(text: str, words=(), boundaries_ms=(), cuts=()) -> tuple:
 def lines_of(text: str, words=()) -> list:
     """What was said in ``text``, line by line: [(Segment, its voice or None), ...]. A line is a segment that also ends
     between two words of different voices. A word without a voice ends none and is of its line's; a line of which no
-    word has one has none."""
-    heard = [word for word in words if word.voice is not None and word.char_start is not None]
+    word has one has none. A word is where its visible characters are: white space in it is nobody's, and one that is
+    nothing else, or empty, is nowhere."""
+    words = [replace(word, char_start=run.start(), char_end=run.end()) for word in words if word.char_start is not None
+             for run in _VISIBLE.finditer(text, word.char_start, word.char_end)]
+    heard = [word for word in words if word.voice is not None]
 
     def inside(segment):
         return [word for word in heard if segment.char_start <= word.char_start and word.char_end <= segment.char_end]

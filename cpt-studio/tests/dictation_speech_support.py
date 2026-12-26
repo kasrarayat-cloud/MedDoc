@@ -11,13 +11,16 @@ runs it as a module). Synthetic only: tones and ramps made in memory, the patien
   their rows written, the totals set) with its transcribe job queued.
 - noise(seconds): sound of which no stretch repeats, made quickly enough for an hour of it.
 - recorded_visit(membership, takes): the same of a visit recorded whole, each take in pieces of its own.
-- InTurn(turns): the fake speech service answering each send in its turn, a script or a behaviour.
+- InTurn(turns): the fake speech service answering each send in its turn, a script, a behaviour, or a script and what
+  else than it the answer says.
 """
 from __future__ import annotations
 
 import base64
 import contextlib
+import dataclasses
 import hashlib
+import json
 import os
 import random
 import struct
@@ -159,8 +162,9 @@ def recorded_visit(membership, takes, *, store, piece=PIECE, **more):
 
 
 class InTurn(fake.FakeTransport):
-    """The fake (dictation.speech.fake) that answers each send in its turn: ``turns`` are the script that is heard, or the
-    name of a behaviour, the last of them for every send after it as well."""
+    """The fake (dictation.speech.fake) that answers each send in its turn: ``turns`` are the script that is heard, the
+    name of a behaviour, or (the script, the fields of its answer that say something else), the last of them for every
+    send after it as well."""
 
     def __init__(self, *turns, **more):
         super().__init__(**more)
@@ -168,5 +172,8 @@ class InTurn(fake.FakeTransport):
 
     def answer(self, request):
         turn = self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
+        turn, other = turn if isinstance(turn, tuple) else (turn, {})
         self.behaviour, self.script = (turn, self.script) if isinstance(turn, str) else ('ok', turn)
-        return super().answer(request)
+        answer = super().answer(request)
+        return answer if not other else dataclasses.replace(
+            answer, body=json.dumps({**json.loads(answer.body), **other}).encode())

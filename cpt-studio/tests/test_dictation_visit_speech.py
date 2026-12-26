@@ -6,6 +6,7 @@ fails, what the doctor reads, what is kept, and that Try again sends only what i
 import contextlib
 import hashlib
 import itertools
+import tracemalloc
 from datetime import timedelta
 from unittest import mock
 
@@ -27,6 +28,7 @@ ONE = fake.script_of_lines([(0, 'Good morning, what brings you in?'), (1, 'My st
 TWO = fake.script_of_lines([(0, 'Any weight loss?'), (1, 'None at all.'), (0, 'Good to hear.')])
 THREE = fake.script_of_lines([(1, 'One more thing, doctor.')])
 SAID_ONE = [(1, 'Good morning, what brings you in?'), (2, 'My stomach hurts after meals.')]
+BUSY_WAITS = worker.BUSY_WAITS  # as the module has them: VisitSpeechCase takes them away
 
 
 def said(script, first_voice, begins_ms) -> list:
@@ -109,7 +111,7 @@ class WrittenDownTests(VisitSpeechCase):
         self.assertEqual(self.talk(made), (list(ds.TALK), []))
         version = dm.TranscriptVersion.objects.get(dictation=made)
         self.assertEqual((version.kind, version.run, version.words, version.counts),
-                         (dm.TranscriptVersion.MACHINE, None, [], {'parts': 1, 'breaks': []}))
+                         (dm.TranscriptVersion.MACHINE, None, [], {'parts': 1, 'unplaced': 0, 'breaks': []}))
         self.assertEqual([line['label'] for line in version.segments], [f'S{n}' for n in range(1, len(ds.TALK) + 1)])
         self.assertEqual((job.state, job.result), (Job.SUCCEEDED, {'transcript': version.pk, 'parts': 1}))
         run = Run.objects.get(dictation=made)
@@ -163,6 +165,35 @@ class WrittenDownTests(VisitSpeechCase):
         self.work(speech.InTurn(unsure, THREE))
         self.assertEqual(self.talk(made)[0], [(None, 'Good morning.'), (1, 'My knee hurts.'), (None, 'Since when?'),
                                               (2, 'One more thing, doctor.')])
+
+    def test_the_voices_are_numbered_as_they_are_first_heard(self):
+        """Not as the service names them: the one it calls speaker_1 speaks first here."""
+        turned = fake.script_of_lines([(1, 'Good morning.'), (0, 'My knee hurts.'), (1, 'Since when?')])
+        made, _ = self.at_finish(speech.noise(6), speech.noise(6, seed=1))
+        self.work(speech.InTurn(turned))
+        self.assertEqual([voice for voice, _ in self.talk(made)[0]], [1, 2, 1, 3, 4, 3])
+
+    def test_a_line_at_the_very_beginning_of_its_part_has_its_time(self):
+        at_once = fake.script_of_lines([(0, 'Good morning.')], start_ms=0)
+        made, _ = self.at_finish(speech.noise(6), speech.noise(6, seed=1))
+        self.work(speech.InTurn(at_once))
+        version = dm.TranscriptVersion.objects.get(dictation=made)
+        self.assertEqual([line['start_ms'] for line in version.segments], [0, 6000])
+
+    def test_words_that_only_the_text_of_an_answer_has_are_counted_and_nobodys(self):
+        made, _ = self.at_finish(speech.noise(6), speech.noise(6, seed=1), speech.noise(6, seed=2))
+        with self.assertLogs('dictation.worker', 'INFO') as logs:
+            self.work(speech.InTurn((ONE, {'text': ONE.text.replace('hurts', f'{speech.CANARY} aches')}), TWO,
+                                    (THREE, {'text': f'{THREE.text} Well.'})))
+        self.assertEqual(self.talk(made)[0], [SAID_ONE[0], (2, f'My stomach {speech.CANARY} aches after meals.'),
+                                              (3, 'Any weight loss?'), (4, 'None at all.'), (3, 'Good to hear.'),
+                                              (5, 'One more thing, doctor.'), (None, 'Well.')])
+        self.assertEqual(dm.TranscriptVersion.objects.get(dictation=made).counts['unplaced'], 3)
+        first, _, third = Run.objects.filter(dictation=made).order_by('created_at')
+        self.assertEqual([record.getMessage() for record in logs.records if 'list of words' in record.getMessage()], [
+            f'dictation run {run.pk}: {count} words of the text are not in its list of words'
+            for run, count in ((first, 2), (third, 1))])
+        self.assertNotIn(speech.CANARY, str(logs.output))
 
     def test_sealed_pieces_are_opened_and_sent_as_they_were_recorded(self):
         sounds = [speech.noise(20), speech.noise(6, seed=1)]
@@ -286,7 +317,7 @@ class LongTakeTests(VisitSpeechCase):
         version = dm.TranscriptVersion.objects.get(dictation=made)
         self.assertEqual([(line['voice'], line['start_ms'], line['end_ms']) for line in version.segments],
                          said(ONE, 1, 0) + said(TWO, 3, 6000) + said(THREE, 5, 6000 + len(begin) // 32))
-        self.assertEqual(version.counts, {'parts': 3, 'breaks': [  # the pause once, and nothing is missing at a cut
+        self.assertEqual(version.counts, {'parts': 3, 'unplaced': 0, 'breaks': [  # the pause once, and none at a cut
             {'after': 2, 'why': 'paused', 'seconds': 30, 'at_ms': 6000}]})
 
     def test_an_hour_goes_in_four_parts_every_sample_once_and_in_order(self):
@@ -304,6 +335,20 @@ class LongTakeTests(VisitSpeechCase):
         self.assertEqual((heard.hexdigest(), len(sizes)), (digest, 4))
         self.assertTrue(all(abs(size - 900 * SECOND) <= 60 * SECOND for size in sizes), sizes)
         self.assertEqual([voice for voice, _ in self.talk(made)[0]], [1, 2, 3, 4, 3, 5, 6, 7])
+
+    def test_the_sound_of_one_part_at_a_time_is_held(self):
+        def most(takes) -> int:
+            made, _ = self.at_finish(*(speech.noise(60, seed=seed) for seed in range(takes)))
+            service = speech.InTurn(ONE, before_send=lambda request: service.sent.clear())  # the fake would keep it all
+            tracemalloc.start()
+            try:
+                self.work(service)
+                return tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+        two = most(2)
+        self.assertGreater(two, 60 * SECOND)
+        self.assertLess(most(8), two + 30 * SECOND)
 
 
 class PartFailsTests(VisitSpeechCase):
@@ -343,7 +388,7 @@ class PartFailsTests(VisitSpeechCase):
                 self.assertOnlyTheSecondSent(made, following)
 
     def test_busy_twice_and_then_heard_needs_nobody(self):
-        with mock.patch.object(worker, 'BUSY_WAITS', (5, 15)), mock.patch.object(worker.time, 'sleep') as slept:
+        with mock.patch.object(worker, 'BUSY_WAITS', BUSY_WAITS), mock.patch.object(worker.time, 'sleep') as slept:
             made, job, service = self.visit_failed('busy', 'unavailable_503', TWO)
         self.assertEqual([call.args for call in slept.call_args_list], [(5,), (15,)])
         self.assertEqual((job.state, self.runs(made)), (Job.SUCCEEDED, [Run.SUCCEEDED, Run.FAILED, Run.FAILED,
@@ -452,13 +497,35 @@ class LittleSoundTests(VisitSpeechCase):
         self.assertEqual(version.text, f'{ONE.text}\n{TWO.text}')
         self.assertEqual([(line['voice'], line['start_ms'], line['end_ms']) for line in version.segments],
                          said(ONE, 1, 0) + said(TWO, 3, 12_000))
-        self.assertEqual(version.counts, {'parts': 3, 'breaks': [{'after': 2, 'why': 'paused', 'seconds': 4,
-                                                                  'at_ms': 12_000}]})
+        self.assertEqual(version.counts, {'parts': 3, 'unplaced': 0, 'breaks': [
+            {'after': 2, 'why': 'paused', 'seconds': 4, 'at_ms': 12_000}]})
 
     def test_silence_beside_a_part_passed_over_is_not_called_nothing(self):
         made, _ = self.at_finish(speech.noise(6), speech.noise(6, seed=1))
         self.work(speech.InTurn('empty', 'drift_keeps_id'))
         self.assertFailed(made, self.again(made, speech.InTurn('drift_keeps_id')), jobs.DOCUMENT)
+
+    def test_where_the_service_heard_less_than_it_was_sent_the_rest_is_told(self):
+        """What it heard is kept, and the break stands where its answer ends, or its last word where that is later."""
+        first, second, third = (speech.noise(6, seed=seed) for seed in range(3))
+        for script, covers, ends, seconds in (
+                (THREE, 3.5, 3500, 3), (THREE, 4.999, 4999, 2), (THREE, 5, None, 0), (THREE, None, None, 0),
+                (THREE, 0, 1760, 5), (ONE, 3.5, 4455, 2)):
+            with self.subTest(script=script.text, covers=covers):
+                made, _ = self.at_finish(first, second, ('paused:4', third))
+                self.work(speech.InTurn(TWO, (script, {'audio_duration_secs': covers}), TWO))
+                lines, breaks = self.talk(made)
+                self.assertEqual(' '.join(said for _, said in lines), f'{TWO.text} {script.text} {TWO.text}')
+                after = len(lines) - 3
+                rest = [{'after': after, 'why': 'unread', 'seconds': seconds, 'at_ms': 6000 + ends}] if ends else []
+                self.assertEqual(breaks, rest + [{'after': after, 'why': 'paused', 'seconds': 4, 'at_ms': 12_000}])
+                runs = Run.objects.filter(dictation=made).order_by('created_at')
+                self.assertEqual([run.duration_mismatch for run in runs], [False, bool(ends), False])
+
+    def test_silence_of_which_the_service_heard_only_a_part_is_not_called_nothing(self):
+        made, _ = self.at_finish(speech.noise(6), speech.noise(6, seed=1))
+        service = speech.InTurn(('empty', {'audio_duration_secs': 3.5}), 'empty')
+        self.assertFailed(made, self.work(service), jobs.DOCUMENT)
 
     def test_less_than_the_shortest_sound_is_not_sent(self):
         made, _ = self.at_finish(speech.noise(0.09))
@@ -578,6 +645,17 @@ class KilledTests(VisitSpeechCase):
         self.assertEqual(self.sent(service), self.sounds[2:])
         self.assertEqual(len(self.talk(self.made)[0]), 5)
 
+    def test_a_part_that_had_not_left_is_sent_by_itself(self):
+        mark, marked = jobs.mark_sending, itertools.count(1)
+
+        def killed_at_the_second(run, **more):
+            return mark(run, **more) if next(marked) == 1 else self.killed()
+        self.dies(speech.InTurn(ONE), mock.patch.object(jobs, 'mark_sending', side_effect=killed_at_the_second))
+        self.assertEqual((self.runs(self.made), self.job.state), ([Run.SUCCEEDED, Run.NOT_SENT], Job.QUEUED))
+        service = speech.InTurn(TWO, THREE)
+        self.work(service)
+        self.assertEqual(self.sent(service), self.sounds[1:])
+
     def test_while_a_part_was_on_its_way_nothing_is_sent_again_by_itself(self):
         def before_send(request):
             if len(service.sent) == 2:
@@ -594,6 +672,36 @@ class KilledTests(VisitSpeechCase):
         self.dies(speech.InTurn(ONE, 'timeout_after_send'), mock.patch.object(worker, '_fail', side_effect=self.killed))
         self.assertEqual(self.runs(self.made), [Run.SUCCEEDED, Run.UNKNOWN])
         self.assertEqual((self.job.state, self.made.state), (Job.FAILED, Visit.FAILED))
+
+    def test_nor_where_an_answer_had_brought_nothing_and_it_ended_before_it_could_say_so(self):
+        """The visit ends as if the worker had lived; the part is sent again when the doctor asks for it."""
+        for turn, kind in (('drift_keeps_id', jobs.UNREADABLE), ('refused_audio', jobs.DOCUMENT),
+                           ('server_500', jobs.FAILED_KIND)):
+            with self.subTest(turn=turn):
+                self.dies(speech.InTurn(ONE, turn), mock.patch.object(worker, '_fail', side_effect=self.killed))
+                self.assertEqual((self.job.state, self.made.state), (Job.QUEUED, Visit.TRANSCRIBING))
+                service = speech.InTurn(TWO, THREE)
+                self.assertFailed(self.made, self.work(service), kind)
+                self.assertEqual(service.sent, [])
+                self.again(self.made, service)
+                self.assertEqual(self.sent(service), self.sounds[1:])
+                self.made, self.job = self.at_finish(*self.sounds)
+
+    def test_a_part_that_its_job_passed_over_stays_so(self):
+        self.work(speech.InTurn(ONE, 'drift_keeps_id'))
+        Visit.objects.filter(pk=self.made.pk).update(state=Visit.TRANSCRIBING, failure_kind='')
+        self.job = Job.objects.create(dictation=self.made, kind=Job.TRANSCRIBE, requested_by=self.user)
+        self.dies(speech.InTurn('refused_audio'), part=3)  # its second, so the job went on to the next
+        service = speech.InTurn(THREE)
+        self.work(service)
+        self.assertEqual(self.sent(service), self.sounds[2:])
+        self.assertEqual([one['why'] for one in self.talk(self.made)[1]], ['unread'])
+
+    def test_a_part_it_was_waiting_to_ask_for_again_is_asked_for_again(self):
+        self.dies(speech.InTurn(ONE, 'busy'), mock.patch.object(worker.time, 'sleep', side_effect=self.killed))
+        service = speech.InTurn(TWO, THREE)
+        self.work(service)
+        self.assertEqual(self.sent(service), self.sounds[1:])
 
 
 class StoredSoundTests(VisitSpeechCase):
@@ -616,6 +724,15 @@ class StoredSoundTests(VisitSpeechCase):
         service = speech.InTurn(TWO)
         self.again(self.made, service)
         self.assertEqual(self.sent(service), self.sounds[1:])
+
+    def test_the_pieces_are_read_by_their_number_not_as_they_came(self):
+        late = self.pieces[1]
+        late.delete()
+        late.save()  # sent once more after the others: its row is the newest
+        self.assertEqual([piece.index for piece in self.pieces.order_by('pk')], [1, 3, 4, 2])
+        service = speech.InTurn(ONE, TWO)
+        self.work(service)
+        self.assertEqual(self.sent(service), self.sounds)
 
     def test_pieces_that_do_not_make_the_recording_are_never_sent(self):
         hole = self.pieces[1]
