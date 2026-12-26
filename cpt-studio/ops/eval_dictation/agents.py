@@ -192,9 +192,9 @@ def write(asker, own, texts, chosen='') -> dict:
         kind = asker.ask(Job.PICK_TYPE, instructions.hear_text(own, texts), _heard)
 
     def as_note(answer, before):  # steps._note_of
-        return note.read_note({**answer, 'title': ''} if signed else answer, labels, before)
+        return note.read_note({**answer, 'title': ''} if signed else answer, labels, *before)
 
-    def noted(step, content, title, before=None, room=room):
+    def noted(step, content, title, before=(), room=room):
         made = asker.ask(step, content, lambda answer: as_note(answer, before), room)
         made['note']['title'] = own_title or made['note']['title'] or title
         return made
@@ -212,8 +212,8 @@ def write(asker, own, texts, chosen='') -> dict:
         before = made['note']
         written = [note.said(section, item) for section, item in note.lines(before)]
         made = noted(Job.FIX_NOTE, instructions.fix_text(
-            kind, texts, before, wrong + compose.print_findings(before), '', [], signed, picked), before['title'], before,
-            max(room, steps._room(*written, '')))
+            kind, texts, before, wrong + compose.print_findings(before), '', [], signed, picked), before['title'],
+            (before, made['heard']), max(room, steps._room(*written, '')))
         doubts = note.carried([one for one in found if one['kind'] == note.UNCLEAR], before, made['note'])
         found = checked(made, doubts, max((int(one['id'][1:]) for one in found), default=0))
     return {'kind': kind, 'picked': picked, 'found': found, 'corrected': corrected, **made}

@@ -67,13 +67,13 @@ UNKNOWN = tuple((None if at == 2 else voice, words) for at, (voice, words) in en
 # the requests of a visit written, found wrong, corrected and checked once more: each step, and how its request's sha256
 # begins
 GOLDEN = {
-    'chosen': [(a.WRITE, 'e4a5b04dd247ecc6'), (a.CHECK, '6cc0ffce11fc691f'), (a.FIX, 'a33171574794b1bf'),
+    'chosen': [(a.WRITE, 'e8d1e15ae46f4e1a'), (a.CHECK, '6cc0ffce11fc691f'), (a.FIX, 'd3b79d0b274a7d08'),
                (a.CHECK, 'f8f1527f530d87d0')],
-    'heard': [(a.HEAR, '2253acf901a7af58'), (a.WRITE, '583de5b11131756a'), (a.CHECK, '03a1235c082fbde7'),
-              (a.FIX, 'b57bfbf563f84ae9'), (a.CHECK, '75ce1db49658f632')],
-    'no kind': [(a.HEAR, '2253acf901a7af58'), (a.WRITE, 'd27e7a4f927f2d06'), (a.CHECK, '8601028bc5547ee2'),
-                (a.FIX, '25e432f1e3313197'), (a.CHECK, '4ffef62a638f1cc3')],
-    'broken': [(a.WRITE, 'bd284637e42d364f'), (a.CHECK, 'c9e6b42b18b7b13e'), (a.FIX, '4c15431cfd78effc'),
+    'heard': [(a.HEAR, '2253acf901a7af58'), (a.WRITE, '06e92d4b996d9662'), (a.CHECK, '03a1235c082fbde7'),
+              (a.FIX, 'faf6bbc6d2eba75b'), (a.CHECK, '75ce1db49658f632')],
+    'no kind': [(a.HEAR, '2253acf901a7af58'), (a.WRITE, '8a1f8d288569d3f2'), (a.CHECK, '8601028bc5547ee2'),
+                (a.FIX, 'a88969d2a487b330'), (a.CHECK, '4ffef62a638f1cc3')],
+    'broken': [(a.WRITE, 'af42b7c2234916ec'), (a.CHECK, 'c9e6b42b18b7b13e'), (a.FIX, 'a2cc219a7b50f104'),
                (a.CHECK, '021f34694a27f67d')],
 }
 
@@ -87,7 +87,7 @@ class WordsTests(SimpleTestCase):
             a.HEAR: 'd40c9416d1a37fb4035871a6632f3863c0676836c35bfb95219e87c742c6196c',
             a.WRITE: 'a208a20f5262cdcd4fa1e7c3ce20d8ab0662c40680026ff2ade57d3c782ec14c',
             a.CHECK: 'c3f86f0f573c17bf35c6f252cc6ee914235d057a63443d9f59664f563a6a4f52',
-            a.FIX: 'b5de8b909618bef96cd1d0b9f3da4a4179701c8a2221c78b4f7fde1c2f8da5ca'})
+            a.FIX: 'c3c8fc9bec9d62660f2de30c869d96d2eea06c8bfa24d730ee7759f62e7131db'})
         self.assertEqual((ds.sha(visit_words.HEARD), ds.sha(visit_words.HEARD_CHECK)), (
             '62b7c10303e932456fd2711c7b2bb5e12a18e076a82442c8f33f0bc7cc7b2ac9',
             '212aa50d6c69be1a68a1fc983bf0948f58dab82ffc4b8411334386a9149d0e0d'))
@@ -126,12 +126,13 @@ class WordsTests(SimpleTestCase):
 
     def test_who_a_voice_is_is_read_for_its_form_alone(self):
         """Whatever an answer holds in its place."""
-        for value in (None, [], 'V1 doctor', 5, {'V1': None}, {'V1': {'is': 'doctor'}}, {'V1': 'x' * 41},
+        for value in (None, [], 'V1 doctor', 5, {'V1': None}, {'V1': {'is': 'doctor'}}, {'V1': 'x' * 121},
                       {'V1': 'doc\ud800'}):
             with self.subTest(str(value)[:40]):
                 self.assertEqual(visit_words.read_voices(value, [1]), {'V1': ''})
-        self.assertEqual(visit_words.read_voices({'V2': ' a  nurse\n', 'V3': 'nobody', 1: 'doctor'}, [1, 2]),
-                         {'V1': '', 'V2': 'a nurse'})
+        several = "the patient's mother, perhaps the father too, and at the end somebody who works with the doctor"
+        self.assertEqual(visit_words.read_voices({'V2': ' a  nurse\n', 'V3': 'nobody', 1: 'doctor', 'V4': several}, [1, 2, 4]),
+                         {'V1': '', 'V2': 'a nurse', 'V4': several})
 
 
 class VisitCase(ReviewCase):
@@ -173,7 +174,8 @@ class RequestsTests(VisitCase, AddendumCase):
 
     def test_what_each_agent_is_told_and_given(self):
         """Its own instruction for a visit and never a dictation's; the talk, line by line; the second reader and the
-        corrector who the writer took each voice for; and no agent what the doctor typed of the patient."""
+        corrector who the writer took each voice for and what it named as not said; and no agent what the doctor typed of
+        the patient."""
         made, sender, ran = self.runs(
             {a.HEAR: [a.heard(ds.VISIT_KIND.id)], a.WRITE: [wrong_dose()], a.FIX: [answered()],
              a.CHECK: [{'findings': [WRONG_DOSE]}, a.NOTHING_WRONG]}, a.talked(self.membership, kind=None, breaks=[gap(6)]))
@@ -186,6 +188,7 @@ class RequestsTests(VisitCase, AddendumCase):
                 self.assertIn('S6 | V2 | No, nothing like that.\n(the doctor paused the recording here, for about a minute)\n'
                               'S7 | V3 | Mom, tell the doctor about the tablets.\n', text)
                 self.assertEqual(who in text, step in (a.CHECK, a.FIX))
+                self.assertEqual('\n\nNAMED AS NOT SAID: Vital signs; Allergies' in text, step in (a.CHECK, a.FIX))
                 self.assertEqual(visit_words.HEARD in text, step in (a.WRITE, a.FIX))
                 self.assertEqual(visit_words.HEARD_CHECK in text, step == a.CHECK)
                 for name, typed in ds.TYPED.items():
@@ -246,7 +249,7 @@ class AnswerTests(VisitCase):
         for given, kept in (
                 (None, nobody), ([], nobody), ('V1 doctor', nobody), (['doctor'], nobody), ({}, nobody),
                 ({'V1': ['doctor'], 'V2': None, 'V3': 5}, nobody), ({'1': 'doctor', 'v2': 'patient', 'V9': 'nurse'}, nobody),
-                ({'V1': 'x' * 5000, 'V2': 'x' * 40, 'V3': 'x' * 41}, {'V1': '', 'V2': 'x' * 40, 'V3': ''}),
+                ({'V1': 'x' * 5000, 'V2': 'x' * 120, 'V3': 'x' * 121}, {'V1': '', 'V2': 'x' * 120, 'V3': ''}),
                 ({'V3': ' the \n patient ', 'V4': 'nurse'}, {'V1': '', 'V2': '', 'V3': 'the patient'})):
             with self.subTest(str(given)[:60]):
                 made, sender, ran = self.runs({a.WRITE: [answered(voices=given)], a.CHECK: [a.NOTHING_WRONG]})
@@ -270,21 +273,45 @@ class AnswerTests(VisitCase):
                 self.assertEqual(self.review(made)['voices'], kept)
                 self.assertEqual(self.note_of(made).note['sections'][1]['rows'][0]['cells'][1], '20 mg')
 
-    def test_a_talk_that_belongs_in_no_note_ends_there(self):
-        """The writer says so, and is not asked again: the visit has failed for that reason, or keeps the note it had."""
-        nothing = answered(title='', sections=[], not_said=[])
-        made, _sender, ran = self.runs({a.WRITE: [nothing]})
-        self.assertEqual((ran, made.state, made.failure_kind), ([(a.WRITE, NOT)], Dictation.FAILED, 'nothing'))
-        job = made.jobs.get()
-        self.assertEqual((job.error, job.result), (steps.ERRORS['nothing'], {'failure_kind': 'nothing'}))
-        self.assertTrue(made.runs.get().cost_units)
-        self.assertIsNone(self.review(made))
+    def test_a_correction_keeps_what_was_heard_for_the_header(self):
+        """Its agent is told nothing of it, so a field that it leaves empty is no correction: of a visit and of a dictation."""
+        said = {'patient': 'Jane Synthetic', 'date_of_birth': '1970-02-01', 'date_of_service': '2027-01-12',
+                'place_of_service': 'Synthetic Clinic', 'referring_clinician': 'Dr Referrer Synthetic'}
+        nobody, other = dict.fromkeys(said, ''), {'patient': 'Joan Synthetic', 'date_of_birth': '1 February', 'insurance': 'x'}
+        for of, note_, wrong, finding in ((a.talked, answered(), wrong_dose(), WRONG_DOSE),
+                                          (a.confirmed, a.note(), a.wrong_note(), a.WRONG_SIZE)):
+            for given, kept in ((None, said), ('Jane', said), (nobody, said), (other, {**said, 'patient': 'Joan Synthetic'})):
+                with self.subTest(of.__name__, given=given):
+                    made, _sender, ran = self.runs({
+                        a.WRITE: [{**wrong, 'heard': said}], a.FIX: [{**note_, 'heard': given}],
+                        a.CHECK: [{'findings': [finding]}, a.NOTHING_WRONG]}, of(self.membership))
+                    self.assertEqual([step for step, _state in ran], [a.WRITE, a.CHECK, a.FIX, a.CHECK])
+                    self.assertEqual(compose.live_draft(made).answer['heard'], kept)
+                    self.assertEqual({one['name']: one['heard'] for one in self.review(made)['fields']}['patient'],
+                                     kept['patient'])
+                    made, _sender, _ran = self.runs({a.WRITE: [note_], a.CHECK: [a.NOTHING_WRONG]},
+                                                    anew(made, library.find(made.template_id)))
+                    self.assertEqual(compose.live_draft(made).answer['heard'], nobody, 'a note written anew is read alone')
 
-        kept = self.reviewed()
-        before = compose.live_draft(kept)
-        made, _sender, ran = self.runs({a.WRITE: [nothing]}, anew(kept, OTHER))
-        self.assertEqual((ran, made.state, made.failure_kind), ([(a.WRITE, NOT)], Dictation.REVIEW, 'nothing'))
-        self.assertEqual((compose.live_draft(made).pk, made.template_id), (before.pk, ds.VISIT_KIND.id))
+    def test_a_talk_that_belongs_in_no_note_ends_there(self):
+        """The writer says so, at once or where its first answer could not be read, and is not asked again: the visit has
+        failed for that reason, or keeps the note it had."""
+        nothing = answered(title='', sections=[], not_said=[])
+        for first in ([], ['I could not.']):
+            with self.subTest(first=first):
+                ends, answers = [(a.WRITE, NOT)] * (len(first) + 1), {a.WRITE: [*first, nothing]}
+                made, _sender, ran = self.runs(answers)
+                self.assertEqual((ran, made.state, made.failure_kind), (ends, Dictation.FAILED, 'nothing'))
+                job = made.jobs.order_by('-id').first()
+                self.assertEqual((job.error, job.result), (steps.ERRORS['nothing'], {'failure_kind': 'nothing'}))
+                self.assertEqual([bool(run.cost_units) for run in made.runs.all()], [True] * len(ends))
+                self.assertIsNone(self.review(made))
+
+                kept = self.reviewed()
+                before = compose.live_draft(kept)
+                made, _sender, ran = self.runs(answers, anew(kept, OTHER))
+                self.assertEqual((ran, made.state, made.failure_kind), (ends, Dictation.REVIEW, 'nothing'))
+                self.assertEqual((compose.live_draft(made).pk, made.template_id), (before.pk, ds.VISIT_KIND.id))
 
     def test_an_answer_without_a_note_that_does_not_say_so_is_asked_for_again(self):
         """Only the plain answer it was told to give counts as one."""
@@ -295,6 +322,14 @@ class AnswerTests(VisitCase):
                 made, sender, ran = self.runs({a.WRITE: [given, answered()], a.CHECK: [a.NOTHING_WRONG]})
                 self.assertEqual((ran, made.state), ([(a.WRITE, NOT), (a.WRITE, OK), (a.CHECK, OK)], Dictation.REVIEW))
                 self.assertIn('YOUR LAST ANSWER COULD NOT BE READ', sender.read_by(a.WRITE)[1])
+
+    def test_a_character_the_files_cannot_print_is_corrected_like_a_finding(self):
+        bad = answered()
+        bad['sections'][0]['lines'][1]['text'] = 'No trouble swallowing \U0001f600.'
+        made, sender, ran = self.runs({a.WRITE: [bad], a.CHECK: [a.NOTHING_WRONG] * 2, a.FIX: [answered()]})
+        self.assertEqual([step for step, _state in ran], [a.WRITE, a.CHECK, a.FIX, a.CHECK])
+        self.assertIn('The printed page cannot show this character: GRINNING FACE', sender.read_by(a.FIX)[0])
+        self.assertEqual(compose.problems(self.note_of(made).note), [])
 
     def test_a_correction_never_empties_a_note_and_a_dictation_is_never_nothing(self):
         nothing = answered(sections=[])
@@ -326,9 +361,10 @@ class RoomTests(VisitCase):
     @override_settings(DICTATION_CEILING_USD='12')  # the limit of a visit (dictation.visit.ceiling_usd)
     def test_a_short_and_a_very_long_visit_fit_their_limit(self):
         """Even where nothing were ever known of what a send had cost. ``counted``: as the made-up visits of 300 and of
-        10,000 words were, all four agents tried on them."""
+        10,000 words were, all four agents tried on them. However short the visit, its writer and its corrector have room to
+        think."""
         for words, lines, counted, rooms in (
-                (300, 35, [11_923, 3_891, 3_385, 4_500, 3_400], [8_000, 8_600, 40_000, 8_600, 40_000]),
+                (300, 35, [11_923, 3_891, 3_385, 4_500, 3_400], [8_000, 16_000, 40_000, 16_000, 40_000]),
                 (10_000, 1250, [30_234, 22_372, 29_293, 30_948, 29_821], [8_000, 64_000, 40_000, 64_000, 40_000])):
             with self.subTest(words=words):
                 said = tuple((1 + at % 2, ' '.join(['word'] * (words // lines + (at < words % lines))))
@@ -383,7 +419,7 @@ class WorkedOnTests(VisitCase):
 
     def test_what_the_doctor_typed_decided_and_asked_is_told_as_a_dictations_is(self):
         """The same note in the same doctor's hands, once of a visit and once of a dictation of the same words: from the
-        note on, the checker and the corrector are given the same."""
+        note on, the checker and the corrector are given the same, but for what a visit's corrector is told was not said."""
         kept = {'kind': 'added', 'line': 'N3', 'said': [], 'note': 'Nobody said how often.', 'do': 'remove', 'section': '',
                 'after': '', 'fix': ''}
         corrected = without('voices')
@@ -398,11 +434,12 @@ class WorkedOnTests(VisitCase):
             return [text[text.index('\nTitle: '):] for _step, text in sent]
         alone = a.in_review(self.membership, without('voices'), kind=ds.VISIT_KIND.id,
                             said=[words for _voice, words in ds.TALK])
-        whole = given(self.reviewed())
-        self.assertEqual(whole, given(alone))
-        _first, second, asked, last = whole
+        first, second, asked, last = given(self.reviewed())
         decided = ('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n'
                    f"- Left as it stands, though it was pointed out: {kept['note']}")
+        named = 'NAMED AS NOT SAID: Vital signs; Allergies\n\n'
+        self.assertEqual([first, second, asked.replace(named + decided, decided), last], given(alone))
+        self.assertIn(f'\n\n{named}{decided}', asked)
         for text in (second, asked, last):
             self.assertIn('N1 | Heartburn twice this month. | typed by the doctor', text)
             self.assertIn(decided, text)
@@ -411,15 +448,25 @@ class WorkedOnTests(VisitCase):
         self.assertIn('- Asked in writing: Put the plan first.', last)
 
     def test_a_change_asked_for_in_words(self):
-        made = self.reviewed()
+        made = self.reviewed(answered(heard={**a.VISIT_NOTE['heard'], 'patient': 'Jane Synthetic'}))
         changed = without('voices')
         changed['sections'][5]['lines'][0] = {'text': 'In three months.', 'from': [note.BY_REQUEST, 'S21']}
         self.asked(made, 'See her in three months.', changed)
         shown = self.review(made)
         line = shown['note']['sections'][5]['lines'][0]
         self.assertEqual((line['text'], line['from'], shown['voices']), ('In three months.', [note.BY_REQUEST, 'S21'], WHO))
+        self.assertEqual({one['name']: one['heard'] for one in shown['fields']}['patient'], 'Jane Synthetic')
         self.assertEqual((shown['changed']['asked'], shown['changed']['lines']), ('See her in three months.', [line['id']]))
         self.assertEqual(shape_problems(shown, {'ref': 'review'}), [])
+
+    def test_a_correction_is_told_what_the_note_names_as_not_said(self):
+        """As the note stands now. What it answers is the list from then on, an empty one too: no code carries an entry over."""
+        made = self.reviewed()
+        for told, left in (('Vital signs; Allergies', ['Allergies']), ('Allergies', []), ('nothing', ['Weight'])):
+            with self.subTest(told):
+                [(_step, given), _checked] = self.asked(made, 'Put the plan first.', {**without('voices'), 'not_said': left})
+                self.assertIn(f'\n\nNAMED AS NOT SAID: {told}\n\n', given)
+                self.assertEqual(self.review(made)['not_said'], left)
 
     def test_written_anew_as_the_same_or_as_another_kind(self):
         """From the same talk, by what the writer says of its voices this time; the header the doctor typed stays theirs,
@@ -477,14 +524,15 @@ class ReviewTests(VisitCase):
         self.assertEqual(('voices' in shown, [one for one in shown['fields'] if 'heard_day' in one]), (False, []))
         self.assertEqual({one['name']: one['heard'] for one in shown['fields']}['date_of_service'], '')
 
-    def test_the_day_of_the_visit_is_offered_where_nobody_typed_or_said_a_date(self):
-        """The day it was recorded on where the practice is, offered and never filled in: Sign waits for the doctor."""
+    def test_the_day_a_visit_was_recorded_on_is_offered_where_nobody_typed_one(self):
+        """The day it was where the practice is, whatever was said of it; offered and never filled in: Sign waits for the
+        doctor."""
         def dated(made) -> dict:
             return next(one for one in self.review(made)['fields'] if one['name'] == 'date_of_service')
         late = datetime(2027, 1, 15, 7, 30, tzinfo=timezone.utc)  # half past eleven the evening before
-        for typed, said, heard, day in (('', '', '2027-01-14', True), ('', '2027-01-12', '2027-01-12', None),
-                                        ('2027-01-13', '', '', None), ('2027-01-13', '2027-01-12', '2027-01-12', None),
-                                        ('13 January', '', '', None)):
+        for typed, said, heard, day in (('', '', '2027-01-14', True), ('', '2026-01-14', '2027-01-14', True),
+                                        ('2027-01-13', '', '', None), ('2027-01-13', '2026-01-14', '', None),
+                                        ('13 January', '2027-01-14', '', None)):
             with self.subTest(typed=typed, said=said):
                 made = self.reviewed(answered(heard={**a.VISIT_NOTE['heard'], 'date_of_service': said}),
                                      typed={**ds.TYPED, 'date_of_service': typed})

@@ -60,6 +60,7 @@ log = logging.getLogger(__name__)
 Job, Run = DictationJob, DictationRun
 VERSION = 'dictation-agents@4'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
 BUSY_SECONDS = 15  # the wait before a busy vendor is asked once more
+VISIT_ROOM = 16_000  # the least a visit's writer and corrector may use: how long they think of one was never measured
 OPUS = 'claude-opus-5-6'
 HAIKU = 'claude-haiku-5-5'
 
@@ -287,9 +288,10 @@ def _settled_as(outcome, model) -> dictation_jobs.Outcome:
 
 
 def _room(*texts) -> int:
-    """The tokens the writer or the corrector may use, thinking among them, for as many words as ``texts`` hold: notes
-    took 5 to 11 tokens a word and at most 1,900 of thinking (measured 2026-12-24). A room no larger than the words need
-    keeps a send whose outcome is never known, which counts at its worst case, from using up the dictation's limit."""
+    """The tokens the writer or the corrector may use, thinking among them, for as many words as ``texts`` hold: the notes of
+    dictations took 5 to 11 tokens a word and at most 1,900 of thinking (measured 2026-12-24). A room no larger than the
+    words need keeps a send whose outcome is never known, which counts at its worst case, from using up the dictation's
+    limit. Of a visit it is never under VISIT_ROOM (_ask)."""
     return max(8_000, 5_000 + 12 * sum(len(text.split()) for text in texts))
 
 
@@ -299,7 +301,7 @@ def _ask(job, dictation, transcript, content, room=None):
     agent, workspace, using = AGENTS[job.kind], dictation.workspace, sender()
     most, told = agent.max_tokens, agent.system + agent.addendum if dictation.adds_to_id else agent.system
     if visit.is_visit(dictation):
-        most, told = agent.visit_tokens or most, agent.visit
+        most, told, room = agent.visit_tokens or most, agent.visit, room and max(room, VISIT_ROOM)
     agent = replace(agent, max_tokens=min(most, room or most), system=told)
     if job.params.get('again') not in (None, BUSY):
         content = instructions.once_more(content, job.params['again'])
@@ -377,11 +379,12 @@ def _signed(dictation) -> list:
 def _note_of(dictation, answer, lines, before=None) -> dict:
     """The note an agent answered (note.read_note), from ``lines`` or as a correction of the one ``before``
     (compose.Current), which may also name the doctor's request as a source; beside a visit's, who it took each voice for
-    (visit_words.read_voices), and where the correction does not say it of one, what ``before`` said. An addendum's title is
-    not the agent's to give (compose.own_title): one given all the same is not read, so no answer is refused for it."""
+    (visit_words.read_voices). A voice that a correction does not name, and a field of the header it leaves empty, stay as
+    ``before`` had them. An addendum's title is not the agent's to give (compose.own_title): one given all the same is not
+    read, so no answer is refused for it."""
     known = [*_labels(lines), *([note.BY_REQUEST] if before is not None and before.asked else [])]
     made = note.read_note({**answer, 'title': ''} if dictation.adds_to_id else answer, known,
-                          None if before is None else before.note)
+                          *(() if before is None else (before.note, before.heard)))
     if visit.is_visit(dictation):
         said = answer.get('voices')
         made['voices'] = visit_words.read_voices(
@@ -481,9 +484,10 @@ def _fix(job, dictation):
     transcript, lines, given = _words(dictation)
     _draft, current = _draft_of(job, dictation)
     heard = compose.was_heard(dictation, current.kind)
-    read = current.note, current.wrong() + compose.print_findings(current.note), current.asked, current.decided
-    content = (visit_words.fix_text(current.kind, given, current.voices, *read, heard) if visit.is_visit(dictation)
-               else instructions.fix_text(current.kind, given, *read, _signed(dictation), heard))
+    read = current.wrong() + compose.print_findings(current.note), current.asked, current.decided
+    content = (visit_words.fix_text(current.kind, given, current.voices, current.note, current.not_said, *read, heard)
+               if visit.is_visit(dictation)
+               else instructions.fix_text(current.kind, given, current.note, *read, _signed(dictation), heard))
     written = [note.said(section, item) for section, item in note.lines(current.note)]
     run_, answer = _ask(job, dictation, transcript, content,
                         max(_room(*_texts(lines)), _room(*written, current.asked)))
