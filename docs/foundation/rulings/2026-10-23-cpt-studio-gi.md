@@ -11295,5 +11295,6 @@ the doctor's Discard it is amended, of a dictation and of a visit: it takes the 
   deleted dictation (`Dictation.state` `held`, no author, never shown), and the job that sends moves with them. The outcome is recorded there
   without the answer. The stage then ends and queues nothing.
 - The `no_id` row, the queue row of the speech company's copy and the trail's `dictation.expired` name the dictation that was discarded, not
-  the row that stood in for it; the first pass of the unsigned sweep after the send's end takes that row away.
+  the row that stood in for it; the first pass of the unsigned sweep after the send's end takes that row away, or, where a hold stands on
+  it, the first one after its release.
 - "Transcribing. You can discard it when this ends." and its two like are no longer answered.

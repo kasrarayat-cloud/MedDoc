@@ -413,6 +413,8 @@ def start(request, membership):
         if _same_start(stored, request.user, template_id, version, typed, auto, adds_to, recorded_as):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
+    if Dictation.objects.filter(workspace_id=membership.workspace_id, pk=client_key).exists():
+        _refuse(409, 'client_key_used')  # kept for what would stand in for that dictation (sweeps.keep_runs)
     if whole and not visit.open_now():
         _refuse(409, 'visit_not_open')
     problem = name_in_force_problem(membership, request.user)

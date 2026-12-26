@@ -189,7 +189,8 @@ as it was written).**
   because a deletion would have taken along what the send costs and the id of the copy it leaves at the speech company. A visit's steps last
   minutes, and a patient who takes their yes back asks for the deletion now, so it stood on the list `VISIT` of what must exist before real
   patients; it holds for a dictation too. The dictation, its sound and its words go with the doctor's press. What is out cannot be called
-  back and is paid for; its answer is not kept, and nothing more is sent. The ids, counts and costs of its sends stand on a row that is
-  nobody's and holds no word until the send has ended. Then they are written into the trail under the id of the dictation that was
-  discarded, the copy at the speech company is queued as any other, and the row goes too. A legal hold and a signed document refuse a
-  Discard as before. Decided by the session: nobody loses anything by it.
+  back and is paid for; its answer is not kept, and nothing more is sent. The ids, counts, checksums and costs of its sends stand on a row
+  that is nobody's and holds no word, until the send has ended and no hold stands on it: neither one the send set at its company, which
+  waits for an operator, nor a legal hold. Then the costs are written into the trail under the id of the dictation that was discarded, the
+  copy at the speech company is queued as any other, and the row goes too. A legal hold and a signed document refuse a Discard as before.
+  Decided by the session: nobody loses anything by it.

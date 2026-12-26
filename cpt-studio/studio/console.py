@@ -1106,8 +1106,8 @@ def upload_figures(runs) -> dict:
 
 def _dictation_sends():
     """(the practice, the dictation's id, whether it is a visit recorded whole, dictation.jobs.sent_record) of every send
-    that reached a vendor: from its own row, and once its dictation was discarded, or deleted unsigned at its window, from
-    that act's audit row."""
+    that reached a vendor: from its own row, and once that is gone with a dictation discarded, or deleted unsigned at its
+    window, from the audit row its deletion left."""
     runs = (dictation_jobs.Run.objects.filter(sent=True).select_related('dictation__workspace')
             .annotate(made_for=dictation_jobs.MADE_FOR).order_by('created_at', 'pk')
             .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name', 'dictation__recorded_as'))

@@ -74,6 +74,16 @@ class StartTests(DictationCase):
         self.assertEqual(dm.Dictation.objects.count(), 1)
         self.assertEqual(models.AuditEvent.objects.filter(event='dictation.started').count(), 1)
 
+    def test_the_id_of_a_dictation_of_the_practice_is_no_key(self):
+        """What stands in for a dictation deleted under a send has its id for a key (dictation.sweeps.keep_runs), and a
+        practice has each key once."""
+        first = self.post_json('/api/dictations', start_body()).json()['id']
+        colleague, _ = ds.reviewer(self.ws, name_to_print='Dr Colleague Synthetic')
+        for user in (self.user, colleague):
+            self.assertRefusedWith(self.post_json('/api/dictations', start_body(client_key=first), client=doctor_client(user)),
+                                   409, 'client_key_used')
+        self.assertEqual(dm.Dictation.objects.count(), 1)
+
     def test_the_other_template_and_an_empty_insurance_start_too(self):
         response = self.post_json('/api/dictations', start_body(template_id=EGD['id'], typed=typed(insurance='')))
         self.assertEqual(response.status_code, 201, response.content)

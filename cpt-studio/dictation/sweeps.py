@@ -35,8 +35,9 @@ transcription_id (V1-D-22; queue_vendor_copies) and none for a run without one -
 Rows go by one raw SQL statement per table (delete_rows), as studio.disposal deletes its tables: the append-only ones
 refuse the ORM. A file is unlinked only after the transaction that deleted its row commits (transaction.on_commit); a
 failed unlink is logged by type and left to the orphan sweep. Ids and counts only, in every record - and, on the audit
-row of a dictation discarded or deleted at its window, what each of its sends cost (sent_records) and, of a visit alone,
-that it was one (recorded_as).
+row of a dictation discarded or deleted at its window, what each of its sends cost (sent_records; where an anchor stands
+in for it, on the row the anchor leaves, which says that it is only its sends) and, of a visit alone, that it was one
+(recorded_as).
 """
 import logging
 import uuid
@@ -265,10 +266,10 @@ def _expire(pk, cut, now=None) -> str:
             keep_runs(locked, now or timezone.now())  # the doctor's dictation goes at its window, held or not (ACC-1)
         sends = sent_records(pk)
         deleted = delete_dictations([pk])
-        # an anchor's row names the dictation it stood in for
-        made_for = locked.client_key if locked.state == HELD_ANCHOR else pk
+        # an anchor's row names the dictation it stood in for, all else of which has gone before
+        made_for, only = (locked.client_key, {'only_its_sends': True}) if locked.state == HELD_ANCHOR else (pk, {})
         audit.record(locked.workspace, 'dictation.expired', dictation=str(made_for), rows=sum(deleted.values()),
-                     vendor_copies_queued=copies, sends=sends,
+                     vendor_copies_queued=copies, sends=sends, **only,
                      **({'recorded_as': locked.recorded_as} if visit.is_visit(locked) else {}))
         _unlink_after_commit(audio_store.remove_dictation, locked.workspace_id, pk)
     return 'expired'

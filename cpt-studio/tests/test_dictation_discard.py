@@ -92,7 +92,9 @@ class DiscardCase(VisitSpeechCase):
         """What the next pass of the sweeps records of ``made``, of which nothing is left after it."""
         self.assertEqual(SWEEPS(timezone.now())['expired'], 1)
         self.assertEqual((left(), holding()), (set(), set()))
-        return house.AuditEvent.objects.get(event='dictation.expired', data__dictation=str(made.pk)).data
+        told = house.AuditEvent.objects.get(event='dictation.expired', data__dictation=str(made.pk)).data
+        self.assertIs(told['only_its_sends'], True)  # it did not expire: it was discarded before
+        return told
 
     def trail(self, made) -> list:
         return list(house.AuditEvent.objects.filter(data__dictation=str(made.pk)).order_by('created_at', 'pk')

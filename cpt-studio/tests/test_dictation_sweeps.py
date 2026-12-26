@@ -146,6 +146,16 @@ class AudioSweepTests(SweepCase):
         self.assertEqual(dm.VendorCopyDeletion.objects.filter(no_id=True).count(), 0)  # the worker alone writes those
 
 
+    def test_a_send_in_flight_keeps_it(self):
+        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+            with self.subTest(state=state):
+                kept, *_ = self.signed(31 * DAY)
+                run = ds.speech_run(kept, state=state, now=NOW - 31 * DAY)
+                self.assertEqual((self.sweep()['audio_deleted'], len(self.files(kept))), (0, 3))
+                dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.FAILED)
+                self.assertEqual((self.sweep()['audio_deleted'], len(self.files(kept))), (1, 1))
+
+
 class UnsignedSweepTests(SweepCase):
     def test_an_unsigned_dictation_goes_its_window_after_its_last_change(self):
         kept = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED, now=NOW - 30 * DAY + SECOND)
@@ -185,15 +195,16 @@ class UnsignedSweepTests(SweepCase):
         """ACC-1 (the review repair): a dictation whose own run set a vendor hold still standing goes at its window
         like any other - audio, words and rows - and the hold stands on a hold anchor (no author, no text, no audio),
         which the sweep deletes once the hold is released and its own window has passed."""
-        sending = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING, now=NOW - 31 * DAY)
-        ds.speech_run(sending, state=dm.DictationRun.SENDING, now=NOW - 31 * DAY)
+        out = [ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING, now=NOW - 31 * DAY) for _ in range(2)]
+        for one, state in zip(out, (dm.DictationRun.RESERVED, dm.DictationRun.SENDING)):
+            ds.speech_run(one, state=state, now=NOW - 31 * DAY)
         held = ds.dictation(self.membership, state=dm.Dictation.FAILED, now=NOW - 31 * DAY)
         self.with_audio(held)
         refused = ds.speech_run(held, state=dm.DictationRun.FAILED, transcription_id='', now=NOW - 31 * DAY)
         hold = dm.DictationHold.objects.create(account='elevenlabs', reason='auth', http_status=401, run=refused)
         counts = self.sweep()
-        self.assertEqual((counts['expired'], counts['skipped_in_flight'], counts['skipped_held']), (1, 1, 0))
-        self.assertTrue(dm.Dictation.objects.filter(pk=sending.pk).exists())
+        self.assertEqual((counts['expired'], counts['skipped_in_flight'], counts['skipped_held']), (1, 2, 0))
+        self.assertEqual(dm.Dictation.objects.filter(pk__in=[one.pk for one in out]).count(), 2)
         self.assertFalse(dm.Dictation.objects.filter(pk=held.pk).exists())
         self.assertFalse(self.folder(held).exists())
         anchor = dm.Dictation.objects.get(runs=refused)
