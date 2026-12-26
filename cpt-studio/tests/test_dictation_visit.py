@@ -742,6 +742,23 @@ class SigningTests(ReviewCase):
                 made.jobs.update(state=dm.DictationJob.SUCCEEDED)
                 dm.Dictation.objects.filter(pk=made.pk).update(state=dm.Dictation.REVIEW)
 
+    def test_the_list_names_a_visit_as_its_note_does(self):
+        """Begun in a hurry without a name, it is found again by the one its doctor typed in the note."""
+        made = visit_in_review(self.membership, typed={**ds.TYPED, 'patient': ''})
+        other = visit_in_review(self.membership)
+
+        def names():
+            rows = {row['id']: row['visit']['patient'] for row in self.client.get('/api/dictations').json()['dictations']}
+            return rows[str(made.pk)], rows[str(other.pk)]
+
+        self.assertEqual(names(), ('', ds.TYPED['patient']))
+        for name in ('Synthetic Wrong', 'Synthetic Right'):
+            self.act(made, {'op': 'field', 'field': 'patient', 'value': name})
+            self.act(made, {'op': 'field', 'field': 'place_of_service', 'value': 'Office'})
+            self.assertEqual(names(), (name, ds.TYPED['patient']))
+        self.signed(made)
+        self.assertEqual(names(), ('Synthetic Right', ds.TYPED['patient']))
+
     def test_none_is_signed_without_the_confirmation_that_everyone_agreed(self):
         made = visit_in_review(self.membership)
         dm.Dictation.objects.filter(pk=made.pk).update(agreed_at=None)  # no start leaves one so

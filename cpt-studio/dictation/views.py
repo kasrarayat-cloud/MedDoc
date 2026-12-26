@@ -505,25 +505,24 @@ def _document(dictation):
             **({'begun': begun} if begun and dictation.state == Dictation.SIGNED else {})}
 
 
-def _recorded_ms(shown) -> dict:
-    """How much is recorded of each visit of ``shown``, in milliseconds: its length once it is finished, else what its
-    pieces hold so far."""
-    lengths = {item.pk: visit.sound_ms(item) for item in shown if visit.is_visit(item)}
+def _visits(shown) -> dict:
+    """What the row of each visit of ``shown`` tells it by, for nobody chose or dictated a title for it: its patient, and how
+    much is recorded, in milliseconds: its length once it is finished, else what its pieces hold so far."""
+    visits = [item for item in shown if visit.is_visit(item)]
+    lengths = {item.pk: visit.sound_ms(item) for item in visits}
     running = [pk for pk, length in lengths.items() if length is None]
     if running:
         held = dict(AudioSegment.objects.filter(dictation__in=running).values('dictation').annotate(
             bytes=Sum('size')).values_list('dictation', 'bytes'))
         lengths.update({pk: held.get(pk, 0) * 1000 // BYTES_PER_SECOND for pk in running})
-    return lengths
+    return {pk: {'patient': name, 'ms': lengths[pk]} for pk, name in compose.patient_names(visits).items()}
 
 
-def _list_row(dictation, held, added, recorded_ms) -> dict:
+def _list_row(dictation, held, added, visits) -> dict:
     first = dictation.adds_to
     return {'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
             'recorded_as': dictation.recorded_as,
-            # a visit is found again by its patient and its length: nobody chose or dictated a title for it
-            **({'visit': {'patient': str((dictation.typed or {}).get('patient', '')), 'ms': recorded_ms[dictation.pk]}}
-               if visit.is_visit(dictation) else {}),
+            **({'visit': visits[dictation.pk]} if dictation.pk in visits else {}),
             'template': _type(dictation),
             'adds_to': None if first is None else {'id': str(first.pk), 'name': _type(first)['name'],
                                                    'signed': printzone.stamp(first.signed_at)},
@@ -550,8 +549,8 @@ def dictations(request):
     shown = unsigned + signed[:room]
     try:
         held = legal_hold.is_held(membership.workspace_id)
-        added, recorded_ms = addenda([item.pk for item in shown]), _recorded_ms(shown)
-        rows = [_list_row(item, held, added, recorded_ms) for item in shown]
+        added, visits = addenda([item.pk for item in shown]), _visits(shown)
+        rows = [_list_row(item, held, added, visits) for item in shown]
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
     answer = {'dictations': rows, 'more': more, 'held': held,
