@@ -27,6 +27,9 @@ a{color:var(--link)}
 .back{font-size:.875rem;font-weight:600;color:var(--link);text-decoration:none}
 .back::before{content:"\2039";margin-right:6px}
 .back:hover{text-decoration:underline;text-underline-offset:3px}
+/* while a visit still needs the page no link leads out of it; the head keeps its height, so Pause stays where it is */
+.busy .back{visibility:hidden}
+.busy~.main a:is([href="/"],.link){display:none}
 .preview-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--info-bg);color:var(--info-ink);font-size:.8125rem;font-weight:500;white-space:nowrap}
 .preview-badge>span{width:6px;height:6px;border-radius:50%;background:currentColor}
 .update-notice{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:12px var(--pad) 0;padding:12px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink)}
