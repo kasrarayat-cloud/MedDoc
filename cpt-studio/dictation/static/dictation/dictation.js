@@ -214,7 +214,6 @@ const AI_WROTE_TEXT = 'AI wrote this and checked it against the recording. Both 
 const CONVERSATION_TEXT = 'A machine wrote this down and told the voices apart. Both can be wrong.';
 const CONVERSATION_COMES_TEXT = 'The conversation is being opened…';
 const CONVERSATION_FAILED_TEXT = 'The conversation could not be opened.';
-const TAB_TITLE = 'QuillMD Dictation Studio';  // the page's own title (page.html)
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
   writing: 'Writing the document', review: 'Ready to review', signed: 'Signed', failed: 'Needs your action',
@@ -2514,17 +2513,20 @@ function playLine(label, inConversation) {
   });
 }
 
-// The browser's tab says which step a visit is at, for a doctor who is in another one; never whose visit it is.
+// The browser's tab says which step a visit is at, for a doctor who is in another one; never whose visit it is. These words
+// alone are put before the page's title and taken away again: another sign may stand there too.
 function sayStep() {
-  const doc = env.document();
   const words = isVisit(page.dictation) && { status: $('#statusWords')?.textContent, note: STATE_LABELS.review,
     choose: STATE_LABELS.choosing, failed: STATE_LABELS.failed }[page.screen];
-  if (words) doc.title = page.tab = `${words} - ${TAB_TITLE}`;
-  else if (page.tab && doc.title === page.tab) doc.title = TAB_TITLE;
+  const tab = words ? `${words} - ` : '';
+  if (tab === page.tab) return;
+  const doc = env.document();
+  doc.title = tab + doc.title.replace(page.tab, '');
+  page.tab = tab;
 }
 
 // What the buttons above do. Each only shows or plays what was said, so each may be pressed while a request is out (WHILE_OUT).
-const VISIT_ACTS = {
+const CONVERSATION_ACTS = {
   'show-said': () => {
     page.conversation.saying = !page.conversation.saying;
     showReview(page.dictation);
@@ -2590,7 +2592,7 @@ const page = {
   // the practice's details as last read, null where a lost answer left it open; what is typed over them and not saved, by box
   practice: {}, details: {},
   copies: 0,  // the presses of Copy text: the last one alone reaches the clipboard
-  conversation: null, tab: '',  // what was said on the visit on the screen (drawConversation); the browser's tab as this page last named it (sayStep)
+  conversation: null, tab: '',  // what was said on the visit on the screen (drawConversation); what stands of it in the tab's title (sayStep)
 };
 
 function newForm(detail = null, first = null) {
@@ -4502,12 +4504,12 @@ const DOCUMENT_ACTS = {
   goto: data => focusFirst([data.to, 'edit0']),
   sign: askSign,
   'sign-go': signGo,
-  ...VISIT_ACTS,
+  ...CONVERSATION_ACTS,
 };
 
 // What may be pressed while a request about the dictation is out: every other act would be made on a drawing that is about
 // to change. A change taken whose document could not be read since is such a drawing too: the next press reads it.
-const WHILE_OUT = new Set(['play-said', 'goto', 'sign-go', ...Object.keys(VISIT_ACTS)]);
+const WHILE_OUT = new Set(['play-said', 'goto', 'sign-go', ...Object.keys(CONVERSATION_ACTS)]);
 
 function documentAct(action, data, event) {
   say('');  // what was said of the act before this one
@@ -4698,7 +4700,7 @@ function documentKey(event) {
 function onKeyDown(event) {
   if (documentKey(event)) return;
   // from a line of the conversation back to the note, not through every line above it
-  if (event.key === 'Escape' && page.conversation && event.target?.closest?.('#conversation')) VISIT_ACTS['to-note']();
+  if (event.key === 'Escape' && page.conversation && event.target?.closest?.('#conversation')) CONVERSATION_ACTS['to-note']();
   const enters = event.key === 'Enter' && !event.isComposing && !event.repeat && page.drawnNav === page.nav && event.target?.id;
   if (['passkeyPassword', 'passkeyName'].includes(enters)) addPasskey();
   if (['phone', 'fax'].includes(enters)) savePractice();
@@ -4820,7 +4822,7 @@ if (typeof module === 'object' && module.exports) {
     isVisit,
     // a visit: what comes after its Finish
     VISIT_NOTE_FAILURES, VISIT_LIMIT_REACHED, VISIT_OVER_TEXT, VISIT_GONE_TEXT, AI_WROTE_TEXT, CONVERSATION_TEXT, CONVERSATION_COMES_TEXT,
-    CONVERSATION_FAILED_TEXT, TAB_TITLE, VisitPlayer, lengthOf, conversationView, drawConversation, readConversation,
+    CONVERSATION_FAILED_TEXT, VisitPlayer, lengthOf, conversationView, drawConversation, readConversation,
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,

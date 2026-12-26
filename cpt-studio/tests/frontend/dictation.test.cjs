@@ -8923,8 +8923,9 @@ test('that AI wrote the note and checked it is said over it only where it was ch
 
 test('the steps of a visit are named as what is done with it, and the browser\'s tab says which one it is at, never whose visit it is', async t => {
   const page = await afterFinish(t);
-  const title = words => `${words} - QuillMD Dictation Studio`;
-  assert.deepEqual([doc.title, D.TAB_TITLE], [title('Ready to review'), page.one('title').text]);
+  const own = page.one('title').text;
+  const title = words => `${words} - ${own}`;
+  assert.deepEqual([own, doc.title], ['QuillMD Dictation Studio', title('Ready to review')]);
   const steps = async (state, job, more = {}) => {
     page.detail = visitAt(state, job, more);
     await at(`#d/${DICTATION_ID}`);
@@ -8965,13 +8966,16 @@ test('the steps of a visit are named as what is done with it, and the browser\'s
     assert.equal(doc.title, title(words));
   }
   await at('');
-  assert.equal(doc.title, D.TAB_TITLE, 'the page\'s own again');
+  assert.equal(doc.title, own, 'the page\'s own again');
   page.detail = needsYou();
   await at(`#d/${DICTATION_ID}`);
-  assert.equal(doc.title, D.TAB_TITLE, 'a dictation\'s tab is what it was');
-  doc.title = 'Recording';  // another screen's own is not taken away
+  assert.equal(doc.title, own, 'a dictation\'s tab is what it was');
+  page.detail = finishedVisit();
   await at('');
-  assert.equal(doc.title, 'Recording');
+  await at(`#d/${DICTATION_ID}`);
+  doc.title = `Recording - ${doc.title}`;  // the sign of a visit that records, put there before its screen is drawn
+  await at('');
+  assert.equal(doc.title, title('Recording'), 'another\'s sign stays, and the step is not left behind it');
 });
 
 test('while a visit\'s note is written its conversation can be read, and the read every three seconds touches nothing of it', async t => {
