@@ -1229,8 +1229,8 @@ until `dictation/owed.py` is empty.
   tab: the one that records or still sends it holds a lock of the browser's, and every other tab says where it is and
   offers nothing for it. What stops the sound is said at once, and stands
   in the talk as a break, with its reason and its length, also before the first piece. A page that went while it
-  recorded leaves a whole piece as the last one, for only the end of a take makes a smaller one: there the talk ends
-  with a break whose length nobody knows.
+  recorded leaves a whole piece as the last one, and one that names no release, as the end of every take does: there
+  the talk ends with a break whose length nobody knows.
   The sound stays in its pieces. The worker sends it to the speech service in parts, cut where it is quiet, each a run
   of its own: a part that was answered is not paid for again, and one that cannot be written down, or the rest of one
   whose answer ends too early, is a break as well. An answer gives its words twice, as a text and as a list with voices

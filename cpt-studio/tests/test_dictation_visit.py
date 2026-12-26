@@ -128,11 +128,13 @@ class VisitTests(TestCase):
         self.assertEqual((told['seconds'], ' deleted 7 days after you sign' in told['if_asked']), (1800, True))
 
     def test_what_everybody_agreed_to_stands_under_its_name(self):
-        """agreed_words is the stored proof of the wording that was ticked, after the words said to the room: whoever
-        changes one of the two gives AGREED another name, and this test that name with their digest."""
+        """agreed_words is the stored proof of the wording that was ticked, after the words said to the room and before
+        those said on the recording: whoever changes one of the three gives AGREED another name, and this test that name
+        with their digest."""
         told = visit.page_data()
-        self.assertEqual((told['agreed'], hashlib.sha256('\n'.join([told['agreed_text'], told['say_first']]).encode()).hexdigest()),
-                         ('visit-agreed-1', 'f2a14d777b5d3de13d5b3945bb1bcd8e0138ce61921026bf914f43ac93ce089e'))
+        words = '\n'.join([told['agreed_text'], told['say_first'], told['say_on']])
+        self.assertEqual((told['agreed'], hashlib.sha256(words.encode()).hexdigest()),
+                         ('visit-agreed-1', 'e08a976da366f348cf1a32b3a45ccb867b351f780804385fe5e66b71cd4ee84f'))
 
     def test_a_real_patients_visit_waits_for_what_is_owed(self):
         self.assertTrue(owed.VISIT)

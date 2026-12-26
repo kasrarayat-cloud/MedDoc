@@ -332,6 +332,9 @@ async function armed({ rate = 48000, dictationId = DICTATION_ID, startOffset = 0
 // The microphone's first sound, a whole pre-roll of it: the button opens with it.
 const soundComes = node => node.feedOutput(new Int16Array(PREROLL).fill(20));
 
+// Two pieces of sound that differ are told by their digests: node writing out how they differ takes all of the memory.
+const sha = body => crypto.createHash('sha256').update(body).digest('hex');
+
 function uploads() {
   return requests.filter(request => /\/segments$/.test(request.url));
 }
@@ -709,7 +712,7 @@ test('segments hold 15 seconds; a failed upload is sent again with the same inde
   assert.equal(first[0].headers['X-Dictation-Segment'], '1');
   assert.equal(first[1].headers['X-Dictation-Segment'], '1');
   assert.equal(first[0].headers['X-Dictation-Key'], first[1].headers['X-Dictation-Key']);
-  assert.deepEqual(first[0].body, first[1].body);
+  assert.equal(sha(first[0].body), sha(first[1].body));
   assert.equal(first[0].body.length, 480000);
   assert.equal(first[0].headers['Content-Type'], 'application/octet-stream');
   assert.equal(first[0].headers['X-CPT-Studio-Client'], D.CLIENT_VERSION);
@@ -8275,7 +8278,7 @@ function pieceProblems({ headers, body }, first) {
 }
 
 // What a room gives in so many samples: two people talking, or nobody, or zeros. No two lots are the same.
-const ROOM = Object.fromEntries([3000, 90, 0].map(loud => [loud, Int16Array.from({ length: 16000 }, (_, i) => (loud ? ((i * 7919) % loud) + 1 : 0))]));
+const ROOM = Object.fromEntries([3000, 2800, 500, 180, 90, 0].map(loud => [loud, Int16Array.from({ length: 16000 }, (_, i) => (loud ? ((i * 7919) % loud) + 1 : 0))]));
 let lots = 0;
 function heardInRoom(loud, count) {
   const samples = ROOM[loud].slice(0, count);
@@ -8453,7 +8456,7 @@ async function visiting({ address = '', stored = null, cap = 36000, shell = {}, 
       const index = Number(init.headers['X-Dictation-Segment']);
       const key = init.headers['X-Dictation-Key'];
       flow.problems.push(...pieceProblems({ headers: init.headers, body }, index === 1));
-      const digest = crypto.createHash('sha256').update(body).digest('hex');
+      const digest = sha(body);
       const same = flow.pieces.find(piece => piece.index === index || piece.key === key);
       if (same) return same.index === index && same.key === key && same.digest === digest ? { status: 200, body: { index } } : { status: 409, body: { error: CONTRACT.sentences.segment_conflict } };
       if (flow.state !== 'recording') return { status: 409, body: { error: CONTRACT.sentences.dictation_finished } };
@@ -8494,13 +8497,13 @@ async function visiting({ address = '', stored = null, cap = 36000, shell = {}, 
     // the room for so long: its sound comes every `step` ms as the audio thread gives it, two people talking (three loud
     // seconds, two quiet ones), or nobody, or zeros; and the page's own tones, a second of each. A clock of its own that is
     // quick makes more than 16 samples in a millisecond
-    room: async (ms, { step = 100, talk = true, zeros = false, thread = true, rate = 16 } = {}) => {
+    room: async (ms, { step = 100, talk = true, zeros = false, thread = true, rate = 16, noise = 0 } = {}) => {
       for (let gone = 0; gone < ms; gone += step) {
         timers.advance(step);
         const node = FakeNode.made.at(-1);
         if (thread && node && media.live?.readyState === 'live' && !node.disconnected) {
           const rings = clock.wall - (VisitContext.tones.at(-1)?.[0] ?? 0) < 1000;
-          const loud = zeros || media.live.muted ? 0 : rings || (talk && Math.floor(clock.wall / 1000) % 5 < 3) ? 3000 : 90;
+          const loud = zeros || media.live.muted ? 0 : noise || (rings || (talk && Math.floor(clock.wall / 1000) % 5 < 3) ? 3000 : 90);
           const samples = heardInRoom(loud, step * rate);
           const before = node.recorder.offset;
           node.recorder.push(samples);
@@ -8699,7 +8702,7 @@ test('an answer that never comes is given up after a minute: the same piece goes
   await flow.room(20000, { step: 500 });
   const third = flow.calls('/segments').filter(({ headers }) => headers['X-Dictation-Segment'] === '3');
   assert.equal(third.length, 2);
-  assert.deepEqual([third[0].headers, third[0].body], [third[1].headers, third[1].body], 'the same number, key and bytes');
+  assert.deepEqual([third[0].headers, sha(third[0].body)], [third[1].headers, sha(third[1].body)], 'the same number, key and bytes');
   assert.equal(flow.pieces.length, 8);
   await flow.room(20000, { step: 500 });
   assert.ok(pings.length >= 2 && pings[0].aborted, 'a ping without an answer is given up too, and holds back no later one');
@@ -9101,11 +9104,23 @@ test('five minutes without a voice are asked about once; a voice or a press goes
   assert.deepEqual([flow.one('.notice'), flow.sign()], [null, 'Recording']);
   await quiet();
   const since = clock.wall;
-  await flow.room(121000, { step: 500, talk: false });
+  await flow.room(110000, { step: 500, talk: false });
+  assert.equal(flow.sign(), 'Recording', 'who examines in silence has two minutes to answer');
+  await flow.room(11000, { step: 500, talk: false });
   assert.deepEqual([flow.sign(), flow.one('#visitWhy').text], ['Paused - not recording', D.NOBODY_TEXT]);
   assert.match(flow.tones(since)[0], /loud$/);
   flow.whole();
   D.endAll('test');
+});
+
+test('an empty room whose noise goes up and down by six decibels is asked about; a talk fifteen decibels over the noise of its room never is', async () => {
+  for (const [rooms, asked] of [[[90, 180], true], [[500, 2800], false]]) {
+    const flow = await visiting();
+    await flow.start();
+    for (let gone = 0; gone < 460000 && !flow.one('[role="alert"].notice'); gone += 4000) await flow.room(4000, { step: 500, noise: rooms[gone / 4000 % 2] });
+    assert.deepEqual([Boolean(flow.one('[role="alert"].notice')), flow.sign()], [asked, 'Recording'], rooms.join());
+    D.endAll('test');
+  }
 });
 
 test('Discard in mid-visit with forty pieces waiting: asked first, nothing sent meanwhile, everything zero; refused, all of it goes on', async () => {
@@ -13090,6 +13105,7 @@ test("what these tests answer for a finished visit has the shapes of the server'
   for (const detail of details) assert.deepEqual(misfits(detail, answer), []);
   assert.deepEqual(misfits(finishedVisit().review, CONTRACT.types.review), []);
   assert.deepEqual(misfits(TALKED, route('words').answer), []);
+  assert.deepEqual(misfits(VISIT, CONTRACT.types.visit_page), []);
   const wrong = { ...TALKED, id: 7, breaks: [{ after: 1, why: 'bored', seconds: 2, place: 3 }] };
   assert.equal(misfits(wrong, route('words').answer).length, 4, 'a wrong type, a word outside its list, a key missing and one too many are found');
   // a walk over the reads and the acts of a finished visit
@@ -14465,19 +14481,24 @@ test('a dictation is told of in its own words while it is written, before it is 
 });
 
 // --- a visit: sound that comes late, a second microphone, the last piece, a long silence, its tones, its row in the list ---
+// The page stands still while its audio thread goes on: what that heard comes late, all at once, and says when it was heard.
+async function heldUp(meanwhile) {
+  const { port } = FakeNode.made.at(-1);
+  const [{ onmessage }, waiting, late] = [port, timers.list, []];
+  port.onmessage = message => late.push(message);
+  timers.list = [];
+  await meanwhile();
+  port.onmessage = onmessage;
+  timers.list.push(...waiting.map(timer => Object.assign(timer, { at: Math.max(timer.at, clock.wall) })));
+  for (const message of late) onmessage(message);
+}
+
 test('a page held up while the audio thread goes on has lost nothing: what comes late, all at once, says when it was heard', async () => {
   for (const ms of [3000, 90000]) {
     const flow = await visiting();
     await flow.start();
     await flow.room(10000);
-    const { port } = FakeNode.made.at(-1);
-    const [{ onmessage }, waiting, late] = [port, timers.list, []];
-    port.onmessage = message => late.push(message);
-    timers.list = [];
-    await flow.room(ms);
-    port.onmessage = onmessage;
-    timers.list.push(...waiting.map(timer => Object.assign(timer, { at: Math.max(timer.at, clock.wall) })));
-    for (const message of late) onmessage(message);
+    await heldUp(() => flow.room(ms));
     await flow.room(5000);
     assert.deepEqual([flow.sign(), /not recorded/.test(flow.lines()), flow.tones()], ['Recording', false, []], `${ms / 1000} seconds`);
     await flow.press('visit-pause');
@@ -14485,6 +14506,34 @@ test('a page held up while the audio thread goes on has lost nothing: what comes
     flow.whole();
     D.endAll('test');
   }
+});
+
+test('a microphone that goes while the page is held up, and one that then gives nothing but zeros: both count from the last sound', async () => {
+  let flow = await visiting();
+  await flow.start();
+  await flow.room(20000);
+  await heldUp(async () => {
+    await flow.room(2000);
+    await flow.room(28000, { thread: false });
+  });
+  unplug('ended');  // the browser tells it once the page is free
+  await flow.room(1000);
+  await plug();
+  await flow.room(3000);
+  await flow.press('visit-pause');
+  assert.match(gaps(flow)[1], /^lost:(?:29|3[01])$/);
+  D.endAll('test');
+
+  flow = await visiting();
+  await flow.start();
+  await flow.room(20000);
+  await heldUp(async () => {
+    await flow.room(1000);
+    await flow.room(49000, { zeros: true });
+  });
+  await flow.room(15000, { zeros: true });
+  assert.equal(flow.sign(), 'Paused - not recording', 'a minute of zeros, most of it while the page stood still');
+  D.endAll('test');
 });
 
 test('after a Resume on another microphone it is that one which is asked for again, and which goes on by itself', async () => {
