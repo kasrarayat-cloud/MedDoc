@@ -12,7 +12,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { base, INPUT, WAIT_MS, ENGINE, DESK, PHONE, step, ask, watch, browse, textsOf, tooWide, posted, act, written } = require('./dictation_walk_browser.cjs');
+const { base, INPUT, WAIT_MS, ENGINE, DESK, PHONE, step, ask, watch, prepared, browse, textsOf, tooWide, hold, fillForm, posted,
+  act, written } = require('./dictation_walk_browser.cjs');
 
 // What the page calls things: each name stands here alone.
 const AT = { list: '#listTitle', title: '#visitTitle', patient: '#typed-patient', agreed: '#agreed', refused: '#visitError', turn: '#visitTurn',
@@ -23,7 +24,7 @@ const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - 
   elsewhere: 'This visit is open in another tab', over: 'Sign in again' };
 const DO = { visit: 'visit', start: 'visit-start', pause: 'visit-pause', resume: 'visit-resume', finish: 'visit-finish', say: 'show-said',
   play: 'play-line', find: 'in-conversation', back: 'to-note', hearAgain: 'transcribe-again', writeAgain: 'try-again', open: 'conversation',
-  discard: 'discard', keep: 'discard-cancel', anew: 'rewrite', enter: 'open' };
+  discard: 'discard', keep: 'discard-cancel', anew: 'rewrite', enter: 'open', list: 'visit-list', leave: 'visit-leave' };
 const button = (action, within = '#main') => `${within} [data-action="${action}"]`;
 
 // --- the microphone -------------------------------------------------------------------------------------------------------
@@ -204,9 +205,9 @@ async function finished(tab) {
   await tab.waitForSelector(AT.steps);
 }
 
-// Another tab of the same browser: a new one, or the one that a press opens.
-async function nextTab(tab, { errors }, press = null) {
-  const [next] = press ? await Promise.all([tab.context().waitForEvent('page'), press()]) : [await tab.context().newPage()];
+// Another tab of this browser: a new one, or the one that a press opens.
+async function nextTab(browser, { errors }, press = null) {
+  const [next] = press ? await Promise.all([browser.waitForEvent('page'), press()]) : [await browser.newPage()];
   next.setDefaultTimeout(WAIT_MS);
   watch(next, { requests: [], errors });
   return next;
@@ -241,8 +242,18 @@ async function fillsIn(tab, who) {
 // "Sign in" pressed on that page: the tab which it opens, once `who` has signed in there. It stands before the first one,
 // of which Firefox then draws nothing, not for a picture either, until it is brought to the front again.
 async function signsIn(tab, seen, who) {
-  const next = await nextTab(tab, seen, () => tab.click('#main a'));
+  const next = await nextTab(tab.context(), seen, () => tab.click('#main a'));
   await fillsIn(next, who);
+  return next;
+}
+
+// Another device of the same doctor's: a browser that shares nothing with the first, signed in.
+async function otherDevice(tab, seen) {
+  const browser = await prepared(await tab.context().browser().newContext({ viewport: DESK }));
+  await browser.addInitScript(theMicrophone, ENGINE === 'chromium');
+  const next = await nextTab(browser, seen);
+  await next.goto(`${base}/login/?next=/dictation/`);
+  await fillsIn(next, INPUT.username);
   return next;
 }
 
@@ -525,7 +536,7 @@ const SCENARIOS = {
   async tabs(tab, seen) {
     const from = await started(tab);
     await clockAt(tab, 3);
-    const second = await nextTab(tab, seen);
+    const second = await nextTab(tab.context(), seen);
     const to = await started(second, INPUT.second);
     await signs(tab, SIGN.paused);
     step('first', { seconds: (to - from) / 1000, ...await stands(tab) });
@@ -536,6 +547,67 @@ const SCENARIOS = {
     await finished(tab);
     await paused(second);
     await finished(second);
+  },
+
+  // The button of a dictation is held down in a second tab while a visit records in the first; then the visit goes on.
+  async dictated(tab, seen) {
+    const from = await started(tab);
+    const second = await nextTab(tab.context(), seen);
+    await second.goto(`${base}/dictation/#new`);
+    await fillForm(second);
+    await clockAt(tab, 3);
+    step('open', await stands(tab));
+    const to = Date.now();
+    const spoken = hold(second, 4000);
+    await signs(tab, SIGN.paused);
+    step('first', { seconds: (to - from) / 1000, ...await stands(tab), dictates: await second.getAttribute('#talk', 'aria-pressed') });
+    await spoken;
+    await look(tab, 'paused-by-a-dictation');
+    await posted(second, '/finish', () => second.click('#finishButton'));
+    await tab.waitForTimeout(22000 - (Date.now() - to));  // a loss would be called out once more by then
+    step('called', await tones(tab));
+    step('again', { seconds: (await resumed(tab) - to) / 1000 });
+    await clockAt(tab, 8);
+    await paused(tab);
+    step('end', await stands(tab));
+    await finished(tab);
+  },
+
+  // The microphone is gone for longer than a minute, and the connection with it; the doctor goes on with the visit on another
+  // device. Then the first one has both again, and is left.
+  async device(tab, seen) {
+    await started(tab);
+    await tab.context().setOffline(true);
+    await clockAt(tab, 4);
+    const gone = Date.now();
+    await pulled(tab, false);
+    const second = await otherDevice(tab, seen);
+    await second.click(button(DO.enter));
+    await signs(second, SIGN.paused);
+    await resumed(second);
+    await clockAt(second, 3);
+    await paused(second);
+    await sent(second);
+    step('second', await stands(second));
+    await tab.waitForTimeout(62000 - (Date.now() - gone));
+    await signs(tab, SIGN.paused);
+    step('minute', await stands(tab));
+    await look(tab, 'a-minute-lost');
+    await pluggedIn(tab);
+    await tab.waitForTimeout(6000);  // a page that asks on for the microphone has done so by then
+    step('back', await stands(tab));
+    await tab.context().setOffline(false);
+    await signs(tab, SIGN.lost);
+    step('refused', { ...await stands(tab), pressed: await textsOf(tab, '#main button, #main a') });
+    await look(tab, 'went-on-from-another-device');
+    await press(tab, DO.list);
+    await tab.waitForSelector(button(DO.leave));
+    step('asks', { says: await textsOf(tab, '#main .notice p') });
+    await look(tab, 'leaves-what-was-not-sent');
+    await press(tab, DO.leave);
+    await tab.click(button(DO.enter));
+    await signs(tab, SIGN.paused);
+    step('opened', await stands(tab));
   },
 
   // The doctor's sign-in ends on the server while the visit records without a connection. They sign in again in another tab,

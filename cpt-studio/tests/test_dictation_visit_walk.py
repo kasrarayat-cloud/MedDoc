@@ -39,7 +39,8 @@ LINE = 'Heartburn much better on omeprazole: twice this month.'
 HEADER = {'date_of_birth': '1970-01-01', 'place_of_service': 'Synthetic Clinic', 'insurance': 'commercial'}
 # true of a dictation, never of a visit: nobody holds a button there, and the words are not the doctor's alone
 SIGN_IN = 'Sign in again in another tab, then come back to this one: the last minute is sent from here.'
-A_DICTATIONS = re.compile(r'(?i)\b(?:hold(?:s|ing)?|your words|you said|dictated|fifteen minutes|write it yourself)\b')
+A_DICTATIONS = re.compile(r'(?i)\b(?:(?<!what this page still )hold(?:s|ing)?|your words|you said|dictated|'
+                          r'fifteen minutes|write it yourself)\b')
 
 
 def visit_note(dose='20 mg'):
@@ -355,6 +356,39 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual([one.state for one in (made, later)], [dm.Dictation.TRANSCRIBING] * 2)
         self.assertEqual(shown['called'], [880] * 3, 'told aloud once: they pressed Start over there')
 
+    def test_a_dictation_spoken_in_another_tab_pauses_the_visit_which_has_none_of_its_words(self):
+        shown = self.walk('dictated')
+        first, end = shown['first'], shown['end']
+        self.assertEqual(shown['open']['sign'], 'Recording', 'the form of a dictation alone stops nothing')
+        self.assertEqual((first['sign'], first['why'], first['live'], first['dictates']), (
+            'Paused - not recording', ['Another tab records now, so this visit was paused.'], 0, 'true'))
+        self.assertEqual(shown['called'], [880] * 3, 'told aloud once: they pressed the button over there')
+        made, dictated = dm.Dictation.objects.order_by('created_at')
+        rows = self.pieces(made)
+        then = [row.presses for row in rows].index('0', 1)  # the first piece after Resume
+        self.assertRecorded(rows[:then], first, first['seconds'])
+        self.assertAlmostEqual(self.lost(rows[then]), shown['again']['seconds'], delta=2)
+        self.assertEqual(sum(row.size for row in rows), end['samples'] * 2)
+        self.assertEqual((made.recorded_as, dictated.recorded_as), (dm.Dictation.VISIT, dm.Dictation.DICTATED))
+        self.assertAlmostEqual(sum(row.size for row in dictated.segments.all()) / 32000, 4, delta=1.5)
+
+    def test_a_visit_that_went_on_from_another_device_takes_nothing_more_from_the_first(self):
+        """The first lost its microphone for longer than a minute, which is a pause that only the doctor ends."""
+        shown = self.walk('device')
+        minute, back, refused = shown['minute'], shown['back'], shown['refused']
+        for tab in (minute, back):
+            self.assertEqual((tab['sign'], tab['live'], tab['asked']), ('Paused - not recording', 0, minute['asked']))
+        self.assertIn('Its last sound came 1 minute ago.', minute['lines'])
+        self.assertGreater(minute['asked'], 9, 'until then the microphone was asked for again and again')
+        self.assertEqual((refused['sign'], refused['why'], refused['pressed'], refused['live']), ('NOT RECORDING', [
+            'This visit went on from another device, so what this page still holds cannot be added to it.'],
+            ['Your dictations'], 0))
+        self.assertIn('1 minute of this visit is not sent.', refused['lines'])
+        self.assertEqual(shown['asks']['says'], [
+            'A part of this visit could not be sent. It is deleted when you leave this screen.'])
+        [row] = self.pieces(dm.Dictation.objects.get())
+        self.assertEqual({shown[name]['samples'] * 2 for name in ('second', 'opened')}, {row.size})
+
     def assertSignedOut(self, shown, says):
         """The page of a visit whose sign-in is over says its one sentence, in the box of a pause, over the way to sign
         in beside it, and has let go of the microphone."""
@@ -391,8 +425,8 @@ class VisitWalkTests(walk.LiveDictation):
         [waited] = gone['waited']
         self.assertGreater(waited, 32000, 'three seconds of sound waited')
         self.assertEqual(gone['left'], [0], 'zeros now')
-        self.assertEqual([(asked['method'], asked['status']) for asked in gone['sent']], [('GET', 404)],
-                         'whose sign-in it is was asked, and nothing else went')
+        self.assertEqual([(asked['method'], asked['path'], asked['status']) for asked in gone['sent']],
+                         [('GET', '/api/dictations', 200)], 'their own list told whose sign-in it is')
         made, sent, last = dm.Dictation.objects.order_by('created_at')
         self.assertEqual([(one.author, one.state, one.segments.count()) for one in (made, sent, last)], [
             (self.user, dm.Dictation.RECORDING, 0), (other, dm.Dictation.RECORDING, 1),
