@@ -135,7 +135,7 @@ class Segment:
 
 @dataclass(frozen=True)
 class Transcript:
-    text: str  # the vendor's full text, character for character (of a visit without one, its words in a row)
+    text: str  # the vendor's full text, character for character (a visit's: its words in a row where those are more)
     words: tuple
     segments: tuple
     language: Optional[str]  # as the vendor reported it
@@ -145,7 +145,7 @@ class Transcript:
     timing_valid: bool  # every word timed, times in order and inside the recording (plus 1,000 ms)
     vendor_duration_ms: Optional[int]
     schema: str = SCHEMA
-    unplaced: int = 0  # how many words of a visit's text its list of words has not: they have no voice and no time
+    unplaced: int = 0  # how many words only one of the two has, a visit's text or its list of words
 
     def stored(self) -> dict:
         """The transcript as TranscriptVersion stores it; its sha256 is of canonical(stored())."""

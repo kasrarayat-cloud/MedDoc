@@ -10,7 +10,7 @@ import tracemalloc
 from datetime import timedelta
 from unittest import mock
 
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 
 from dictation import jobs, sweeps, visit, worker
 from dictation import models as dm
@@ -28,7 +28,6 @@ ONE = fake.script_of_lines([(0, 'Good morning, what brings you in?'), (1, 'My st
 TWO = fake.script_of_lines([(0, 'Any weight loss?'), (1, 'None at all.'), (0, 'Good to hear.')])
 THREE = fake.script_of_lines([(1, 'One more thing, doctor.')])
 SAID_ONE = [(1, 'Good morning, what brings you in?'), (2, 'My stomach hurts after meals.')]
-BUSY_WAITS = worker.BUSY_WAITS  # as the module has them: VisitSpeechCase takes them away
 
 
 def said(script, first_voice, begins_ms) -> list:
@@ -180,7 +179,19 @@ class WrittenDownTests(VisitSpeechCase):
         version = dm.TranscriptVersion.objects.get(dictation=made)
         self.assertEqual([line['start_ms'] for line in version.segments], [0, 6000])
 
-    def test_words_that_only_the_text_of_an_answer_has_are_counted_and_nobodys(self):
+    def test_a_text_that_ends_early_loses_nothing_of_the_visit(self):
+        """The list has it: every word of it stands in a line, with its own voice and its own time."""
+        for written in ('Any weight', ''):
+            with self.subTest(written=written):
+                made, _ = self.at_finish(speech.noise(6), speech.noise(6, seed=1), speech.noise(6, seed=2))
+                self.work(speech.InTurn(ONE, (TWO, {'text': written}), THREE))
+                version = dm.TranscriptVersion.objects.get(dictation=made)
+                self.assertEqual(version.text, f'{ONE.text}\n{TWO.text}\n{THREE.text}')
+                self.assertEqual([(line['voice'], line['start_ms'], line['end_ms']) for line in version.segments],
+                                 said(ONE, 1, 0) + said(TWO, 3, 6000) + said(THREE, 5, 12_000))
+                self.assertEqual(version.counts, {'parts': 3, 'unplaced': 9 - len(written.split()), 'breaks': []})
+
+    def test_a_word_that_only_the_text_has_is_nobodys_and_every_difference_is_counted(self):
         made, _ = self.at_finish(speech.noise(6), speech.noise(6, seed=1), speech.noise(6, seed=2))
         with self.assertLogs('dictation.worker', 'INFO') as logs:
             self.work(speech.InTurn((ONE, {'text': ONE.text.replace('hurts', f'{speech.CANARY} aches')}), TWO,
@@ -188,11 +199,11 @@ class WrittenDownTests(VisitSpeechCase):
         self.assertEqual(self.talk(made)[0], [SAID_ONE[0], (2, f'My stomach {speech.CANARY} aches after meals.'),
                                               (3, 'Any weight loss?'), (4, 'None at all.'), (3, 'Good to hear.'),
                                               (5, 'One more thing, doctor.'), (None, 'Well.')])
-        self.assertEqual(dm.TranscriptVersion.objects.get(dictation=made).counts['unplaced'], 3)
+        self.assertEqual(dm.TranscriptVersion.objects.get(dictation=made).counts['unplaced'], 4)
         first, _, third = Run.objects.filter(dictation=made).order_by('created_at')
-        self.assertEqual([record.getMessage() for record in logs.records if 'list of words' in record.getMessage()], [
-            f'dictation run {run.pk}: {count} words of the text are not in its list of words'
-            for run, count in ((first, 2), (third, 1))])
+        self.assertEqual([record.getMessage() for record in logs.records if 'words' in record.getMessage()], [
+            f'dictation run {run.pk}: {count} words stand only in its text or only in its list'
+            for run, count in ((first, 3), (third, 1))])  # another word in place of one: each of the two has its own
         self.assertNotIn(speech.CANARY, str(logs.output))
 
     def test_sealed_pieces_are_opened_and_sent_as_they_were_recorded(self):
@@ -337,8 +348,9 @@ class LongTakeTests(VisitSpeechCase):
         self.assertEqual([voice for voice, _ in self.talk(made)[0]], [1, 2, 3, 4, 3, 5, 6, 7])
 
     def test_the_sound_of_one_part_at_a_time_is_held(self):
+        """Sealed, for then every reading makes a piece's bytes anew, as a disk does: this store hands out its own."""
         def most(takes) -> int:
-            made, _ = self.at_finish(*(speech.noise(60, seed=seed) for seed in range(takes)))
+            self.at_finish(*(speech.noise(20, seed=seed) for seed in range(takes)))
             service = speech.InTurn(ONE, before_send=lambda request: service.sent.clear())  # the fake would keep it all
             tracemalloc.start()
             try:
@@ -346,9 +358,15 @@ class LongTakeTests(VisitSpeechCase):
                 return tracemalloc.get_traced_memory()[1]
             finally:
                 tracemalloc.stop()
-        two = most(2)
-        self.assertGreater(two, 60 * SECOND)
-        self.assertLess(most(8), two + 30 * SECOND)
+        with speech.sealing('on'):
+            two, eight = most(2), most(8)
+        self.assertGreater(two, 20 * SECOND)
+        self.assertLess(eight, two + 20 * SECOND)
+
+
+class WaitsTests(SimpleTestCase):
+    def test_a_busy_service_is_asked_again_after_five_seconds_and_after_fifteen_more(self):
+        self.assertEqual(worker.BUSY_WAITS, (5, 15))  # every other test here has them taken away, or its own
 
 
 class PartFailsTests(VisitSpeechCase):
@@ -388,7 +406,7 @@ class PartFailsTests(VisitSpeechCase):
                 self.assertOnlyTheSecondSent(made, following)
 
     def test_busy_twice_and_then_heard_needs_nobody(self):
-        with mock.patch.object(worker, 'BUSY_WAITS', BUSY_WAITS), mock.patch.object(worker.time, 'sleep') as slept:
+        with mock.patch.object(worker, 'BUSY_WAITS', (5, 15)), mock.patch.object(worker.time, 'sleep') as slept:
             made, job, service = self.visit_failed('busy', 'unavailable_503', TWO)
         self.assertEqual([call.args for call in slept.call_args_list], [(5,), (15,)])
         self.assertEqual((job.state, self.runs(made)), (Job.SUCCEEDED, [Run.SUCCEEDED, Run.FAILED, Run.FAILED,

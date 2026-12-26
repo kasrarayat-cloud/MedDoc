@@ -52,10 +52,10 @@ that was answered and brought nothing: a job the worker died in before it could 
 again. An answer that covers over 1,000 ms less than was sent is kept, the rest of the part is a break too, and its run
 is marked as a longer one's. The parts make one transcript: lines, each with its voice (contract.lines_of), the voices
 numbered as they are first heard, a later part's going on where the part before ended, for nothing here can say that two
-of them are one person. How many words have no voice and no time, because the service's text has them and its list of
-words has not, stands beside them (`unplaced`). Nobody confirms a visit's words, so the transaction that stores them
-queues what confirming queues for a dictation. Where nothing was said on any part it ends `nothing`, or `document` where
-some of it was not written down.
+of them are one person. How many words only one of the service's two copies has, its text or its list of words, stands
+beside them (`unplaced`). Nobody confirms a visit's words, so the transaction that stores them queues what confirming
+queues for a dictation. Where nothing was said on any part it ends `nothing`, or `document` where some of it was not
+written down.
 
 THE STALE SWEEP (sites 3 and 4 of V1-D-22's no_id row; the coder's `_settle_in_flight` and mark_stale's orphans): a
 running job no thread of this process runs, older than STALE_JOB_SECONDS (every one at the loop's first tick: one
@@ -633,7 +633,7 @@ def _heard(run, recording) -> tuple:
         return None, jobs.UNREADABLE
     _mark_length(run, parsed, recording, shorter=True)
     if parsed.unplaced:
-        log.info('dictation run %s: %d words of the text are not in its list of words', run.pk, parsed.unplaced)
+        log.info('dictation run %s: %d words stand only in its text or only in its list', run.pk, parsed.unplaced)
     return parsed, ''
 
 
