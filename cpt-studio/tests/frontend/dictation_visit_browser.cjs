@@ -110,7 +110,7 @@ const talkTooWide = tab => tab.evaluate(where => [...document.querySelectorAll(`
 }).filter(Boolean), AT.talk);
 
 // The place `at` is brought to the window's middle until it stands still there: a line of the conversation is drawn, and takes
-// its real height, only once it is in view.
+// its real height, only once it is in view. (Safari's engine puts the same place a pixel higher or lower each time.)
 const centred = (tab, at) => tab.evaluate(async where => {
   const place = document.querySelector(where);
   for (let [still, was, round] = [0, NaN, 0]; still < 3; round++) {
@@ -118,7 +118,7 @@ const centred = (tab, at) => tab.evaluate(async where => {
     place.scrollIntoView({ block: 'center' });
     await new Promise(resolve => { setTimeout(resolve, 40); });
     const { top } = place.getBoundingClientRect();
-    still = place.innerText && Math.abs(top - was) < 1 ? still + 1 : 0;
+    still = place.innerText && Math.abs(top - was) < 2 ? still + 1 : 0;
     was = top;
   }
 }, at);
@@ -151,9 +151,15 @@ async function press(tab, action) {
   await tab.click(button(action));
 }
 
-const reads = (tab, where, words, ms = undefined) => tab.waitForFunction(([at, said]) => document.querySelector(at)?.textContent.includes(said),
-  [where, words], { timeout: ms });
-const signs = (tab, words, ms) => reads(tab, AT.sign, words, ms);
+const reads = (tab, where, words) => tab.waitForFunction(([at, said]) => document.querySelector(at)?.textContent.includes(said), [where, words]);
+
+// The sign says what the page does now. Where that is not recording, the microphone is let go of a moment later: the last sound
+// of the take comes first.
+async function signs(tab, words) {
+  await reads(tab, AT.sign, words);
+  if (words !== SIGN.recording) await tab.waitForFunction(() => window.mic.tracks.every(track => track.readyState === 'ended'), null, { timeout: 2000 });
+}
+
 const clockAt = (tab, seconds) => tab.waitForFunction(([at, least]) => {
   const [minutes, rest] = (document.querySelector(at)?.textContent || '0:00').split(' ')[0].split(':');
   return minutes * 60 + Number(rest) >= least;
@@ -214,7 +220,7 @@ async function signsIn(tab, who) {
 
 // The page of a visit whose sign-in is over: when it said so.
 async function signedOut(tab, name) {
-  await reads(tab, AT.sign, 'Sign in again');
+  await signs(tab, 'Sign in again');
   const at = Date.now();
   step(name, { ...await micNow(tab), main: (await tab.innerText('#main')).trim(), tones: await tab.evaluate(() => window.mic.tones) });
   await look(tab, name);

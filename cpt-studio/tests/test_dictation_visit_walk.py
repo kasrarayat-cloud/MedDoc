@@ -347,6 +347,7 @@ class VisitWalkTests(walk.LiveDictation):
         made = dm.Dictation.objects.get()
         rows = self.pieces(made)
         first = [row.presses for row in rows].index('0', 1)  # the first piece of the second take
+        self.assertGreater(first, 1, 'more than one piece waited')
         self.assertRecorded(rows[:first], back, back['seconds'])
         self.assertAlmostEqual(self.lost(rows[first]), talk['seconds'], delta=2)
         self.assertEqual((made.state, talk['lines'][12]),
