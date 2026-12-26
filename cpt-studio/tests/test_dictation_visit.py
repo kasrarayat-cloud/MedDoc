@@ -271,7 +271,8 @@ class ListAndDetailTests(DictationCase):
         early, late = (timezone.now() - timezone.timedelta(hours=hours) for hours in (2, 1))
         made.segments.filter(index=1).update(created_at=late)  # the piece that waited longest may come last
         made.segments.filter(index=2).update(created_at=early)
-        self.assertEqual(self.detail(made)['times']['last_sound'], printzone.stamp(late))
+        times = self.detail(made)['times']
+        self.assertEqual((times['last_sound'], times['last_sound_ago'] in range(3600, 3660)), (printzone.stamp(late), True))
         self.assertEqual(self.finish(made, 2, 40).status_code, 200)
         self.assertNotIn('last_sound', self.detail(made)['times'])
         alone = ds.dictation(self.membership)

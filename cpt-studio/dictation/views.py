@@ -617,7 +617,8 @@ def _detail_payload(request, dictation) -> dict:
     audio, kept = None, dictation.audio_deleted_at is None
     if visit.is_visit(dictation):  # its sound stays in its pieces, and each is a part of it
         if pieces and dictation.state == Dictation.RECORDING:
-            times['last_sound'] = printzone.stamp(max(piece['created_at'] for piece in pieces))
+            last = max(piece['created_at'] for piece in pieces)
+            times.update(last_sound=printzone.stamp(last), last_sound_ago=int((timezone.now() - last).total_seconds()))
         if kept and dictation.audio_ms is not None:
             audio = {'parts': len(pieces), 'bytes': sum(piece['size'] for piece in pieces), 'ms': dictation.audio_ms}
     elif kept and dictation.wav_name and dictation.wav_size:
