@@ -490,9 +490,14 @@ class VisitWalkTests(walk.LiveDictation):
                 self.assertRegex(one['says'], rf'^{before}Your sign-in ends in \d\d minutes, and a visit can take 60\. '
                                               r'Sign in again first\.')
                 self.assertEqual((one['asked'], one['live']), (asked, 0))
+        # Resume is pressed, and the server's answer about the sign-in is on its way; then Pause
+        for name, sign, buttons in (('asks', 'Not recording yet', ['Pause']),
+                                    ('taken-back', 'Paused - not recording', ['Resume', 'Finish', 'Discard'])):
+            one = shown[name]
+            self.assertEqual((one['sign'], one['buttons'], one['asked'], one['live']), (sign, buttons, 2, 0), name)
         rows = self.pieces(dm.Dictation.objects.get())
-        self.assertEqual(sum(row.size for row in rows), shown['end']['samples'] * 2, 'all of the three takes')
-        self.assertEqual([row.presses for row in rows].count('0'), 3)
+        self.assertEqual(sum(row.size for row in rows), shown['end']['samples'] * 2, 'all of the four takes')
+        self.assertEqual([row.presses for row in rows].count('0'), 4)
 
     def test_a_no_in_the_room_deletes_the_visit_also_while_the_server_is_out_of_reach(self):
         shown = self.walk('unwanted')
