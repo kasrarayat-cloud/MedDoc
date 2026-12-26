@@ -40,6 +40,8 @@ from tests.test_operator_console import open_content
 from tests.test_sealed_files import Sealing, kek_text
 
 NOT_NOW = 'The stored document cannot be opened right now. Try again later.'
+# what a round keeps, and is still read once the key is back or where the document itself opens
+NOT_THIS_TIME = "This document's files could not be opened or saved this time. Try again later."
 RECORDING = 'Transcription is not available right now.'
 # what no answer may say while only the key is away
 UNTRUE = ('unchanged', 'damaged', 'changed', 'gone', 'lost', 'record it again', 'recorded again', 'upload it again')
@@ -180,10 +182,11 @@ class WorkerTests(KeyAwayCase):
         self.run_next()
         round_ = state.latest_round(encounter)
         self.assertEqual((round_.state, round_.failure_kind, round_.error),
-                         (models.CodingRound.FAILED, 'storage', NOT_NOW))
+                         (models.CodingRound.FAILED, 'storage', NOT_THIS_TIME))
         self.assertEqual(coder.calls, [])
-        self.assertIn(NOT_NOW, self.member.get(f'/api/encounters/{encounter.pk}').content.decode('utf-8'))
-        self.kek(self.right)
+        self.kek(self.right)  # the document opens, and the round says the same until it is tried again
+        self.assertEqual(self.member.get(f'/api/encounters/{encounter.pk}/original').status_code, 200)
+        self.assertIn(NOT_THIS_TIME, self.member.get(f'/api/encounters/{encounter.pk}').content.decode('utf-8'))
         again = self.member.post(f'/api/encounters/{encounter.pk}/retry', '{}', content_type='application/json')
         self.assertEqual(again.status_code, 201, again.content)
         self.assertEqual(self.code_round(encounter).state, models.CodingRound.DONE)
@@ -199,10 +202,12 @@ class WorkerTests(KeyAwayCase):
                 encounter = f.encounter(self.ws, self.reviewer, service_date='2026-11-02', insurance='medicare')
                 f.upload(encounter, self.reviewer, data=data, filename=name, media_type=media_type)
                 self.turn('on')
-                not_now = (models.CodingRound.FAILED, 'storage', NOT_NOW)
+                not_now = (models.CodingRound.FAILED, 'storage', NOT_THIS_TIME)
                 self.kek(None)
                 jobs.start_round(encounter, encounter.current_revision, models.CodingRound.UPLOAD, self.reviewer)
                 self.assertEqual(self.converted(encounter, word.STORED_PDF), (not_now, 1, 0))
+                opened = self.member.get(f'/api/encounters/{encounter.pk}/original?format=original')  # it is plain
+                self.assertEqual((opened.status_code, opened.content), (200, data))
                 self.kek(self.right)
                 jobs.retry(encounter, self.reviewer)
                 self.assertEqual(self.converted(encounter, word.STORED_PDF), ((models.CodingRound.DONE, '', ''), 1, 2))

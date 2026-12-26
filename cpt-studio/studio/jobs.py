@@ -2165,7 +2165,7 @@ def _stored_conversion(round_):
             return read_own_original(workspace_id, SimpleNamespace(storage_name=stored.view_pdf_storage_name,
                                                                    sha256=stored.view_pdf_sha256))
         except StoreKeyUnavailable as exc:
-            raise fable_document.DocumentError(STORAGE, fable_document.storage_text(exc), type(exc).__name__) from None
+            raise fable_document.DocumentError(STORAGE, fable_document.NOT_THIS_TIME_TEXT, type(exc).__name__) from None
         except (OriginalCorrupted, OSError):
             log.warning('round %s: the stored conversion of round %s could not be read back; converting again',
                         round_.pk, stored.pk)
@@ -2221,7 +2221,7 @@ def _keep_view(round_, document, encounter):
         except Exception as unkept:  # noqa: BLE001 - logged; the coding does not depend on the viewer's copy
             log.exception('round %s: the converted PDF could not be stored for the viewer', round_.pk)
             if isinstance(unkept, StoreKeyUnavailable):
-                _fail(round_, STORAGE, text=fable_document.storage_text(unkept))
+                _fail(round_, STORAGE, text=fable_document.NOT_THIS_TIME_TEXT)
             shown = (Round.objects.filter(encounter_id=round_.encounter_id, view_pdf_storage_name__isnull=False)
                      .exclude(view_pdf_storage_name='').order_by('-number').first())
             if shown is not None and shown.pk != round_.pk:

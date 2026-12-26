@@ -2464,7 +2464,7 @@ class StoredConversionTests(r.CustomerCase, TestCase):
         # so the round fails 'storage' before anything is sent, and a retry codes it again. While only the key it would
         # be sealed with cannot be had, nothing is said against the document
         for unwritable, said in ((OSError('synthetic: the folder cannot be written'), fable_document.STORAGE_TEXT),
-                                 (storage.StoreKeyUnavailable('synthetic: no key'), fable_document.NOT_NOW_TEXT)):
+                                 (storage.StoreKeyUnavailable('synthetic: no key'), fable_document.NOT_THIS_TIME_TEXT)):
             with self.subTest(said):
                 enc, rev, name, digest = self.stored(SHELLED_WORD)
                 coder = f.FakeCoder()  # it fails the test if anything is sent
