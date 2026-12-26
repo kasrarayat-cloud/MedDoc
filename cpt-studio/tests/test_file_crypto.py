@@ -126,6 +126,31 @@ class KeyHandlingTests(KeyCase):
         sealed = file_crypto.seal(self.other_ws.pk, DATA, AAD)  # the right key back: as if nothing had been
         self.assertEqual(file_crypto.open_sealed(self.other_ws.pk, sealed, AAD), DATA)
 
+    def test_a_first_key_is_made_beside_a_damaged_one_and_beside_none_that_opens(self):
+        """The site's key is the one that opens any of the keys there are, whichever of their rows is asked first."""
+        spaces = [f.workspace(f'Synthetic {number}') for number in range(3)]
+        for ws in spaces:
+            file_crypto.seal(ws.pk, DATA, AAD)
+        rows = [(models.FileKey.objects.filter(pk=row.pk), bytes(row.wrapped_key))
+                for row in models.FileKey.objects.order_by('pk')]
+
+        def damage(*which):
+            for number, (row, whole) in enumerate(rows):
+                row.update(wrapped_key=whole[:-1] + bytes([whole[-1] ^ (number in which)]))
+        for which in ((0,), (2,), (0, 1), (1, 2)):
+            with self.subTest(damaged=which):
+                damage(*which)
+                new = f.workspace('Synthetic, with no key yet')
+                self.assertEqual(file_crypto.open_sealed(new.pk, file_crypto.seal(new.pk, DATA, AAD), AAD), DATA)
+                models.FileKey.objects.filter(workspace_id=new.pk).delete()
+                with mock.patch.dict(os.environ, {file_crypto.KEK_NAME: kek_text()}), \
+                        self.assertRaises(file_crypto.KeyUnavailable):  # another key opens none of them, damaged or not
+                    file_crypto.seal(new.pk, DATA, AAD)
+        damage(0, 1, 2)
+        with self.assertRaises(file_crypto.KeyUnavailable):  # none tells it from another key: none is made
+            file_crypto.seal(self.other_ws.pk, DATA, AAD)
+        self.assertEqual(models.FileKey.objects.count(), 3)
+
     def test_a_practice_whose_own_key_is_fine_beside_a_damaged_and_a_destroyed_one(self):
         """Another practice's key is asked for a first one alone: a damaged row, whichever of them it is, holds up no
         file of a practice that has its own."""

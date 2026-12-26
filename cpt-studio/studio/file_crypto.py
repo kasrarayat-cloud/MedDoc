@@ -12,9 +12,9 @@ tag. The associated data authenticates that header, the practice's id and the ca
 storage name (a file) or the export id (a report) - so a sealed blob opens only on the record it was sealed for.
 
 Keys. Each practice has one data key (FileKey: 32 random bytes, made at its first seal), kept only wrapped: AES-256-GCM
-under the key-encryption key, with the practice's id and the key version as associated data. One is made only under the
-key-encryption key that opens the data keys there are: the site has one, and files sealed under another would open no
-more once the right one is back in its place. The key-encryption key is
+under the key-encryption key, with the practice's id and the key version as associated data. One is made only under a
+key-encryption key that opens one of the data keys there are: the site has one, and files sealed under another would
+open no more once the right one is back in its place. The key-encryption key is
 CPT_STUDIO_FILES_KEK, 32 bytes in base64, read when it is needed: from the protected environment file that
 settings.FILES_KEK_FILE names (its line CPT_STUDIO_FILES_KEK=...), or from the process environment when no file is
 named. Both at once is refused as ambiguous. It is never read from or written to the database, and no message here ever
@@ -150,6 +150,13 @@ def _unwrapped(row, kek) -> bytes:
         raise KeyUnavailable('A practice\'s file key does not open with the key-encryption key.') from None
 
 
+def _opens(row, kek) -> bool:
+    try:
+        return bool(_unwrapped(row, kek))
+    except KeyUnavailable:
+        return False
+
+
 def _data_key(workspace: uuid.UUID, *, create: bool):
     """(key version, data key) of the practice, made and stored wrapped at its first seal when ``create``."""
     kek = key_encryption_key()
@@ -157,9 +164,10 @@ def _data_key(workspace: uuid.UUID, *, create: bool):
     if row is None:
         if not create:
             raise KeyUnavailable('This practice has no file key.')
-        standing = FileKey.objects.filter(destroyed_at__isnull=True).first()
-        if standing is not None:
-            _unwrapped(standing, kek)  # any one tells it: all of them were made under the same key
+        standing = FileKey.objects.filter(destroyed_at__isnull=True)
+        # all of them were made under one key: one that opens any of them is it, and a row it does not open is damaged
+        if standing and not any(_opens(each, kek) for each in standing):
+            raise KeyUnavailable('The key-encryption key opens no practice\'s file key.')
         nonce = os.urandom(NONCE_BYTES)
         wrapped = nonce + AESGCM(kek).encrypt(nonce, os.urandom(KEY_BYTES), _wrap_aad(workspace, 1))
         # two first seals at once: the second finds the first's row and unwraps it (its own key is never used)
