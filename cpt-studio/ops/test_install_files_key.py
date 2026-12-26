@@ -1420,7 +1420,7 @@ class ManualTests(unittest.TestCase):
     def test_a_safe_copy_is_checked_before_it_is_put_back_and_is_put_over_no_key(self):
         """The command is run as the manual prints it, but for the file's owner, which takes root."""
         section = self.section('The key of the stored files')
-        passage = section[section.index('another server, needs the same key**'):section.index('**Who holds it.**')]
+        passage = section[section.index('another server, needs the same key**'):section.index('**Files stand sealed')]
         [command] = re.findall(r'```bash\n(.*?)```', passage, re.DOTALL)
         self.assertEqual((command.count(KEY['target']), command.count(' -o 10150 -g 10150')), (2, 1))
         with tempfile.TemporaryDirectory() as folder:
@@ -1521,8 +1521,175 @@ class ManualTests(unittest.TestCase):
             f'run as root on `{KEY["target"]}`', '`docker stop cpt-studio-worker`',
             'the database opens no file whose key was made since that backup: put the rows of `studio_filekey` and '
             '`dictation_recordingkey` back from the newest database there is, before a pair is started',
+            'Where the database that is replaced still answers, a dump of it is taken before the restore',
             'Start a pair.')]
         self.assertEqual(steps, sorted(steps))
+
+
+class RowsPutBackTests(DatabaseTest):
+    """The manual's command that puts the rows of the keys back from a newer dump, run as it is printed, with a docker
+    that knows its two calls: pg_restore prints the two tables of the newer database as it does (PostgreSQL 17.11), and
+    what psql is given is run on the test database."""
+
+    def setUp(self):
+        super().setUp()
+        from django.test import override_settings
+        from dictation import models as dm
+        from dictation import recording_key
+        from studio import file_crypto, models
+        from tests import dictation_support as ds
+        self.dm, self.models, self.ds = dm, models, ds
+        self.file_crypto, self.recording_key = file_crypto, recording_key
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        for patcher in (mock.patch.dict(os.environ, {KEY['name']: base64.b64encode(os.urandom(32)).decode()}),
+                        override_settings(ORIGINALS_DIR=self.folder / 'originals', STATE_DIR=self.folder,
+                                          FILES_KEK_FILE='')):
+            patcher.__enter__()
+            self.addCleanup(patcher.__exit__, None, None, None)
+        ManualTests.setUpClass()
+        self.section = ManualTests.section(ManualTests, 'The key of the stored files')
+
+    def practice(self):
+        """(practice, dictation, what was sealed for each): a practice with a key, and a recording with one."""
+        practice = self.ds.practice()
+        dictation = self.ds.dictation(self.ds.owner(practice)[1])
+        return practice, dictation, (self.file_crypto.seal(practice.pk, b'a file', 'a file'),
+                                     self.recording_key.seal(practice.pk, dictation.pk, b'a sound', 'a sound'))
+
+    def assertOpens(self, practice, dictation, sealed):
+        self.assertEqual(self.file_crypto.open_sealed(practice.pk, sealed[0], 'a file'), b'a file')
+        self.assertEqual(self.recording_key.open_sealed(practice.pk, dictation.pk, sealed[1], 'a sound'), b'a sound')
+
+    def rows(self) -> tuple:
+        """What stands in the two tables, but for a recording's row number."""
+        return tuple([tuple(bytes(value) if isinstance(value, memoryview) else value for value in row)
+                      for row in model.objects.order_by(first).values_list(first, *more)]
+                     for model, first, more in (
+                         (self.models.FileKey, 'workspace_id', ('pk', 'key_version', 'wrapped_key', 'created_at',
+                                                                'destroyed_at')),
+                         (self.dm.RecordingKey, 'dictation_id', ('wrapped_key', 'created_at'))))
+
+    def sql(self, statement, *values):
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute(statement, values)
+            self.assertNotEqual(cursor.rowcount, 0, statement)
+
+    def printed(self) -> str:
+        """The two tables as they stand, as pg_restore prints them out of a dump."""
+        from django.db import connection
+        text = "\\restrict 3hD8lk3Ysi\n\nSET client_encoding = 'UTF8';\n" \
+               "SELECT pg_catalog.set_config('search_path', '', false);\n\n"
+        with connection.cursor() as cursor:
+            for table, columns in (('dictation_recordingkey', 'id, wrapped_key, created_at, dictation_id'),
+                                   ('studio_filekey', 'id, workspace_id, key_version, wrapped_key, created_at, '
+                                                      'destroyed_at')):
+                with cursor.copy(f'COPY public.{table} ({columns}) TO STDOUT') as copy:
+                    rows = b''.join(bytes(block) for block in copy).decode()
+                text += f'--\n-- Data for Name: {table}; Type: TABLE DATA\n--\n\n' \
+                        f'COPY public.{table} ({columns}) FROM stdin;\n{rows}\\.\n\n\n'
+        return text + '\\unrestrict 3hD8lk3Ysi\n\n'
+
+    def command(self, printed, status=0) -> tuple:
+        """(its exit status, what psql is given) of the command, as the manual prints it."""
+        [command] = [each for each in re.findall(r'```bash\n(.*?)```', self.section, re.DOTALL) if 'pg_restore' in each]
+        (self.folder / 'newest.dump').write_bytes(b'the newest dump')
+        (self.folder / 'printed').write_text(printed, encoding='utf-8')
+        docker = self.folder / 'docker'
+        docker.write_text(
+            f'#!/bin/sh\ncase "$*" in\n"exec -i {install.DB_CONTAINER} pg_restore --data-only --table=studio_filekey '
+            f'--table=dictation_recordingkey -f -") cmp -s - newest.dump && cat printed; exit {status};;\n'
+            f'"exec -i {install.DB_CONTAINER} psql -U {install.DB_USER} -d {install.DB_NAME} -XAtq1 '
+            '-v ON_ERROR_STOP=1 -f -") cat > given;;\n*) exit 64;;\nesac\n', encoding='utf-8')
+        docker.chmod(0o700)
+        done = subprocess.run(['bash', '-c', command], cwd=self.folder, capture_output=True, text=True,
+                              env={**os.environ, 'PATH': f'{self.folder}:{os.environ["PATH"]}'})
+        self.assertEqual(done.stdout + done.stderr, '')
+        return done.returncode, (self.folder / 'given').read_text(encoding='utf-8')
+
+    def put_back(self, printed) -> list:
+        """What the command shows once psql, a session of its own in one transaction, has run what it is given."""
+        from django.db import connection, transaction
+        status, given = self.command(printed)
+        self.assertEqual(status, 0)
+        shown, statement, lines = [], '', iter(given.splitlines(keepends=True))
+        with transaction.atomic(), connection.cursor() as cursor:
+            for line in lines:
+                if not statement and (not line.strip() or line.startswith(('--', '\\'))):
+                    continue
+                statement += line
+                if not line.endswith(';\n'):
+                    continue
+                if statement.startswith('COPY '):
+                    with cursor.copy(statement) as copy:
+                        for row in iter(lines.__next__, '\\.\n'):
+                            copy.write(row)
+                else:
+                    cursor.execute(statement)
+                    shown += [row[0] for row in cursor.fetchall()] if cursor.description else []
+                statement = ''
+            cursor.execute('RESET search_path; DISCARD TEMP')
+        self.assertEqual(statement, '')
+        return [line for line in shown if line]  # an empty one: set_config's
+
+    def test_what_is_missing_is_put_back_and_no_row_that_stands_is_written_over(self):
+        from django.utils import timezone
+        one, other = self.practice(), self.practice()
+        over = self.ds.dictation(one[0].memberships.get())  # its sound is deleted after the dump
+        self.recording_key.seal(one[0].pk, over.pk, b'a sound', 'a sound')
+        whole = self.rows()
+        # a practice and a dictation of the newer database that this one does not have
+        self.models.FileKey.objects.create(workspace_id=uuid.uuid4(), wrapped_key=bytes(60))
+        self.dm.RecordingKey.objects.create(dictation_id=uuid.uuid4(), wrapped_key=bytes(98))
+        printed = self.printed()
+        number = self.dm.RecordingKey.objects.get(dictation=one[1]).pk
+        ours = 'select id from dictation_dictation where workspace_id = %s'
+        self.sql(f'delete from dictation_recordingkey where dictation_id in ({ours}) '
+                 'or dictation_id not in (select id from dictation_dictation)', one[0].pk)
+        self.sql('delete from studio_filekey where workspace_id <> %s', other[0].pk)
+        self.sql('update dictation_dictation set audio_deleted_at = %s where id = %s', timezone.now(), over.pk)
+        # a recording that stands has the number of one that is gone; and the other practice's row is damaged
+        self.sql('update dictation_recordingkey set id = %s where dictation_id = %s', number, other[1].pk)
+        self.sql('update studio_filekey set wrapped_key = %s where workspace_id = %s', bytes(60), other[0].pk)
+        with self.assertRaises(self.file_crypto.KeyUnavailable):
+            self.assertOpens(*one)
+        self.assertEqual(self.put_back(printed), ['practice keys put back: 1', 'recording keys put back: 1'])
+        self.assertOpens(*one)
+        keys, recordings = self.rows()
+        self.assertEqual(recordings, [row for row in whole[1] if row[0] != over.pk])
+        self.assertEqual([row for row in keys if row[0] == one[0].pk], [row for row in whole[0] if row[0] == one[0].pk])
+        self.assertEqual([row[3] for row in keys if row[0] != one[0].pk], [bytes(60)])
+        self.assertEqual(self.put_back(printed), ['practice keys put back: 0', 'recording keys put back: 0'])
+        self.assertEqual(self.rows(), (keys, recordings))
+        [delete] = re.findall(r'"(delete from studio_filekey [^"]+)"', self.section)  # the damaged row, as the manual says
+        self.sql(delete.replace('<id>', str(other[0].pk)))
+        self.assertEqual(self.put_back(printed), ['practice keys put back: 1', 'recording keys put back: 0'])
+        self.assertOpens(*other)
+        self.assertEqual(self.rows()[0], whole[0])
+
+    def test_a_database_from_before_the_files_were_sealed_gets_every_row_a_destroyed_practices_too(self):
+        from django.utils import timezone
+        practices, gone = [self.practice() for _ in range(2)], self.ds.practice()
+        self.models.FileKey.objects.create(workspace_id=gone.pk, wrapped_key=bytes(60), destroyed_at=timezone.now())
+        whole, printed = self.rows(), self.printed()
+        for table in ('studio_filekey', 'dictation_recordingkey'):
+            self.sql(f'delete from {table}')
+        self.assertEqual(self.put_back(printed), ['practice keys put back: 3', 'recording keys put back: 2'])
+        self.assertEqual(self.rows(), whole)
+        for practice in practices:
+            self.assertOpens(*practice)
+        for said in ('`practice keys put back: <n>` and `recording keys put back: <n>`; run again, both say `0`',
+                     'Without those two lines it was an error, and nothing was changed.'):
+            self.assertIn(said, ' '.join(self.section.split()))
+
+    def test_a_dump_that_does_not_read_to_its_end_puts_nothing_back(self):
+        self.practice()
+        status, given = self.command(self.printed()[:-200], status=1)
+        self.assertNotEqual(status, 0)
+        self.assertIn('COPY pg_temp.studio_filekey', given)
+        self.assertNotIn('insert into', given)
 
 
 if __name__ == '__main__':

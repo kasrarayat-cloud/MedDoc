@@ -2850,13 +2850,56 @@ from a database backup.
 before they were sealed. The same phases, and `files-key`, tell the owner so, and
 refuse nothing for it. Those files open in no release until the rows of
 `studio_filekey` and `dictation_recordingkey` are put back from the newest
-database there is. A second key would open none of them: this release makes none,
-and stores nothing new for their practices until then. An earlier release may
-make one, so the rows are put back before a way back. One practice whose row alone
-is gone is in the same state, and only step 6 tells of it, naming its files. Where
-the rows are gone for good, so is what they sealed: such a practice stores again
-once nothing of it lies sealed any more (`dispose` destroys a document with its
-files), and its people can go on in a new one, with new logins (`provision`).
+database there is. The command is below. A second key would open none of them:
+this release makes none, and stores nothing new for their practices until then.
+An earlier release may make one, so the rows are put back before a way back. One
+practice whose row alone is gone is in the same state, and only step 6 tells of
+it, naming its files. Where the rows are gone for good, so is what they sealed:
+such a practice stores again once nothing of it lies sealed any more (`dispose`
+destroys a document with its files), and its people can go on in a new one, with
+new logins (`provision`).
+
+**The rows put back.** As root, beside the newest dump there is, here
+`newest.dump`: step 7's, or one taken by the same command of the database that a
+restore is about to replace, where it still answers:
+
+```bash
+(set -o pipefail; {
+  echo 'create temp table studio_filekey (like public.studio_filekey);
+    create temp table dictation_recordingkey (like public.dictation_recordingkey);'
+  docker exec -i cpt-studio-db pg_restore --data-only --table=studio_filekey \
+    --table=dictation_recordingkey -f - < newest.dump | sed 's/^COPY public\./COPY pg_temp./' &&
+  echo 'with back as (insert into public.studio_filekey
+      select * from pg_temp.studio_filekey where workspace_id in (select id from public.studio_workspace)
+      on conflict (workspace_id) do nothing returning 1)
+    select $$practice keys put back: $$ || count(*) from back;
+    with back as (insert into public.dictation_recordingkey (dictation_id, wrapped_key, created_at)
+      select k.dictation_id, k.wrapped_key, k.created_at from pg_temp.dictation_recordingkey k
+      join public.dictation_dictation d on d.id = k.dictation_id where d.audio_deleted_at is null
+      on conflict (dictation_id) do nothing returning 1)
+    select $$recording keys put back: $$ || count(*) from back;'
+} | docker exec -i cpt-studio-db psql -U cptstudio -d cptstudio -XAtq1 -v ON_ERROR_STOP=1 -f -)
+```
+
+It ends with two lines, `practice keys put back: <n>` and `recording keys put
+back: <n>`; run again, both say `0`. Step 6's command without `--write` then
+names no file any more that cannot be read. Without those two lines it was an
+error, and nothing was changed. Where it says that `dictation_recordingkey` does
+not exist, the database is from before that table: the command is run again once
+the migrations are applied, by the dry run of step 4 of **Restoring the
+database** and before its `--execute`, or by `app`.
+
+Only what is missing is put back: no row that stands is written over, and none
+comes back for a practice or a dictation that this database does not have, nor
+for a recording whose sound was deleted since. A damaged row is deleted first, by
+the id of its practice, which step 6 names; then the command puts it back from a
+dump made before the damage (a row stays the same until its practice is
+destroyed):
+
+```bash
+docker exec cpt-studio-db psql -U cptstudio -d cptstudio -c \
+  "delete from studio_filekey where workspace_id = '<id>'"
+```
 
 **A pair reads the key it was started with**, whatever has come into its place
 since. A file written over where it lies (`cp` onto it, an editor) is another
@@ -3045,10 +3088,11 @@ serves both kinds of host (refutation round 3, installer-0):
    volume stays as it is, the database opens no file whose key was made since
    that backup: put the rows of `studio_filekey` and `dictation_recordingkey`
    back from the newest database there is, before a pair is started (**The key
-   of the stored files**). Where files are sealed, the key that sealed them must
-   be on this host before the next steps: on another server, put back from the
-   owner's safe copy and checked by `files-key`, never made anew (the same
-   section).
+   of the stored files** has the command). Where the database that is replaced
+   still answers, a dump of it is taken before the restore: it has the newest
+   rows. Where files are sealed, the key that sealed them must be on this host
+   before the next steps: on another server, put back from the owner's safe copy
+   and checked by `files-key`, never made anew (the same section).
 3. Wait two minutes after the worker stopped (on a fresh server, after the
    backup was taken): the restored database holds the worker's last beat.
 4. Set or release again, in their order, the legal holds of the time since the
@@ -3423,8 +3467,8 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   the new server's). Acceptable only because the service is
   synthetic-only; real data would need an encrypted volume first. Sealing the
   stored files (F1: **The key of the stored files**) covers the files and the
-  reports, never the database's other rows: a document's text and its codes stay
-  as they are.
+  reports, never the database's other rows: a document's text and its codes, and
+  the written-out talk of a recorded visit, stay as they are.
 - Sealing what is stored already (`seal-stored-files`) does not reach a file's old
   bytes in the disk's freed blocks, a report's in the database's freed pages and
   its log, nor any backup or snapshot made before. Nor does the destruction of a
