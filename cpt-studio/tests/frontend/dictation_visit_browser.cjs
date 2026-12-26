@@ -19,7 +19,8 @@ const AT = { list: '#listTitle', title: '#visitTitle', patient: '#typed-patient'
   sign: '#visitSign', clock: '#clock', level: '#visitLevel', why: '#visitWhy', lines: '#visitLines', steps: '#statusWords', note: '#noteTitle',
   failed: '#failedTitle', signed: '#signedTitle', quotes: '.said[data-said] li', talk: '#conversation', talkLines: '#conversationLines li',
   gap: '#conversationLines li.break' };
-const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording', elsewhere: 'Open in another tab', over: 'Sign in again' };
+const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording',
+  elsewhere: 'This visit is open in another tab', over: 'Sign in again' };
 const DO = { visit: 'visit', start: 'visit-start', pause: 'visit-pause', resume: 'visit-resume', finish: 'visit-finish', say: 'show-said',
   play: 'play-line', find: 'in-conversation', back: 'to-note', hearAgain: 'transcribe-again', writeAgain: 'try-again', open: 'conversation',
   discard: 'discard', keep: 'discard-cancel', anew: 'rewrite', enter: 'open' };

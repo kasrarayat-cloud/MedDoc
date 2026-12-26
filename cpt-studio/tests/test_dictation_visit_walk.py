@@ -410,8 +410,8 @@ class VisitWalkTests(walk.LiveDictation):
     def assertHeldOff(self, tab):
         """A tab that shows a visit which another one holds says so and offers nothing to press but the way out."""
         self.assertEqual((tab['sign'], tab['why'], tab['pressed'], tab['title'], tab['live']), (
-            'Open in another tab',
-            ['This visit is still recorded in, or sent from, another tab of this browser. Go back to that tab.'],
+            'This visit is open in another tab',
+            ['It is still being recorded there, or sent from there. Go back to that tab.'],
             ['Your dictations'], 'QuillMD Dictation Studio', 0))
 
     def assertTakenOver(self, shown):
