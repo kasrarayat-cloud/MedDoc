@@ -1219,12 +1219,15 @@ until `dictation/owed.py` is empty.
   played back is made in the press that asks for it, for Safari starts none later.
 - *A visit recorded whole* (`Dictation.recorded_as`, `dictation/visit.py`; ruling DA-21): in place of dictating, the
   doctor may record the visit itself, everybody in the room, and the note is written from the talk. It is a dictation in
-  everything this section says but what stands here, and none of a dictation's requests changed for it. Before the
+  everything this section says but what stands here. A dictation's requests are what they were, but for the correcting
+  agent's, which is told now what the document names as not said (below). Before the
   first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
   without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
   (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page's memory while there is no connection. They
   wait there past the end of the sign-in too: the page then shows one sentence and nothing of the visit, until the same
-  doctor signs in again; where it is somebody else, all of it is wiped. What stops the sound is said at once, and stands
+  doctor signs in again, for twelve hours at most; where it is somebody else, all of it is wiped. A visit lives in one
+  tab: the one that records or still sends it holds a lock of the browser's, and every other tab says where it is and
+  offers nothing for it. What stops the sound is said at once, and stands
   in the talk as a break, with its reason and its length.
   The sound stays in its pieces. The worker sends it to the speech service in parts, cut where it is quiet, each a run
   of its own: a part that was answered is not paid for again, and one that cannot be written down, or the rest of one
@@ -1239,7 +1242,16 @@ until `dictation/owed.py` is empty.
   (`GET /api/dictations/<id>/words`, each reading recorded). An earlier send whose outcome is not known holds nothing
   back here: it counts at its worst case toward `VISIT_CEILING_USD`, and the doctor may try again. The talk goes where a
   dictation's words go, to its doctor and into the export of a practice that leaves, and is called there what it is
-  (`conversation-by-machine.txt`). With real patients only dictating is offered until `owed.VISIT` is empty as well.
+  (`conversation-by-machine.txt`). With real patients only dictating is offered until `owed.VISIT` is empty as well; a
+  visit begun before takes no more sound then, and what it holds can be finished.
+  *Every place that holds what was said on a visit:* its sound in the pieces (`AudioSegment` and their files, until 30
+  days after the signature); the talk in `TranscriptVersion.text`, in the speech service's stored answers
+  (`DictationRun.response_bytes`) and, whole, in the stored request of every agent's send (`DictationRun.request_body`:
+  five for a note, two more for each change asked for); the names of the voices, what was heard for the header, findings
+  and what was not said in the agents' answers (`NoteDraft.answer`, `response_bytes`) and in `NoteEdit.op`. No address
+  gives out a stored request or answer. All of it but the sound stays as long as the note, and a Discard, the sweep of an
+  unsigned one and a disposal take all of it (`dictation/sweeps.py`, `studio/disposal.py`). Beside it stand the copies
+  at the two companies (`owed.VISIT`) and the server's backups.
 - *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against what was said, FIX what
   the check found, then CHECK once more. FIX answers the whole document anew, what it names as not said too, and is told

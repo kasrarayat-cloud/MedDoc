@@ -116,6 +116,8 @@ class VisitTests(TestCase):
         self.assertEqual((told['open'], told['seconds'], told['pieces'], told['agreed']),
                          (True, 3600, 480, 'visit-agreed-1'))
         self.assertIn(f'{settings.DICTATION_AUDIO_KEEP_DAYS} days after you sign', told['if_asked'])
+        self.assertIn('must keep all its records', told['if_asked_held'])  # a practice under a legal hold
+        self.assertNotIn('delete', told['if_asked_held'])
         self.assertEqual(scanned(told), [])
 
     def test_a_real_patients_visit_waits_for_what_is_owed(self):
@@ -205,6 +207,22 @@ class StartTests(DictationCase):
             with mock.patch.object(owed, 'VISIT', ()):
                 started = self.start(body, 201)
             self.assertEqual(self.start(body, 200), started)  # one that is started is answered, whatever is owed
+
+    def test_with_real_patients_a_visit_begun_before_takes_no_more_sound(self):
+        """What it holds stands under the words for a made-up patient; it can be finished, and a dictation goes on."""
+        made, said = ds.visit(self.membership), ds.dictation(self.membership)
+        keys = [str(uuid.uuid4()) for _ in range(3)]
+
+        def sent(one, index, key):
+            return self.segment(one, index, pcm(10), key=key)
+        self.assertEqual(sent(made, 1, keys[0]).status_code, 201)
+        with override_settings(SYNTHETIC_ONLY=False), mock.patch.object(owed, 'OWED', ()):
+            self.assertRefusedWith(sent(made, 2, keys[1]), 409, 'visit_not_open')
+            self.assertEqual([sent(made, 1, keys[0]).status_code, sent(said, 1, keys[2]).status_code], [200, 201])
+            self.assertEqual(self.finish(made, 1, len(pcm(10))).status_code, 200)
+            other = ds.visit(self.membership)
+            with mock.patch.object(owed, 'VISIT', ()):
+                self.assertEqual(sent(other, 1, keys[1]).status_code, 201)
 
 
 class LastSoundTests(SimpleTestCase):

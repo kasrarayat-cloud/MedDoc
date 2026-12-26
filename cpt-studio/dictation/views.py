@@ -773,6 +773,8 @@ def segments(request, dictation_id):
             _refuse(409, 'segment_conflict')
         if locked.finished_at is not None or locked.state != Dictation.RECORDING:
             _refuse(409, 'dictation_finished')
+        if whole and not visit.open_now():
+            _refuse(409, 'visit_not_open')  # begun before; what is stored of it can still be finished
         if (index > visit.max_pieces(locked) or sum(row.size for row in stored.values()) + len(data)
                 > visit.max_seconds(locked) * BYTES_PER_SECOND):
             _refuse(409, 'recording_full')  # refused whole: a recording is never cut

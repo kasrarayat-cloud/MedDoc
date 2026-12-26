@@ -1,6 +1,6 @@
 {
   "schema": "dictation-api-contract@1",
-  "about": "Dictation Studio's API as lane A ships it (SPEC 3.2-3.3 and 3.10 as revision 5 amends them: no dictation-settings route; POST /api/dictation-print-name added; the two files as literal routes; V1-D-24's four capture headers; V1-D-3's print-zone times). Lane P's page builds against this file; tests/test_dictation_api.py holds every answer of dictation/views.py to it, every route of dictation/urls.py to the routes listed here, and every sentence here to the constant views.py answers. Types use ops/scan_customer.py's shape language (a scalar name, '?' for nullable, {keys}, {items}, {enum}, {ref}). A key the server adds, or a sentence it changes, fails those tests until this file is consciously extended. Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence of the note or the name to print. Text reaches the page only through the recorded reads (GET /api/dictations and GET /api/dictations/<id>).",
+  "about": "Dictation Studio's API as lane A ships it (SPEC 3.2-3.3 and 3.10 as revision 5 amends them: no dictation-settings route; POST /api/dictation-print-name added; the two files as literal routes; V1-D-24's four capture headers; V1-D-3's print-zone times). Lane P's page builds against this file; tests/test_dictation_api.py holds every answer of dictation/views.py to it, every route of dictation/urls.py to the routes listed here, and every sentence here to the constant views.py answers. Types use ops/scan_customer.py's shape language (a scalar name, '?' for nullable, {keys}, {items}, {enum}, {ref}). A key the server adds, or a sentence it changes, fails those tests until this file is consciously extended. Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence of the note or the name to print. Text reaches the page only through the recorded reads (GET /api/dictations, GET /api/dictations/<id> and, of a recorded visit, GET /api/dictations/<id>/words).",
   "client_contract": {
     "header": "X-CPT-Studio-Client",
     "value": "the customer page's build value (studio/client_contract.py VERSION); dictation.js holds its own copy (VERSION_COPIES, lane P)",
@@ -39,7 +39,7 @@
     "doctor_transcript": {"nullable": true, "keys": {"text": "string", "words": {"items": {"ref": "transcript_word"}}, "segments": {"items": {"ref": "transcript_segment"}}, "sha256": "string"}},
     "talk_line": {"keys": {"label": "string", "text": "string", "voice": "integer?", "start_ms": "integer?", "end_ms": "integer?"}},
     "break": {"keys": {"after": "integer", "why": {"enum": ["paused", "lost", "unread"]}, "seconds": "integer", "at_ms": "integer"}},
-    "visit_page": {"keys": {"open": "boolean", "seconds": "integer", "pieces": "integer", "agreed": "string", "agreed_text": "string", "say_first": "string", "if_asked": "string", "say_on": "string", "tips": {"items": "string"}}},
+    "visit_page": {"keys": {"open": "boolean", "seconds": "integer", "pieces": "integer", "agreed": "string", "agreed_text": "string", "say_first": "string", "if_asked": "string", "if_asked_held": "string", "say_on": "string", "tips": {"items": "string"}}},
     "job": {"nullable": true, "keys": {"kind": {"enum": ["transcribe", "pick_type", "write_note", "check_note", "fix_note"]}, "state": "string"}},
     "run": {"nullable": true, "keys": {"state": "string", "outcome": "string"}},
     "processing": {"keys": {"job": {"ref": "job"}, "speech_run": {"ref": "run"}, "note_run": {"ref": "run"}, "waits": "boolean", "responding": "boolean?"}},
@@ -183,7 +183,7 @@
         [400, "segment_raw_only"], [400, "segment_index_required"], [400, "segment_key_required"], [400, "start_key_required"],
         [409, "start_key_other"], [400, "segment_empty"],
         [400, "segment_not_whole"], [413, "segment_too_large"], [400, "segment_timing_unreadable"], [409, "dictation_finished"],
-        [409, "recording_full"], [409, "segment_conflict"], [503, "segment_not_stored"], [429, "rate_limited"]
+        [409, "visit_not_open"], [409, "recording_full"], [409, "segment_conflict"], [503, "segment_not_stored"], [429, "rate_limited"]
       ],
       "writes": "the bytes through dictation.audio_store.store_segment, then an AudioSegment row (index, key, size, sha256, request id, stored name, presses, prerolls, releases, gap); Dictation.last_change_at; no audit row per segment (DS-D-48); a refusal stores nothing"
     },

@@ -1875,22 +1875,29 @@ but it is if that release ever serves again.
 nothing stored is lost, but it knows no visit and takes each for a dictation.
 Switch back, where it can wait, while nobody is recording: a page of this
 release sends its sound to a release that knows visits and to no other, and what
-it has not sent goes with the page. A switched-back pair sends nothing for
-Dictation, so a visit whose note is not written ends there as not available, or
-asks for its kind of document where that was still being heard, which cannot be
-chosen there. Its recording stays: once a release that knows visits serves, its
-doctor presses Try again, or chooses the kind. A note that is written can be
-corrected and signed there, but nothing of what was said is shown behind its
-lines. A signed one is a signed document like any other.
+it has not sent goes with the page. When the last piece came does not tell it: a
+visit in a pause, or one that records on without a connection, sends nothing for
+a long while. Look at the rows of `dictation_dictation` with `state` `recording`
+and `recorded_as` `visit`: `last_change_at` says when each had its last piece, and
+one that was left unfinished stands there until it expires. A switched-back pair
+sends nothing for Dictation, so a visit whose note is not written ends there as
+not available, or asks for its kind of document where that was still being heard,
+which cannot be chosen there. Its recording stays: once a release that knows
+visits serves, its doctor presses Try again, or chooses the kind. A note that is
+written can be corrected and signed there, but nothing of what was said is shown
+behind its lines. A signed one is a signed document like any other.
 
 Do not let such a release serve with Dictation's sends on (an `app` of its own
 with `--speech-mode live`) while a visit waits for its note: its page asks the
 doctor to hold the button and speak into it, and its worker sends the sound as
 one doctor's words, no voice told from another. A visit whose words were written
 down there can only be discarded here, unless its doctor confirmed them there:
-then its note is written from them. And take the export of a practice that
-leaves from this revision's checkout, as the note on addenda above says of a
-disposal: that release's own writes the talk of a visit into
+then its note is written from them. An install over such a release that fails
+once the new web serves goes back by itself and starts the old worker as it was,
+its sends on; so does `rollback-app` after such a failure. A visit that was
+finished in between goes out that way. And take the export of a practice
+that leaves from this revision's checkout, as the note on addenda above says of
+a disposal: that release's own writes the talk of a visit into
 `confirmed-words.txt`, as if its doctor had confirmed it.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
@@ -3508,7 +3515,12 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   reads and its referee); a worker asked to stop reads its stopping flag before
   each of them and once more before a pass goes on to the coder, and queues the
   job again for the next worker (its paid reads reused), so a parked worker
-  finishes at most one check send in flight, or the coder's two, never both. The
+  finishes at most one check send in flight, or the coder's two, never both.
+  Dictation has one job of many sends, a recorded visit's sound, a part after
+  the other (`dictation/worker.py`), and a worker asked to stop finishes them
+  all: one of very many pauses can outlast the timeout. The part on its way is
+  then recorded unknown, and its doctor's Try again sends only the parts that
+  have no answer. The
   coding job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
   below the stop timeout (release 3's answer step raised it to 5,400 s for a
   round's four sends, D-F-20; D572 to 7,200 s for its seven; release 4.7's quote

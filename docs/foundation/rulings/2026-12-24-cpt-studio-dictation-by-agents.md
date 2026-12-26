@@ -156,7 +156,8 @@ ever want it, tell me." At 03:48 UTC they were told how it will work, and that a
 before coding. No paid test and no real patient is part of that word.
 
 - *DA-21. A doctor may record the whole visit instead of dictating, and the agents write the note from it.* The two ways stand side by side.
-  A dictation stays exactly what it was, to the byte of what is sent for it. What the session decided under the owner's word:
+  A dictation stays what it was, to the byte of what is sent for it, but for one request: the agent that corrects a note is told what the
+  document names as not said, so that a correction no longer shortens that list. What the session decided under the owner's word:
   - *Who speaks, and what a sentence of a visit means, is an agent's read.* The speech service gives every voice a number, names nobody and
     is sometimes wrong. No code turns a number into a person, joins two of them or drops a line for one. The agent that writes the note says
     whom it took each voice for, the agent that checks it reads that as a claim, and the doctor sees it beside every quote.

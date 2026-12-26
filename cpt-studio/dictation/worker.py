@@ -13,11 +13,11 @@ V1-D-22). studio/jobs.py is not edited: its patterns are copied here.
 - tick(now): one pass at ``now``: the sweeps, whatever the switch says; the stale sweep; the drain; and, with
   ``claims``, every claimable job run in this thread (run_worker --once, through drain(), and the tests).
 
-CLAIMS ASK THE SWITCH, NOTHING ELSE DOES. A dictation thread claims only DictationJob rows (the coder claims Job rows of
-its STAGES' kinds, studio/jobs.py claim_next: neither ever sees the other's table) and only a job whose dictation's
-author passes dictation.access.on_for (the global switch, the practice's access, the practice open, a person who may
-dictate, and V1-D-23's fifth condition); any other job stays queued. A closed practice's queued job is cancelled. One
-job of a dictation runs at a time.
+CLAIMS ASK THE SWITCH, AND NOTHING ELSE DOES BUT A VISIT'S PARTS (below). A dictation thread claims only DictationJob
+rows (the coder claims Job rows of its STAGES' kinds, studio/jobs.py claim_next: neither ever sees the other's table) and
+only a job whose dictation's author passes dictation.access.on_for (the global switch, the practice's access, the
+practice open, a person who may dictate, and V1-D-23's fifth condition); any other job stays queued. A closed practice's
+queued job is cancelled. One job of a dictation runs at a time.
 
 THE AGENTS' STEPS (dictation.agents.steps; the owner's D1304): `pick_type`, `write_note`, `check_note` and `fix_note` run
 here, each its own job that ends itself and queues the next in one transaction. The dictation is `writing` throughout. A
@@ -44,18 +44,19 @@ A VISIT (dictation.visit) is transcribed by the same one job, in parts, one afte
 discipline above. A part is a take, or a stretch of a take that is longer than a quarter of an hour
 (dictation.speech.audio.parts_of); it never joins two takes, and one under 100 ms is not sent. Its sound is read back from
 the stored pieces, which stay as they are, and only one part's is held at a time. A part whose answer is stored is never
-sent again, so Try again sends what is missing. While the service is busy a part is sent again by itself, twice
-(BUSY_WAITS). An answer that cannot be read, or a refusal of its sound, fails the visit the first time; at the second
-(PART_TRIES) the part is passed over, a break in the transcript that says how long it was. Any other failure of a part is
-the visit's; one with an unknown outcome is sent again by nobody but the doctor (dictation.jobs.reserve_run). So is one
-that was answered and brought nothing: a job the worker died in before it could say so ends with that when it is run
-again. An answer that covers over 1,000 ms less than was sent is kept, the rest of the part is a break too, and its run
-is marked as a longer one's. The parts make one transcript: lines, each with its voice (contract.lines_of), the voices
-numbered as they are first heard, a later part's going on where the part before ended, for nothing here can say that two
-of them are one person. How many words only one of the service's two copies has, its text or its list of words, stands
-beside them (`unplaced`). Nobody confirms a visit's words, so the transaction that stores them queues what confirming
-queues for a dictation. Where nothing was said on any part it ends `nothing`, or `document` where some of it was not
-written down.
+sent again, so Try again sends what is missing. An hour's visit is many sends, so each part asks the switch as the claim
+did: switched off in between, the job goes back to the queue and goes on from there once it is on again. While the service
+is busy a part is sent again by itself, twice (BUSY_WAITS). An answer that cannot be read, or a refusal of its sound,
+fails the visit the first time; at the second (PART_TRIES) the part is passed over, a break in the transcript that says
+how long it was. Any other failure of a part is the visit's; one with an unknown outcome is sent again by nobody but the
+doctor (dictation.jobs.reserve_run). So is one that was answered and brought nothing: a job the worker died in before it
+could say so ends with that when it is run again. An answer that covers over 1,000 ms less than was sent is kept, the rest
+of the part is a break too, and its run is marked as a longer one's. The parts make one transcript: lines, each with its
+voice (contract.lines_of), the voices numbered as they are first heard, a later part's going on where the part before
+ended, for nothing here can say that two of them are one person. How many words only one of the service's two copies has,
+its text or its list of words, stands beside them (`unplaced`). Nobody confirms a visit's words, so the transaction that
+stores them queues what confirming queues for a dictation. Where nothing was said on any part it ends `nothing`, or
+`document` where some of it was not written down.
 
 THE STALE SWEEP (sites 3 and 4 of V1-D-22's no_id row; the coder's `_settle_in_flight` and mark_stale's orphans): a
 running job no thread of this process runs, older than STALE_JOB_SECONDS (every one at the loop's first tick: one
@@ -438,12 +439,14 @@ def _reused(dictation, request):
 
 def _may_send(dictation, engine, requester):
     """The stage ended where nothing of ``dictation`` may be sent now: its practice closed, speech off, or the live gate's
-    refusal."""
+    refusal; for a visit also Dictation switched off, until it is on again."""
     if house.Workspace.objects.filter(pk=dictation.workspace_id, closed_at__isnull=False).exists() or engine is None:
         _fail(dictation, jobs.UNAVAILABLE)
     if engine.calls_vendor and client.live_gate(dictation, requester):
         log.info('dictation %s: the live gate refused the send', dictation.pk)
         _fail(dictation, jobs.UNAVAILABLE)
+    if visit.is_visit(dictation) and not access.on_for(_membership(dictation)):
+        raise jobs.Requeue('Dictation is switched off for its doctor')
 
 
 def stage_transcribe(job, *, now):

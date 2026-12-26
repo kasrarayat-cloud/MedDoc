@@ -672,6 +672,15 @@ class SwitchAndClaimTests(WorkerCase):
         self.tick(sender)  # switched on again: the queued job runs
         self.assertEqual(len(sender.sent), 1)
 
+    def test_a_dictation_that_is_claimed_is_written_down_whatever_the_switch_says_by_then(self):
+        dictation, _ = self.recorded()
+        job, sender = worker.claim_next(), fake.FakeTransport()
+        ds.set_access(self.workspace, False)
+        with mock.patch.object(client, 'engine', return_value=sender):
+            worker.run_job(job)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, len(sender.sent)), (dm.Dictation.TRANSCRIBED, 1))
+
     def test_only_a_job_whose_author_passes_on_for_is_claimed(self):
         cases = {}
         off_practice = ds.practice(on=False)

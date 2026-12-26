@@ -3,14 +3,14 @@
   "files": {
     "dictation.js": {
       "measured": {
-        "raw": 302251,
-        "whitenoise_gzip": 90569,
-        "node_gzip9": 90815
+        "raw": 315615,
+        "whitenoise_gzip": 94769,
+        "node_gzip9": 95034
       },
       "gate": {
-        "raw": 332477,
-        "whitenoise_gzip": 99626,
-        "node_gzip9": 99897
+        "raw": 347177,
+        "whitenoise_gzip": 104246,
+        "node_gzip9": 104538
       }
     },
     "dictation-worklet.js": {
@@ -27,14 +27,14 @@
     },
     "dictation.css": {
       "measured": {
-        "raw": 19973,
-        "whitenoise_gzip": 5979,
-        "node_gzip9": 5979
+        "raw": 20011,
+        "whitenoise_gzip": 5985,
+        "node_gzip9": 5985
       },
       "gate": {
-        "raw": 21971,
-        "whitenoise_gzip": 6577,
-        "node_gzip9": 6577
+        "raw": 22013,
+        "whitenoise_gzip": 6584,
+        "node_gzip9": 6584
       }
     },
     "signed.js": {

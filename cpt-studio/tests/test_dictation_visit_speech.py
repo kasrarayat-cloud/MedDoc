@@ -473,7 +473,9 @@ class PartFailsTests(VisitSpeechCase):
         self.assertEqual(jobs.reserve_run(made, Run.WRITE_NOTE, 0).state, Run.RESERVED)  # nor a step of the agents
         with self.assertRaises(jobs.SendInFlight):  # one in flight still does
             jobs.reserve_run(made, Run.TRANSCRIBE, 0)
+        held = jobs.held_units(lost)
         self.assertIsNotNone(jobs.reconcile(lost.pk, by=ds.OPERATOR, note='looked at the vendor history'))
+        self.assertEqual(jobs.held_units(Run.objects.get(pk=lost.pk)), held)  # it gives nothing of the limit back
         alone = ds.dictation(self.membership, state=Visit.TRANSCRIBING)
         Run.objects.create(dictation=alone, purpose=Run.TRANSCRIBE, account=Run.ELEVENLABS, state=Run.UNKNOWN,
                            worst_case_units=0)
@@ -605,6 +607,16 @@ class BetweenPartsTests(VisitSpeechCase):
         with mock.patch.object(worker.time, 'sleep', side_effect=lambda seconds: self.close()):
             self.assertFailed(self.made, self.work(service), jobs.UNAVAILABLE)
         self.assertEqual(self.sent(service), self.sounds)
+
+    def test_switched_off_nothing_more_is_sent_and_on_again_it_goes_on_where_it_was(self):
+        with self.before_part(2, lambda: ds.set_access(self.workspace, False)), mock.patch.object(worker.time, 'sleep'):
+            job = self.work(self.service)
+        self.assertEqual((job.state, job.attempts, self.sent(self.service)), (Job.QUEUED, 0, [self.sounds[0]]))
+        self.assertIsNone(worker.claim_next())
+        ds.set_access(self.workspace, True)
+        self.work(self.service)
+        self.assertEqual(self.sent(self.service), self.sounds)
+        self.assertEqual(len(self.talk(self.made)[0]), 5)
 
     def test_no_slot_free_it_waits_and_goes_on_where_it_was(self):
         take, slots = worker._take_slot, iter(('the first part has one', None))
