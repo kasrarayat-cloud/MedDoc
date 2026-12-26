@@ -49,7 +49,7 @@ def visit_note(dose='20 mg'):
     return {**made, 'sections': sections}
 
 
-WRONG_DOSE = {**agents.WRONG_SIZE, 'line': 'N4', 'said': ['S10', 'S17'],
+WRONG_DOSE = {**agents.WRONG_SIZE, 'line': 'N4', 'said': ['S9', 'S10', 'S17'],
               'note': 'The dose was said to be 20 mg; the row says 40 mg.',
               'fix': ['Omeprazole', '20 mg', 'Before breakfast', 'Evening dose stopped today']}
 DOUBT = {**agents.DOUBT, 'line': 'N9', 'said': ['S18', 'S19'],
@@ -228,12 +228,17 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual(review['notices'], [], 'a pause is not named over the note')
 
         # what each line rests on, in the voices as the note names them; its sound; its place in the conversation
+        def under(place):
+            _, told, quotes = place
+            return told, [quote.partition(' Play ')[0] for quote in quotes]
+
+        def rest_on(*labels, told=''):
+            return told, [quoted(lines[label]) for label in labels]
         said = shown['said']
         rests = [line['from'] for section in agents.VISIT_NOTE['sections']
                  for line in [*section.get('rows', ()), *section['lines']]]
-        self.assertEqual([labels.split() for labels, _ in said['under']], rests)
-        self.assertEqual([[line.partition(' Play ')[0] for line in under] for _, under in said['under']],
-                         [[quoted(lines[label]) for label in labels] for labels in rests])
+        self.assertEqual([labels.split() for labels, *_ in said['under']], rests)
+        self.assertEqual([under(place) for place in said['under']], [rest_on(*labels) for labels in rests])
         self.assertEqual((said['from'], said['back'], said['inView']), ('S2', 'S2', True))
         [[length, sound]] = said['played']
         spoken = lines['S2']['end_ms'] - lines['S2']['start_ms']
@@ -242,7 +247,14 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertRegex(said['lines'][12], r'^Paused for \d+ seconds?$')
 
         # answered, changed, the header filled, signed
-        self.assertEqual(shown['checked']['open'], [])
+        checked = shown['checked']
+        self.assertEqual(checked['open'], [])
+        for change, at, rests in (
+                ('the correction that was used', 3, rest_on('S2', 'S9', 'S10', 'S17')),
+                ("the doctor's own words", 0, rest_on(
+                    'S2', 'S3', 'S4', told='You changed this line. What was said about the one before it:'))):
+            with self.subTest(change):
+                self.assertEqual(under(checked['under'][at]), rests)
         signature = dm.NoteSignature.objects.get(dictation=made)
         self.assertIn(LINE, signature.text)
         self.assertNotIn('40 mg', signature.text)
@@ -399,8 +411,9 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual([re.fullmatch(r'0:0\d voice \d (.+) Play', line)[1] for line in shown['talk'][:12]],
                          [said for _, said in TAKES[0]])
         self.assertEqual(shown['talk'][13:], [f'{seconds} seconds could not be written down'])
-        self.assertEqual(shown['note']['notices'],
-                         [f'{seconds} seconds of this visit could not be written down, after 0:02.'])
+        missing = [f'{seconds} seconds of this visit could not be written down, after 0:02.']
+        self.assertEqual([one['notices'] for one in (silent, unread, empty, shown['note'])], [[], [], missing, missing],
+                         'it may have been said in what is missing')
 
     def test_what_the_doctor_reads_keeps_its_place_while_something_is_drawn_above_it(self):
         shown = self.walk('reading', answers={agents.WRITE: [visit_note()] * 2,

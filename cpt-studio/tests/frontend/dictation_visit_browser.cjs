@@ -250,7 +250,7 @@ const styled = tab => tab.evaluate(([lines, pressed]) => {
   box.scrollTop = 700;
   return { bar: getComputedStyle(bar).position,
     below: bar.getBoundingClientRect().top - [...document.querySelectorAll('.paper .line')].at(-1).getBoundingClientRect().bottom,
-    scrolled: [box.scrollTop, window.scrollY - page], share: box.clientHeight / window.innerHeight,
+    scrolled: [box.scrollTop, window.scrollY - page].map(Math.round), share: box.clientHeight / window.innerHeight,
     far: getComputedStyle(box.querySelector('li:last-child')).contentVisibility, pressed: heights.length, lowest: Math.min(...heights) };
 }, ['#conversationLines', '.said button, .said a, #conversation button, #conversation a']);
 
@@ -264,6 +264,10 @@ const stands = async tab => ({ sign: await tab.innerText(AT.sign), title: await 
 
 // The lines of the conversation; not by innerText, which Safari's engine leaves empty for a line it has not drawn yet.
 const talkLines = tab => tab.$$eval(AT.talkLines, all => all.map(each => each.textContent.replace(/\s+/g, ' ').trim()));
+
+// What stands under each line of the note: the labels of what it rests on, what is told of them, and those lines of the conversation.
+const under = tab => tab.$$eval('.paper .said[data-said]', all => all.map(each => [each.dataset.said, each.querySelector('p')?.innerText || '',
+  [...each.querySelectorAll('li')].map(line => line.innerText.replace(/\s+/g, ' ').trim())]));
 
 // The whole conversation, opened from the note, and what stands above the note of what is missing in it.
 async function talkOf(tab) {
@@ -346,8 +350,7 @@ const SCENARIOS = {
     // what each line of the note rests on; one of those lines played, and found in the whole conversation
     await tab.click(button(DO.say));
     await tab.waitForSelector(`.paper ${AT.quotes}`);
-    const under = await tab.$$eval('.paper .said[data-said]', all => all.map(each => [each.dataset.said, [...each.querySelectorAll('li')]
-      .map(line => line.innerText.replace(/\s+/g, ' ').trim())]));
+    const rests = await under(tab);
     await look(tab, 'said');
     const quote = `.paper ${AT.quotes}`;
     await tab.click(`${quote} [data-action="${DO.play}"]`);
@@ -362,7 +365,8 @@ const SCENARIOS = {
     }), lines: await talkLines(tab) };
     await look(tab, 'conversation', ':focus');
     await tab.click(button(DO.back, AT.talk));
-    step('said', { under, ...talk, played: await tab.evaluate(() => window.mic.heard), back: await tab.evaluate(() => document.activeElement.dataset.label) });
+    step('said', { under: rests, ...talk, played: await tab.evaluate(() => window.mic.heard),
+      back: await tab.evaluate(() => document.activeElement.dataset.label) });
 
     // the first thing to check: its correction used; the second kept as it stands; then a line changed by hand
     await act(tab, () => tab.click('.finding [data-action="use-fix"]'));
@@ -380,7 +384,8 @@ const SCENARIOS = {
       else await tab.fill('#edit0', value);
       await act(tab, () => tab.click(button('save-edit')));
     }
-    step('checked', { open: await textsOf(tab, '#stillOpen li'), done: await tab.innerText('#checkDone'), fields: await textsOf(tab, '.note-fields dd') });
+    step('checked', { open: await textsOf(tab, '#stillOpen li'), done: await tab.innerText('#checkDone'), fields: await textsOf(tab, '.note-fields dd'),
+      under: await under(tab) });
     await look(tab, 'checked');
 
     await tab.click('#signButton');
@@ -570,7 +575,8 @@ const SCENARIOS = {
         await ask({ ask: 'step' });
         await tab.waitForFunction(([at, before]) => document.querySelector(at)?.textContent !== before, [AT.steps, words]);
       }
-      step(name, { says: await tab.innerText('#main .refusal'), buttons: await textsOf(tab, '#main .actions button'), talk: Boolean(await tab.$(AT.talk)) });
+      step(name, { says: await tab.innerText('#main .refusal'), buttons: await textsOf(tab, '#main .actions button'),
+        notices: await textsOf(tab, '.notice'), talk: Boolean(await tab.$(AT.talk)) });
       await look(tab, name);
     };
     await started(tab);
