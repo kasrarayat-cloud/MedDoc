@@ -3193,7 +3193,7 @@ function visitLines(visit, detail) {
   const [lost, unit] = missed < 60 ? [missed, 'second'] : [Math.round(missed / 60), 'minute'];
   const are = count => (count === 1 ? 'is' : 'are');
   return [
-    running && visit.offset < 60 * OUTPUT_RATE && `Say once: “${text(page.shell.visit.say_on)}”`,
+    state === 'recording' && visit.offset < 60 * OUTPUT_RATE && `Say once: “${text(page.shell.visit.say_on)}”`,
     running && left <= LAST_MINUTES && `${left === LAST_MINUTES ? 'Ten minutes' : minutesText(left)} ${are(left)} left. Keep some for what you found and what you plan.`,
     running && signIn <= LAST_MINUTES && `Your sign-in ends in ${minutesText(signIn)}. Press Pause before that, sign in again, then open this visit and press Resume.`,
     state === 'refused' ? `${minutesText(visit.waiting)} of this visit ${are(visit.waiting)} not sent. Press Finish to try again.`
@@ -3223,7 +3223,7 @@ function visitView(visit, detail) {
     + `<p class="subtitle">${escapeHtml(name)}</p>`
     + `<p id="visitSign" class="visit-sign ${state}" role="status">${escapeHtml(visit.sign)}</p>`
     + `<div class="talk-row"><span id="clock" class="clock" aria-live="off">${visit.clock}</span>`
-    + (running ? `<meter id="visitLevel" min="20" max="80" value="${Math.round(visit.level)}" aria-label="How loud it is"></meter>` : '')
+    + (state === 'recording' ? `<meter id="visitLevel" min="20" max="80" value="${Math.round(visit.level)}" aria-label="How loud it is"></meter>` : '')
     + `</div><div class="actions">${buttons}</div>`
     + (why ? `<p class="form-error" id="visitWhy">${escapeHtml(state === 'lost' ? `${why} ${COMES_BACK_TEXT}` : why)}</p>` : '')
     + '<p class="form-error" id="visitError" role="alert" hidden></p>'
