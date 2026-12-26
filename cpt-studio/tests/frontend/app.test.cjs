@@ -6403,8 +6403,8 @@ function consoleTab({ dataset = {}, bus, answers, clock, name = 'tab' }) {
     showModal() { this.open = true; }, close() { this.open = false; }, focus() {},
   });
   const dialogs = [];
-  const form = { attributes: { action: '/logout/' }, submitted: 0, setAttribute(key, value) { this.attributes[key] = value; },
-    submit() { this.submitted += 1; }, addEventListener() {}, querySelector: () => ({ value: 'form-token' }) };
+  const form = { attributes: { action: '/logout/' }, submitted: 0, on: {}, setAttribute(key, value) { this.attributes[key] = value; },
+    submit() { this.submitted += 1; }, addEventListener(type, listener) { this.on[type] = listener; }, querySelector: () => ({ value: 'form-token' }) };
   const main = { children: ['ZZ-PHI-MARKER'], replaceChildren() { this.children = []; } };
   const document = {
     body: { dataset, append(child) { if (child.tag === 'dialog') dialogs.push(child); } }, hidden: false, activeElement: null,
@@ -6492,8 +6492,17 @@ test('D452: the page of signed documents keeps the console\'s timer in the app\'
   // and its end is every app tab's of the session
   await clock.advance(120 * 1000);
   assert.deepEqual([signed.form.submitted, signed.form.attributes.action, signed.main.children], [1, '/logout/?reason=idle', []]);
-  assert.deepEqual(heard.filter(item => item.type === 'signed-out').map(item => [item.reason, item.session]), [['idle', 'member-a']]);
+  // (`over`: nobody ended it, so a visit still recording in another tab keeps its sound and asks the server itself)
+  const told = () => heard.filter(item => item.type === 'signed-out').map(item => [item.reason, item.session, item.over]);
+  assert.deepEqual(told(), [['idle', 'member-a', true]]);
   assert.equal(operator.calls.filter(call => call.assign).length, 0);
+  // the same where the server had ended the sign-in before; the doctor's own Sign out does not say it
+  consoleTab({ dataset: { ...own, session: 'member-c' }, bus, answers: [{ status: 401, body: { error: 'signed_out', reason: 'expired' } }], clock });
+  await clock.advance(1000);
+  const byHand = consoleTab({ dataset: { ...own, session: 'member-d' }, bus, answers: [{ status: 502, text: 'null' }], clock });
+  await clock.advance(1000);
+  byHand.form.on.submit();
+  assert.deepEqual(told().slice(1), [['expired', 'member-c', true], ['expired', 'member-d', undefined]]);
   // near the session's cap: the cap's own sentence
   const capped = consoleTab({ dataset: { ...own, capSeconds: '100', session: 'member-b' }, bus: [], answers: [{ status: 502, text: 'null' }], clock });
   await clock.advance(1000);
