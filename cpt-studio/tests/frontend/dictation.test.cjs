@@ -259,8 +259,9 @@ Object.assign(D.env, {
 
 function reset() {
   Object.assign(D.idle, { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null,
-    timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null });
-  Object.assign(D.page, { shell: { ...SHELL }, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
+    timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null,
+    kept: false });
+  Object.assign(D.page, { shell: { ...SHELL }, screen: '', conversation: null, tab: '', dictation: null, dictationId: '', recorder: null, player: null,
     leaving: false, outdated: false, poll: 0, startKey: '', starting: null,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
     late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0, fingers: new Set(),
@@ -8275,7 +8276,9 @@ class VisitContext extends FakeContext {
 
 // A visit's page with a server behind it that holds every request to the contract, in a room whose sound the test makes.
 async function visiting({ address = '', stored = null, cap = 36000, shell = {}, name = SHELL.printName, silent = false } = {}) {
+  await settle(20);  // a ping of the page before may still be out
   reset();
+  D.idle.kept = false;
   Object.assign(D.page, { visit: null, visits: new Map(), visitPressed: -Infinity, visitTabs: null, printName: name,
     shell: { ...SHELL, visit: { ...VISIT, ...shell } } });
   Object.assign(VisitContext, { tones: [], silent });  // silent: a browser gives no tone before the page's first press
@@ -8283,8 +8286,8 @@ async function visiting({ address = '', stored = null, cap = 36000, shell = {}, 
   Object.assign(media, { asks: [], device: 'device-synthetic', live: null, addEventListener: devices.addEventListener.bind(devices),
     dispatchEvent: devices.dispatchEvent.bind(devices) });
   const flow = { id: DICTATION_ID, key: '', typed: null, state: '', pieces: [], stored: crypto.createHash('sha256'), size: 0, pings: [], problems: [],
-    given: crypto.createHash('sha256'), kept: 0, offline: false, answer: () => undefined, replaced: [], locks: [], news: [],
-    seen: clock.wall, capAt: clock.wall + cap * 1000, session: TAG, over: false,
+    given: crypto.createHash('sha256'), kept: 0, ago: 40, offline: false, answer: () => undefined, replaced: [], locks: [], news: [],
+    seen: clock.wall, capAt: clock.wall + cap * 1000, session: TAG, over: false, stranger: false,
     discardDialog: dialogElement(), idleDialog: dialogElement(), discardText: element({ tagName: 'P' }), notice: element({ hidden: true }),
     status: element({ tagName: 'DIV', textContent: '' }) };
   if (stored) Object.assign(flow, { key: START_KEY, state: 'recording', typed: { patient: 'Synthetic <Patient>' } }, stored);
@@ -8350,7 +8353,7 @@ async function visiting({ address = '', stored = null, cap = 36000, shell = {}, 
       return { status: same ? 200 : 201, body: { id: flow.id, state: 'recording' } };
     }
     if (url === '/api/dictations') return { status: 200, body: { dictations: [], held: false } };
-    if (flow.state === 'discarded') return { status: 404, body: { error: 'Not found.' } };
+    if (flow.state === 'discarded' || flow.stranger) return { status: 404, body: { error: 'Not found.' } };
     if (url.endsWith('/segments')) {
       const index = Number(init.headers['X-Dictation-Segment']);
       const key = init.headers['X-Dictation-Key'];
@@ -8379,7 +8382,7 @@ async function visiting({ address = '', stored = null, cap = 36000, shell = {}, 
     return { status: 200, body: { ...needsYou(), id: flow.id, client_key: flow.key, state: flow.state, recorded_as: 'visit', review: null, held: false,
       template: {}, typed_as_started: flow.typed, segments: flow.pieces.map(({ index, size }) => ({ index, size })),
       transcript: { machine: null, doctor: null, machine_sha256: null }, processing: { job: null, responding: true },
-      times: { started: STARTED, signed: null, deletion: 'Deleted on 13 Feb if not signed', ...(flow.pieces.length ? { last_sound: LAST_SOUND, last_sound_ago: 40 } : {}) } } };
+      times: { started: STARTED, signed: null, deletion: 'Deleted on 13 Feb if not signed', ...(flow.pieces.length ? { last_sound: LAST_SOUND, last_sound_ago: flow.ago } : {}) } } };
   };
   Object.assign(flow, {
     one: selector => flow.screen.find(selector)[0] || null,
@@ -8389,6 +8392,8 @@ async function visiting({ address = '', stored = null, cap = 36000, shell = {}, 
     lines: () => flow.one('#visitLines')?.text ?? '',
     buttons: () => textsOf(flow.all('.visit .actions button')),
     visit: () => D.page.visit,
+    // signed in again in another tab, as the same doctor or a stranger to this visit
+    signIn: (more = {}) => Object.assign(flow, { over: false, seen: clock.wall, capAt: clock.wall + 36000000, session: 'the next sign-in', ...more }),
     // the seconds since then at which it sounded, and how: three clear tones, or one soft one
     tones: (since = 0) => {
       const at = Map.groupBy(VisitContext.tones.filter(([when]) => when >= since), ([when]) => Math.round((when - since) / 1000));
@@ -8402,13 +8407,14 @@ async function visiting({ address = '', stored = null, cap = 36000, shell = {}, 
       await settle(20);
     },
     // the room for so long: its sound comes every `step` ms as the audio thread gives it, two people talking (three loud
-    // seconds, two quiet ones), or nobody, or zeros
+    // seconds, two quiet ones), or nobody, or zeros; and the page's own tones, a second of each
     room: async (ms, { step = 100, talk = true, zeros = false, thread = true } = {}) => {
       for (let gone = 0; gone < ms; gone += step) {
         timers.advance(step);
         const node = FakeNode.made.at(-1);
         if (thread && node && media.live?.readyState === 'live' && !node.disconnected) {
-          const samples = heardInRoom(zeros || media.live.muted ? 0 : talk && Math.floor(clock.wall / 1000) % 5 < 3 ? 3000 : 90, step * 16);
+          const rings = clock.wall - (VisitContext.tones.at(-1)?.[0] ?? 0) < 1000;
+          const samples = heardInRoom(zeros || media.live.muted ? 0 : rings || (talk && Math.floor(clock.wall / 1000) % 5 < 3) ? 3000 : 90, step * 16);
           const before = node.recorder.offset;
           node.recorder.push(samples);
           const taken = node.recorder.offset - before;
@@ -8463,6 +8469,7 @@ test('a visit from the list to its Finish: asked first, recorded in takes, each 
   flow.answer = (url, method) => (url === '/api/dictations' && method === 'POST' && !flow.key && !flow.waited ? { hold: flow.waited = true } : undefined);
   await flow.press('visit-start');
   assert.deepEqual([flow.sign(), media.asks.length], ['Not recording yet', 1], 'the microphone is open, the server not asked in full');
+  assert.deepEqual([flow.one('#visitLevel'), flow.lines()], [null, '']);
   assert.deepEqual(media.asks[0], D.MICROPHONE);
   await flow.room(3000);
   assert.equal(flow.kept, 0, 'nothing is kept before the server has the visit');
@@ -8479,16 +8486,18 @@ test('a visit from the list to its Finish: asked first, recorded in takes, each 
   assert.deepEqual([flow.sign(), doc.title, flow.buttons()], ['Recording', 'Recording - QuillMD Dictation Studio', ['Pause']]);
   assert.match(flow.one('.subtitle').text, /^Synthetic <Patient>/);
   assert.match(flow.lines(), /Say once: “We're recording now/);
+  assert.deepEqual(textsOf(flow.all('.note')), [D.PAUSE_WHEN_TEXT, D.PHONE_TEXT], 'what counts while it records');
   assert.equal(flow.pieces.length, 1, 'the first fifteen seconds are stored while it goes on');
   await flow.room(50000);
   assert.doesNotMatch(flow.lines(), /Say once/, 'the first minute is over');
   await flow.press('visit-pause');
   assert.deepEqual([flow.sign(), doc.title, flow.buttons()], ['Paused - not recording', 'Not recording - QuillMD Dictation Studio', ['Resume', 'Finish', 'Discard']]);
   assert.equal(media.live.readyState, 'ended', 'the microphone is let go');
-  for (const words of [D.SAY_REST_TEXT, D.RESUME_WHEN_TEXT, D.NOT_WANTED_TEXT]) assert.ok(flow.one('.visit').text.includes(words));
+  assert.deepEqual(textsOf(flow.all('.note')), [D.SAY_REST_TEXT, D.RESUME_WHEN_TEXT, D.NOT_WANTED_TEXT]);
   const kept = flow.kept;
   await flow.room(60000);
   assert.deepEqual([flow.kept, media.asks.length, FakeNode.made.length], [kept, 1, 1], 'a pause asks for no microphone');
+  assert.deepEqual(flow.tones(), [], 'nothing sounds in a pause the doctor chose');
   flow.whole();
   await flow.press('visit-resume');
   await flow.room(5000);
@@ -8579,8 +8588,12 @@ test('an answer that never comes is given up after a minute: the same piece goes
   const flow = await visiting();
   await flow.start();
   let kept = 0;
+  const pings = [];
   flow.answer = (url, method, init) => {  // the third piece is stored; its answer never comes. Nor does any of the ping's
-    if (url === D.ACTIVITY_URL && kept) return { hold: true };
+    if (url === D.ACTIVITY_URL && kept) {
+      pings.push(init.signal);
+      return { hold: true };
+    }
     if (!url.endsWith('/segments') || init.headers['X-Dictation-Segment'] !== '3' || kept++) return undefined;
     const own = flow.answer;
     flow.answer = () => undefined;
@@ -8597,8 +8610,8 @@ test('an answer that never comes is given up after a minute: the same piece goes
   assert.equal(third.length, 2);
   assert.deepEqual([third[0].headers, third[0].body], [third[1].headers, third[1].body], 'the same number, key and bytes');
   assert.equal(flow.pieces.length, 8);
-  const pings = requests.filter(({ url }) => url === D.ACTIVITY_URL).length;
-  assert.ok(pings >= 2, 'an unanswered ping holds back no later one');
+  await flow.room(20000, { step: 500 });
+  assert.ok(pings.length >= 2 && pings[0].aborted, 'a ping without an answer is given up too, and holds back no later one');
   await flow.press('visit-pause');
   flow.whole();
   D.endAll('test');
@@ -8630,6 +8643,7 @@ test('the microphone lost for twenty seconds: told at once, with three tones, an
   assert.deepEqual([flow.sign(), doc.title, flow.buttons()], ['NOT RECORDING', 'Not recording - QuillMD Dictation Studio', ['Pause']]);
   assert.equal(flow.one('#visitWhy').text, `${D.MIC_LOST_TEXT} ${D.COMES_BACK_TEXT}`);
   assert.deepEqual(flow.tones(since), ['0 loud']);
+  assert.deepEqual([flow.one('#visitLevel'), flow.lines()], [null, ''], 'no level stands there, and nobody is told to say that it records');
   assert.ok(flow.status.textContent.startsWith('NOT RECORDING'), 'a screen reader is told');
   await flow.room(20100);
   assert.deepEqual(flow.tones(since), ['0 loud', '20 loud']);
@@ -8638,6 +8652,7 @@ test('the microphone lost for twenty seconds: told at once, with three tones, an
   assert.equal(flow.sign(), 'NOT RECORDING', 'until its sound is there');
   await flow.room(5000);
   assert.deepEqual([flow.sign(), doc.title], ['Recording', 'Recording - QuillMD Dictation Studio']);
+  assert.ok(flow.one('#visitLevel'));
   assert.equal(flow.lines(), 'Say once: “We\'re recording now, and everyone here has agreed.”20 seconds of this visit were not recorded.');
   await flow.press('visit-pause');
   assert.deepEqual(gaps(flow), ['', 'lost:20']);
@@ -8665,6 +8680,7 @@ test('the microphone lost for two minutes: after one the visit is paused, and on
   assert.deepEqual(flow.tones(since), [...Array.from({ length: 18 }, (_, i) => `${i * 20} loud`), '520 soft', '700 soft'],
     'every twenty seconds, for five minutes in the pause too, then softly every three minutes');
   await flow.press('visit-resume');
+  assert.deepEqual([flow.sign(), flow.one('#visitLevel'), flow.lines()], ['Not recording yet', null, ''], 'before its first sound');
   await flow.room(5000);
   assert.equal(flow.sign(), 'Recording');
   await flow.press('visit-pause');
@@ -8725,8 +8741,17 @@ test('a muted microphone, an audio engine that stands still, and no sound at all
   const flow = await visiting();
   await flow.start();
   await flow.room(5000);
+  media.live.lose('mute');
+  await flow.room(500);
+  media.live.muted = false;
+  await flow.room(2000);
+  assert.deepEqual([flow.sign(), flow.tones()], ['Recording', []], 'muted for half a second');
   await flow.room(6900, { thread: false });
   assert.deepEqual([flow.sign(), flow.one('#visitWhy').text], ['NOT RECORDING', `${D.MIC_SILENT_TEXT} ${D.COMES_BACK_TEXT}`], 'nothing came for five seconds');
+  await flow.room(52000, { thread: false });
+  assert.equal(flow.sign(), 'NOT RECORDING');
+  await flow.room(2500, { thread: false });
+  assert.equal(flow.sign(), 'Paused - not recording', 'a minute after the last sound, not after it was told');
   D.endAll('test');
 });
 
@@ -8776,6 +8801,7 @@ test('a computer asleep: three seconds are a gap that is told, ten minutes a pau
       'Nothing was recorded for 10 minutes: this device was asleep, or something else had its microphone.'], first);
     assert.equal(media.live.readyState, 'ended');
     assert.equal(flow.size, kept, 'nothing heard after so long a sleep is kept');
+    assert.ok(FakeNode.made.at(-1).sent.every(allZero), 'neither here');
     flow.kept = kept;
     await flow.press('visit-resume');
     await flow.room(2000);
@@ -8900,9 +8926,10 @@ test('leaving a visit that records asks first; Stay goes on, Leave pauses it, se
   assert.deepEqual([hash.value, D.page.screen, media.live.readyState], ['#practice', 'practice', 'ended']);
   assert.equal(doc.title, 'QuillMD Dictation Studio');
   assert.ok(asksToStay(), 'it still holds what is not sent');
+  await flow.room(200000, { step: 500 });
+  assert.deepEqual([flow.tones(), FakeContext.made.filter(({ state }) => state !== 'closed').length], [[], 0], 'nothing sounds behind another screen');
   flow.answer = () => undefined;
-  timers.advance(3000);
-  await settle(20);
+  await flow.room(31000, { step: 500 });
   flow.whole();
   assert.equal(asksToStay(), false);
   await at(`#d/${DICTATION_ID}`);
@@ -9345,10 +9372,9 @@ test('every end of the wipe list ends a visit\'s microphone and zeroes every buf
   const ends = {
     'the sign-out': async () => { D.onSignOut(); },
     'the idle end': async () => { D.signOutIdle('idle'); },
-    'a 401': async flow => { flow.capAt = clock.wall; await D.sendActivity(); },
     'another tab\'s sign-out': async () => { D.receiveSession({ type: 'signed-out', reason: 'expired', session: TAG }); },
     'a forced password change': async flow => { flow.answer = () => ({ status: 403, body: { error: 'password_change_required' } }); await D.api('/api/dictations').catch(() => {}); },
-    'Dictation switched off': async flow => { flow.answer = () => ({ status: 404, html: true }); await flow.room(15000); },
+    'Dictation switched off': async flow => { flow.answer = url => (url === D.ACTIVITY_URL ? undefined : { status: 404, html: true }); await flow.room(15000); },
     'a 404 of the visit': async flow => { flow.answer = url => (url.endsWith('/segments') ? { status: 404, body: { error: 'Not found.' } } : undefined); await flow.room(15000); },
     'pagehide': async () => { listeners.findLast(([type]) => type === 'pagehide')[1]({ persisted: false }); },
     'Discard': async flow => { await flow.press('visit-pause'); press(flow, doing('discard')); click({ action: 'discard-go' }); await settle(20); await at(hash.value); },
@@ -9361,9 +9387,11 @@ test('every end of the wipe list ends a visit\'s microphone and zeroes every buf
     await flow.room(20000);
     assert.ok(buffers().length > 2 && buffers().some(each => !allZero(each)), `${name}: sound is held before the end`);
     flow.answer = () => undefined;
+    const visit = flow.visit();
     await end(flow);
     await settle(20);
     const sent_ = flow.calls('/segments').length;
+    visit.tick = () => assert.fail(`${name}: its clock goes on`);
     timers.advance(60000);
     await settle(20);
     assert.ok(media.tracks.length && media.tracks.every(({ readyState }) => readyState === 'ended'), `${name}: a microphone is still on`);
@@ -9464,6 +9492,682 @@ test('a dictation\'s own requests carry nothing of a visit\'s', async () => {
   const pieces = calls.filter(([url]) => url.endsWith('/segments'));
   assert.equal(pieces.length, 2);
   for (const [, init] of pieces) assert.deepEqual(['X-Dictation-Gap' in init.headers, 'signal' in init], [false, false]);
+});
+// --- a visit: the corners of its microphone, and of the page around it ---
+const listening = () => media.tracks.filter(({ readyState }) => readyState === 'live').length;
+const deaf = () => { FakeNode.made.at(-1).port.postMessage = () => {}; };  // an audio thread that stands still answers nothing
+
+test('a microphone the browser holds back is asked for once, taken for what the visit is by then, and let go of after Pause', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.press('visit-pause');
+  media.holdNext = 1;
+  await flow.press('visit-resume');
+  await flow.press('visit-pause');
+  media.waiting.shift()();
+  await settle(20);
+  assert.deepEqual([flow.sign(), listening(), media.asks.length], ['Paused - not recording', 0, 2], 'given after the pause');
+  await flow.press('visit-resume');
+  await flow.room(2000);
+  media.holdNext = 1;
+  unplug('ended');
+  await plug();
+  await plug();
+  assert.equal(media.asks.length, 4, 'one ask for the loss, whatever comes or goes meanwhile');
+  await flow.press('visit-pause');
+  await flow.press('visit-resume');
+  assert.equal(media.asks.length, 4, 'nor another by Resume');
+  media.waiting.shift()();
+  await flow.room(2000);
+  assert.deepEqual([flow.sign(), listening(), media.asks.length], ['Recording', 1, 4]);
+  unplug('ended');
+  await plug();
+  await plug();
+  D.onVisibility();
+  await settle(20);
+  assert.deepEqual([listening(), media.asks.length], [1, 5], 'given, and still without a sound: no second one beside it');
+  media.holdNext = 1;
+  unplug('ended');
+  await flow.press('visit-pause');
+  await flow.press('visit-resume');
+  await flow.press('visit-pause');
+  media.device = 'device-synthetic';
+  media.waiting.shift()();
+  await flow.room(2000);
+  assert.deepEqual([flow.sign(), listening(), media.asks.length], ['Paused - not recording', 0, 6], 'a Resume taken back asks for none');
+  await flow.press('visit-resume');
+  await flow.room(2000);
+  media.holdNext = 1;
+  unplug('ended');
+  await settle(20);
+  await plug();
+  await plug();
+  media.refused = true;
+  media.waiting.shift()();
+  await flow.room(2000);
+  assert.deepEqual([flow.sign(), media.asks.length], ['NOT RECORDING', 8], 'refused in the end: not asked again for each device that came or went');
+  await flow.press('visit-pause');
+  flow.whole();
+  D.endAll('test');
+});
+
+test('a microphone refused only after Pause was pressed changes nothing of that pause', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(3000);
+  await flow.press('visit-pause');
+  media.holdNext = 1;
+  await flow.press('visit-resume');
+  await flow.press('visit-pause');
+  media.refused = true;
+  media.waiting.shift()();
+  const since = clock.wall;
+  await flow.room(170000, { step: 500 });
+  assert.deepEqual([flow.sign(), flow.one('#visitWhy'), flow.tones(since)], ['Paused - not recording', null, []], 'the doctor chose it');
+  flow.whole();
+  D.endAll('test');
+});
+
+test('devices that come and go while a visit records leave its microphone alone', async () => {
+  const flow = await visiting();
+  await flow.start();
+  const { live } = media;
+  const settings = live.getSettings();
+  live.getSettings = () => ({ ...settings, groupId: 'told otherwise by now' });
+  await plug('a headset');
+  D.onVisibility();
+  await flow.room(6000);
+  assert.deepEqual([flow.sign(), media.live === live, live.readyState, media.asks.length], ['Recording', true, 'live', 1]);
+  await flow.press('visit-pause');
+  flow.whole();
+  D.endAll('test');
+});
+
+test('an audio thread that stands still: Pause is a pause at once, its take ends at its last sound, and Resume opens one microphone', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(5000);
+  deaf();
+  await flow.press('visit-pause');
+  unplug('ended');
+  await settle(20);
+  assert.equal(flow.sign(), 'Paused - not recording', 'no loss is told of a pause');
+  media.device = 'device-synthetic';
+  await flow.press('visit-resume');
+  await plug();  // both before the wait for the thread is over
+  await flow.room(3000);
+  assert.deepEqual([flow.sign(), listening(), media.asks.length], ['Recording', 1, 2]);
+  await flow.press('visit-pause');
+  assert.deepEqual(flow.pieces.map(({ take, release }) => [take, release !== '']), [[true, true], [true, true]]);
+  flow.whole();
+  D.endAll('test');
+});
+
+test('Finish pressed while a take is still ending waits for its last sound', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(5000);
+  deaf();
+  await flow.press('visit-pause');
+  await flow.room(1000, { thread: false });
+  press(flow, doing('visit-finish'));
+  await flow.room(1000, { thread: false });
+  assert.equal(flow.state, 'transcribing');
+  flow.whole();
+  D.endAll('test');
+});
+
+test('a microphone that has ended as it is given is a loss as soon as the visit is there', async () => {
+  const flow = await atStart();
+  const { getUserMedia } = media;
+  media.getUserMedia = async constraints => {
+    const stream = await getUserMedia(constraints);
+    media.live.readyState = 'ended';
+    return stream;
+  };
+  await flow.press('visit-start');
+  assert.deepEqual([flow.sign(), listening()], ['NOT RECORDING', 0]);
+  await flow.press('visit-pause');
+  assert.deepEqual(flow.buttons(), ['Resume', 'Discard'], 'nothing to finish yet');
+  D.endAll('test');
+});
+
+test('the gap told: a second at least, five figures at most, and from Resume where that found no sound', async () => {
+  let flow = await visiting();
+  await flow.start();
+  await flow.room(5000);
+  unplug('ended');
+  await plug();
+  await flow.room(3000);
+  await flow.press('visit-pause');
+  assert.deepEqual(gaps(flow), ['', 'lost:1']);
+  await flow.room(60000);
+  await flow.press('visit-resume');
+  await flow.room(15000, { thread: false });
+  assert.equal(flow.sign(), 'NOT RECORDING');
+  await flow.room(3000);
+  assert.equal(flow.sign(), 'Recording');
+  await flow.press('visit-pause');
+  assert.match(gaps(flow)[2], /^lost:1[567]$/, 'the pause before it was the doctor\'s own');
+  assert.match(flow.lines(), /^1[678] seconds of this visit were not recorded\.$/);
+  D.endAll('test');
+
+  const pieces = [{ index: 1, key: 'key 1', digest: '', size: 32000, gap: '', take: true, release: '0' }];
+  flow = await visiting({ address: `#d/${DICTATION_ID}`, stored: { pieces, size: 32000, ago: 300000 } });
+  await flow.press('visit-resume');
+  await flow.room(2000);
+  await flow.press('visit-pause');
+  assert.equal(gaps(flow)[1], 'lost:99999', 'opened again after days');
+  assert.deepEqual(flow.problems, []);
+  D.endAll('test');
+});
+
+test('a visit opened from the list stands paused without a sound; a full one can only be finished or discarded', async () => {
+  const pieces = [{ index: 1, key: 'key 1', digest: '', size: 480000, gap: '', take: true, release: '' }];
+  for (const [shell, sign, buttons] of [[{}, 'Paused - not recording', ['Resume', 'Finish', 'Discard']],
+    [{ seconds: 15 }, 'The recording is full', ['Finish', 'Discard']], [{ pieces: 1 }, 'The recording is full', ['Finish', 'Discard']]]) {
+    const flow = await visiting({ shell, stored: { pieces, size: 480000 } });
+    await at(`#d/${DICTATION_ID}`);
+    await flow.room(60000);
+    assert.deepEqual([flow.sign(), flow.buttons(), flow.tones()], [sign, buttons, []]);
+    D.endAll('test');
+  }
+});
+
+test('a visit opened again goes on behind what the server has, also behind what another computer added', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(5000);
+  await flow.press('visit-pause');
+  await at('');
+  flow.pieces.push({ index: 2, key: 'another computer', digest: '', size: 320000, gap: 'paused:9', take: true, release: '1' });
+  flow.size += 320000;
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(flow.one('#clock').text, '0:16 of 60:00');
+  await flow.press('visit-resume');
+  await flow.room(3000);
+  await flow.press('visit-pause');
+  assert.deepEqual([flow.pieces.map(({ index }) => index), flow.sign(), flow.problems], [[1, 2, 3], 'Paused - not recording', []]);
+  D.endAll('test');
+});
+
+test('a press meant for Pause as the visit turns by itself is no Resume', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(5000);
+  unplug('ended');
+  while (flow.sign() !== 'Paused - not recording') await flow.room(100);
+  await plug();
+  const asked = media.asks.length;
+  await flow.room(300);
+  press(flow, doing('visit-resume'));
+  await flow.room(300);
+  assert.deepEqual([flow.sign(), media.asks.length], ['Paused - not recording', asked]);
+  await flow.press('visit-resume');
+  await flow.room(1000);
+  assert.equal(flow.sign(), 'Recording');
+  D.endAll('test');
+});
+
+test('a page put away while a start is out lets the microphone go at once, and its visit is discarded once it is known', async () => {
+  const flow = await atStart();
+  flow.answer = (url, method) => (method === 'POST' && url === '/api/dictations' ? { hold: true } : undefined);
+  await flow.press('visit-start');
+  assert.equal(listening(), 1);
+  listeners.findLast(([type]) => type === 'pagehide')[1]({ persisted: true });
+  assert.equal(listening(), 0);
+  flow.answer = () => undefined;
+  const [{ body }] = flow.calls('/api/dictations');
+  heldOut(url => url === '/api/dictations').release(flow.serve('/api/dictations', { method: 'POST', body, headers: {} }));
+  await flow.room(20000);
+  assert.deepEqual([flow.state, flow.size, D.page.visits.size], ['discarded', 0, 0]);
+  D.endAll('test');
+});
+
+test('a visit discarded on another computer ends here at once, and no sound is said to be lost', async () => {
+  for (const left of [false, true]) {
+    const flow = await visiting();
+    await flow.start();
+    const buffers = everyBuffer(flow);
+    await flow.room(5000);
+    if (left) {
+      flow.answer = url => (url.endsWith('/segments') ? { status: 503, body: { error: 'x' } } : undefined);
+      await at('');
+      await flow.press('visit-leave');
+      await at(hash.value);
+      flow.answer = () => undefined;
+    }
+    flow.state = 'discarded';
+    await flow.room(31000);
+    assert.match(flow.one('h1').text, left ? /^Your dictations$/ : / removed$/);
+    assert.deepEqual([flow.said('listError'), flow.said('messageError')], ['', '']);
+    assert.deepEqual([D.page.visits.size, listening()], [0, 0]);
+    assert.ok(buffers().length && buffers().every(allZero));
+    D.endAll('test');
+  }
+});
+
+test('the patient typed on the start screen goes with it', async () => {
+  const flow = await atStart();
+  const field = flow.one('#typed-patient');
+  await at('');
+  assert.equal(field.attrs.value, '');
+  D.endAll('test');
+});
+// --- a visit: the end of the sign-in ---
+// All that a page shows whose sign-in ended while the sound of a visit waits on it: one sentence, no name, no title.
+const onlySays = (flow, words, why = '') => {
+  assert.equal(flow.screen.main.innerHTML.replace(/<[^>]*>/g, ''), words, why);
+  assert.deepEqual([doc.title, flow.status.textContent], ['QuillMD Dictation Studio', words], why);
+  assert.deepEqual([flow.discardDialog.open, flow.idleDialog.open, flow.notice.hidden, assigned.length], [false, false, true, 0], why);
+  assert.ok(media.tracks.every(({ readyState }) => readyState === 'ended'), `${why}: a microphone is on`);
+  assert.ok(asksToStay(), 'the browser asks before the page is closed');
+};
+const again = last => `Sign in again in another tab, then the last ${last} sent.`;
+const askedSince = from => [...new Set(requests.slice(from).map(({ url, headers }) => [url, headers['X-CPT-Poll'] === '1' ? 'poll' : ''].join(' ')))];
+
+test('no connection for twenty and for sixty minutes: the sign-in is over by then, so it is told at once, and signed in again every byte is sent', async () => {
+  for (const [minutes_, last, before, after] of [[20, '21 minutes are', 'Recording', 'Paused - not recording'],
+    [60, '60 minutes are', 'The recording is full', 'The recording is full']]) {
+    const flow = await visiting();
+    await flow.start();
+    await flow.room(59000, { step: 500 });
+    flow.offline = true;
+    await flow.room(minutes_ * 60000, { step: 500 });
+    assert.deepEqual([flow.sign(), flow.idleDialog.open], [before, false], 'a lost connection stops nothing');
+    flow.offline = false;
+    const since = clock.wall;
+    await flow.room(15500, { step: 500 });
+    onlySays(flow, `Not recording. ${again(last)}`, String(minutes_));
+    assert.match(flow.tones(since)[0], / loud$/);
+    const from = requests.length;
+    await flow.room(300000, { step: 500 });
+    D.scheduleIdle();  // the doctor looks at another tab, and comes back
+    D.onVisibility();
+    await flow.room(30000, { step: 500 });
+    assert.deepEqual(askedSince(from), [`${D.ACTIVITY_URL} poll`], 'nothing goes but pings, which are nobody\'s activity');
+    assert.ok(requests.length - from >= 20);
+    onlySays(flow, `Not recording. ${again(last)}`, String(minutes_));
+    flow.signIn();
+    await flow.room(15500, { step: 500 });
+    assert.deepEqual([flow.sign(), doc.title, D.idle.session], [after, 'Not recording - QuillMD Dictation Studio', flow.session]);
+    assert.ok(Math.abs(D.idle.capEnd - flow.capAt) < 20000 && D.idle.deadline > clock.wall + 800000, 'by the new sign-in\'s times at once');
+    if (minutes_ === 20) assert.equal(flow.one('#visitWhy').text, D.SIGN_IN_OVER_TEXT);
+    assert.match(flow.lines(), /Not sent yet: \d+ minutes\. Keep this page open\./);
+    await flow.room(31000, { step: 500 });
+    flow.whole();
+    if (minutes_ === 20) {
+      await flow.press('visit-resume');
+      await flow.room(5000);
+      assert.equal(flow.sign(), 'Recording');
+      await flow.press('visit-pause');
+      assert.equal(gaps(flow).length, 2);
+      assert.match(gaps(flow)[1], /^lost:3\d\d$/, 'the minutes between are no recording');
+    }
+    await flow.press('visit-finish');
+    assert.deepEqual([flow.state, D.page.screen], ['transcribing', 'status']);
+    flow.whole();
+    D.endAll('test');
+  }
+});
+
+test('fifteen minutes in a pause without a connection: the page hides the visit; it comes back by itself where the sign-in still stands', async () => {
+  for (const stands of [true, false]) {
+    const flow = await visiting();
+    await flow.start();
+    await flow.room(50000, { step: 500 });
+    flow.offline = true;
+    await flow.room(1200000, { step: 500 });
+    await flow.press('visit-pause');
+    await flow.room(890000, { step: 500 });
+    assert.deepEqual([flow.sign(), flow.idleDialog.open], ['Paused - not recording', false], 'Resume stands, however long the connection is gone');
+    await flow.room(25000, { step: 500 });
+    onlySays(flow, again('21 minutes are'));
+    assert.ok(flow.tones().every(tone_ => tone_.endsWith('soft')), 'a pause the doctor chose');
+    const from = requests.length;
+    await flow.room(31000, { step: 500 });
+    assert.deepEqual(askedSince(from), [`${D.ACTIVITY_URL} poll`]);
+    if (stands) flow.seen = clock.wall - 800000;  // the server counts from a piece it had after the last ping
+    else flow.over = true;
+    flow.offline = false;
+    await flow.room(16000, { step: 500 });
+    if (!stands) {
+      onlySays(flow, again('21 minutes are'));
+      flow.signIn();
+      await flow.room(16000, { step: 500 });
+    }
+    assert.deepEqual([flow.sign(), flow.one('#visitWhy')], ['Paused - not recording', null]);
+    await flow.room(31000, { step: 500 });
+    flow.whole();
+    assert.equal(D.visitBusy(), false);
+    D.endAll('test');
+  }
+});
+
+test('the end of the sign-in told by another tab: a time that ran out is asked of the server, a hand\'s sign-out wipes', async () => {
+  const news = async reason => {
+    D.receiveSession({ type: 'signed-out', reason, session: D.idle.session });
+    await settle(20);
+  };
+  const flow = await visiting();
+  await flow.start();
+  flow.offline = true;
+  await flow.room(20000);
+  await news('idle');  // the other tab has no connection either
+  await flow.room(2000);
+  assert.equal(flow.sign(), 'Recording');
+  flow.offline = false;
+  await news('idle');
+  assert.equal(flow.sign(), 'Recording', 'the server says that the sign-in stands');
+  D.idle.deadline = clock.wall + 1000;  // the end of the eight hours, which the other tab saw a moment earlier
+  flow.over = true;
+  await news('expired');
+  onlySays(flow, `Not recording. ${again('minute is')}`);
+  D.endAll('test');
+
+  const signedOut = await visiting();
+  await signedOut.start();
+  await signedOut.room(5000);
+  const buffers = everyBuffer(signedOut);
+  await news('expired');
+  assert.ok(buffers().length && buffers().every(allZero));
+  assert.deepEqual([D.page.visits.size, signedOut.screen.main.innerHTML, assigned.length], [0, '', 1]);
+  const from = requests.length;
+  D.receiveSession({ type: 'page', session: '' });
+  await signedOut.room(31000);
+  assert.equal(requests.length, from, 'a page that was left asks nothing more');
+});
+
+test('a signed-out browser\'s answer to a piece, after another tab had the first word of it, keeps the sound; Dictation switched off does not', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(10000);
+  flow.over = true;
+  let hold = true;
+  flow.answer = () => undefined;
+  const { serve } = flow;
+  flow.serve = (url, init) => (hold && url === D.ACTIVITY_URL ? { hold: true } : serve(url, init));
+  await flow.room(6000);
+  assert.deepEqual([flow.calls('/segments').length, flow.sign()], [1, 'Recording'], 'not known yet whether the sign-in is over');
+  await flow.room(59000);
+  hold = false;
+  await flow.room(5000);  // a ping without an answer is given up, the piece goes again, and the next ping is answered
+  onlySays(flow, `Not recording. ${again('2 minutes are')}`);
+  flow.signIn();
+  await flow.room(46000);
+  flow.whole();
+  D.endAll('test');
+
+  const back = await visiting();
+  await back.start();
+  await back.room(10000);
+  back.over = true;
+  const { serve: own } = back;
+  back.serve = (url, init) => {
+    if (url === D.ACTIVITY_URL) back.signIn();  // ... by the time the page asks
+    return own(url, init);
+  };
+  await back.room(10000);
+  assert.deepEqual([back.sign(), back.tones(), D.idle.session], ['Recording', [], back.session]);
+  await back.press('visit-pause');
+  await back.room(3000);
+  back.whole();
+  D.endAll('test');
+});
+
+test('another doctor signs in: no sound goes to them, and all of it is wiped; so where the visit was discarded meanwhile', async () => {
+  for (const [name, answer] of [['another doctor', { status: 404, body: { error: 'Not found.' } }], ['somebody without Dictation', { status: 404, html: true }]]) {
+    const flow = await visiting();
+    await flow.start();
+    const buffers = everyBuffer(flow);
+    await flow.room(20000);
+    flow.capAt = clock.wall;
+    await D.sendActivity();
+    await flow.room(1000);
+    onlySays(flow, `Not recording. ${again('minute is')}`, name);
+    const from = requests.length;
+    flow.signIn();
+    flow.answer = url => (url === D.ACTIVITY_URL ? undefined : answer);
+    await flow.room(16000);
+    assert.ok(buffers().length > 1 && buffers().every(allZero), name);
+    assert.deepEqual([D.page.visits.size, flow.visit(), flow.screen.main.innerHTML], [0, null, ''], name);
+    assert.deepEqual(assigned, ['/login/?reason=expired&next=%2Fdictation%2F'], `${name}: the page is loaded anew`);
+    await flow.room(60000);
+    assert.equal(requests.slice(from).some(({ url }) => /segments|finish/.test(url)), false, `${name}: whose sign-in it is, is asked first`);
+  }
+});
+
+test('signed in again on a bad connection, or after an update: nothing goes before the visit was asked for, then all of it', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(20000);
+  flow.capAt = clock.wall;
+  await D.sendActivity();
+  await flow.room(1000);
+  flow.signIn();
+  const from = requests.length;
+  const never = [D.ACTIVITY_URL, `/api/dictations/${DICTATION_ID}`];
+  flow.answer = url => (url === never[0] ? { hold: never.shift() } : url === D.ACTIVITY_URL ? undefined : 'offline');
+  await flow.room(200000, { step: 500 });
+  assert.deepEqual(never, [], 'an answer that never comes, to the ping and to the question, is given up after a minute');
+  onlySays(flow, `Not recording. ${again('minute is')}`, 'not known yet whose sign-in it is');
+  assert.deepEqual(askedSince(from), [`${D.ACTIVITY_URL} poll`, `/api/dictations/${DICTATION_ID} poll`]);
+  assert.ok(requests.length - from > 8, 'and asked again');
+  flow.answer = url => (/\/(?:segments|finish|activity)$/.test(url) ? undefined : OUTDATED_409);
+  await flow.room(46000);
+  assert.deepEqual([flow.notice.hidden, D.page.visits.size, flow.over], [false, 1, false], 'the update is told once all of it is sent');
+  flow.whole();
+  D.endAll('test');
+});
+
+test('signed in again in another tab: this page goes on as soon as it hears of it, or is looked at; a hand\'s sign-out there wipes', async () => {
+  for (const heard of [flow => D.receiveSession({ type: 'deadline', deadline: clock.wall + 900000, warningMs: 120000, cap: flow.capAt, session: flow.session }),
+    () => D.scheduleIdle()]) {
+    const flow = await visiting();
+    await flow.start();
+    const buffers = everyBuffer(flow);
+    await flow.room(20000);
+    flow.over = true;
+    await flow.room(16000);
+    onlySays(flow, `Not recording. ${again('minute is')}`);
+    flow.signIn();
+    await settle(40);
+    onlySays(flow, `Not recording. ${again('minute is')}`);
+    heard(flow);
+    await settle(40);
+    assert.deepEqual([flow.sign(), D.idle.session], ['Paused - not recording', flow.session]);
+    D.receiveSession({ type: 'signed-out', reason: 'expired', session: flow.session });
+    await settle(20);
+    assert.ok(buffers().length > 1 && buffers().every(allZero));
+    assert.deepEqual([D.page.visits.size, flow.screen.main.innerHTML, assigned.length], [0, '', 1]);
+  }
+});
+
+test('signed in anew in another tab while a visit records: it goes on; as another doctor, it is wiped', async () => {
+  for (const stranger of [false, true]) {
+    const flow = await visiting();
+    await flow.start();
+    await flow.room(5000);
+    const buffers = everyBuffer(flow);
+    flow.signIn({ stranger });
+    const from = requests.length;
+    await flow.room(61000);
+    if (stranger) {
+      assert.deepEqual([D.page.visits.size, assigned.length], [0, 1]);
+      assert.ok(buffers().every(allZero));
+    } else {
+      assert.deepEqual([flow.sign(), flow.tones(), D.idle.session], ['Recording', [], flow.session]);
+      assert.deepEqual(requests.slice(from).filter(({ method }) => method === 'GET').map(({ headers }) => headers['X-CPT-Poll']), ['1'],
+        'asked for once, as nobody\'s activity, and its screen is not drawn anew');
+      await flow.press('visit-pause');
+      flow.whole();
+    }
+    D.endAll('test');
+  }
+});
+
+test('signed in anew in another tab while a visit\'s last piece goes: it stays, though nothing of it waits any more', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(5000);
+  flow.signIn();
+  flow.answer = (url, method) => (method === 'GET' && url.endsWith(DICTATION_ID) ? { hold: true } : undefined);
+  await D.sendActivity();
+  flow.answer = url => (url === D.ACTIVITY_URL ? { hold: true } : undefined);
+  await flow.press('visit-pause');
+  await flow.room(3000);
+  assert.equal(D.visitBusy(), false);
+  heldOut(url => url.endsWith(DICTATION_ID)).release({ status: 200, body: {} });
+  await settle(20);
+  heldOut(url => url === D.ACTIVITY_URL).release({ status: 200, body: { session: flow.session, idle_seconds: 900 } });
+  await settle(20);
+  assert.deepEqual([flow.sign(), D.idle.session, assigned.length], ['Paused - not recording', flow.session, 0]);
+  flow.whole();
+  D.endAll('test');
+});
+
+test('the sign-in ended after Finish: once signed in again the rest goes, and the visit is finished, by themselves', async () => {
+  const flow = await visiting();
+  await flow.start();
+  flow.offline = true;
+  await flow.room(130000, { step: 500 });
+  await flow.press('visit-pause');
+  await flow.press('visit-finish');
+  flow.over = true;
+  flow.offline = false;
+  await flow.room(31000);
+  onlySays(flow, again('3 minutes are'));
+  flow.signIn();
+  await flow.room(46000);
+  assert.deepEqual([flow.state, D.page.screen, D.page.visits.size], ['transcribing', 'status', 0]);
+  flow.whole();
+  D.endAll('test');
+});
+
+test('the sign-in ended on another screen while a visit left is still being sent: nothing of that screen stays, and it comes back', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(5000);
+  flow.answer = url => (url.endsWith('/segments') ? { status: 503, body: { error: 'x' } } : undefined);
+  await at('');
+  await flow.press('visit-leave');
+  await at(hash.value);
+  assert.equal(flow.one('h1').text, 'Your dictations');
+  flow.answer = () => OUTDATED_409;
+  await D.api('/api/dictations').catch(() => {});  // CPT Studio was updated, too: that waits
+  flow.answer = (url, method) => (url === '/api/dictations' && method === 'GET' ? { hold: true } : undefined);
+  D.route();  // the list is read once more, and answered after the end
+  await settle(20);
+  flow.over = true;
+  await flow.room(16000);
+  onlySays(flow, again('minute is'));
+  heldOut(url => url === '/api/dictations').release({ status: 200, body: { dictations: [], held: false } });
+  for (const address of [`#d/${SECOND_ID}`, '#practice', '#new', '#visit']) {  // the browser's Back, or one typed by hand
+    await at(address);
+    onlySays(flow, again('minute is'), address);
+  }
+  hash.value = '';
+  flow.answer = () => undefined;
+  flow.signIn();
+  await flow.room(46000);
+  assert.deepEqual([flow.one('h1').text, D.page.screen, flow.notice.hidden], ['Your dictations', 'list', false]);
+  flow.whole();
+  D.endAll('test');
+});
+
+test('the sign-in ended with several visits: the one that recorded is the one shown, one all sent is not kept, and the keys of a dictation do nothing', async () => {
+  const flow = await visiting();
+  const ended = [];
+  const other = (id, more) => ({ busy: true, still: false, chosen: true, state: 'sending', since: 0, waiting: 2, end: () => { ended.push(id); D.page.visits.delete(id); }, ...more });
+  D.page.visits.set(SECOND_ID, other(SECOND_ID)).set('all sent', other('all sent', { busy: false }));
+  await flow.start();
+  await flow.room(10000);
+  flow.over = true;
+  await flow.room(6000);
+  onlySays(flow, `Not recording. ${again('3 minutes are')}`);
+  assert.equal(flow.tones().length, 1, 'three tones');
+  assert.deepEqual([ended, [...D.page.visits.keys()]], [['all sent'], [SECOND_ID, DICTATION_ID]]);
+  await flow.room(20000);
+  assert.equal(flow.tones().length, 2, 'and again, as for every stop nobody chose');
+  D.endAll('test');
+
+  const left = await visiting();
+  await left.start();
+  await left.room(5000);
+  left.answer = url => (url.endsWith('/segments') ? { status: 503, body: { error: 'x' } } : undefined);
+  await at('');
+  await left.press('visit-leave');
+  await at('#new');
+  assert.equal(D.page.screen, 'dictate', 'another dictation is being made');
+  left.over = true;
+  await left.room(16000);
+  onlySays(left, again('minute is'));
+  const space = { code: 'Space', key: ' ', target: { tagName: 'BODY' }, preventDefault() {} };
+  D.onKeyDown(space);
+  D.onKeyUp(space);
+  onlySays(left, again('minute is'));
+  D.endAll('test');
+
+  const one = await visiting();
+  await one.start();
+  await one.room(10000);
+  D.page.visits.set(SECOND_ID, other(SECOND_ID));
+  one.over = true;
+  await one.room(6000);
+  one.signIn();
+  one.answer = url => (url.endsWith(DICTATION_ID) ? { status: 404, body: { error: 'Not found.' } } : url.endsWith(SECOND_ID) ? 'offline' : undefined);
+  await one.room(16000);
+  assert.equal(one.sign(), `Not recording. ${again('2 minutes are')}`, 'the one discarded meanwhile is gone, and no word of that is drawn yet');
+  D.endAll('test');
+  D.idle.kept = false;  // for a test that begins with reset() alone
+});
+
+test('the sign-in ended while a visit\'s Discard is out: nothing of it waits for the next one; a Discard refused before changes nothing', async () => {
+  const cases = { refused: { status: 409, body: { error: CONTRACT.sentences.discard_on_hold } }, 'signed out': undefined, 'no answer': { hold: true } };
+  for (const [name, answer] of Object.entries(cases)) {
+    const flow = await visiting();
+    const [form, ask] = [element({ tagName: 'FORM' }), doc.querySelector];
+    doc.querySelector = selector => (selector === '#signoutForm' ? form : ask(selector));
+    await flow.start();
+    await flow.room(20000);
+    const buffers = everyBuffer(flow);
+    flow.answer = url => (url.endsWith('/discard') ? answer : url.endsWith('/segments') ? 'offline' : undefined);
+    await flow.press('visit-pause');
+    if (name === 'signed out') flow.capAt = clock.wall;
+    press(flow, doing('discard'));
+    click({ action: 'discard-go' });
+    await flow.room(1000);
+    if (name === 'refused') {
+      flow.capAt = clock.wall;
+      await D.sendActivity();
+      await flow.room(1000);
+      onlySays(flow, again('minute is'));
+    } else {
+      flow.offline = true;  // where no answer came, the page's own time runs out
+      if (name === 'no answer') await flow.room(931000, { step: 500 });
+      assert.ok(buffers().length > 1 && buffers().every(allZero), name);
+      assert.deepEqual([D.page.visits.size, flow.screen.main.innerHTML], [0, ''], name);
+      assert.deepEqual([assigned.length, form.submitted], name === 'signed out' ? [1, 0] : [0, 1], `${name}: signed out as ever`);
+    }
+    D.endAll('test');
+    D.idle.kept = false;
+  }
+});
+
+test('a page put away while it waits for the sign-in keeps nothing', async () => {
+  const flow = await visiting();
+  await flow.start();
+  const buffers = everyBuffer(flow);
+  await flow.room(20000);
+  flow.over = true;
+  await D.sendActivity();
+  await flow.room(1000);
+  onlySays(flow, `Not recording. ${again('minute is')}`);
+  listeners.findLast(([type]) => type === 'pagehide')[1]({ persisted: true });
+  assert.ok(buffers().every(allZero));
+  await flow.room(16000);
+  assert.equal(assigned.length, 1, 'shown again, it goes to the sign-in');
+  D.idle.kept = false;
 });
 
 // --- a visit: after its Finish ----------------------------------------------------------------------------------------------

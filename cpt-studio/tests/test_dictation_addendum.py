@@ -40,14 +40,14 @@ ADDED = {'title': '', 'sections': [{'title': 'Correction', 'as': 'text', 'lines'
 PATHOLOGY = {**ADDED, 'sections': [{'title': 'Pathology Result', 'as': 'text', 'lines': [
     {'text': 'The polyp of the sigmoid colon was a tubular adenoma.', 'from': ['S2']}]}]}
 
-# the requests of test_no_request_but_a_visits_changed_with_the_visits: each step, and how its request's sha256 begins
+# the requests of test_no_request_but_a_corrections_changed_with_the_visits: each step, and how its request's sha256 begins
 HEARD_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, '3715399940dbdb8d'), (a.CHECK, '582e7ec38dcd876e'),
-              (a.FIX, 'dadb8de9bd860f58'), (a.CHECK, 'db4021e3e243d44e'), (a.FIX, 'eab1795c49aec676'),
+              (a.FIX, 'c065b4e5c6b6deda'), (a.CHECK, 'db4021e3e243d44e'), (a.FIX, '96c5c6d0c9b98a13'),
               (a.CHECK, 'ca9a47017ab996d8')]
 CHOSEN = [(a.WRITE, 'a9aa2844f35915ca'), (a.WRITE, 'fb7839e83b4560a1'), (a.CHECK, 'c9eedceb726250a2')]
 NO_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, 'f708a0e6a59b80f9'), (a.CHECK, '4d929fc5a26b2215')]
-ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'ac7951e5224f26cd'),
-            (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'f2f41531f6d7293c'), (a.CHECK, 'e0f49c19f1b6e52d')]
+ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, '6fc275114ad834f9'),
+            (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'c27c1bf82bab5efb'), (a.CHECK, 'e0f49c19f1b6e52d')]
 
 
 class AddendumCase(review.ReviewCase):
@@ -203,14 +203,18 @@ class AgentsTests(AddendumCase):
 
     def test_every_other_documents_requests_are_what_they_were_before_there_were_addenda(self):
         """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38), but for the one
-        line that says since whose word the name of the kind is, and for what the doctor asked in writing, which the check
-        reads since also where the note stayed as it was."""
-        def before(request, line):
+        line that says since whose word the name of the kind is, for what the doctor asked in writing, which the check reads
+        since also where the note stayed as it was, and for what was not said, which the corrector is told of since."""
+        def before(step, request):
             params = copy.deepcopy(request.params)
             [part] = params['messages'][0]['content']
-            named, _line, rest = part['text'].partition(f'\n{line}\n')
+            named, _line, rest = part['text'].partition(f'\n{told[step]}\n')
             self.assertEqual(named, f'Document: {library.find(a.COLONOSCOPY).name}')
             part['text'] = f'{named}\n{rest}'.replace(f'\n- Asked in writing: {ask}', '')
+            if step == a.FIX:
+                part['text'] = part['text'].replace('\n\nNAMED AS NOT SAID: Quality of the bowel preparation', '')
+                params['system'] = params['system'].replace(
+                    ' What is named as not said stays in "not_said", unless it now stands in the document.', '')
             return hashlib.sha256(fable_client.canonical(params)).hexdigest()
 
         with a.answering({a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.FIX: [a.note(), a.note()],
@@ -221,7 +225,7 @@ class AgentsTests(AddendumCase):
             self.act(dictation, {'op': 'finding', 'id': left, 'as': 'kept'}, {'op': 'ask', 'text': ask})
             a.loop()
         told = {a.WRITE: instructions.HEARD, a.CHECK: instructions.HEARD_CHECK, a.FIX: instructions.HEARD}
-        self.assertEqual([(step, before(request, told[step]) if step in told else request.sha256)
+        self.assertEqual([(step, before(step, request) if step in told else request.sha256)
                           for step, request in sender.requests], [
             (a.HEAR, 'c0e47bd83301757f028cb8169f5ac63f79dfbcaeaa5f38052c96f992ac383be4'),
             (a.WRITE, 'a9aa2844f35915ca5aeda184439c0d92e30cb7dcd8c3d3a189e1e9693b759315'),
@@ -231,10 +235,10 @@ class AgentsTests(AddendumCase):
             (a.FIX, '408aa88ed649c5ff7e4303b44e31f451dee58520eb9a1c5c98a739c2b14652d1'),
             (a.CHECK, 'a510317715a9d363dd22d770624c106cd265b51989134271acc6a1b8bb50d99e')])
 
-    def test_no_request_but_a_visits_changed_with_the_visits(self):
+    def test_no_request_but_a_corrections_changed_with_the_visits(self):
         """Every whole request, to the byte, of a dictation whose kind was heard, was chosen (its first answer not to be read)
         and is none of the library's, and of an addendum corrected and then changed as its doctor asked: taken from the code
-        before a visit could be recorded (commit 523db9ed5)."""
+        before a visit could be recorded (commit 523db9ed5), but for FIX's, which is told since what was not said."""
         def sent(answers, made, *acts) -> list:
             with a.answering(answers) as sender:
                 a.loop()

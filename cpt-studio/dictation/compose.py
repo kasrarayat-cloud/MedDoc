@@ -179,6 +179,15 @@ def signed_fields(dictation, signature) -> dict:
     return fields
 
 
+def patient_names(dictations) -> dict:
+    """The patient's name of each of ``dictations`` as it is typed by now, '' for none: at its start, or in its note since,
+    whose newest draft holds every such act (keep)."""
+    names = {one.pk: str((one.typed or {}).get('patient', '')) for one in dictations}
+    acts = dm.NoteEdit.objects.filter(draft__dictation__in=names, op__op='field', op__field='patient').order_by('id')
+    names.update((pk, op.get('value', '')) for pk, op in acts.values_list('draft__dictation', 'op'))
+    return names
+
+
 def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decided=()):
     """``made`` (agents.note.read_note's, with what else is stored beside the note) kept as the live draft of ``dictation``,
     which the caller holds locked: the older draft is replaced, and the edits of its typed header go along (an addendum's
@@ -520,12 +529,14 @@ def _remark(current, beside):
 
 
 def _heard(current, name, day) -> dict:
-    """What was heard of a header's field, and that as it prints, where it is not what the field holds. A visit's date of
-    service that nobody typed or said is offered as ``day``, the one it was recorded on ('' of a dictation), and says so."""
-    heard = current.heard.get(name, '')
-    offered = bool(name == 'date_of_service' and day and not heard and not current.fields[name])
-    heard = day if offered else '' if heard == current.fields[name] else heard
-    return {'heard': heard, 'heard_shown': shown(name, heard), **({'heard_day': True} if offered else {})}
+    """What was heard of a header's field, and that as it prints, where it is not what the field holds. What was said of a
+    visit's date of service is never offered, since a day is often said without its year: where nobody typed one it is
+    ``day``, the one the visit was recorded on ('' of a dictation), and says so."""
+    typed, recorded = current.fields[name], bool(day and name == 'date_of_service')
+    heard = day if recorded else current.heard.get(name, '')
+    if heard == typed or recorded and typed:
+        heard = ''
+    return {'heard': heard, 'heard_shown': shown(name, heard), **({'heard_day': True} if recorded and heard else {})}
 
 
 def _finding(current, one, remark) -> dict:

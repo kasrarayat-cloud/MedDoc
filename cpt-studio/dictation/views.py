@@ -505,25 +505,24 @@ def _document(dictation):
             **({'begun': begun} if begun and dictation.state == Dictation.SIGNED else {})}
 
 
-def _recorded_ms(shown) -> dict:
-    """How much is recorded of each visit of ``shown``, in milliseconds: its length once it is finished, else what its
-    pieces hold so far."""
-    lengths = {item.pk: item.audio_ms for item in shown if visit.is_visit(item)}
+def _visits(shown) -> dict:
+    """What the row of each visit of ``shown`` tells it by, for nobody chose or dictated a title for it: its patient, and how
+    much is recorded, in milliseconds: its length once it is finished, else what its pieces hold so far."""
+    visits = [item for item in shown if visit.is_visit(item)]
+    lengths = {item.pk: visit.sound_ms(item) for item in visits}
     running = [pk for pk, length in lengths.items() if length is None]
     if running:
         held = dict(AudioSegment.objects.filter(dictation__in=running).values('dictation').annotate(
             bytes=Sum('size')).values_list('dictation', 'bytes'))
         lengths.update({pk: held.get(pk, 0) * 1000 // BYTES_PER_SECOND for pk in running})
-    return lengths
+    return {pk: {'patient': name, 'ms': lengths[pk]} for pk, name in compose.patient_names(visits).items()}
 
 
-def _list_row(dictation, held, added, recorded_ms) -> dict:
+def _list_row(dictation, held, added, visits) -> dict:
     first = dictation.adds_to
     return {'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
             'recorded_as': dictation.recorded_as,
-            # a visit is found again by its patient and its length: nobody chose or dictated a title for it
-            **({'visit': {'patient': str((dictation.typed or {}).get('patient', '')), 'ms': recorded_ms[dictation.pk]}}
-               if visit.is_visit(dictation) else {}),
+            **({'visit': visits[dictation.pk]} if dictation.pk in visits else {}),
             'template': _type(dictation),
             'adds_to': None if first is None else {'id': str(first.pk), 'name': _type(first)['name'],
                                                    'signed': printzone.stamp(first.signed_at)},
@@ -550,8 +549,8 @@ def dictations(request):
     shown = unsigned + signed[:room]
     try:
         held = legal_hold.is_held(membership.workspace_id)
-        added, recorded_ms = addenda([item.pk for item in shown]), _recorded_ms(shown)
-        rows = [_list_row(item, held, added, recorded_ms) for item in shown]
+        added, visits = addenda([item.pk for item in shown]), _visits(shown)
+        rows = [_list_row(item, held, added, visits) for item in shown]
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
     answer = {'dictations': rows, 'more': more, 'held': held,
@@ -619,8 +618,8 @@ def _detail_payload(request, dictation) -> dict:
         if pieces and dictation.state == Dictation.RECORDING:
             last = max(piece['created_at'] for piece in pieces)
             times.update(last_sound=printzone.stamp(last), last_sound_ago=int((timezone.now() - last).total_seconds()))
-        if kept and dictation.audio_ms is not None:
-            audio = {'parts': len(pieces), 'bytes': sum(piece['size'] for piece in pieces), 'ms': dictation.audio_ms}
+        if kept and (length := visit.sound_ms(dictation)) is not None:
+            audio = {'parts': len(pieces), 'bytes': sum(piece['size'] for piece in pieces), 'ms': length}
     elif kept and dictation.wav_name and dictation.wav_size:
         audio = {'parts': audio_parts(dictation.wav_size), 'bytes': dictation.wav_size, 'ms': dictation.audio_ms}
     job = DictationJob.objects.filter(dictation=dictation).order_by('-created_at', '-id').first()
@@ -806,7 +805,7 @@ def _finish_answer(dictation, joined, job) -> dict:
 def finish(request, dictation_id):
     """POST /api/dictations/<id>/finish (the contract's "finish"): the count and byte total must equal the stored
     segments, numbered 1 to the count; X-Dictation-Capture's two counts are stored; the transcription is queued. The sound
-    of a visit stays in its segments: its length is known here (audio_ms), and from now on it can be played."""
+    of a visit stays in its segments, and from now on it can be played."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='finish')
     data = house_api._payload(request)
@@ -838,10 +837,8 @@ def finish(request, dictation_id):
         locked.segment_count, locked.byte_total = count, total
         locked.capture_drift_takes, locked.capture_clipped_takes = drift, clipped
         locked.state, locked.finished_at, locked.last_change_at = Dictation.TRANSCRIBING, now, now
-        if visit.is_visit(locked):
-            locked.audio_ms = total * 1000 // BYTES_PER_SECOND
         locked.save(update_fields=['segment_count', 'byte_total', 'capture_drift_takes', 'capture_clipped_takes',
-                                   'state', 'finished_at', 'last_change_at', 'audio_ms'])
+                                   'state', 'finished_at', 'last_change_at'])
         job = DictationJob.objects.create(dictation=locked, kind=DictationJob.TRANSCRIBE, requested_by=request.user)
         audit.record(membership.workspace, 'dictation.finished', actor=request.user, dictation=str(locked.pk),
                      count=count, bytes=total, segments_sha256=joined)
@@ -853,7 +850,7 @@ def finish(request, dictation_id):
 def _visit_audio(dictation, part) -> bytes:
     """Piece ``part`` + 1 of a visit's recording, as it was sent; cut out of the WAV where an earlier release, which knows
     no visit, joined its pieces into one and removed their files."""
-    if dictation.audio_ms is None:
+    if visit.sound_ms(dictation) is None:
         _refuse(409, 'audio_not_ready')
     on = AudioSegment.objects.filter(dictation=dictation, index__gt=part).order_by('index')  # this piece and all after it
     piece = on.first()

@@ -6,8 +6,8 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
   not the feature). A practice under a legal hold (studio.legal_hold) keeps everything, orphan files too, and its
   doctors' Discard is refused. It deletes
   * the audio of a note signed DICTATION_AUDIO_KEEP_DAYS ago (its segments and WAV; the rows stay, the note files stay);
-  * an unsigned dictation DICTATION_UNSIGNED_KEEP_DAYS after its last change (Dictation.last_change_at: a segment, a
-    confirmed transcript, an edit or a resolution, never a read), with its rows and files;
+  * an unsigned dictation DICTATION_UNSIGNED_KEEP_DAYS after its last change (Dictation.last_change_at: a segment,
+    the words confirmed or a visit's written down, an edit or a resolution, never a read), with its rows and files;
   * orphan files under STATE_DIR/dictation that no row names, older than an hour (ORPHAN_AGE);
   and writes one SecurityEvent dictation.sweep with counts only, also when it deleted nothing - among them the vendor
   copies still open: the no_id rows (read, never written here) and the rows waiting under 'hold' or not yet confirmed
