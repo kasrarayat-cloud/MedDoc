@@ -12,7 +12,8 @@
 // screen, on a hidden tab, at the idle warning and at every end of the wipe list (the sign-out, the idle end, a 401, a
 // forced password change, another tab's sign-out, a 404 of the dictation, pagehide); every audio buffer it held is
 // overwritten with zeros then. A visit's is armed on the visit's own screen, by Start and Resume, and neither a hidden tab
-// nor an idle hand ends its recording ("A visit: recording it"); its buffers are zeroed at the same ends. Audio and typed
+// nor an idle hand ends its recording ("A visit: recording it"); its buffers are zeroed at the same ends, but that what
+// is not sent yet when the sign-in ends waits for the same doctor's next one (keepVisits). Audio and typed
 // text live in page memory only: nothing is written to Web Storage, IndexedDB or the Cache API, but
 // for the session channel's own fallback message, which holds a deadline or a sign-out and the session's tag. The stored
 // recording is played by the Web Audio API (fetched in parts, joined, decoded: no media element, so the site's policy
@@ -207,6 +208,7 @@ const VISIT_DISCARD_TEXT = 'Discard this visit? Its recording, the conversation 
 const STILL_TEXT = 'Still in the visit?';
 const NOBODY_TEXT = 'Nobody answered “Still in the visit?”, so the recording was paused.';
 const COMES_BACK_TEXT = 'It goes on by itself if the same microphone is back within a minute.';
+const SIGN_IN_OVER_TEXT = 'Your sign-in had ended, so the recording was paused.';
 const OTHER_TAB_TEXT = 'A visit is recorded in another tab now, so this one was paused.';
 const HOUR_WAITS_TEXT = 'An hour of the recording waits here unsent, and this page can hold no more. Keep it open: all of it is sent once the server can be reached. Then press Resume.';
 const TRIED_AGAIN_TEXT = 'The server cannot be reached now. It is tried again by itself.';
@@ -286,6 +288,7 @@ function delay(ms) {
 const idle = {
   deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null, timer: 0, closedAt: null,
   channel: null, gone: false, started: false, session: '', capClosed: 0, held: 0, warned: false,
+  kept: false,  // signed out, while the sound of a visit waits here for the next sign-in (keepVisits)
 };
 
 function seconds(value) {
@@ -327,15 +330,20 @@ function shareSession(message) {
 }
 
 // Another tab's news: acted on when it is of this tab's session; any other (session_news.js's {type: 'page'} of
-// another session included) makes this tab ask the server which session it is in, marked a poll, never adopt it.
+// another session included) makes this tab ask the server which session it is in, marked a poll, never adopt it. So does
+// a page whose visit waits for the next sign-in (keepVisits), and it goes on as soon as there is one.
 function receiveSession(message) {
-  if (!message || typeof message !== 'object' || idle.gone) return;
+  if (!message || typeof message !== 'object') return;
   if (message.session !== idle.session) {
     checkSession();
     return;
   }
   if (message.type === 'deadline') adoptDeadline(Number(message.deadline), Number(message.warningMs), false, Number(message.cap));
-  else if (message.type === 'signed-out') leaveSignedOut(message.reason === 'idle' ? 'idle' : 'expired');
+  else if (message.type === 'signed-out') {
+    // the time ran out there, and no hand ended it before: a visit still at work here asks the server itself
+    if (visitBusy() && (message.reason === 'idle' || env.wall() > idle.deadline - GIVE_UP_MS)) checkSession();
+    else leaveSignedOut(message.reason === 'idle' ? 'idle' : 'expired');
+  }
 }
 
 function openSessionChannel() {
@@ -387,7 +395,8 @@ function adoptDeadline(deadline, warningMs, share = true, cap = null) {
 function applySessionAnswer(data, share) {
   const tag = typeof data?.session === 'string' ? data.session : '';
   if (tag && idle.session && tag !== idle.session) {
-    leaveSignedOut('expired');
+    if (visitBusy()) goOn(data);
+    else leaveSignedOut('expired');
     return;
   }
   const left = seconds(data?.idle_seconds);
@@ -413,14 +422,18 @@ function sendActivity() {
   return idle.pinging;
 }
 
+// Its answer is whether this page's own sign-in stands.
 function checkSession() {
-  if (idle.gone) return Promise.resolve();
+  if (idle.gone && !idle.kept) return Promise.resolve(false);
   if (idle.checking) return idle.checking;
   idle.checking = (async () => {
     try {
-      applySessionAnswer(await api(ACTIVITY_URL, { method: 'POST', json: {}, poll: true, giveUp: true }), false);
+      const data = await api(ACTIVITY_URL, { method: 'POST', json: {}, poll: true, giveUp: true, asks: true });
+      if (idle.kept) await goOn(data);
+      else applySessionAnswer(data, false);
+      return data.session === idle.session;
     } catch {
-      // a 401 has already ended the page; offline, the timer stands
+      return false;  // a 401 has already ended the page; offline, the timer stands
     } finally {
       idle.checking = null;
     }
@@ -463,9 +476,17 @@ function warningTitle(ms) {
 
 function scheduleIdle() {
   env.clearTimeout(idle.timer);
+  if (idle.kept) {  // until the sign-in is back a ping goes now and then, and nothing else (call)
+    idle.timer = env.setTimeout(scheduleIdle, RETRY_MS);
+    if (page.visits.size) checkSession();
+    else goToLogin();  // the page was put away meanwhile, which wiped them, and is shown again
+    return;
+  }
   if (idle.gone) return;
+  const busy = visitBusy();
+  if (busy && env.wall() >= idle.deadline && visitsRest() && keepVisits()) return;
   // a visit that records or is still being sent is no empty chair: looked at again once it no longer does
-  const next = visitBusy() ? { step: 'wait', in: RETRY_MS } : idleStep(idle.deadline, idle.warningMs, env.wall());
+  const next = busy ? { step: 'wait', in: RETRY_MS } : idleStep(idle.deadline, idle.warningMs, env.wall());
   if (next.step === 'out') {
     signOutIdle(capFirst() ? 'expired' : 'idle');
     return;
@@ -526,6 +547,7 @@ function sessionEnded(reason) {
   if (!idle.gone) shareSession({ type: 'signed-out', reason });
   idle.gone = true;
   env.clearTimeout(idle.timer);
+  if (keepVisits()) return;
   endAll('session-ended');
   goToLogin(reason);
 }
@@ -645,7 +667,7 @@ function dictationOf(path) {
 // gate's and ended every other dictation's pause): an address without one is never sent.
 const DICTATION_PATH = /^\/api\/dictations\/[0-9a-f-]{36}(?:[/?]|$)/;
 
-async function call(path, { method = 'GET', json, body, headers: extra = {}, poll = false, giveUp = false } = {}) {
+async function call(path, { method = 'GET', json, body, headers: extra = {}, poll = false, giveUp = false, asks = false } = {}) {
   if (path.startsWith(`${API}/`) && !DICTATION_PATH.test(path)) throw new ApiError(UNREADABLE_TEXT, -1);
   const headers = { Accept: 'application/json', [CLIENT_HEADER]: CLIENT_VERSION, ...extra };
   if (poll) headers[POLL_HEADER] = '1';
@@ -661,20 +683,19 @@ async function call(path, { method = 'GET', json, body, headers: extra = {}, pol
   const over = giveUp ? new AbortController() : null;  // an answer that never comes counts as no connection
   if (over) env.setTimeout(() => over.abort(), GIVE_UP_MS);
   try {
-    if (!idle.gone) response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store',
+    if (!idle.gone || asks) response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store',
       ...(over && { signal: over.signal }) });
     isJson = (response?.headers?.get?.('Content-Type') || '').includes('application/json');
     if (isJson) data = await response.json().catch(() => null);
   } catch {
     // no answer came: said below
   }
-  // signed out, here or in another window, before it was sent or while it was out: the wiped page draws nothing of it
-  if (idle.gone) throw new ApiError(SIGNED_OUT_TEXT, 401);
+  const out = response?.status === 401 || (response?.redirected && String(response.url || '').includes('/login'));
+  if (out && !idle.gone) sessionEnded(signedOutReason(data));
+  // signed out, here or in another window, before it was sent or while it was out: the wiped page draws nothing of it, and
+  // what a visit still has to send waits for the next sign-in (keepVisits)
+  if (out || (idle.gone && !asks)) throw new ApiError(SIGNED_OUT_TEXT, giveUp && idle.kept ? 0 : 401);
   if (!response) throw new ApiError(OFFLINE_TEXT, 0);
-  if (response.status === 401 || (response.redirected && String(response.url || '').includes('/login'))) {
-    sessionEnded(signedOutReason(data));
-    throw new ApiError(SIGNED_OUT_TEXT, 401);
-  }
   return { response, isJson, data };
 }
 
@@ -693,6 +714,8 @@ async function api(path, options = {}) {
   }
   if (response.status === 404 && path.startsWith('/api/dictation')) {
     if (!isJson) {
+      // a signed-out browser gets this page too, once another window of it has had the 401: the ping tells the two apart
+      if (visitBusy() && !options.asks && !await checkSession()) throw new ApiError(OFFLINE_TEXT, 0);
       studioGone();
       throw new ApiError(OFF_TEXT, 404, data);
     }
@@ -2421,14 +2444,14 @@ function dropPlayer() {
 // Every end of the wipe list: the take ends at once, nothing more is sent, every buffer is zeroed, the microphone and
 // any playback released, the screen and its typed text cleared. A dictation gone ends its screen with `pauses` false:
 // another dictation's pause still sending is not its to end (PA-4; dictationGone ends that dictation's own), nor is the
-// name the doctor is typing, which is no dictation's.
-function endAll(reason, { pauses = true } = {}) {
+// name the doctor is typing, which is no dictation's. With `keep` a visit still at work is spared (keepVisits).
+function endAll(reason, { pauses = true, keep = false } = {}) {
   stopPolling();
   holdPings(false);
   if (page.recorder) page.recorder.end(reason);
   page.recorder = null;
   if (pauses) {
-    for (const recorder of [...page.pauses, ...page.visits.values(), page.visit]) recorder?.end(reason);
+    for (const recorder of [...page.pauses, ...page.visits.values(), page.visit]) if (!keep || !recorder?.busy) recorder?.end(reason);
     page.pauses.clear();
     page.aside.clear();
     Object.assign(page, { typedName: undefined, practice: {}, details: {} });
@@ -2584,7 +2607,7 @@ function go(hash) {
 
 async function route() {
   const hash = env.hash();
-  if (visitHolds(hash)) return undefined;
+  if (idle.kept || visitHolds(hash)) return undefined;
   leaveScreen();
   const match = /^#(d|add)\/([0-9a-f-]{36})$/.exec(hash);  // a dictation, or an addendum to that signed one
   if (hash === '#new') return showDictate(null);
@@ -2725,6 +2748,7 @@ async function openDictation(id, { poll = false, adding = false } = {}) {
 const RUNNING = new Set(['opening', 'recording', 'lost']);  // the microphone is on or asked for, and Pause is the button
 const counted = (count, unit) => `${count} ${unit}${count === 1 ? '' : 's'}`;
 const minutesText = count => counted(count, 'minute');
+const lastText = count => `the last ${count === 1 ? 'minute' : minutesText(count)}`;
 const minutesIn = samples => Math.max(1, Math.ceil(samples / OUTPUT_RATE / 60));
 const decibels = power => 10 * Math.log10(1 + power);
 
@@ -2780,8 +2804,8 @@ class Visit extends Recorder {
   }
 
   get sign() {
-    return this.state !== 'sending' ? text(VISIT_SIGNS[this.state])
-      : `Sending the last ${this.waiting === 1 ? 'minute' : minutesText(this.waiting)}. Keep this page open.`;
+    if (idle.kept) return `${this.still && !this.chosen ? 'Not recording. ' : ''}${signInAgain()}`;
+    return this.state !== 'sending' ? text(VISIT_SIGNS[this.state]) : `Sending ${lastText(this.waiting)}. Keep this page open.`;
   }
 
   get clock() {
@@ -3070,8 +3094,9 @@ class Visit extends Recorder {
 
   draw() {
     if (page.visit !== this) return;
-    titled({ recording: 'Recording', sending: '' }[this.state] ?? 'Not recording');
-    draw(visitView(this, page.dictation));
+    titled(idle.kept ? '' : { recording: 'Recording', sending: '' }[this.state] ?? 'Not recording');
+    draw(idle.kept ? `<section class="screen visit"><h1 id="visitSign" tabindex="-1">${this.sign}</h1></section>`
+      : visitView(this, page.dictation));
   }
 
   // What changes while the screen stands: the sign, the clock, the level, and the lines beneath them.
@@ -3090,6 +3115,55 @@ class Visit extends Recorder {
 }
 
 const visitBusy = () => [...page.visits.values()].some(visit => visit.busy);
+// None records, nor did a moment ago: a pause during a long loss of the connection must still end by Resume.
+const visitsRest = () => [...page.visits.values()].every(visit => !RUNNING.has(visit.state)
+  && env.wall() - visit.since >= DEFAULT_IDLE_SECONDS * 1000);
+
+// The sign-in is over while a visit still has sound to send: that sound stays, in this page's memory alone, for the same
+// doctor's next sign-in. Everything else goes as at every such end, and the page says one sentence, with no name in it.
+// The take ends too: nobody could pause it on such a page. A visit whose Discard is out is let go of.
+function keepVisits() {
+  for (const visit of page.visits.values()) if (discardOut(visit.dictationId)) visit.end('discard');
+  const kept = [...page.visits.values()].filter(visit => visit.busy);
+  if (!kept.length) return false;
+  for (const visit of kept) if (RUNNING.has(visit.state)) visit.halt('paused', SIGN_IN_OVER_TEXT);
+  const shown = kept.includes(page.visit) ? page.visit : kept[0];
+  Object.assign(idle, { gone: true, kept: true });
+  endAll('signed-out', { keep: true });
+  Object.assign(page, { dictationId: '', visit: shown });
+  shown.draw();
+  announce(shown.sign);
+  scheduleIdle();
+  return true;
+}
+
+function signInAgain() {
+  const count = [...page.visits.values()].reduce((sum, visit) => sum + visit.waiting, 0);
+  return `Sign in again in another tab, then ${lastText(count)} ${count === 1 ? 'is' : 'are'} sent.`;
+}
+
+// Signed in again. Whose sign-in it is, the visits tell: another doctor gets 404 for each, which wipes it (api), and with
+// none left the page goes too. The same doctor's goes on where it was.
+async function goOn(data) {
+  for (const id of [...page.visits.keys()]) {
+    try {
+      await api(`${API}/${id}`, { poll: true, giveUp: true, asks: true });
+    } catch (error) {
+      if (![404, 409].includes(error.status)) return;  // not known yet: the next ping asks again
+    }
+  }
+  const { kept } = idle;
+  idle.gone = idle.kept = false;
+  if (!page.visits.size) {
+    leaveSignedOut('expired');
+    return;
+  }
+  Object.assign(idle, { session: data.session, idleEnd: 0, capEnd: 0 });
+  applySessionAnswer(data, true);
+  if (!kept) return;
+  dropVisit();
+  route();
+}
 
 // The page's title says whether it records, before its own name; no patient's name ever stands there.
 function titled(sign) {
@@ -5192,7 +5266,7 @@ if (typeof module === 'object' && module.exports) {
     // a visit: recording it
     isVisit, Visit, VISIT_PATH, VISIT_CHANNEL, VISIT_NEWS, GIVE_UP_MS, MOST_WAITING, VISIT_TITLE, VISIT_AUTO_TITLE, VISIT_SIGNS,
     NAME_FIRST_TEXT, AGREE_FIRST_TEXT, PAUSE_WHEN_TEXT, PHONE_TEXT, SAY_REST_TEXT, RESUME_WHEN_TEXT, NOT_WANTED_TEXT, VISIT_DISCARD_TEXT,
-    STILL_TEXT, NOBODY_TEXT, COMES_BACK_TEXT, OTHER_TAB_TEXT, HOUR_WAITS_TEXT, TRIED_AGAIN_TEXT, NO_TONES_TEXT,
+    STILL_TEXT, NOBODY_TEXT, COMES_BACK_TEXT, SIGN_IN_OVER_TEXT, OTHER_TAB_TEXT, HOUR_WAITS_TEXT, TRIED_AGAIN_TEXT, NO_TONES_TEXT,
     LEAVE_RUNNING_TEXT, LEAVE_SENDING_TEXT, LEAVE_LOST_TEXT, VISIT_LOST_TEXT, visitLines, visitView, visitStartView, showVisit,
     visitBusy,
     // a visit: what comes after its Finish
