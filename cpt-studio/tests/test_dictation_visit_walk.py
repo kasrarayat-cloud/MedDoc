@@ -8,9 +8,13 @@ sent (Room), and the agents (tests.dictation_agent_support). Nothing is sent any
 """
 from __future__ import annotations
 
+import os
 import re
 import wave
+from datetime import timedelta
 from unittest import mock
+
+from django.db.models import F
 
 from dictation import models as dm
 from dictation import visit, worker
@@ -44,6 +48,16 @@ def visit_note(dose='20 mg'):
 WRONG_DOSE = {**agents.WRONG_SIZE, 'line': 'N4', 'said': ['S10', 'S17'], 'note': 'The dose was said to be 20 mg; the row says 40 mg.',
               'fix': ['Omeprazole', '20 mg', 'Before breakfast', 'Evening dose stopped today']}
 DOUBT = {**agents.DOUBT, 'line': 'N9', 'said': ['S18', 'S19'], 'note': 'Whether an endoscopy may be needed later was not said.'}
+
+
+# what the agents answer of a visit in which nothing is to be put right
+NOTHING_TO_CHECK = {agents.HEAR: [agents.heard(ds.VISIT_KIND.id)], agents.WRITE: [visit_note()], agents.CHECK: [agents.NOTHING_WRONG]}
+
+
+def seconds_on(clock):
+    """The page's clock ('1:05 of 60:00') in seconds."""
+    minutes, _, rest = clock.partition(' ')[0].partition(':')
+    return int(minutes) * 60 + int(rest)
 
 
 class Room(fake.FakeTransport):
@@ -94,6 +108,10 @@ class VisitWalkTests(walk.LiveDictation):
         house_jobs.beat(name=worker.LOOP_BEAT)
         return {'kind': job.kind, 'state': job.state}
 
+    def ask_earlier(self, seconds):
+        """The pieces stored so far came this much earlier: the page was gone for so long."""
+        return {'pieces': dm.AudioSegment.objects.update(created_at=F('created_at') - timedelta(seconds=seconds))}
+
     # --- the drive -------------------------------------------------------------------------------------------------------
     def walk(self, scenario, user=None, *, talks=(), answers=None, **given) -> dict:
         """What the scenario showed; its screens are looked at here, whatever else a test makes of it."""
@@ -112,11 +130,16 @@ class VisitWalkTests(walk.LiveDictation):
         return shown
 
     def pieces(self, made):
-        """The visit's stored pieces: numbered 1 to n, none of them twice."""
-        rows = list(made.segments.order_by('index'))
+        """The visit's stored pieces: numbered 1 to n in the order in which they came, none of them twice."""
+        rows = list(made.segments.order_by('created_at', 'pk'))
         self.assertEqual([row.index for row in rows], list(range(1, len(rows) + 1)))
         self.assertEqual(len({row.sha256 for row in rows}), len(rows), 'no piece is stored twice')
         return rows
+
+    def lost(self, row) -> int:
+        """The seconds of which the page said with this piece that they were lost before it."""
+        self.assertRegex(row.gap, r'^lost:\d+$')
+        return int(row.gap.partition(':')[2])
 
     # --- the scenarios ---------------------------------------------------------------------------------------------------
     def test_a_visit_is_recorded_in_two_takes_written_down_read_corrected_and_signed(self):
@@ -202,3 +225,77 @@ class VisitWalkTests(walk.LiveDictation):
         kept = house.AccessRecord.objects.filter(view=read_audit.DICTATION_DETAIL, filters__words=True)
         self.assertEqual((len(fetched), kept.count()), (1, 1))
         self.assertEqual(shown['next'], {'agreed': False, 'patient': ''})
+
+    def test_without_a_connection_a_visit_goes_on_and_all_of_it_arrives_once_and_in_order(self):
+        shown = self.walk('offline')
+        without, sent, sending = shown['without'], shown['with'], shown['sending']
+        self.assertEqual((without['sign'], without['arrived'], without['live']), ('Recording', 0, 1))
+        self.assertIn('Not sent yet: 1 minute. Keep this page open.', without['lines'])
+        self.assertGreater(without['level'][1] - without['level'][0], 5, 'it hears the room')
+        self.assertEqual((sent['sign'], sent['asked']), ('Recording', 1))
+        self.assertGreaterEqual(sent['arrived'], 2)
+        self.assertEqual((sending['sign'], sending['live']), ('Sending the last minute. Keep this page open.', 0))
+        self.assertIn('The server cannot be reached now. It is tried again by itself.', sending['lines'])
+        made = dm.Dictation.objects.get()
+        rows = self.pieces(made)
+        self.assertEqual((made.state, [row.presses for row in rows], {row.gap for row in rows}),
+                         (dm.Dictation.TRANSCRIBING, ['0', *[''] * (len(rows) - 1)], {''}), 'one take, without a break')
+        recorded = sum(row.size for row in rows) / 32000
+        self.assertAlmostEqual(recorded, sending['seconds'], delta=1, msg='as long as the clock of the wall says')
+        self.assertAlmostEqual(recorded, seconds_on(sending['clock']), delta=1)
+
+    def test_a_visit_loaded_again_waits_for_the_doctor_and_names_what_was_lost(self):
+        shown = self.walk('reload', talks=TAKES, answers=NOTHING_TO_CHECK, earlier=420)
+        loaded, again, talk = shown['loaded'], shown['again'], shown['talk']
+        self.assertTrue(loaded['asks'], 'leaving a visit that records asks first')
+        if os.environ.get('DICTATION_WALK_ENGINE') != 'firefox':  # Playwright's asks nobody: no page's handler is run there
+            self.assertEqual(loaded['dialogs'], ['beforeunload'])
+        self.assertEqual((loaded['sign'], loaded['buttons'], loaded['asked']),
+                         ('Paused - not recording', ['Resume', 'Finish', 'Discard'], 0), 'no microphone before Resume')
+        self.assertRegex(' '.join(loaded['lines']), r'Its last sound came \S')
+        self.assertEqual((again['sign'], again['asked'], again['live']), ('Recording', 1, 1))
+        self.assertIn('7 minutes of this visit were not recorded.', again['lines'])
+        first, second = self.pieces(dm.Dictation.objects.get())
+        gone = (second.created_at - first.created_at).total_seconds() - second.size / 32000
+        self.assertAlmostEqual(self.lost(second), gone, delta=2, msg='from the last piece to the first sound after it')
+        self.assertEqual(talk['notices'], ['7 minutes of this visit were not recorded, after 0:15.'])
+        self.assertEqual(talk['lines'][12], 'Not recorded for 7 minutes')
+
+    def test_a_microphone_that_is_gone_is_told_at_once_and_only_the_same_one_goes_on_by_itself(self):
+        said = ds.TALK[:6], ds.TALK[6:12], ds.TALK[12:16], ds.TALK[16:]
+        shown = self.walk('microphone', talks=said, answers=NOTHING_TO_CHECK)
+        lost, back, loose, another, resumed, end = (shown[name] for name in ('lost', 'back', 'loose', 'another', 'resumed', 'end'))
+        self.assertLess(lost['after'], 2000)
+        self.assertEqual((lost['sign'], lost['live'], lost['buttons'], lost['tones']), ('NOT RECORDING', 0, ['Pause'], [880] * 3))
+        self.assertEqual(lost['why'], ['The microphone stopped: unplugged, muted or taken by a call. '
+                                       'It goes on by itself if the same microphone is back within a minute.'])
+        self.assertRegex(lost['title'], '^Not recording - ')
+        self.assertEqual((back['sign'], back['live']), ('Recording', 1), 'the same microphone goes on by itself')
+        self.assertGreater(back['level'][1] - back['level'][0], 5)
+        self.assertEqual((loose['sign'], loose['live'], loose['asked']), ('Recording', 1, back['asked'] + 1),
+                         'a loose plug opens one microphone, not two')
+        self.assertEqual((another['sign'], another['live']), ('NOT RECORDING', 0), 'another one does not, and is let go')
+        self.assertEqual((resumed['sign'], resumed['live'], resumed['exact'][-1]), ('Recording', 1, ''), 'the doctor takes it')
+        self.assertEqual((end['sign'], end['live']), ('Paused - not recording', 0), 'no microphone stays open in the pause')
+        lost_before = [self.lost(piece) for piece in self.pieces(dm.Dictation.objects.get())[1:]]
+        for told, seconds in zip(lost_before, (back['seconds'], 1, resumed['seconds']), strict=True):
+            self.assertAlmostEqual(told, seconds, delta=2)
+        self.assertEqual([line for line in shown['talk']['lines'] if line.startswith('Not recorded for ')],
+                         [f"Not recorded for {seconds} second{'s' * (seconds > 1)}" for seconds in lost_before])
+        self.assertEqual(len(shown['talk']['notices']), 1)
+        with self.subTest('nobody is told to say that it records while it does not'):
+            self.assertEqual([line for line in lost['lines'] + another['lines'] if line.startswith('Say once')], [])
+
+    def test_a_visit_started_in_another_tab_pauses_the_first_which_has_lost_nothing(self):
+        shown = self.walk('tabs', second='ZZPATIENTZZ Second')
+        first, second = shown['first'], shown['second']
+        self.assertEqual((first['sign'], first['why'], first['live']),
+                         ('Paused - not recording', ['A visit is recorded in another tab now, so this one was paused.'], 0))
+        self.assertRegex(first['title'], r'(?i)^(paused - )?not recording - ')
+        self.assertEqual((second['sign'], second['live']), ('Recording', 1))
+        made, later = dm.Dictation.objects.order_by('created_at')
+        self.assertEqual((made.typed['patient'], later.typed['patient']), (walk.TYPED['patient'], 'ZZPATIENTZZ Second'))
+        recorded = sum(row.size for row in self.pieces(made)) / 32000
+        self.assertAlmostEqual(recorded, first['seconds'], delta=1)
+        self.assertAlmostEqual(recorded, seconds_on(first['clock']), delta=1)
+        self.assertEqual([one.state for one in (made, later)], [dm.Dictation.TRANSCRIBING] * 2)
