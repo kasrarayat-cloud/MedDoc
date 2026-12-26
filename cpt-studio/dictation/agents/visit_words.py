@@ -197,22 +197,18 @@ def write_text(kind, lines, heard) -> str:
     return f'{outline(kind, heard)}\n\n{talk(lines)}'
 
 
-def _not_said(named) -> str:
-    return f"NAMED AS NOT SAID: {'; '.join(named) or 'nothing'}"
-
-
 def check_text(kind, lines, voices, note, not_said, decided, waiting, heard) -> str:
     """``voices``: who the writer took each for (read_voices); ``waiting``: the doubts the doctor has not answered yet."""
     named = f'Document: {kind.name}' + (f'\n{HEARD_CHECK}' if heard else '')
-    return (f'{named}\n\n{talk(lines)}\n\n{who(voices)}\n\nTHE NOTE\n{instructions.printed(note)}\n\n'
-            f'{_not_said(not_said)}{instructions._decided(decided)}'
+    return (f'{named}\n\n{talk(lines)}\n\n{who(voices)}\n\nTHE NOTE\n{instructions.printed(note)}'
+            + instructions._not_said(not_said) + instructions._decided(decided)
             + instructions._listed("ALREADY WAITING FOR THE DOCTOR'S ANSWER", waiting))
 
 
 def fix_text(kind, lines, voices, note, not_said, found, asked, decided, heard) -> str:
-    """``not_said``: what the note names as not said, which its corrector answers anew and so has to know."""
     return (f'{outline(kind, heard)}\n\n{talk(lines)}\n\n{who(voices)}\n\n'
-            f'THE NOTE AS IT STANDS\n{instructions.printed(note)}\n\n{_not_said(not_said)}{instructions._decided(decided)}'
+            f'THE NOTE AS IT STANDS\n{instructions.printed(note)}'
+            + instructions._not_said(not_said) + instructions._decided(decided)
             + (f"\n\nTHE SECOND READER'S FINDINGS\n{instructions.findings(found)}" if found else '')
             + (f'\n\nTHE DOCTOR ASKS\n{asked}' if asked else ''))
 

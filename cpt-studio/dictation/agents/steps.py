@@ -484,10 +484,10 @@ def _fix(job, dictation):
     transcript, lines, given = _words(dictation)
     _draft, current = _draft_of(job, dictation)
     heard = compose.was_heard(dictation, current.kind)
-    read = current.wrong() + compose.print_findings(current.note), current.asked, current.decided
-    content = (visit_words.fix_text(current.kind, given, current.voices, current.note, current.not_said, *read, heard)
-               if visit.is_visit(dictation)
-               else instructions.fix_text(current.kind, given, current.note, *read, _signed(dictation), heard))
+    read = (current.note, current.not_said, current.wrong() + compose.print_findings(current.note), current.asked,
+            current.decided)
+    content = (visit_words.fix_text(current.kind, given, current.voices, *read, heard) if visit.is_visit(dictation)
+               else instructions.fix_text(current.kind, given, *read, _signed(dictation), heard))
     written = [note.said(section, item) for section, item in note.lines(current.note)]
     run_, answer = _ask(job, dictation, transcript, content,
                         max(_room(*_texts(lines)), _room(*written, current.asked)))

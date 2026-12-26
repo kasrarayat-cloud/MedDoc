@@ -212,8 +212,8 @@ def write(asker, own, texts, chosen='') -> dict:
         before = made['note']
         written = [note.said(section, item) for section, item in note.lines(before)]
         made = noted(Job.FIX_NOTE, instructions.fix_text(
-            kind, texts, before, wrong + compose.print_findings(before), '', [], signed, picked), before['title'],
-            (before, made['heard']), max(room, steps._room(*written, '')))
+            kind, texts, before, made['not_said'], wrong + compose.print_findings(before), '', [], signed, picked),
+            before['title'], (before, made['heard']), max(room, steps._room(*written, '')))
         doubts = note.carried([one for one in found if one['kind'] == note.UNCLEAR], before, made['note'])
         found = checked(made, doubts, max((int(one['id'][1:]) for one in found), default=0))
     return {'kind': kind, 'picked': picked, 'found': found, 'corrected': corrected, **made}

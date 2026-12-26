@@ -97,6 +97,17 @@ class TheWholePathTests(StepsCase):
                       'Ascending colon ; 6 mm ; Sessile ; Cold snare', sender.read_by(a.FIX)[0])
         self.assertEqual(dm.NoteDraft.objects.filter(replaced_at__isnull=True).count(), 1)
 
+    def test_a_correction_is_told_what_the_document_names_as_not_said(self):
+        """What it answers is the list from then on, an empty one too: no code carries an entry over."""
+        for named, told, left in ((['Allergies', 'Weight'], 'Allergies; Weight', ['Weight']), (['Weight'], 'Weight', []),
+                                  ([], 'nothing', ['Weight'])):
+            with self.subTest(told):
+                dictation, sender, _ran = self.run_with(
+                    {a.WRITE: [{**a.wrong_note(), 'not_said': named}], a.FIX: [a.note(not_said=left)],
+                     a.CHECK: [{'findings': [a.WRONG_SIZE]}, a.NOTHING_WRONG]})
+                self.assertIn(f"\n\nNAMED AS NOT SAID: {told}\n\nTHE SECOND READER'S FINDINGS\n", sender.read_by(a.FIX)[0])
+                self.assertEqual(self.note_of(dictation).not_said, left)
+
     def test_a_second_check_never_corrects_again(self):
         """What is still wrong after one correction is shown to the doctor, never sent round in a circle."""
         dictation, _sender, ran = self.run_with(

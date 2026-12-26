@@ -419,7 +419,7 @@ class WorkedOnTests(VisitCase):
 
     def test_what_the_doctor_typed_decided_and_asked_is_told_as_a_dictations_is(self):
         """The same note in the same doctor's hands, once of a visit and once of a dictation of the same words: from the
-        note on, the checker and the corrector are given the same, but for what a visit's corrector is told was not said."""
+        note on, the checker and the corrector are given the same."""
         kept = {'kind': 'added', 'line': 'N3', 'said': [], 'note': 'Nobody said how often.', 'do': 'remove', 'section': '',
                 'after': '', 'fix': ''}
         corrected = without('voices')
@@ -434,15 +434,14 @@ class WorkedOnTests(VisitCase):
             return [text[text.index('\nTitle: '):] for _step, text in sent]
         alone = a.in_review(self.membership, without('voices'), kind=ds.VISIT_KIND.id,
                             said=[words for _voice, words in ds.TALK])
-        first, second, asked, last = given(self.reviewed())
+        whole = given(self.reviewed())
+        self.assertEqual(whole, given(alone))
+        _first, second, asked, last = whole
         decided = ('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n'
                    f"- Left as it stands, though it was pointed out: {kept['note']}")
-        named = 'NAMED AS NOT SAID: Vital signs; Allergies\n\n'
-        self.assertEqual([first, second, asked.replace(named + decided, decided), last], given(alone))
-        self.assertIn(f'\n\n{named}{decided}', asked)
         for text in (second, asked, last):
             self.assertIn('N1 | Heartburn twice this month. | typed by the doctor', text)
-            self.assertIn(decided, text)
+            self.assertIn(f'\n\nNAMED AS NOT SAID: Vital signs; Allergies\n\n{decided}', text)
         self.assertIn(f"ALREADY WAITING FOR THE DOCTOR'S ANSWER\n- {DOUBT['note']}", second)
         self.assertTrue(asked.endswith('\n\nTHE DOCTOR ASKS\nPut the plan first.'), asked[-200:])
         self.assertIn('- Asked in writing: Put the plan first.', last)
