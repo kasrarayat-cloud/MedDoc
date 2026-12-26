@@ -257,8 +257,9 @@ const VISIT_LIMIT_REACHED = {
 const VISIT_STEPS = [['transcribe', 'Writing down what was said'], ['pick_type', 'Working out what kind of document this is'],
   ['write_note', 'Writing the note'], ['check_note', 'Checking it against what was said'], ['fix_note', 'Correcting it']];
 const VISIT_CHANGE_STEPS = [['fix_note', 'Making your change'], ['check_note', 'Checking it against what was said']];
-// where a visit's row in the list says something else than a dictation's (STATE_LABELS)
+// where a visit's row in the list says something else than a dictation's (STATE_LABELS); 'sending' is known to this page alone
 const VISIT_STATE_LABELS = {
+  sending: 'Finished. What is left of it is being sent: keep this page open.',
   recording: 'Not finished: open it and press Finish to have the note written.', transcribing: 'Writing down what was said',
   transcribed: 'Needs your action', writing: 'Writing the note',
 };
@@ -1662,9 +1663,11 @@ function listView(data) {
   const links = ({ id, adds_to: first, addenda }) =>
     (first ? leadTo(first.id, `Adds to ${text(first.name)}, signed ${text(first.signed)}`, id) : '')
     + items(addenda).map(one => leadTo(one.id, `An addendum was signed on ${text(one.signed)}`, id)).join('');
+  // Finish was pressed on this page, and the server, which gets what is left before it, does not know yet
+  const standsAt = item => (item.state === 'recording' && page.visits.get(item.id)?.state === 'sending' ? 'sending' : item.state);
   const row = item => `<li><button type="button" class="row" data-action="open" data-id="${escapeHtml(item.id)}" data-row=""${either(item, '', ' data-as="visit"')}>`
     + `<span class="row-title">${escapeHtml(dictationTitle(item))}${rowName(item)}</span><span class="row-time">${escapeHtml(text(timesOf(item).started))}${rowLength(item)}</span>`
-    + `<span class="row-state">${escapeHtml((isVisit(item) && VISIT_STATE_LABELS[item.state]) || STATE_LABELS[item.state] || 'Open')}</span>`
+    + `<span class="row-state">${escapeHtml((isVisit(item) && VISIT_STATE_LABELS[standsAt(item)]) || STATE_LABELS[item.state] || 'Open')}</span>`
     + (text(timesOf(item).deletion) ? `<span class="row-note">${escapeHtml(timesOf(item).deletion)}</span>` : '')
     + `</button>${links(item)}</li>`;
   const group = (title, entries, empty) => `<h2>${title}</h2>`
@@ -2104,13 +2107,15 @@ function fieldsView(detail) {
     const { name, value } = field;
     const problem = field.problem && (value ? FIELD_PROBLEMS[field.problem] || NEEDED_TEXT : NEEDED_TEXT);
     const heard = field.heard && (text(field.heard_shown) || field.heard);
+    // the day of a visit is that of the print zone, which can be another than the clinic's: the moment names its clock
+    const told = field.heard_day ? `The day of this visit: ${text(timesOf(detail).started) || heard}` : `Heard: ${heard}`;
     const use = first ? '' : button('use-heard', 'Use it', { data: { field: name }, label: `Use it: ${heard}` });
     const edit = first ? '' : button('edit', 'Edit', { look: 'link', data: { what: 'field', id: name },
       id: `field-${name}`, label: `Edit ${text(field.label)}` });
     return (name === 'referring_clinician' ? signer : '')
       + fieldRow(labelOf(field), isOpen('field', name) ? editorView(detail)
         : `<span>${escapeHtml(shownOf(field)) || NOT_GIVEN}</span>${problem ? tag(problem, 'warn') : ''}`
-          + (heard ? ` <span class="heard">${field.heard_day ? 'The day of this visit' : 'Heard'}: ${escapeHtml(heard)} ${use}</span>` : '') + ` ${edit}`);
+          + (heard ? ` <span class="heard">${escapeHtml(told)} ${use}</span>` : '') + ` ${edit}`);
   }).join('')}${named}</dl>`;
 }
 
@@ -2129,11 +2134,12 @@ function marks(review, to, changed) {
 // Where a line's words came from, when not from the dictation: the change the doctor asked for in words (DOCTOR in its
 // `from`), what they typed themselves, or nothing that was said.
 function lineTags(review, line, detail) {
-  const from = isVisit(detail) && wroteByAi(detail, line) ? saidFor(detail, line) : strings(line.from);
+  const ai = isVisit(detail) && wroteByAi(detail, line);
+  const from = ai ? saidFor(detail, line) : strings(line.from);
   const { to } = partOf('line', line.id);
   return marks(review, to, strings(review.changed?.lines).includes(line.id))
     + (from.includes('DOCTOR') ? tag('From the change you asked for') : from.length ? ''
-      : tag(line.by === 'doctor' ? either(detail, 'Typed by you, not dictated', 'Typed by you') : `Not heard in the ${either(detail, 'dictation', 'conversation')}`))
+      : tag(line.by === 'doctor' && !ai ? either(detail, 'Typed by you, not dictated', 'Typed by you') : `Not heard in the ${either(detail, 'dictation', 'conversation')}`))
     + problemTags(review, to);
 }
 
@@ -2220,7 +2226,7 @@ function editorView(detail) {
   const moved = now && String(now) !== String(page.editing.was);  // changed in another window meanwhile
   return '<div class="editor">' + value.map((words, at) => `<div class="field"><label for="edit${at}">${escapeHtml(labels[at] || `Column ${at + 1}`)}</label>${box(words, at)}</div>`).join('')
     + (moved ? `<p class="note">It now reads: ${escapeHtml(now.filter(Boolean).join(', '))}</p>` : '')
-    + (line ? saidView(detail, line.line.from) : '')
+    + (!line ? '' : isVisit(detail) ? saidAt(detail, line.line, 'waits') : saidView(detail, line.line.from))
     + '<div class="actions">' + button('save-edit', 'Save', { look: 'button primary' }) + button('cancel-edit', 'Cancel')
     + (line ? button('remove-line', cells ? 'Delete this row' : 'Delete')
       + button('edit', cells ? 'Add a row after' : 'Add a line after', { data: { what: 'add', id, section: line.section.id, cells: cells ? 1 : '' } })
@@ -2422,17 +2428,18 @@ const waitsView = () => (page.conversation?.failed
   : `<p>${CONVERSATION_COMES_TEXT}</p>`);
 
 // The lines of the conversation these labels name, each with its voice and its sound; `tells`: what their place says beside
-// them: 'waits', why they are not there yet; 'line' or 'row', that they are not the source of the one they stand under.
+// them: 'waits', why they are not there yet; 'line' or 'row', that the doctor changed the one they stand at.
 function quotesView(detail, labels, tells) {
   const spoken = spokenOf(detail);
-  if (!spoken) return tells === 'waits' ? waitsView() : '';
+  if (!spoken) return tells.includes('waits') ? waitsView() : '';
   const quotes = spoken.filter(line => labels.includes(line.label)).map(line => {
     const voice = voiceOf(detail, line);
     return `<li>${voice && `${escapeHtml(voice)}: `}<q>${escapeHtml(text(line.text))}</q>${playView(detail, line)} `
       + `${button('in-conversation', 'Show in the conversation', { look: 'link', data: { label: line.label } })}</li>`;
   });
-  const changed = ['line', 'row'].includes(tells) ? `<p>You changed this ${tells}. What was said about the one before it:</p>` : '';
-  return quotes.length ? `${changed}<ul>${quotes.join('')}</ul>` : '';
+  const [changed] = /line|row/.exec(tells) || [];
+  const told = changed ? `<p>You changed this ${changed}. What was said about it, or about the one it replaced:</p>` : '';
+  return quotes.length ? `${told}<ul>${quotes.join('')}</ul>` : '';
 }
 
 // Their place in the note, which is filled when they come (fillQuotes). DOCTOR among the labels is the doctor's own request
@@ -2456,9 +2463,12 @@ function wroteByAi(detail, line) {
   return line.by !== 'doctor' || [line.id, ''].some(id => foundAt(detail, id, 'used').some(one => JSON.stringify(one.fix) === words));
 }
 
-// It stands under the line once the doctor asked to see it. Under words of their own it is not their source, and that is said.
-const underLine = (detail, line) => (page.conversation?.saying
-  ? quotesPlace(detail, saidFor(detail, line), wroteByAi(detail, line) ? '' : line.cells ? 'row' : 'line') : '');
+// Its place, at the line and in its open editor alike. A line that is not AI's may say something else than was said there, or
+// be a correction the doctor used before the last check, which nothing here tells apart: the sentence is true of both.
+const saidAt = (detail, line, tells = '') => quotesPlace(detail, saidFor(detail, line),
+  tells + (wroteByAi(detail, line) ? '' : line.cells ? ' row' : ' line'));
+// Under the line it stands once the doctor asked to see what was said.
+const underLine = (detail, line) => (page.conversation?.saying ? saidAt(detail, line) : '');
 function underRow(detail, row, columns) {
   const said = underLine(detail, row);
   return said && `<tr class="row-said"><td colspan="${columns}">${said}</td></tr>`;
@@ -3965,6 +3975,7 @@ async function finishVisit(visit) {
       if (visit.wiped) return;
       if (visit.failed) {
         visit.refused();
+        if (page.screen === 'list') refreshList();  // whose row says that it is being sent
         return;
       }
       refused = retryable(error) || error.message === UNREADABLE_TEXT ? '' : error.message;
