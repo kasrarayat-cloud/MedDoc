@@ -410,13 +410,13 @@ class SoundTests(DictationCase):
 
     def test_finish_says_how_long_the_sound_is_once(self):
         self.assertRefusedWith(self.finish(self.visit, 3, 5), 409, 'recording_incomplete')
-        self.visit.refresh_from_db()
-        self.assertEqual((self.visit.audio_ms, self.audio()), (None, None))
+        self.assertIsNone(self.audio())
         first = self.finished()
         self.assertEqual((first.status_code, answer_problems(first.json(), 'finish')), (200, []))
         self.assertEqual((self.finished().status_code, self.finished().json()), (200, first.json()))  # its answer was lost
         self.visit.refresh_from_db()
-        self.assertEqual((self.visit.audio_ms, self.visit.wav_name, self.visit.jobs.count()), (20_100, '', 1))
+        self.assertEqual((self.visit.wav_name, self.visit.jobs.count()), ('', 1))
+        self.assertIsNone(self.visit.audio_ms)  # as after the Finish of an earlier release, which stores no length of a visit
         self.assertEqual(self.audio(), {'parts': 3, 'bytes': sum(map(len, self.pieces)), 'ms': 20_100})
         self.assertRefusedWith(self.finish(ds.visit(self.membership), 0, 0), 409, 'nothing_recorded')
         alone = ds.dictation(self.membership)
@@ -646,20 +646,30 @@ class NobodyElseTests(DictationCase):
     def ask(self, client, method, path):
         return client.get(path) if method == 'GET' else self.post_json(path, {}, client=client)
 
-    def test_a_colleague_and_the_owner_meet_a_missing_one_and_each_try_is_recorded(self):
-        made = ds.visit_in_each_state(self.membership)
-        for who in (ds.reviewer(self.ws, name_to_print='Dr Colleague Synthetic')[0], ds.owner(self.ws)[0]):
-            client = ds.doctor_client(who)
+    def assert_nothing_of(self, made, *clients):
+        """Every route that names one of ``made`` answers each of ``clients`` as if it were not there, does nothing, and writes
+        down that it was tried, in the practice the visit belongs to."""
+        for number, client in enumerate(clients):
             for state, one in made.items():
                 for name, method, path in self.paths(one):
-                    with self.subTest(who=who.display_name, state=state, route=name):
-                        tries = len(self.records(outcome=read_audit.REFUSED))
+                    with self.subTest(client=number, state=state, route=name):
+                        tries = len(self.records(outcome=read_audit.REFUSED, workspace_id=self.ws.pk))
                         answer = self.ask(client, method, path)
                         self.assertEqual((answer.status_code, answer.json()), (404, NOT_FOUND))
-                        self.assertEqual(len(self.records(outcome=read_audit.REFUSED)), tries + 1)
+                        self.assertEqual(len(self.records(outcome=read_audit.REFUSED, workspace_id=self.ws.pk)), tries + 1)
             self.assertEqual(client.get('/api/dictations').json()['dictations'], [])
         self.assertFalse(self.records(outcome=read_audit.SERVED, view=read_audit.DICTATION_DETAIL))
         self.assertEqual((self.discarded, dm.DictationJob.objects.count()), ([], 0))
+
+    def test_a_colleague_and_the_owner_meet_a_missing_one_and_each_try_is_recorded(self):
+        colleague, owner = ds.reviewer(self.ws, name_to_print='Dr Colleague Synthetic')[0], ds.owner(self.ws)[0]
+        self.assert_nothing_of(ds.visit_in_each_state(self.membership), ds.doctor_client(colleague), ds.doctor_client(owner))
+
+    def test_its_own_doctor_meets_a_missing_one_once_they_work_for_another_practice(self):
+        """A visit stays the practice's in which it was recorded."""
+        made = ds.visit_in_each_state(self.membership)
+        models.Membership.objects.filter(pk=self.membership.pk).update(workspace=ds.practice())
+        self.assert_nothing_of(made, self.client)
 
     def test_a_viewer_and_an_operator_meet_an_unknown_address(self):
         made = ds.visit(self.membership, state=dm.Dictation.SIGNED)
@@ -746,8 +756,10 @@ class SigningTests(ReviewCase):
         self.signed(made)
 
     def test_the_record_of_its_document_says_what_it_was_and_when_everyone_agreed(self):
-        made = self.signed(visit_in_review(self.membership))
-        block = self.record(made)
+        made = visit_in_review(self.membership)
+        made.agreed_at -= timezone.timedelta(hours=1)  # not the hour of its signature
+        made.save(update_fields=['agreed_at'])
+        block = self.record(self.signed(made))
         self.assertEqual((block['recorded_as'], block['agreed']), (
             'visit', f'The doctor confirmed at the start, {printzone.stamp(made.agreed_at)}, that everyone in the room '
                      'then had agreed.'))

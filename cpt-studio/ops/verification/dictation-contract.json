@@ -194,7 +194,7 @@
       "segments_sha256": "sha256 of the stored segments' sha256 values (lowercase hex) in index order, joined by one line feed, as ASCII",
       "repeat": "a Finish of a finished dictation with the same count, total and capture counts answers the stored values (200); other values are refused (409)",
       "refusals": [[400, "finish_counts_required"], [400, "capture_unreadable"], [400, "start_key_required"], [409, "start_key_other"], [409, "nothing_recorded"], [409, "recording_incomplete"], [409, "already_finished"]],
-      "writes": "Dictation (segment_count, byte_total, the two capture counts, finished_at, state transcribing, last_change_at; a visit's audio_ms), one DictationJob transcribe (queued), AuditEvent dictation.finished {dictation, count, bytes, segments_sha256}"
+      "writes": "Dictation (segment_count, byte_total, the two capture counts, finished_at, state transcribing, last_change_at), one DictationJob transcribe (queued), AuditEvent dictation.finished {dictation, count, bytes, segments_sha256}"
     },
     {
       "name": "audio", "method": "GET", "path": "/api/dictations/<id>/audio?part=<n>", "view": "dictation.views.audio", "owner": "A", "contract": true, "read": "dictation.audio",
