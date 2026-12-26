@@ -38,7 +38,7 @@ ELEVENLABS = ("ElevenLabs' copies of this practice's dictations, each recording 
               "that ended in a server error, or whose answer could not be read may have left copies we cannot name; "
               "its debugging and moderation logs may still keep related data, and deleted items stay in its backups "
               "up to 30 days.")
-ANTHROPIC = ("Anthropic's copies of what was sent to write a note (each confirmed transcript, every Write again and Try "
+ANTHROPIC = ("Anthropic's copies of what was sent to write a note (each transcript, every Write again and Try "
              "again included, whether the note was signed, discarded or never finished), until its 30-day retention "
              "ends, unless zero data retention was expressly authorized.")
 PCM = b'\x02\x00' * 8000
@@ -262,6 +262,42 @@ class DocumentDisposalTests(DisposalCase):
                                                          'not_confirmed': 0})
         self.assertIn(f'- {ELEVENLABS}', disposal.certificate(event))
         self.assertIn(f'- {ANTHROPIC}', disposal.certificate(event))
+
+
+class WholeVisitTests(DisposalCase):
+    """A visit recorded whole goes with every piece of its sound, with what was said on it, and with its note."""
+
+    def recorded(self, state, *, document=False):
+        made, encounter = ds.visit(self.membership, state=state), None
+        for index in range(1, 4):
+            piece = audio_store.store_segment(made, PCM)
+            dm.AudioSegment.objects.create(dictation=made, index=index, client_key=uuid.uuid4(), size=piece.size,
+                                           sha256=piece.sha256, stored_name=piece.name)
+        if document:
+            encounter = f.encounter(self.ws, self.doctor, title='ZZ-TITLE-MARKER a visit')
+            ds.handed_over(made, f.paste(encounter, self.doctor, text=made.signature.text))
+        return made, encounter
+
+    def test_a_document_takes_the_visit_it_was_made_of_and_no_other(self):
+        (mine, encounter), (kept, _) = (self.recorded(dm.Dictation.SIGNED, document=True) for _ in range(2))
+        running, _ = self.recorded(dm.Dictation.RECORDING)
+        plan, event, outcome = self.dispose_document(encounter)
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual((outcome.dictation_ids, plan.files['files'], event.files['deleted'], event.files['remaining']),
+                         ((mine.pk,), 3, 3, 0))
+        self.assertEqual([(dm.Dictation.objects.filter(pk=one.pk).exists(), self.folder(one).exists(),
+                           dm.TranscriptVersion.objects.filter(dictation_id=one.pk).exists())
+                          for one in (mine, kept, running)], [(False,) * 3, (True,) * 3, (True, True, False)])
+
+    def test_a_practice_takes_every_one_also_one_still_recording(self):
+        for state in ds.VISIT_STATES:
+            self.recorded(state)
+        plan, event, _ = self.dispose_practice()
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual(self.rows_of(self.ws), {table: 0 for table in self.rows_of(self.ws)})
+        pieces = 3 * len(ds.VISIT_STATES)
+        self.assertEqual((plan.files['files'], event.files['deleted'], event.files['remaining']), (pieces, pieces, 0))
+        self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())
 
 
 class AddendumTests(DisposalCase):

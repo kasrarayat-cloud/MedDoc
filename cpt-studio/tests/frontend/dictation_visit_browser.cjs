@@ -1,0 +1,551 @@
+'use strict';
+/*
+ * A whole visit, doctor and patient together, in a browser against the real server (tests/test_dictation_visit_walk.py starts
+ * both and names the scenario): recorded, written down, its note read, corrected and signed; and what may go wrong while a
+ * patient sits there: no connection, the page loaded again, the microphone gone, another tab, nothing for a note.
+ *
+ *   node tests/frontend/dictation_visit_browser.cjs <live server url>
+ *
+ * It talks to the test as dictation_walk_browser.cjs does, whose helpers it uses. Every screen it stops at is measured at a
+ * desktop's and a phone's width and its words are given to the test ('STEP screen:<name>').
+ */
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { base, INPUT, WAIT_MS, ENGINE, DESK, PHONE, step, ask, watch, browse, textsOf, tooWide, posted, act, written } = require('./dictation_walk_browser.cjs');
+
+// What the page calls things: each name stands here alone.
+const AT = { list: '#listTitle', title: '#visitTitle', patient: '#typed-patient', agreed: '#agreed', refused: '#visitError', turn: '#visitTurn',
+  sign: '#visitSign', clock: '#clock', level: '#visitLevel', why: '#visitWhy', lines: '#visitLines', steps: '#statusWords', note: '#noteTitle',
+  failed: '#failedTitle', signed: '#signedTitle', talk: '#conversation', talkLines: '#conversationLines li', gap: '#conversationLines li.break', quotes: '.said[data-said] li' };
+const SIGN = { recording: 'Recording', lost: 'NOT RECORDING', paused: 'Paused - not recording' };
+const DO = { visit: 'visit', start: 'visit-start', pause: 'visit-pause', resume: 'visit-resume', finish: 'visit-finish', say: 'show-said',
+  play: 'play-line', find: 'in-conversation', back: 'to-note', hearAgain: 'transcribe-again', writeAgain: 'try-again', open: 'conversation',
+  discard: 'discard', keep: 'discard-cancel', anew: 'rewrite' };
+const button = (action, within = '#main') => `${within} [data-action="${action}"]`;
+
+// --- the microphone -------------------------------------------------------------------------------------------------------
+// The room's microphone: Chromium's own, which plays the test's recording; in the other engines, which take no file for one, a
+// hum that swells and falls. `window.mic` says what was asked of it and holds what it gave; the test takes it away (`away`) and
+// gives another in its place (`other`). What the page plays is noted with its length and whether there is any sound in it, and
+// the tones by which it calls the doctor with how high they are.
+function theMicrophone(own) {
+  if (!window.isSecureContext) return;
+  const mic = window.mic = { asked: [], tracks: [], away: false, other: false, heard: [], tones: [] };
+  const { getUserMedia } = MediaDevices.prototype;
+  const hum = () => {
+    const context = new AudioContext();
+    const [voice, swell, by, loud, out] = [context.createOscillator(), context.createOscillator(), context.createGain(), context.createGain(),
+      context.createMediaStreamDestination()];
+    voice.frequency.value = 140;
+    swell.frequency.value = 0.4;
+    by.gain.value = loud.gain.value = 0.15;
+    swell.connect(by).connect(loud.gain);
+    voice.connect(loud).connect(out);
+    voice.start();
+    swell.start();
+    return out.stream;
+  };
+  MediaDevices.prototype.getUserMedia = async function given(wanted) {
+    mic.asked.push(wanted.audio?.deviceId?.exact || '');
+    if (mic.away) throw new DOMException('Requested device not found', 'NotFoundError');
+    const stream = own ? await getUserMedia.call(this, wanted) : hum();
+    const [track] = stream.getAudioTracks();
+    // Firefox tells who listens to a track of no event that a page made itself (`pulled`), unless they ask for those too
+    const { addEventListener } = track;
+    track.addEventListener = (type, heard) => addEventListener.call(track, type, heard, false, true);
+    const settings = track.getSettings();
+    if (mic.other || !settings.deviceId) {
+      const deviceId = mic.other ? 'another-microphone' : 'the-microphone';
+      track.getSettings = () => ({ ...settings, deviceId, groupId: `of ${deviceId}` });
+    }
+    mic.tracks.push(track);  // kept: Safari's engine may drop what was set on an object nobody holds
+    return stream;
+  };
+  const { start } = AudioBufferSourceNode.prototype;
+  AudioBufferSourceNode.prototype.start = function played(...when) {
+    mic.heard.push([Math.round(this.buffer.duration * 1000), this.buffer.getChannelData(0).some(Boolean)]);
+    return start.apply(this, when);
+  };
+  const { start: sounds } = OscillatorNode.prototype;
+  OscillatorNode.prototype.start = function toned(...when) {
+    if (this.frequency.value > 200) mic.tones.push(Math.round(this.frequency.value));  // the hum lies below
+    return sounds.apply(this, when);
+  };
+}
+
+const micNow = tab => tab.evaluate(() => ({ asked: window.mic.asked.length, live: window.mic.tracks.filter(track => track.readyState === 'live').length }));
+
+// The microphone is pulled out: how long the page takes to say that it does not record (it gives up after ten seconds).
+const pulled = (tab, other) => tab.evaluate(async ([at, sign, another]) => {
+  const { mic } = window;
+  const [track, from] = [mic.tracks.at(-1), performance.now()];
+  Object.assign(mic, { away: true, other: another });
+  track.dispatchEvent(new Event('ended'));  // a browser says so of a device that is gone, not of a track that was stopped
+  track.stop();
+  while (document.querySelector(at).textContent !== sign && performance.now() - from < 10000) await new Promise(resolve => { setTimeout(resolve, 20); });
+  return performance.now() - from;
+}, [AT.sign, SIGN.lost, other]);
+
+const pluggedIn = tab => tab.evaluate(() => {
+  window.mic.away = false;
+  navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+});
+
+// A loose plug: the microphone is gone and back in the same moment, and the browser tells both.
+const loose = tab => tab.evaluate(() => {
+  const track = window.mic.tracks.at(-1);
+  track.dispatchEvent(new Event('ended'));
+  track.stop();
+  navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+});
+
+// --- the screens ----------------------------------------------------------------------------------------------------------
+// What the conversation, which stands below the screen, has past the window's edge or its own box's.
+const talkTooWide = tab => tab.evaluate(where => [...document.querySelectorAll(`${where} *`)].map(each => {
+  const edge = Math.min(document.documentElement.clientWidth, each.closest(where).getBoundingClientRect().right);
+  const { width, right } = each.getBoundingClientRect();
+  return width && right > edge + 1 ? `${each.tagName}#${each.id}.${each.className}: ${Math.round(right)} of ${Math.round(edge)}` : '';
+}).filter(Boolean), AT.talk);
+
+// The place `at` is brought to the window's middle until it stands still there: a line of the conversation is drawn, and takes
+// its real height, only once it is in view.
+const centred = (tab, at) => tab.evaluate(async where => {
+  const place = document.querySelector(where);
+  for (let [still, was, round] = [0, NaN, 0]; still < 3; round++) {
+    if (round > 200) throw new Error(`${where} never came into view`);
+    place.scrollIntoView({ block: 'center' });
+    await new Promise(resolve => { setTimeout(resolve, 40); });
+    const { top } = place.getBoundingClientRect();
+    still = place.innerText && Math.abs(top - was) < 1 ? still + 1 : 0;
+    was = top;
+  }
+}, at);
+
+// A screen as it stands, at a phone's width and then at the desktop's: what does not fit it, its words, its picture (the whole
+// page from its top, or what the window shows with the place `at` in its middle).
+let pictures = 0;
+async function look(tab, name, at = '') {
+  const wide = {};
+  pictures += 1;
+  for (const size of [PHONE, DESK]) {
+    await tab.setViewportSize(size);
+    if (at) await centred(tab, at);
+    await tab.waitForTimeout(100);
+    wide[size.width] = [...await tooWide(tab), ...await talkTooWide(tab)];
+    if (INPUT.shots) {
+      const file = `${INPUT.scenario}_${String(pictures).padStart(2, '0')}_${name}_${size.width}.png`;
+      const top = await tab.evaluate(up => { const was = window.scrollY; if (up) window.scrollTo(0, 0); return was; }, !at);
+      await tab.screenshot({ path: path.join(INPUT.shots, file), fullPage: !at });
+      await tab.evaluate(was => window.scrollTo(0, was), top);
+    }
+  }
+  step(`screen:${name}`, { wide, title: await tab.title(), text: await tab.innerText('body') });
+}
+
+// A press on one of a visit's buttons. One within 0.7 s after the press before it does nothing (the page's own rule, so that a
+// double press never meets the button that took the first one's place): a hand that reads the screen first comes later.
+async function press(tab, action) {
+  await tab.waitForTimeout(800);
+  await tab.click(button(action));
+}
+
+const reads = (tab, where, words, ms = undefined) => tab.waitForFunction(([at, said]) => document.querySelector(at)?.textContent.includes(said),
+  [where, words], { timeout: ms });
+const signs = (tab, words, ms) => reads(tab, AT.sign, words, ms);
+const clockAt = (tab, seconds) => tab.waitForFunction(([at, least]) => {
+  const [minutes, rest] = (document.querySelector(at)?.textContent || '0:00').split(' ')[0].split(':');
+  return minutes * 60 + Number(rest) >= least;
+}, [AT.clock, seconds], { timeout: (seconds + 45) * 1000 });
+
+// The start screen, reached from the list.
+async function toStart(tab) {
+  await tab.goto(`${base}/dictation/`);
+  await tab.waitForSelector(AT.list);
+  await tab.click(button(DO.visit));
+  await tab.waitForSelector(AT.agreed);
+}
+
+// The visit begun by a doctor who has done it before, to its first sound: when that came.
+async function started(tab, patient = INPUT.typed.patient) {
+  await toStart(tab);
+  await tab.fill(AT.patient, patient);
+  await tab.check(AT.agreed);
+  await press(tab, DO.start);
+  await signs(tab, SIGN.recording);
+  return Date.now();
+}
+
+// Pause: when it was pressed.
+async function paused(tab) {
+  await press(tab, DO.pause);
+  const at = Date.now();
+  await signs(tab, SIGN.paused);
+  return at;
+}
+
+async function resumed(tab) {
+  await press(tab, DO.resume);
+  await signs(tab, SIGN.recording);
+  return Date.now();
+}
+
+async function finished(tab) {
+  await press(tab, DO.finish);
+  await tab.waitForSelector(AT.steps);
+}
+
+// What the screen of a visit that is not finished says and offers, and what it has of the microphone.
+const stands = async tab => ({ sign: await tab.innerText(AT.sign), title: await tab.title(), clock: await tab.innerText(AT.clock),
+  level: await tab.$$eval(AT.level, all => all.map(each => each.value)), why: await textsOf(tab, AT.why), lines: await textsOf(tab, `${AT.lines} p`), buttons: await textsOf(tab, '#main .actions button'),
+  ...await micNow(tab) });
+
+// The lines of the conversation; not by innerText, which Safari's engine leaves empty for a line it has not drawn yet.
+const talkLines = tab => tab.$$eval(AT.talkLines, all => all.map(each => each.textContent.replace(/\s+/g, ' ').trim()));
+
+// The whole conversation, opened from the note, and what stands above the note of what is missing in it.
+async function talkOf(tab) {
+  const notices = await textsOf(tab, '.notice');
+  await tab.click(`.actions [data-action="${DO.find}"][data-label=""]`);
+  await tab.waitForSelector(AT.talkLines);
+  return { notices, lines: await talkLines(tab) };
+}
+
+// How loud the page says it is, over some seconds: the least and the most.
+const levels = tab => tab.evaluate(async at => {
+  const seen = [];
+  for (let n = 0; n < 40; n++) {
+    seen.push(document.querySelector(at).value);
+    await new Promise(resolve => { setTimeout(resolve, 100); });
+  }
+  return [Math.min(...seen), Math.max(...seen)];
+}, AT.level);
+
+const pieces = seen => seen.requests.filter(({ path: at, status }) => at.endsWith('/segments') && status === 201).length;
+async function arrived(tab, seen, count) {
+  for (const until = Date.now() + WAIT_MS; pieces(seen) < count; await tab.waitForTimeout(100)) {
+    if (Date.now() > until) throw new Error(`${pieces(seen)} of ${count} pieces arrived`);
+  }
+}
+
+const SCENARIOS = {
+  // From the list to the signed note: two takes, the first long enough for two pieces to go up by themselves.
+  async whole(tab, seen) {
+    await tab.goto(`${base}/dictation/`);
+    await tab.waitForSelector(AT.list);
+    await look(tab, 'list');
+    await tab.click(button(DO.visit));
+    await tab.waitForSelector(AT.agreed);
+    const start = { title: await tab.innerText(AT.title), say: await textsOf(tab, '.say'), agreed: await tab.isChecked(AT.agreed),
+      kind: await tab.innerText('#visitKind'), refused: [] };
+    await look(tab, 'start');
+    const refused = async () => {
+      await press(tab, DO.start);
+      await tab.waitForSelector(`${AT.refused}:not([hidden])`);
+      start.refused.push(await tab.innerText(AT.refused));
+    };
+    await refused();
+    await tab.fill('#printName', INPUT.name);
+    await posted(tab, '/api/dictation-print-name', () => tab.click(button('save-name')));
+    await tab.fill(AT.patient, INPUT.typed.patient);
+    await refused();
+    await look(tab, 'start-refused');
+    step('start', { ...start, ...await micNow(tab), started: seen.requests.filter(({ method, path: at }) => method === 'POST' && at === '/api/dictations').length });
+    await tab.check(AT.agreed);
+    await press(tab, DO.start);
+
+    await signs(tab, SIGN.recording);
+    const took = { title: await tab.title(), at: new URL(tab.url()).hash, moves: await levels(tab) };
+    await look(tab, 'recording');
+    await clockAt(tab, 35);
+    step('take', { ...took, ...await micNow(tab), pieces: pieces(seen) });
+    await press(tab, DO.pause);
+    await signs(tab, SIGN.paused);
+    const stopped = Date.now();
+    await look(tab, 'paused');
+    step('pause', { title: await tab.title(), ...await micNow(tab) });
+    await press(tab, DO.resume);
+    await signs(tab, SIGN.recording);
+    step('again', { paused: Math.round((Date.now() - stopped) / 1000), ...await micNow(tab) });
+    await clockAt(tab, 42);
+    await press(tab, DO.pause);
+    await signs(tab, SIGN.paused);
+    const clock = await tab.innerText(AT.clock);
+    await press(tab, DO.finish);
+    await tab.waitForSelector(AT.steps);
+    step('finish', { clock });
+
+    step('steps', await written(tab, () => look(tab, 'steps')));
+    step('review', { kind: await tab.innerText(AT.note), title: await tab.innerText('#docTitle'), findings: await textsOf(tab, '.finding-note'),
+      open: await textsOf(tab, '#stillOpen li'), asides: await textsOf(tab, '#main > section > p'), notices: await textsOf(tab, '.notice') });
+    await look(tab, 'review');
+
+    // what each line of the note rests on; one of those lines played, and found in the whole conversation
+    await tab.click(button(DO.say));
+    await tab.waitForSelector(`.paper ${AT.quotes}`);
+    const under = await tab.$$eval('.paper .said[data-said]', all => all.map(each => [each.dataset.said, [...each.querySelectorAll('li')]
+      .map(line => line.innerText.replace(/\s+/g, ' ').trim())]));
+    await look(tab, 'said');
+    const quote = `.paper ${AT.quotes}`;
+    await tab.click(`${quote} [data-action="${DO.play}"]`);
+    await tab.waitForFunction(() => window.played.length === 1);
+    const from = await tab.$eval(`${quote} [data-action="${DO.find}"]`, found => found.dataset.label);
+    await tab.click(`${quote} [data-action="${DO.find}"]`);
+    await tab.waitForSelector(AT.talkLines);
+    await tab.waitForFunction(label => document.activeElement.id === `said-${label}`, from);
+    const talk = { from, inView: await tab.evaluate(() => {
+      const { top, bottom } = document.activeElement.getBoundingClientRect();
+      return top >= 0 && bottom <= window.innerHeight;
+    }), lines: await talkLines(tab) };
+    await look(tab, 'conversation', ':focus');
+    await tab.click(button(DO.back, AT.talk));
+    step('said', { under, ...talk, played: await tab.evaluate(() => window.mic.heard), back: await tab.evaluate(() => document.activeElement.dataset.label) });
+
+    // the first thing to check: its correction used; the second kept as it stands; then a line changed by hand
+    await act(tab, () => tab.click('.finding [data-action="use-fix"]'));
+    await act(tab, () => tab.click('.finding [data-action="keep-line"]'));
+    await tab.click('.paper .line');
+    await tab.fill('#edit0', INPUT.line);
+    await look(tab, 'line');
+    await act(tab, () => tab.click(button('save-edit')));
+
+    // the header: the day of the visit is offered, the rest is typed
+    await act(tab, () => tab.click('[data-action="use-heard"][data-field="date_of_service"]'));
+    for (const [name, value] of Object.entries(INPUT.header)) {
+      await tab.click(`#field-${name}`);
+      if (await tab.$('select#edit0')) await tab.selectOption('#edit0', value);
+      else await tab.fill('#edit0', value);
+      await act(tab, () => tab.click(button('save-edit')));
+    }
+    step('checked', { open: await textsOf(tab, '#stillOpen li'), done: await tab.innerText('#checkDone'), fields: await textsOf(tab, '.note-fields dd') });
+    await look(tab, 'checked');
+
+    await tab.click('#signButton');
+    await tab.waitForSelector('#signDialog[open]');
+    step('box', await tab.innerText('#signText'));
+    await look(tab, 'box');
+    await posted(tab, '/sign', () => tab.click('[data-action="sign-go"]'));
+    await tab.waitForSelector(AT.signed);
+    const files = {};
+    for (const words of ['Download PDF', 'Download Word']) {
+      const [download] = await Promise.all([tab.waitForEvent('download'), tab.click(`.downloads a:has-text("${words}")`)]);
+      files[download.suggestedFilename()] = crypto.createHash('sha256').update(fs.readFileSync(await download.path())).digest('hex');
+    }
+    step('signed', { at: await tab.innerText('.signed-at'), coded: await tab.getAttribute('.signed a.link', 'href'), files, talk: Boolean(await tab.$(AT.talk)) });
+    await look(tab, 'signed');
+    await toStart(tab);
+    step('next', { agreed: await tab.isChecked(AT.agreed), patient: await tab.inputValue(AT.patient) });
+  },
+
+  // No connection for half a minute in mid-visit, and none again when it is finished.
+  async offline(tab, seen) {
+    const from = await started(tab);
+    await tab.context().setOffline(true);
+    await clockAt(tab, 32);
+    step('without', { ...await stands(tab), moves: await levels(tab), arrived: pieces(seen) });
+    await look(tab, 'no-connection');
+    await tab.context().setOffline(false);
+    await tab.waitForFunction(at => !document.querySelector(at).textContent.includes('Not sent yet'), AT.lines);
+    step('with', { ...await stands(tab), arrived: pieces(seen) });
+    await tab.context().setOffline(true);
+    const seconds = (await paused(tab) - from) / 1000;
+    await press(tab, DO.finish);
+    await reads(tab, AT.lines, 'tried again by itself');
+    step('sending', { ...await stands(tab), seconds });
+    await look(tab, 'sending');
+    await tab.context().setOffline(false);
+    await tab.waitForSelector(AT.steps);
+  },
+
+  // The page is loaded again in mid-visit, INPUT.earlier seconds after its last piece came to the server.
+  async reload(tab, seen) {
+    const dialogs = [];
+    tab.on('dialog', dialog => {
+      dialogs.push(dialog.type());
+      return dialog.accept();
+    });
+    await started(tab);
+    await arrived(tab, seen, 1);
+    await clockAt(tab, 18);
+    await ask({ ask: 'earlier', seconds: INPUT.earlier });
+    const asks = await tab.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    await tab.reload();
+    await signs(tab, SIGN.paused);
+    await tab.waitForTimeout(2000);  // a page that asks for a microphone by itself has done so by then
+    step('loaded', { asks, dialogs, ...await stands(tab) });
+    await look(tab, 'loaded-again');
+    await resumed(tab);
+    step('again', await stands(tab));
+    await look(tab, 'resumed');
+    await clockAt(tab, 19);
+    await paused(tab);
+    await finished(tab);
+    await written(tab);
+    await look(tab, 'note');
+    step('talk', await talkOf(tab));
+    await look(tab, 'conversation', AT.gap);
+  },
+
+  // The microphone is gone in mid-visit and comes back, later in the same moment; then another one is there in its place.
+  async microphone(tab) {
+    await started(tab);
+    await clockAt(tab, 3);
+    const gone = Date.now();
+    step('lost', { after: await pulled(tab, false), ...await stands(tab), tones: await tab.evaluate(() => window.mic.tones) });
+    await look(tab, 'microphone-gone');
+    await tab.waitForTimeout(3000);  // the length of the break is told afterwards
+    await pluggedIn(tab);
+    await signs(tab, SIGN.recording);
+    step('back', { seconds: (Date.now() - gone) / 1000, moves: await levels(tab), ...await stands(tab) });
+    await clockAt(tab, 7);
+    await loose(tab);
+    await tab.waitForTimeout(2000);  // whatever that opens is open by then
+    step('loose', await stands(tab));
+    await clockAt(tab, 11);
+    const again = Date.now();
+    await pulled(tab, true);
+    const { asked } = await micNow(tab);
+    await pluggedIn(tab);
+    await tab.waitForFunction(before => window.mic.asked.length > before, asked);
+    await tab.waitForTimeout(2000);  // a page that goes on by itself does so by then
+    step('another', await stands(tab));
+    await look(tab, 'another-microphone');
+    await paused(tab);
+    const seconds = (await resumed(tab) - again) / 1000;
+    step('resumed', { seconds, ...await stands(tab), exact: await tab.evaluate(() => window.mic.asked) });
+    await clockAt(tab, 15);
+    await paused(tab);
+    step('end', await stands(tab));
+    await finished(tab);
+    await written(tab);
+    step('talk', await talkOf(tab));
+    await look(tab, 'conversation', AT.gap);
+  },
+
+  // A visit is started in a second tab of the browser while one is recorded in the first.
+  async tabs(tab, seen) {
+    const from = await started(tab);
+    await clockAt(tab, 3);
+    const second = await tab.context().newPage();
+    second.setDefaultTimeout(WAIT_MS);
+    watch(second, seen);
+    const to = await started(second, INPUT.second);
+    await signs(tab, SIGN.paused);
+    step('first', { seconds: (to - from) / 1000, ...await stands(tab) });
+    step('second', await stands(second));
+    await look(tab, 'paused-by-another-tab');
+    await finished(tab);
+    await clockAt(second, 3);
+    await paused(second);
+    await finished(second);
+  },
+
+  // Two visits that come to no note: on the first nobody spoke; of the second one part comes back unreadable, twice, and in
+  // the rest there seems to be nothing for a note.
+  async nothing(tab) {
+    const stopped = async name => {  // the server's loop does its steps until the page says that the visit stands still
+      while (!await tab.$(AT.failed)) {
+        const words = await tab.innerText(AT.steps);
+        await ask({ ask: 'step' });
+        await tab.waitForFunction(([at, before]) => document.querySelector(at)?.textContent !== before, [AT.steps, words]);
+      }
+      step(name, { says: await tab.innerText('#main .refusal'), buttons: await textsOf(tab, '#main .actions button'), talk: Boolean(await tab.$(AT.talk)) });
+      await look(tab, name);
+    };
+    await started(tab);
+    await clockAt(tab, 2);
+    await paused(tab);
+    await finished(tab);
+    await stopped('nobody-spoke');
+
+    await started(tab, INPUT.second);
+    await clockAt(tab, 2);
+    await paused(tab);
+    await resumed(tab);
+    await clockAt(tab, 5);
+    await paused(tab);
+    await finished(tab);
+    await stopped('unreadable');
+    await tab.click(button(DO.hearAgain));
+    await tab.waitForSelector(AT.steps);
+    await stopped('no-note');
+    await tab.click(button(DO.open, AT.talk));
+    await tab.waitForSelector(AT.talkLines);
+    step('talk', await talkLines(tab));
+    await look(tab, 'no-note-conversation', AT.gap);
+    await tab.click(button(DO.writeAgain));
+    await tab.waitForSelector(AT.steps);
+    await written(tab);
+    step('note', { title: await tab.innerText('#docTitle'), notices: await textsOf(tab, '.notice') });
+    await look(tab, 'note');
+  },
+
+  // Visits with as much in them as there may be: INPUT.opened names each by the state it is in.
+  async full(tab) {
+    const { review, choosing, failed, recording } = INPUT.opened;
+    const open = async (id, at) => {
+      await tab.goto(`${base}/dictation/#d/${id}`);
+      await tab.waitForSelector(at);
+    };
+    const timed = async (action, within, at) => {
+      const from = Date.now();
+      await tab.click(button(action, within));
+      await tab.waitForSelector(at);
+      return Date.now() - from;
+    };
+    await tab.goto(`${base}/dictation/`);
+    await tab.waitForSelector(AT.list);
+    await look(tab, 'list');
+    await open(review, AT.note);
+    await look(tab, 'note-top', AT.note);
+    const said = await timed(DO.say, '#main', `.paper ${AT.quotes}`);
+    for (const [name, at] of INPUT.under) await look(tab, name, at);
+    const talk = await timed(DO.find, `#main ${AT.quotes}`, AT.talkLines);
+    for (const [name, at] of INPUT.lines) await look(tab, name, at);
+    step('full', { said, talk, lines: await tab.$$eval(AT.talkLines, all => all.length), quotes: await tab.$$eval(`.paper ${AT.quotes}`, all => all.length) });
+    await tab.keyboard.press('Escape');
+    step('escape', await tab.evaluate(() => [document.activeElement.dataset.action, document.activeElement.dataset.label]));
+    for (const [id, name, at] of [[choosing, 'choose', '#chooseTitle'], [failed, 'failed', AT.failed]]) {
+      await open(id, at);
+      await timed(DO.open, AT.talk, AT.talkLines);
+      await look(tab, name);
+    }
+    await open(recording, AT.sign);
+    await look(tab, 'paused');
+    await resumed(tab);
+    await look(tab, 'recording');
+    await pulled(tab, false);
+    await look(tab, 'lost');
+  },
+
+  // Each screen on which a visit may stand (INPUT.opened: its name and the visit's id), loaded anew, with what a press opens
+  // there: the ways to have the note written anew, and on those of INPUT.discard the question before all of it is deleted.
+  async states(tab) {
+    for (const [name, id] of INPUT.opened) {
+      await tab.goto(`${base}/dictation/?${name}#d/${id}`);
+      await tab.waitForSelector('#main h1');
+      const anew = `${button(DO.anew)}[data-as="again"]`;
+      if (await tab.$(anew)) await tab.click(anew);
+      await look(tab, name);
+      if (INPUT.discard.includes(name)) {
+        await tab.click(button(DO.discard));
+        await tab.waitForSelector('dialog[open]');
+        await look(tab, `${name}-discard`);
+        await tab.click(button(DO.keep, 'dialog[open]'));
+      }
+    }
+  },
+};
+
+browse(async (tab, seen) => {
+  await tab.context().addInitScript(theMicrophone, ENGINE === 'chromium');
+  // each answer about a visit that the page asks for again and again: whether it holds any line of the talk
+  const [answers, talk] = [[], INPUT.talk || []];
+  tab.context().on('response', response => {
+    const { pathname } = new URL(response.url());
+    if (response.request().method() !== 'GET' || !/^\/api\/dictations(\/[0-9a-f-]+)?$/.test(pathname)) return;
+    answers.push(response.text().then(body => talk.filter(line => body.includes(line)), () => []));
+  });
+  await SCENARIOS[INPUT.scenario](tab, seen);
+  step('told', { answers: answers.length, talk: [...new Set((await Promise.all(answers)).flat())] });
+});

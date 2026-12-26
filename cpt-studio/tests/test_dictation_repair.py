@@ -221,6 +221,22 @@ class TranscribeAgainTests(TestCase):
         self.assertEqual(dictation.state, dm.Dictation.TRANSCRIBED)
         self.assertEqual(len(paid.sent), 1, 'the paid answer is reused, never resent')
 
+    def test_a_stage_that_kills_the_worker_each_time_ends_failed_and_try_again_reuses_the_answer(self):
+        dictation, job = self.recorded()
+        paid = fake.FakeTransport('ok', bills=True)
+        for state in (dm.DictationJob.QUEUED, dm.DictationJob.QUEUED, dm.DictationJob.FAILED):
+            with mock.patch.object(worker, '_transcribed', side_effect=KeyboardInterrupt), \
+                    self.assertRaises(KeyboardInterrupt):
+                self.tick(paid)
+            worker.mark_stale(now=timezone.now(), startup=True)
+            self.assertEqual(dm.DictationJob.objects.get(pk=job.pk).state, state)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.FAILED, jobs.FAILED_KIND))
+        self.assertEqual(self.again(dictation).status_code, 200)
+        self.tick(paid)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, len(paid.sent)), (dm.Dictation.TRANSCRIBED, 1))
+
 
 # --- FAIL-3: an answered overload holds nothing against the ceiling ---------------------------------------------------
 

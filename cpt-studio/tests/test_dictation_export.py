@@ -11,6 +11,7 @@ import json
 import tempfile
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -18,12 +19,15 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from dictation import audio_store, sweeps
+from dictation import audio_store, export, sweeps, visit
 from dictation import models as dm
+from dictation.agents import note as notes
+from studio import customer
 from studio import models as house
 from tests import dictation_agent_support as a
 from tests import dictation_support as ds
 from tests.test_dictation_review import NAME, PATIENT, ReviewCase
+from tests.test_dictation_visit import visit_in_review
 
 UNSIGNED, HEARD = 'ZZ-UNSIGNED-WORDS-ZZ', b'ZZ-A-RECORDING-ZZ'  # in no export: another's words, and any recording
 
@@ -153,6 +157,76 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         header = json.loads((home / 'record.json').read_text(encoding='utf-8'))['note']['header']
         [line] = [one['text'] for one in header if one['key'] == 'addendum_to']
         self.assertIn(line, (home / 'signed-text.txt').read_text(encoding='utf-8'))
+
+    def test_a_visit_is_there_with_what_the_machine_wrote_down_of_it_and_when_everyone_agreed(self):
+        coughed = 'ZZCOUGHZZ, sorry.'  # said on the visit, and nothing its note rests on
+        said = (*ds.TALK, (4, 'Shall I book it now?'), (None, coughed))
+        stops = [{'after': 0, 'why': visit.LOST, 'seconds': 120, 'at_ms': 900},
+                 {'after': 2, 'why': visit.PAUSED, 'seconds': 240, 'at_ms': 2900},
+                 {'after': 2, 'why': visit.UNREAD, 'seconds': 180, 'at_ms': 2900},
+                 {'after': len(said), 'why': visit.PAUSED, 'seconds': 59, 'at_ms': 60_000}]
+        with mock.patch.dict(a.VISIT_NOTE['voices'], {'V3': ''}):  # the agent could not say whose the third voice is
+            made = visit_in_review(self.membership, said, breaks=stops)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.sign(made).status_code, 200)
+        beside = self.signed()
+        folder, manifest, _ = self.export()
+        home, other = (folder / 'dictations' / str(one.pk) for one in (made, beside))
+        names = {one.download_name for one in made.signature.files.all()}
+        self.assertEqual({path.name for path in home.iterdir()},
+                         {*names, 'signed-text.txt', 'conversation-by-machine.txt', 'record.json'})
+        shown = [f'S{number} | {({1: "doctor", 2: "patient", None: "?"}).get(voice, voice)} | {words}'
+                 for number, (voice, words) in enumerate(said, 1)]
+        self.assertEqual(shown[-2:], ['S23 | 4 | Shall I book it now?', f'S24 | ? | {coughed}'])
+        self.assertEqual((home / 'conversation-by-machine.txt').read_text(encoding='utf-8').split('\n'), [
+            'Nothing was recorded here for 2 minutes.', *shown[:2], 'The recording was paused here for 4 minutes.',
+            '3 minutes of the recording could not be written down here.', *shown[2:],
+            'The recording was paused here for 59 seconds.'])
+        record, dictated = (json.loads((one / 'record.json').read_text(encoding='utf-8')) for one in (home, other))
+        self.assertEqual({key: record[key] for key in record if key not in dictated}, {
+            'recorded_as': 'visit', 'agreed_at': customer.iso(made.agreed_at), 'agreed_words': 'visit-agreed-1'})
+        self.assertEqual([path.relative_to(folder) for path in folder.rglob('*')
+                          if path.is_file() and b'ZZCOUGHZZ' in path.read_bytes()],
+                         [Path('dictations', str(made.pk), 'conversation-by-machine.txt')])
+        with open(folder / 'dictations.csv', newline='', encoding='utf-8') as handle:
+            self.assertEqual(next(csv.reader(handle)),
+                             ['id', 'folder', 'title', 'signed_by', 'signed_at', 'document', 'adds_to'])
+        self.assertEqual({frozenset(row) for row in manifest['dictations']}, {frozenset(manifest['dictations'][0])})
+
+    def test_a_stop_is_told_to_the_second_below_a_minute_and_to_the_minute_from_there_on(self):
+        for seconds, words in ((0, '1 second'), (1, '1 second'), (59, '59 seconds'), (60, '1 minute'), (89, '1 minute'),
+                               (91, '2 minutes'), (3600, '60 minutes')):
+            made = ds.visit(self.membership, state=dm.Dictation.CHOOSING, said=((1, 'Hello.'),), breaks=[
+                {'after': 1, 'why': visit.LOST, 'seconds': seconds, 'at_ms': 2000}])
+            self.assertEqual(export.conversation(made.transcripts.get(), {}),
+                             f'S1 | 1 | Hello.\nNothing was recorded here for {words}.')
+
+    def test_a_voice_is_named_as_on_the_page_by_no_vendor_unless_somebody_there_said_the_name(self):
+        def named(signature):
+            words = dict(export.files(signature))['conversation-by-machine.txt'].decode('utf-8')
+            return {line.split(' | ')[1] for line in words.split('\n')}
+
+        for said, name in ((ds.TALK, 'The system, a machine'), ((*ds.TALK, (3, 'I am Claude.')), 'Claude, a machine')):
+            with mock.patch.dict(a.VISIT_NOTE['voices'], {'V3': 'Claude, a machine'}):
+                made = visit_in_review(self.membership, said)
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.sign(made).status_code, 200)
+            signature = dm.NoteSignature.objects.get(dictation=made)
+            self.assertEqual(named(signature), {'doctor', 'patient', name})
+            with mock.patch.object(notes, 'SCHEMA', 'of another release'):  # whose notes this one cannot read
+                self.assertEqual(named(signature), {'doctor', 'patient', 'The system, a machine'})
+
+    def test_a_visit_whose_words_its_doctor_confirmed_is_there_with_those(self):
+        """An earlier release, put back while a visit was recorded, wrote it down as the dictation it took it for."""
+        made = self.in_review()
+        dm.Dictation.objects.filter(pk=made.pk).update(recorded_as=dm.Dictation.VISIT, agreed_at=made.created_at,
+                                                       agreed_words=visit.AGREED)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.sign(made).status_code, 200)
+        home = self.export()[0] / 'dictations' / str(made.pk)
+        self.assertEqual((home / 'confirmed-words.txt').read_text(encoding='utf-8'), made.signature.draft.transcript.text)
+        self.assertFalse((home / 'conversation-by-machine.txt').exists())
+        self.assertEqual(json.loads((home / 'record.json').read_text(encoding='utf-8'))['recorded_as'], 'visit')
 
     def test_what_is_kept_of_a_discarded_one_for_a_hold_is_none_nobody_signed(self):
         dictation = self.in_review(kind=a.LETTER)

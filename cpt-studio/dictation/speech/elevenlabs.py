@@ -3,12 +3,14 @@
 transport all hand their answer to the same read() and transcript(), so the parser is the one the live send uses.
 
 THE ONE REQUEST (SPEC:969-983; V1-D-7 one engine; V1-D-6 no key terms). `POST https://api.elevenlabs.io/v1/speech-to-text`,
-multipart: the fields of FIELDS in that order, then the file `dictation.wav` (`audio/wav`), the stored WAV as is. No
+multipart: the fields of FIELDS in that order, then the file `dictation.wav` (`audio/wav`), the stored WAV as is. A part
+of a visit goes the same way with VISIT_FIELDS, which ask for its voices (`diarize=true`) and differ in nothing else. No
 `keyterms`. While settings.SYNTHETIC_ONLY is false the address asks for Zero Retention Mode (create_url), which the
 vendor grants an enterprise account alone. Never `transcript_edit`, `entity_redaction`, `entity_detection`, `webhook`, `source_url`, `cloud_storage_url`,
-`use_multi_channel`, `numbers_format`, `no_verbatim=true` or `diarize=true`, and nothing about the patient, the doctor,
-the practice or the document in any field, header or file name: build() is given the audio and the options and nothing
-else. The model is `scribe_v2_medical` and nothing else: build() refuses any other settings.SPEECH_ENGINE.
+`use_multi_channel`, `numbers_format`, `num_speakers`, `no_verbatim=true` or a dictation's `diarize=true`, and nothing about
+the patient, the doctor, the practice or the document in any field, header or file name: build() is given the audio and
+the options and nothing else. The model is `scribe_v2_medical` and nothing else: build() refuses any other
+settings.SPEECH_ENGINE.
 **Provisional** until the probe's answer (or, on the owner's "no", the first live send) is read by a person (D-DB-20);
 tests/test_dictation_adapter.py pins it, and a mismatch is fixed with its pin before any further live send.
 
@@ -34,6 +36,8 @@ None when absent or not finite, never a 0-1 confidence. Required: `text` (a stri
 with a string `text` and a `type` of word, spacing or audio_event) and a readable `transcription_id`; a missing or
 mistyped required field, or an unknown item type, is Unreadable (shape drift). read(raw) and transcript(raw) are
 deterministic: the same bytes give the same transcript, so a stored transcript can be checked against its raw answer.
+A word's voice is its `speaker_id` where that is a string. Of a visit's answer only the words are required: an id, a
+voice, a time, the language or the length that is missing or wrong is None there, never a reason to lose what was said.
 """
 from __future__ import annotations
 
@@ -70,6 +74,7 @@ FIELDS = (
     ('temperature', '0'),
     ('seed', '0'),
 )
+VISIT_FIELDS = tuple((name, 'true' if name == 'diarize' else value) for name, value in FIELDS)
 HOLD_STATUS = {401: jobs.AUTH, 402: jobs.QUOTA, 403: jobs.PERMISSION, 404: jobs.REFUSED}
 DOCUMENT_STATUS = (400, 422)
 UNKNOWN_STATUS = (502, 504)
@@ -119,14 +124,15 @@ def build(recording: contract.Audio, options: contract.Options = contract.Option
     if info.frames != recording.frames:
         raise EngineRefused('The audio does not hold the frames it was measured at; nothing was built.')
     url = create_url()
+    fields = VISIT_FIELDS if options.voices else FIELDS
     stored = {
         'method': 'POST',
         'url': url,
-        'fields': [[name, value] for name, value in FIELDS],
+        'fields': [[name, value] for name, value in fields],
         'file': {'field': FILE_FIELD, 'filename': FILE_NAME, 'media_type': MEDIA_TYPE, 'sha256': recording.sha256,
                  'bytes': len(data)},
     }
-    return contract.Request(method='POST', url=url, fields=FIELDS, file_field=FILE_FIELD, file_name=FILE_NAME,
+    return contract.Request(method='POST', url=url, fields=fields, file_field=FILE_FIELD, file_name=FILE_NAME,
                             media_type=MEDIA_TYPE, data=data, model=MODEL, stored=stored,
                             sha256=contract.sha256_hex(contract.canonical(stored)))
 
@@ -263,6 +269,15 @@ def _ms(value) -> Optional[int]:
         return None
 
 
+def _visit_ms(value, last: int) -> Optional[int]:
+    """_ms of a visit's word: None too where it is no number, or no place in the recording, which ends at ``last``."""
+    try:
+        found = _ms(value)
+    except (Unreadable, OverflowError):
+        return None
+    return found if found is not None and 0 <= found <= last else None
+
+
 # A character PostgreSQL's text cannot store (NUL) or UTF-8 cannot encode (a lone surrogate): the house's own rule
 # (studio.api.UNSTORABLE), copied so the speech adapter imports no web module.
 _UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
@@ -276,9 +291,10 @@ def _logprob(value) -> Optional[float]:
     return float(value) if math.isfinite(value) else None
 
 
-def transcript(body: bytes, *, duration_ms: int, boundaries_ms=()) -> contract.Transcript:
+def transcript(body: bytes, *, duration_ms: int, boundaries_ms=(), visit: bool = False) -> contract.Transcript:
     """The transcript of a 200's ``body`` (see the module), for a recording of ``duration_ms`` (our count, from the
-    samples); ``boundaries_ms`` are the takes' starts after the first (segments@1). Unreadable for bad JSON or drift."""
+    samples); ``boundaries_ms`` are the takes' starts after the first (segments@1); ``visit``: it is a part of a visit.
+    Unreadable for bad JSON or drift."""
     found = _json(body)
     if not isinstance(found, dict):
         raise Unreadable('The answer is not a JSON object.')
@@ -287,22 +303,22 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=()) -> contract.T
         raise Unreadable('The answer has no text.')
     if not isinstance(items, list):
         raise Unreadable('The answer has no word list.')
-    if not jobs.readable_id(found.get('transcription_id')):
+    if not visit and not jobs.readable_id(found.get('transcription_id')):
         raise Unreadable('The answer has no readable transcription id.')
-    language = found.get('language_code')
+    language = None if visit else found.get('language_code')
     if language is not None and not isinstance(language, str):
         raise Unreadable('The answer\'s language is not a string.')
     if language is not None and _UNSTORABLE.search(language):
         # SV-3 of the review repair's own attack: the transcript's sha256 could not encode it, and the stage failed for
         # good on every Try again; unreadable here, before any statement
         raise Unreadable('The answer\'s language holds a character the database cannot store.')
-    seconds = found.get('audio_duration_secs')
+    seconds = vendor_seconds(body) if visit else found.get('audio_duration_secs')
     if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float))):
         raise Unreadable('The answer\'s duration is not a number.')
     vendor_ms = _ms(seconds)
     if _UNSTORABLE.search(text):
         raise Unreadable('The answer\'s text holds a character the database cannot store.')
-    parsed = []  # (item text, kind or None for spacing, start_ms, end_ms, logprob)
+    parsed, last = [], duration_ms + SLACK_MS  # (item text, kind or None for spacing, start_ms, end_ms, logprob, voice)
     for item in items:
         if not isinstance(item, dict) or not isinstance(item.get('text'), str) or not isinstance(item.get('type'), str):
             raise Unreadable('A word item is not an object with a text and a type.')
@@ -314,10 +330,12 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=()) -> contract.T
         kind = {ITEM_WORD: contract.WORD, ITEM_EVENT: contract.EVENT, ITEM_SPACING: None}.get(item['type'], '?')
         if kind == '?':
             raise Unreadable('A word item has a type the adapter does not read.')
-        parsed.append((item['text'], kind, _ms(item.get('start')), _ms(item.get('end')), _logprob(item.get('logprob'))))
+        start, end, logprob, voice = (item.get(name) for name in ('start', 'end', 'logprob', 'speaker_id'))
+        said = (_visit_ms(start, last), _visit_ms(end, last), None) if visit else (_ms(start), _ms(end), _logprob(logprob))
+        parsed.append((item['text'], kind, *said, voice if isinstance(voice, str) and voice else None))
     concatenated = ''.join(entry[0] for entry in parsed) == text
     words, cursor, aligned = [], 0, True
-    for entry_text, kind, start_ms, end_ms, logprob in parsed:
+    for entry_text, kind, start_ms, end_ms, logprob, voice in parsed:
         if concatenated:
             # the items rebuild the text exactly: each sits where the items before it end
             char_start, cursor = cursor, cursor + len(entry_text)
@@ -335,14 +353,14 @@ def transcript(body: bytes, *, duration_ms: int, boundaries_ms=()) -> contract.T
                 char_start, char_end = position, position + len(entry_text)
                 cursor = char_end
         words.append(contract.Word(i=len(words), text=entry_text, kind=kind, char_start=char_start, char_end=char_end,
-                                   start_ms=start_ms, end_ms=end_ms, logprob=logprob))
+                                   start_ms=start_ms, end_ms=end_ms, logprob=logprob, voice=voice))
     timed = [word for word in words if word.start_ms is not None or word.end_ms is not None]
     timing_valid, previous = True, None
     for word in words:
         if word.start_ms is None or word.end_ms is None:
             timing_valid = False
             continue
-        if not 0 <= word.start_ms <= word.end_ms <= duration_ms + SLACK_MS:
+        if not 0 <= word.start_ms <= word.end_ms <= last:
             timing_valid = False
         if previous is not None and word.start_ms < previous:
             timing_valid = False
