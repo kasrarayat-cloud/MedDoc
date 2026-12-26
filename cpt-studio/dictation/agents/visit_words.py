@@ -143,6 +143,8 @@ def broken(gap) -> str:
     """The line that stands where a stretch is missing (``gap``: one of dictation.visit.breaks)."""
     minutes = round(gap['seconds'] / 60)
     long = f'about {minutes} minutes' if minutes > 1 else 'about a minute' if minutes else ''
+    if gap['why'] == LOST and not gap['seconds']:
+        return '(the recording broke off here; how much is missing is not known)'
     if gap['why'] == LOST:
         return f"(the recording broke off here; {long} {'are' if minutes > 1 else 'is'} missing)" if long \
             else '(the recording broke off here for a moment)'

@@ -301,7 +301,9 @@ class ListAndDetailTests(DictationCase):
 
     def test_the_detail_says_when_the_last_sound_came_only_while_it_records(self):
         made = ds.visit(self.membership)
-        self.assertNotIn('last_sound', self.detail(made)['times'])
+        dm.Dictation.objects.filter(pk=made.pk).update(created_at=timezone.now() - timezone.timedelta(minutes=3))
+        times = self.detail(made)['times']  # nothing of it is here: a page that opens it anew lost all since its start
+        self.assertEqual(('last_sound' in times, times['last_sound_ago'] in range(180, 240)), (False, True))
         for index in (1, 2):
             self.assertEqual(self.segment(made, index, pcm(10)).status_code, 201)
         begun = timezone.now() - timezone.timedelta(hours=2)
@@ -311,7 +313,7 @@ class ListAndDetailTests(DictationCase):
         self.assertEqual((times['last_sound'], times['last_sound_ago'] in range(6590, 6660)),
                          (printzone.stamp(begun + timezone.timedelta(minutes=10)), True))
         self.assertEqual(self.finish(made, 2, 40).status_code, 200)
-        self.assertNotIn('last_sound', self.detail(made)['times'])
+        self.assertEqual(set(self.detail(made)['times']), {'started', 'signed', 'deletion'})
         alone = ds.dictation(self.membership)
         self.assertEqual(self.segment(alone, 1, pcm(10)).status_code, 201)
         self.assertEqual(set(self.detail(alone)['times']), {'started', 'signed', 'deletion'})

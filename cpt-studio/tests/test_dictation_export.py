@@ -195,12 +195,15 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         self.assertEqual({frozenset(row) for row in manifest['dictations']}, {frozenset(manifest['dictations'][0])})
 
     def test_a_stop_is_told_to_the_second_below_a_minute_and_to_the_minute_from_there_on(self):
-        for seconds, words in ((0, '1 second'), (1, '1 second'), (59, '59 seconds'), (60, '1 minute'), (89, '1 minute'),
+        for seconds, words in ((1, '1 second'), (59, '59 seconds'), (60, '1 minute'), (89, '1 minute'),
                                (91, '2 minutes'), (3600, '60 minutes')):
             made = ds.visit(self.membership, state=dm.Dictation.CHOOSING, said=((1, 'Hello.'),), breaks=[
                 {'after': 1, 'why': visit.LOST, 'seconds': seconds, 'at_ms': 2000}])
             self.assertEqual(export.conversation(made.transcripts.get(), {}),
                              f'S1 | 1 | Hello.\nNothing was recorded here for {words}.')
+        made = ds.visit(self.membership, state=dm.Dictation.CHOOSING, said=((1, 'Hello.'),), breaks=[
+            {'after': 1, 'why': visit.LOST, 'seconds': 0, 'at_ms': 2000}])
+        self.assertEqual(export.conversation(made.transcripts.get(), {}), 'S1 | 1 | Hello.\nThe recording broke off here.')
 
     def test_a_voice_is_named_as_on_the_page_by_no_vendor_unless_somebody_there_said_the_name(self):
         def named(signature):

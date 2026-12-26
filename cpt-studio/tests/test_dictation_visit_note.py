@@ -97,6 +97,7 @@ class WordsTests(SimpleTestCase):
                 (visit.PAUSED, 0, '(the doctor paused the recording here)'),
                 (visit.PAUSED, 75, '(the doctor paused the recording here, for about a minute)'),
                 (visit.PAUSED, 130, '(the doctor paused the recording here, for about 2 minutes)'),
+                (visit.LOST, 0, '(the recording broke off here; how much is missing is not known)'),
                 (visit.LOST, 8, '(the recording broke off here for a moment)'),
                 (visit.LOST, 75, '(the recording broke off here; about a minute is missing)'),
                 (visit.LOST, 300, '(the recording broke off here; about 5 minutes are missing)'),
