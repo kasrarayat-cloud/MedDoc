@@ -16,7 +16,8 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
   studio.jobs._locked does; the dictation's row alone, never its practice's) and refuses, writing nothing
   (DiscardRefused, which dictation.views answers 409), for a signed dictation (it became a document) and for anyone but
   its author; else it deletes the dictation at once, which cancels a queued send (its job row goes with it) and one
-  reserved. A send that is out cannot be called back: its run stays (keep_runs), its answer is not kept
+  reserved. A send that is out (its run is marked `sending`; its words may leave a moment after the press) cannot be
+  called back: its run stays (keep_runs), its answer is not kept
   (dictation.jobs.settle), and nothing more of the dictation is sent. The act's one dictation.discarded audit row is
   lane A's (the contract; ACC-4 of the review repair).
 - keep_runs (the review repair, FAIL-4 and ACC-1; a Discard under a send, 2026-12-26): a dictation is deleted at once
@@ -199,7 +200,7 @@ def _unlink_after_commit(action, workspace_id, dictation_id):
 def discard(dictation, by):
     """Delete ``dictation`` at once for its author ``by`` (a User), or raise DiscardRefused (see the module). Answers
     {'rows': rows deleted, 'jobs_cancelled': n, 'vendor_copies_queued': n, 'runs_kept': n, 'sends': what each cost, for
-    the act's audit row}."""
+    the act's audit row: none where the runs were kept (sent_records)}."""
     with legal_hold.deleting():
         locked = (dm.Dictation.objects.select_for_update(of=('self',)).select_related('workspace')
                   .filter(pk=getattr(dictation, 'pk', dictation)).first())

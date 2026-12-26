@@ -104,9 +104,9 @@ def tidy(value) -> str:
 
 def live_draft(dictation):
     """The draft in force: the newest one not replaced, or None. One of an earlier release, which nothing here reads, is
-    none: the note can be written again."""
-    return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True,
-                                       answer__schema=notes.SCHEMA).order_by('-id').first()
+    none: the note can be written again. Read with its transcript, so a Discard between the two leaves no draft without."""
+    return (dm.NoteDraft.objects.select_related('transcript')
+            .filter(dictation_id=dictation.pk, replaced_at__isnull=True, answer__schema=notes.SCHEMA).order_by('-id').first())
 
 
 def heard_type(dictation) -> dict:

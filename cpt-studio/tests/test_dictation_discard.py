@@ -5,13 +5,14 @@ vendor are recorded under the id of the dictation that was discarded, and then n
 the speech service and the agents are fakes, and nothing is sent to anybody."""
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from datetime import timedelta
 from unittest import mock
 
 from django.apps import apps
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
 
@@ -55,6 +56,22 @@ def left() -> set:
     return {table for table, _row in rows()} - OTHERS
 
 
+@contextlib.contextmanager
+def before_statement(number, act):
+    """``act`` done before the ``number``-th statement that begins outside a transaction, where another connection's may come
+    between. Given: the statements there were, ``act``'s own among them (fewer than ``number``: it was never done)."""
+    depth, met = len(connection.savepoint_ids), []
+
+    def seen(execute, sql, params, many, context):
+        if len(connection.savepoint_ids) == depth and not sql.startswith(('RELEASE SAVEPOINT', 'ROLLBACK TO')):
+            met.append(sql)
+            if len(met) == number:
+                act()
+        return execute(sql, params, many, context)
+    with connection.execute_wrapper(seen):
+        yield met
+
+
 class DiscardCase(VisitSpeechCase):
     def setUp(self):
         super().setUp()
@@ -84,8 +101,8 @@ class DiscardCase(VisitSpeechCase):
         self.assertEqual((job.dictation_id, job.params, job.requested_by_id), (kept.pk, {}, None))
         for run in Run.objects.all():
             self.assertEqual((run.dictation_id, run.request_body, bytes(run.response_bytes), run.error, run.usage,
-                              run.usage_basis, run.job_id, run.requested_by_id),
-                             (kept.pk, {}, b'', '', {}, '', None, None))
+                              run.usage_basis, run.job_id, run.requested_by_id, run.reconciled_by, run.reconciliation_note),
+                             (kept.pk, {}, b'', '', {}, '', None, None, '', ''))
         return kept
 
     def gone_after(self, made) -> dict:
@@ -128,6 +145,39 @@ class SpeechTests(DiscardCase):
         copy = Copy.objects.get()
         self.assertEqual((copy.dictation_id, copy.run_id, copy.transcription_id, copy.workspace_id, copy.no_id),
                          (made.pk, run.pk, run.transcription_id, self.workspace.pk, False))
+
+    def test_at_whatever_point_of_the_way(self):
+        """Nothing is sent after the press but what was just going out, and nothing fails that would be reported."""
+        number, met, sent = 0, [''], []
+        while len(met) > number:
+            number += 1
+            made, _job = speech.recorded(self.membership, [speech.pcm(16_000)], store=self.store, typed=TYPED)
+            job, service = worker.claim_next(), fake.FakeTransport(bills=True)
+
+            def pressed():
+                self.discard(made)
+                sent.append((len(service.sent), Run.objects.filter(state=Run.SENDING).count()))
+            with self.subTest(number), mock.patch.object(worker.client, 'engine', return_value=service), \
+                    self.assertNoLogs('dictation', 'ERROR'), before_statement(number, pressed) as met:
+                worker.run_job(job)
+            if len(met) < number:
+                break
+            self.taken(made)
+            before, out = sent.pop()
+            self.assertEqual(len(service.sent), min(1, before + out), met[number - 1])
+            SWEEPS(timezone.now())
+            self.assertEqual((left(), holding()), (set(), set()), met[number - 1])
+        self.assertGreater(number, 15, 'the control: that many points there are')
+        self.assertEqual((len(service.sent), Dictation.objects.get().state), (1, Dictation.TRANSCRIBED), 'and without a press')
+
+    def test_what_an_operator_wrote_about_an_earlier_send_goes_too(self):
+        made = self.visit()
+        self.work(speech.InTurn('timeout_after_send', bills=True))
+        lost = jobs.reconcile(Run.objects.get().pk, by=ds.OPERATOR, note=f'{WORD}: the history shows no such request.')
+        self.again(made, speech.InTurn(ONE, before_send=lambda _request: self.discard(made)))
+        self.stands_in(made)
+        self.assertEqual(Run.objects.get(pk=lost.pk).reconciled_at, lost.reconciled_at, 'that it was settled stays')
+        self.gone_after(made)
 
     def test_a_visit_however_the_send_of_its_part_ends(self):
         """No other part is sent, nor that one again. The copy the send may have left is named by its id, and where nobody
@@ -271,6 +321,25 @@ class AgentsTests(DiscardCase):
                     self.assertEqual(self.trail(made)[-2:], ['dictation.discarded', 'dictation.note_finished'])
                     self.assertEqual([(what, units, known) for what, _day, units, known in self.gone_after(made)['sends']],
                                      [('agents', cost, True) for cost in costs])
+
+    def test_while_the_page_reads_it(self):
+        """Between any two statements of an answer: the page is told what there was, or that there is no such dictation."""
+        made, answers = self.of_a_visit()
+        with a.answering(answers):
+            a.loop()
+        client = ds.doctor_client(self.user)
+        for path, least, told in ((f'/api/dictations/{made.pk}', 20, {200, 404}), ('/api/dictations', 5, {200}),
+                                  (f'/api/dictations/{made.pk}/words', 5, {200, 404, 409})):  # 409: no talk is there yet
+            number, met, came = 0, [''], []
+            while len(met) > number:
+                number, before = number + 1, transaction.savepoint()
+                with self.subTest(path, number=number), \
+                        before_statement(number, lambda: sweeps.discard(made, self.user)) as met:
+                    came.append(client.get(path).status_code)
+                transaction.savepoint_rollback(before)
+            self.assertGreater(number, least, 'the control: that many points there are')
+            self.assertEqual(came[-1], 200, 'and without a Discard')
+            self.assertEqual(set(came), told)
 
     def test_what_comes_back_after_it_is_not_looked_at(self):
         """A service that was busy is not waited for, and an answer that no step can read is not read."""

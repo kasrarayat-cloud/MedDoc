@@ -75,9 +75,9 @@ AUTH, QUOTA, PERMISSION, REFUSED = dm.DictationHold.AUTH, dm.DictationHold.QUOTA
     dm.DictationHold.REFUSED
 HOLD_REASONS = (AUTH, QUOTA, PERMISSION, REFUSED)
 # What of a run may hold what was dictated or written (a note request holds the confirmed words; an answer the
-# transcript or the note) or free words, and whose it was: empty once its dictation is deleted.
+# transcript or the note) or free words, an operator's too, and whose it was: empty once its dictation is deleted.
 SCRUBBED = {'request_body': {}, 'response_bytes': b'', 'error': '', 'usage': {}, 'usage_basis': '', 'job': None,
-            'requested_by': None}
+            'requested_by': None, 'reconciled_by': '', 'reconciliation_note': ''}
 # The dictation a run was made for: of one on a stand-in, the one that was deleted (dictation.sweeps.keep_runs).
 MADE_FOR = Case(When(dictation__state=dm.Dictation.STAND_IN, then=F('dictation__client_key')),
                 default=F('dictation_id'), output_field=UUIDField())

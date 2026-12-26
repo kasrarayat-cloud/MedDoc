@@ -292,6 +292,8 @@ def run_job(job, *, now=None):
         state, result, queued_again = Job.QUEUED, {'requeued': str(exc)}, True
     except jobs.StageCancelled as exc:
         state, error = Job.CANCELLED, str(exc)
+    except dm.Dictation.DoesNotExist:  # discarded between two of the stage's transactions, and this job with it
+        state = Job.CANCELLED
     except jobs.StageFailure as exc:
         state = Job.UNKNOWN if exc.kind == jobs.UNKNOWN_KIND else Job.FAILED
         error, result = exc.text, {'failure_kind': exc.kind}

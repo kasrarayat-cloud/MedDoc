@@ -1180,7 +1180,8 @@ def discard(request, dictation_id):
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
             _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.LEGAL_HOLD: 'discard_on_hold'}[refused.reason])
-        # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what its sends cost
+        # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what the sends cost that
+        # went with it; those kept meanwhile are told by the row they leave (sweeps.sent_records)
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk),
                      sends=gone['sends'], **({'recorded_as': locked.recorded_as} if visit.is_visit(locked) else {}))
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})
