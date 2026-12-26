@@ -9032,6 +9032,16 @@ test('Discard in mid-visit with forty pieces waiting: asked first, nothing sent 
   }
 });
 
+test('Pause is never refused, whatever else is out about the visit', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(3000);
+  D.page.discardsOut = new Map([[flow.id, 1]]);
+  await flow.press('visit-pause');
+  assert.equal(flow.sign(), 'Paused - not recording');
+  D.endAll('test');
+});
+
 // --- a visit: what the server says to it ---
 const CONFLICT = { status: 409, body: { error: CONTRACT.sentences.segment_conflict } };
 const OUTDATED_409 = { status: 409, body: { error: 'x', error_code: 'client_outdated' } };
