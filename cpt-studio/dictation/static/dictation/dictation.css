@@ -225,9 +225,9 @@ dialog.card button{min-height:44px;padding:0 16px;font:600 .9375rem var(--sans);
 
 .screen-head>div:has([data-action="visit"]){display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 /* a visit while it is recorded: the device lies between two people, and its sign is read from where they sit */
-.visit-sign{margin:16px 0 8px;font:600 clamp(1.5rem,6vw,2.25rem)/1.2 var(--sans)}
+.visit-sign{margin:16px 0 8px;padding:12px 0;font:600 clamp(1.5rem,6vw,2.25rem)/1.2 var(--sans)}
 .visit-sign.recording::before{content:"";display:inline-block;width:.55em;height:.55em;margin-right:.35em;border-radius:50%;background:var(--bad-ink)}
-.visit-sign:is(.paused,.full,.lost,.refused){padding:12px 16px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn-ink)}
+.visit-sign:is(.paused,.full,.lost,.refused){padding-inline:16px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn-ink)}
 .visit-sign:is(.lost,.refused){background:var(--bad-bg);color:var(--bad-ink)}
 .visit .clock{font-size:1.25rem;white-space:nowrap}
 .visit meter{flex:0 1 240px;min-width:0;height:12px}
