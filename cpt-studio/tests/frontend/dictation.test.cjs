@@ -9542,6 +9542,23 @@ test('a microphone the browser holds back is asked for once, taken for what the 
   D.endAll('test');
 });
 
+test('a microphone refused only after Pause was pressed changes nothing of that pause', async () => {
+  const flow = await visiting();
+  await flow.start();
+  await flow.room(3000);
+  await flow.press('visit-pause');
+  media.holdNext = 1;
+  await flow.press('visit-resume');
+  await flow.press('visit-pause');
+  media.refused = true;
+  media.waiting.shift()();
+  const since = clock.wall;
+  await flow.room(170000, { step: 500 });
+  assert.deepEqual([flow.sign(), flow.one('#visitWhy'), flow.tones(since)], ['Paused - not recording', null, []], 'the doctor chose it');
+  flow.whole();
+  D.endAll('test');
+});
+
 test('devices that come and go while a visit records leave its microphone alone', async () => {
   const flow = await visiting();
   await flow.start();

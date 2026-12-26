@@ -3276,7 +3276,7 @@ async function resumeVisit(visit) {
   }
   visit.openEngine();
   visit.turn('opening');
-  await visit.open().catch(error => visit.halt('paused', error.message));
+  await visit.open().catch(error => { if (!visit.pausing) visit.halt('paused', error.message); });
 }
 
 // Finish: what still waits is sent, then the visit is finished, however often either has to be tried and wherever the
