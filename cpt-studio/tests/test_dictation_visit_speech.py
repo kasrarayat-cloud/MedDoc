@@ -12,7 +12,7 @@ from unittest import mock
 
 from django.test import SimpleTestCase, override_settings
 
-from dictation import jobs, sweeps, visit, worker
+from dictation import jobs, sweeps, views, visit, worker
 from dictation import models as dm
 from dictation.speech import audio, client, contract, elevenlabs, fake, pricing
 from studio import file_crypto
@@ -100,7 +100,7 @@ class VisitSpeechCase(WorkerCase):
 
 class WrittenDownTests(VisitSpeechCase):
     def test_a_visit_of_one_take_is_one_part_with_its_voices(self):
-        sound = speech.noise(90)
+        sound = speech.noise(91)
         made, _ = self.at_finish(sound)
         pieces = list(dm.AudioSegment.objects.filter(dictation=made).values())
         service = speech.InTurn(fake.load_script('visit_short'), bills=True)
@@ -115,13 +115,29 @@ class WrittenDownTests(VisitSpeechCase):
         self.assertEqual((job.state, job.result), (Job.SUCCEEDED, {'transcript': version.pk, 'parts': 1}))
         run = Run.objects.get(dictation=made)
         self.assertEqual((run.state, run.purpose, run.requested_by, run.job, run.worst_case_units, run.cost_units),
-                         (Run.SUCCEEDED, Run.TRANSCRIBE, self.user, job, pricing.worst_case_units(90, pricing.RATES[0]),
-                          pricing.cost_units(90, pricing.RATES[0])))
+                         (Run.SUCCEEDED, Run.TRANSCRIBE, self.user, job, pricing.worst_case_units(91, pricing.RATES[0]),
+                          pricing.cost_units(91, pricing.RATES[0])))
         # its sound stays in its pieces, as they were
         made.refresh_from_db()
-        self.assertEqual((made.state, made.failure_kind, made.wav_name, made.audio_ms), (Visit.WRITING, '', '', 90_000))
+        self.assertEqual((made.state, made.failure_kind, made.wav_name, made.audio_ms), (Visit.WRITING, '', '', 91_000))
         self.assertEqual(list(dm.AudioSegment.objects.filter(dictation=made).values()), pieces)
-        self.assertEqual((self.store.removed, len(self.store.blobs)), ([], 6))
+        self.assertEqual((self.store.removed, len(self.store.blobs)), ([], 7))
+
+    def test_a_recording_that_broke_off_ends_with_a_break_of_a_length_nobody_knows(self):
+        """A page sends whole pieces, and a smaller one only where a take ends: after a whole last one it was gone."""
+        whole = speech.noise(15)
+        self.assertEqual((len(whole), views.SEGMENT_MAX_BYTES), (visit.FULL_PIECE, visit.FULL_PIECE))
+        off = [{'after': 2, 'why': 'lost', 'seconds': 0, 'at_ms': 15_000}]
+        for takes, limits, breaks in (([whole], {}, off), ([whole[:-2]], {}, []), ([whole + whole[:-2]], {}, []),
+                                      ([whole], {'VISIT_MAX_SECONDS': 15}, [])):
+            with self.subTest(bytes=[len(take) for take in takes], **limits), self.settings(**limits):
+                made, _ = self.at_finish(*takes)
+                service = speech.InTurn(ONE)
+                self.work(service)
+                self.assertEqual((len(service.sent), self.talk(made)[1]), (1, breaks), 'nothing is sent for it')
+        with mock.patch.object(visit, 'VISIT_PIECES', 1):
+            self.assertFalse(visit.broke_off(made, [visit.FULL_PIECE]), 'it could hold no more pieces')
+        self.assertFalse(visit.broke_off(made, []))
 
     def test_the_agents_go_on_from_it_in_the_doctors_name(self):
         """As confirming the words does it for a dictation: a kind the doctor chose is written, else it is heard first."""
@@ -312,7 +328,7 @@ class LongTakeTests(VisitSpeechCase):
     """The parts at their true length: a take over a quarter of an hour, and one as long as a visit may be."""
 
     def test_two_parts_cut_where_it_is_quiet_and_only_the_missing_one_sent_again(self):
-        sound = bytearray(speech.noise(16 * 60))
+        sound = bytearray(speech.noise(16 * 60 + 1))
         quiet = 7 * 60 + 41  # seconds: nineteen before the even cut
         sound[quiet * SECOND:quiet * SECOND + SECOND // 4] = bytes(SECOND // 4)
         made, _ = self.at_finish(speech.noise(6, seed=1), ('paused:30', bytes(sound)))
@@ -473,7 +489,9 @@ class PartFailsTests(VisitSpeechCase):
         self.assertEqual(jobs.reserve_run(made, Run.WRITE_NOTE, 0).state, Run.RESERVED)  # nor a step of the agents
         with self.assertRaises(jobs.SendInFlight):  # one in flight still does
             jobs.reserve_run(made, Run.TRANSCRIBE, 0)
+        held = jobs.held_units(lost)
         self.assertIsNotNone(jobs.reconcile(lost.pk, by=ds.OPERATOR, note='looked at the vendor history'))
+        self.assertEqual(jobs.held_units(Run.objects.get(pk=lost.pk)), held)  # it gives nothing of the limit back
         alone = ds.dictation(self.membership, state=Visit.TRANSCRIBING)
         Run.objects.create(dictation=alone, purpose=Run.TRANSCRIBE, account=Run.ELEVENLABS, state=Run.UNKNOWN,
                            worst_case_units=0)
@@ -781,15 +799,17 @@ class StoredSoundTests(VisitSpeechCase):
                 self.assertFailed(self.made, self.again(self.made, service), jobs.STORAGE)
                 self.assertEqual(service.sent, [])
 
-    def test_the_first_take_needs_no_press_and_has_no_gap_before_it(self):
+    def test_the_first_take_needs_no_press_and_what_was_lost_before_it_is_told(self):
         another, _ = self.at_finish(self.sounds[0], ('paused:30', self.sounds[1]))
-        for made, gap in ((self.made, ''), (another, 'lost:5')):
+        lost = {'after': 0, 'why': 'lost', 'seconds': 5, 'at_ms': 0}
+        for made, gap, before in ((self.made, '', []), (another, 'lost:5', [lost])):
             with self.subTest(gap=gap):
                 dm.AudioSegment.objects.filter(dictation=made, index=1).update(presses='', gap=gap)
                 service = speech.InTurn(ONE, TWO)
                 self.work(service)
                 self.assertEqual(self.sent(service), self.sounds)
-                self.assertEqual(self.talk(made)[1], [{'after': 2, 'why': 'paused', 'seconds': 30, 'at_ms': 20_000}])
+                self.assertEqual(self.talk(made)[1],
+                                 [*before, {'after': 2, 'why': 'paused', 'seconds': 30, 'at_ms': 20_000}])
 
     def test_a_gap_is_told_also_where_its_piece_names_no_press(self):
         dm.AudioSegment.objects.filter(pk=self.pieces[2].pk).update(presses='')

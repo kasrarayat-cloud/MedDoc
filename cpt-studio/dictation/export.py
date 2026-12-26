@@ -24,6 +24,7 @@ FORMAT = 'cpt-studio-signed-dictation@1'
 # what stands in a visit's conversation where its recording stopped (dictation.visit.breaks)
 STOPPED = {visit.PAUSED: 'The recording was paused here for {}.', visit.LOST: 'Nothing was recorded here for {}.',
            visit.UNREAD: '{} of the recording could not be written down here.'}
+BROKE_OFF = 'The recording broke off here.'
 
 
 def signed(workspace):
@@ -81,7 +82,8 @@ def conversation(transcript, voices) -> str:
     told = [f'{line["label"]} | {who(line["voice"])} | {line["text"]}'
             for line in visit.lines(transcript.text, transcript.segments)]
     for stop in reversed(visit.breaks(transcript)):  # from the last on, so that the lines before the next keep their places
-        told.insert(stop['after'], STOPPED[stop['why']].format(_length(stop['seconds'])))
+        ended = stop['why'] == visit.LOST and not stop['seconds']
+        told.insert(stop['after'], BROKE_OFF if ended else STOPPED[stop['why']].format(_length(stop['seconds'])))
     return '\n'.join(told)
 
 

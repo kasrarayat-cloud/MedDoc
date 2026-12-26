@@ -611,18 +611,22 @@ def _sound_of(dictation, segments):
 
 def _parts(dictation) -> tuple:
     """(read, the parts it is sent in: [(first frame, last frame, the gap before it or ''), ...]) of a visit. A take begins
-    at a piece with a press at its start, or with a gap before it: how long nothing was recorded is never left untold."""
+    at a piece with a press at its start, or with a gap before it: how long nothing was recorded is never left untold. A
+    part without a sound stands after the last one where the recording broke off."""
     segments = list(dm.AudioSegment.objects.filter(dictation_id=dictation.pk).order_by('index'))
     if [segment.index for segment in segments] != list(range(1, dictation.segment_count + 1)):
         raise StorageProblem('the pieces of the visit are not those it was finished with')
     read, takes, end = _sound_of(dictation, segments), [], 0
     for segment in segments:
         if segment.presses == '0' or segment.gap or not takes:
-            takes.append((end, segment.gap if takes else ''))
+            takes.append((end, segment.gap))
         end += audio.frames_of(segment.size)
-    return read, [(first, last, '' if number else gap)
-                  for (begin, gap), stop in zip(takes, [begin for begin, _ in takes[1:]] + [end])
-                  for number, (first, last) in enumerate(audio.parts_of(begin, stop, read))]
+    parts = [(first, last, '' if number else gap)
+             for (begin, gap), stop in zip(takes, [begin for begin, _ in takes[1:]] + [end])
+             for number, (first, last) in enumerate(audio.parts_of(begin, stop, read))]
+    if visit.broke_off(dictation, [segment.size for segment in segments]):
+        parts.append((end, end, f'{visit.LOST}:0'))
+    return read, parts
 
 
 def _heard(run, recording) -> tuple:

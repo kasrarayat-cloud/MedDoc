@@ -97,6 +97,7 @@ class WordsTests(SimpleTestCase):
                 (visit.PAUSED, 0, '(the doctor paused the recording here)'),
                 (visit.PAUSED, 75, '(the doctor paused the recording here, for about a minute)'),
                 (visit.PAUSED, 130, '(the doctor paused the recording here, for about 2 minutes)'),
+                (visit.LOST, 0, '(the recording broke off here; how much is missing is not known)'),
                 (visit.LOST, 8, '(the recording broke off here for a moment)'),
                 (visit.LOST, 75, '(the recording broke off here; about a minute is missing)'),
                 (visit.LOST, 300, '(the recording broke off here; about 5 minutes are missing)'),
@@ -550,9 +551,23 @@ class ReviewTests(VisitCase):
                                        for one in (*section['rows'], *section['lines']) if one['by'] == 'doctor'],
                                       [words, WRONG_DOSE['fix'], 'Swallows well.'])
 
+    def test_what_the_doctor_typed_stays_theirs_where_a_correction_moves_it(self):
+        """The check is told to leave it alone; where it moves it all the same, its words are not given as the correction's."""
+        made = self.reviewed(a.VISIT_NOTE)
+        self.act(made, {'op': 'line', 'id': 'N3', 'text': 'Walks every day.'})
+        with a.answering({a.CHECK: [{'findings': [{'kind': 'misplaced', 'line': 'N3', 'said': [], 'note': 'It is of the plan.',
+                                                   'do': 'move', 'section': 'T5', 'after': '', 'fix': ''}]}]}):
+            self.assertEqual(self.post(made, 'check-again', {'draft': self.review(made)['draft']}).status_code, 200)
+            self.assertEqual(a.loop(), [(a.CHECK, OK)])
+        [found] = self.review(made)['check']['findings']
+        after = self.act(made, {'op': 'finding', 'id': found['id'], 'as': 'used'})
+        self.assertEqual([(one['answered'], one['fix']) for one in after['check']['findings']], [('used', '')])
+        self.assertEqual([(section['id'], one['text']) for section in after['note']['sections'] for one in section['lines']
+                          if one['by'] == 'doctor'], [('T5', 'Walks every day.')])
+
     def test_the_day_a_visit_was_recorded_on_is_offered_where_nobody_typed_one(self):
-        """The day it was where the practice is, whatever was said of it; offered and never filled in: Sign waits for the
-        doctor."""
+        """The day it was by the print zone (V1-D-3), whatever was said of it; offered and never filled in: Sign waits for
+        the doctor."""
         def dated(made) -> dict:
             return next(one for one in self.review(made)['fields'] if one['name'] == 'date_of_service')
         late = datetime(2027, 1, 15, 7, 30, tzinfo=timezone.utc)  # half past eleven the evening before
