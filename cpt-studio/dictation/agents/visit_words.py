@@ -12,7 +12,7 @@ from ..visit import LOST, UNREAD
 from . import instructions
 from .note import Unreadable, words
 
-VOICE_CHARS = 40  # who a voice is, in a word or two
+VOICE_CHARS = 120  # who a voice is, or several people under one number; a longer one, cut, could say another thing
 
 _TALK = '''How the talk was written down
 - A machine wrote it down, and nobody has corrected it. It mishears words, names of drugs and numbers most of all, runs sentences together and loses what two people said at once.
@@ -122,7 +122,7 @@ FIX = f'''You correct the note of a medical visit that was written from a record
 - A second reader's findings: read each against the talk yourself. Where it is right, correct the note. Where it is wrong, leave the line as it is.
 - What the doctor asks for: do it, whatever the outline or a rule below says. What they tell you in the request goes in as told, with "DOCTOR" in the line's "from".
 - What the doctor has decided stands, also where the talk says otherwise: what they deleted stays out, what they kept or typed stays as it is, unless their request changes it.
-- Change nothing else. Every other line stays word for word, in its place, with its "from".
+- Change nothing else. Every other line stays word for word, in its place, with its "from". What is named as not said stays in "not_said", unless it now stands in the note.
 - Return the whole note, not only what changed.
 
 {_NOTE_RULES}
@@ -200,14 +200,15 @@ def write_text(kind, lines, heard) -> str:
 def check_text(kind, lines, voices, note, not_said, decided, waiting, heard) -> str:
     """``voices``: who the writer took each for (read_voices); ``waiting``: the doubts the doctor has not answered yet."""
     named = f'Document: {kind.name}' + (f'\n{HEARD_CHECK}' if heard else '')
-    return (f'{named}\n\n{talk(lines)}\n\n{who(voices)}\n\nTHE NOTE\n{instructions.printed(note)}\n\n'
-            f"NAMED AS NOT SAID: {'; '.join(not_said) or 'nothing'}{instructions._decided(decided)}"
+    return (f'{named}\n\n{talk(lines)}\n\n{who(voices)}\n\nTHE NOTE\n{instructions.printed(note)}'
+            + instructions._not_said(not_said) + instructions._decided(decided)
             + instructions._listed("ALREADY WAITING FOR THE DOCTOR'S ANSWER", waiting))
 
 
-def fix_text(kind, lines, voices, note, found, asked, decided, heard) -> str:
+def fix_text(kind, lines, voices, note, not_said, found, asked, decided, heard) -> str:
     return (f'{outline(kind, heard)}\n\n{talk(lines)}\n\n{who(voices)}\n\n'
-            f'THE NOTE AS IT STANDS\n{instructions.printed(note)}' + instructions._decided(decided)
+            f'THE NOTE AS IT STANDS\n{instructions.printed(note)}'
+            + instructions._not_said(not_said) + instructions._decided(decided)
             + (f"\n\nTHE SECOND READER'S FINDINGS\n{instructions.findings(found)}" if found else '')
             + (f'\n\nTHE DOCTOR ASKS\n{asked}' if asked else ''))
 
@@ -216,7 +217,7 @@ def fix_text(kind, lines, voices, note, found, asked, decided, heard) -> str:
 
 def read_voices(value, known) -> dict:
     """The writer's claim about each voice of ``known``, the numbers of the talk, as {'V1': 'doctor'}: read for its form
-    alone, '' where it says nothing of one or more than a few words, so no note is ever refused for it."""
+    alone, '' where it says nothing of one or more than VOICE_CHARS, so no note is ever refused for it."""
     value, found = value if isinstance(value, dict) else {}, {}
     for number in known:
         try:

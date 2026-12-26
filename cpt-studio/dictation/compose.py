@@ -529,12 +529,14 @@ def _remark(current, beside):
 
 
 def _heard(current, name, day) -> dict:
-    """What was heard of a header's field, and that as it prints, where it is not what the field holds. A visit's date of
-    service that nobody typed or said is offered as ``day``, the one it was recorded on ('' of a dictation), and says so."""
-    heard = current.heard.get(name, '')
-    offered = bool(name == 'date_of_service' and day and not heard and not current.fields[name])
-    heard = day if offered else '' if heard == current.fields[name] else heard
-    return {'heard': heard, 'heard_shown': shown(name, heard), **({'heard_day': True} if offered else {})}
+    """What was heard of a header's field, and that as it prints, where it is not what the field holds. What was said of a
+    visit's date of service is never offered, since a day is often said without its year: where nobody typed one it is
+    ``day``, the one the visit was recorded on ('' of a dictation), and says so."""
+    typed, recorded = current.fields[name], bool(day and name == 'date_of_service')
+    heard = day if recorded else current.heard.get(name, '')
+    if heard == typed or recorded and typed:
+        heard = ''
+    return {'heard': heard, 'heard_shown': shown(name, heard), **({'heard_day': True} if recorded and heard else {})}
 
 
 def _finding(current, one, remark) -> dict:
