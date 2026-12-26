@@ -331,13 +331,13 @@ const sent = tab => tab.waitForFunction(() => !document.querySelector('#main').t
 // Nothing of a visit is recorded here or on its way any more.
 const rests = tab => tab.waitForFunction(() => !visitBusy());
 
-// The server's answers to `what` are on the way until the function that comes back is called.
-async function heldBack(tab, what) {
+// The server's answers to `what`, those of them that are `meant`, are on the way until the function that comes back is called.
+async function heldBack(tab, what, meant = () => true) {
   let come;
   const late = new Promise(resolve => { come = resolve; });
   await tab.route(what, async route => {
     const answer = await route.fetch();
-    await late;
+    if (await meant(answer)) await late;
     await route.fulfill({ response: answer });
   });
   return come;
@@ -924,7 +924,8 @@ const SCENARIOS = {
     come = await waits();
     await press(tab, DO.resume);
     next = await nextTab(tab.context(), seen, () => tab.click('#main a'));
-    const tell = await heldBack(tab, '**/session/activity');  // that there is a new sign-in, long enough for the visit
+    const old = await tab.evaluate(() => idle.session);  // the answer that there is a new sign-in, long enough for the visit, is late
+    const tell = await heldBack(tab, '**/session/activity', async answer => (await answer.json()).session !== old);
     await fillsIn(next, INPUT.username);
     await tab.bringToFront();
     await press(tab, DO.resume);
