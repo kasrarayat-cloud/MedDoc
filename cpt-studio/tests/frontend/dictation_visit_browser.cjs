@@ -221,14 +221,27 @@ async function signedOut(tab, name) {
   return at;
 }
 
+// The page after an end that nobody pressed for on it and that took sound with it.
+async function emptied(tab, name) {
+  await tab.locator('#main', { hasText: 'lost' }).waitFor();
+  const shown = { main: (await tab.innerText('#main')).split('\n').filter(Boolean), tones: await tones(tab), ...await micNow(tab),
+    visits: await tab.evaluate(() => page.visits.size), told: [await tab.innerText('body'), await tab.title(), tab.url()].join(' ') };
+  await look(tab, name);
+  return shown;
+}
+
+async function fillsIn(tab, who) {
+  await tab.fill('input[name="username"]', who);
+  await tab.fill('input[name="password"]', process.env.DICTATION_WALK_PASSWORD);
+  await tab.click('form.login-form button[type="submit"]');
+  await tab.waitForSelector(AT.list);
+}
+
 // "Sign in" pressed on that page: the tab which it opens, once `who` has signed in there. It stands before the first one,
 // of which Firefox then draws nothing, not for a picture either, until it is brought to the front again.
 async function signsIn(tab, seen, who) {
   const next = await nextTab(tab, seen, () => tab.click('#main a'));
-  await next.fill('input[name="username"]', who);
-  await next.fill('input[name="password"]', process.env.DICTATION_WALK_PASSWORD);
-  await next.click('form.login-form button[type="submit"]');
-  await next.waitForSelector(AT.list);
+  await fillsIn(next, who);
   return next;
 }
 
@@ -562,36 +575,37 @@ const SCENARIOS = {
     await ask({ ask: 'sign_in_over', by: 'longest' });
     await press(tab, DO.pause);
     await signedOut(tab, 'over');
-    await tab.evaluate(() => {  // what waits in the page's memory: how much of it is still sound as the page goes
+    const waited = await tab.evaluate(() => {  // what waits in the page's memory, and how much of it is sound still
       const waiting = [...page.visits.values()].flatMap(visit => visit.queue.map(({ bytes }) => bytes));
-      const sounds = () => waiting.map(bytes => bytes.reduce((count, one) => count + Boolean(one), 0));
-      sessionStorage.before = JSON.stringify(sounds());
-      window.addEventListener('pagehide', () => { sessionStorage.after = JSON.stringify(sounds()); });
+      window.sounds = () => waiting.map(bytes => bytes.reduce((count, one) => count + Boolean(one), 0));
+      return window.sounds();
     });
     const before = seen.requests.length;
     const second = await signsIn(tab, seen, INPUT.other);
-    await tab.waitForURL('**/login/**');
     await tab.bringToFront();
-    const [waited, left] = await tab.evaluate(() => [sessionStorage.before, sessionStorage.after].map(JSON.parse));
-    const gone = { waited, left, at: tab.url(), says: await tab.innerText('body'), sent: seen.requests.slice(before) };
+    step('gone', { waited, ...await emptied(tab, 'lost'), left: await tab.evaluate(() => window.sounds()), sent: seen.requests.slice(before) });
+    await tab.click('#main a');
+    await tab.waitForURL('**/login/**');
     await tab.goBack();
     await tab.waitForSelector('#main h1');
-    step('gone', { ...gone, back: await tab.innerText('body') });
+    step('back', await tab.innerText('body'));
 
+    const signsOut = async () => {  // there, and back to this tab
+      await second.bringToFront();
+      await second.goto(`${base}/`);
+      await second.click('button[form="signoutForm"]');
+      await tab.bringToFront();
+    };
+    await started(tab, INPUT.second);  // all of this one is sent when they sign out: the page leaves by itself
+    await paused(tab);
+    await sent(tab);
+    await signsOut();
+    await tab.waitForURL('**/login/**');
+    await fillsIn(tab, INPUT.other);
     await started(tab, INPUT.second);
     await clockAt(tab, 2);
-    await tab.evaluate(() => {  // what the tab says from now until it is left, and for how long
-      const said = [];
-      new MutationObserver(() => said.push([document.title, performance.now()])).observe(document.querySelector('title'), { childList: true });
-      window.addEventListener('pagehide', () => {
-        const [[title, at]] = said;
-        sessionStorage.last = JSON.stringify({ title, stood: Math.round(performance.now() - at), tones: window.mic.tones });
-      });
-    });
-    await second.goto(`${base}/`);
-    await second.click('button[form="signoutForm"]');
-    await tab.waitForURL('**/login/**');
-    step('ended', await tab.evaluate(() => JSON.parse(sessionStorage.last)));
+    await signsOut();
+    step('ended', await emptied(tab, 'lost-while-recording'));
   },
 
   // The sign-in ends in mid-visit once more, and this time the doctor goes on in the tab in which they sign in again, while the

@@ -346,7 +346,7 @@ class VisitWalkTests(walk.LiveDictation):
         shown = self.walk('tabs', second='ZZPATIENTZZ Second')
         first, second = shown['first'], shown['second']
         self.assertEqual((first['sign'], first['live']), ('Paused - not recording', 0))
-        self.assertEqual(first['why'], ['A visit is recorded in another tab now, so this one was paused.'])
+        self.assertEqual(first['why'], ['Another tab records now, so this visit was paused.'])
         self.assertRegex(first['title'], r'(?i)^(paused - )?not recording - ')
         self.assertEqual((second['sign'], second['live']), ('Recording', 1))
         made, later = dm.Dictation.objects.order_by('created_at')
@@ -393,16 +393,19 @@ class VisitWalkTests(walk.LiveDictation):
         self.assertEqual(gone['left'], [0], 'zeros now')
         self.assertEqual([(asked['method'], asked['status']) for asked in gone['sent']], [('GET', 404)],
                          'whose sign-in it is was asked, and nothing else went')
-        made, later = dm.Dictation.objects.order_by('created_at')
-        for text in (gone['says'], gone['at'], gone['back']):  # the last after a press on the browser's Back
-            self.assertNotIn('ZZPATIENTZZ', text)
-        self.assertNotIn(str(made.pk), gone['at'])
-        self.assertEqual([(one.author, one.state, one.segments.count()) for one in (made, later)],
-                         [(self.user, dm.Dictation.RECORDING, 0), (other, dm.Dictation.RECORDING, 0)])
-        ended = shown['ended']  # by a press in the other tab
-        self.assertRegex(ended['title'], '^Not recording - ')
-        self.assertEqual(ended['tones'], [880] * 3)
-        self.assertGreater(ended['stood'], 750, 'the tones are heard to their end before the page goes')
+        made, sent, last = dm.Dictation.objects.order_by('created_at')
+        self.assertEqual([(one.author, one.state, one.segments.count()) for one in (made, sent, last)], [
+            (self.user, dm.Dictation.RECORDING, 0), (other, dm.Dictation.RECORDING, 1),
+            (other, dm.Dictation.RECORDING, 0)])
+        for name, one in (('gone', made), ('ended', last)):  # by another sign-in; by a sign-out in the other tab
+            tab = shown[name]
+            with self.subTest(name):
+                self.assertEqual((tab['main'], tab['tones'], tab['live'], tab['visits']), (
+                    ['The last minute of a visit was not sent, and is lost.', 'Sign in'], [880] * 3, 0, 0))
+                for whose in ('ZZPATIENTZZ', str(one.pk)):
+                    self.assertNotIn(whose, tab['told'])
+        self.assertIn('Not recording - ', shown['ended']['told'])
+        self.assertNotIn('ZZPATIENTZZ', shown['back'], "nor after a press on the browser's Back")
 
     def assertHeldOff(self, tab):
         """A tab that shows a visit which another one holds says so and offers nothing to press but the way out."""
