@@ -324,29 +324,40 @@ const levels = tab => tab.evaluate(async at => {
   return [Math.min(...seen), Math.max(...seen)];
 }, AT.level);
 
-const pieces = seen => seen.requests.filter(({ path: at, status }) => at.endsWith('/segments') && status === 201).length;
-async function arrived(tab, seen, count) {
-  for (const until = Date.now() + WAIT_MS; pieces(seen) < count; await tab.waitForTimeout(100)) {
-    if (Date.now() > until) throw new Error(`${pieces(seen)} of ${count} pieces arrived`);
+// How often the server has taken what the page sent it: 'segments', the pieces, or 'finish'.
+const taken = (seen, what) => seen.requests.filter(({ path: at, status }) => at.endsWith(`/${what}`) && [200, 201].includes(status)).length;
+const pieces = seen => taken(seen, 'segments');
+async function arrived(tab, seen, count, what = 'segments') {
+  for (const until = Date.now() + WAIT_MS; taken(seen, what) < count; await tab.waitForTimeout(100)) {
+    if (Date.now() > until) throw new Error(`${taken(seen, what)} of ${count} ${what} arrived`);
   }
 }
 
-// The next `waiting` pieces go up while the page reads the visit anew. The server makes its second answer about the visit before
-// it has the last of them, and that answer comes after the piece's own: it is older than what the page has sent.
-async function toldLate(tab, seen, waiting) {
-  const all = pieces(seen) + waiting;
+// The last of the next `waiting` that the page sends (`what`) waits until the page reads the visit anew. The server makes its
+// second answer about the visit before it has that one, and the answer comes after the other's own: it is older than what the
+// page has sent.
+async function toldLate(tab, seen, what, waiting = 1) {
+  const all = taken(seen, what) + waiting;
   let [posts, reads] = [0, 0];
-  await tab.route('**/segments', async route => {
+  await tab.route(`**/${what}`, async route => {
     posts += 1;
-    for (let n = 0; posts === waiting && reads < 2 && n < 150; n++) await tab.waitForTimeout(100);
+    while (posts === waiting && reads < 2) await tab.waitForTimeout(100);
     await route.continue();
   });
   await tab.route(/\/api\/dictations\/[0-9a-f-]{36}$/, async route => {
     const answer = await route.fetch();
     reads += 1;
-    if (reads === 2) await arrived(tab, seen, all);
+    if (reads === 2) await arrived(tab, seen, all, what);
     await route.fulfill({ response: answer });
   });
+}
+
+// The doctor goes to their list while the page still sends, which asks first, and opens the visit again from there.
+async function byTheList(tab, name = '') {
+  await tab.goBack();
+  if (name) await look(tab, name);
+  await press(tab, DO.leave);
+  await tab.click(button(DO.enter));
 }
 
 const SCENARIOS = {
@@ -464,7 +475,8 @@ const SCENARIOS = {
     step('next', { agreed: await tab.isChecked(AT.agreed), patient: await tab.inputValue(AT.patient) });
   },
 
-  // No connection for half a minute in mid-visit, and none again when it is finished.
+  // No connection for half a minute in mid-visit, and none again when it is finished; as it is sent then, the doctor looks at
+  // their list and at the visit again.
   async offline(tab, seen) {
     const from = await started(tab);
     await tab.context().setOffline(true);
@@ -480,8 +492,11 @@ const SCENARIOS = {
     await reads(tab, AT.lines, 'tried again by itself');
     step('sending', { ...await stands(tab), seconds });
     await look(tab, 'sending');
+    await toldLate(tab, seen, 'finish');
     await tab.context().setOffline(false);
+    await byTheList(tab);
     await tab.waitForSelector(AT.steps);
+    await tab.unrouteAll({ behavior: 'wait' });
   },
 
   // The page is loaded again in mid-visit, INPUT.earlier seconds after its last piece came to the server.
@@ -643,7 +658,7 @@ const SCENARIOS = {
     const since = () => asked.filter(([at]) => at > over);
     while (!since().length) await tab.waitForTimeout(200);  // a page that went on sending its pieces would do so sooner
     step('meanwhile', since().map(([, ...what]) => what));
-    await toldLate(tab, seen, await tab.evaluate(() => [...page.visits.values()][0].queue.length));
+    await toldLate(tab, seen, 'segments', await tab.evaluate(() => [...page.visits.values()][0].queue.length));
     await signsIn(tab, seen, INPUT.username);
     await signs(tab, SIGN.paused);
     const again = Date.now();
@@ -654,12 +669,9 @@ const SCENARIOS = {
     await look(tab, 'signed-in-again');
     const seconds = (await resumed(tab) - over) / 1000;
     await clockAt(tab, 25);
-    await toldLate(tab, seen, 1);
+    await toldLate(tab, seen, 'segments');
     await paused(tab);
-    await tab.goBack();
-    await look(tab, 'leaves-while-it-sends');
-    await press(tab, DO.leave);
-    await tab.click(button(DO.enter));
+    await byTheList(tab, 'leaves-while-it-sends');
     await signs(tab, SIGN.paused);
     await tab.unrouteAll({ behavior: 'wait' });
     step('returned', await stands(tab));
