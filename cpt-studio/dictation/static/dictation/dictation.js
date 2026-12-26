@@ -4837,7 +4837,7 @@ function discardGo() {
 async function discardVisit(id) {
   for (let tries = 1; ; tries++) {
     try {
-      return await api(`${API}/${id}/discard`, { method: 'POST', json: {}, giveUp: true });
+      return await api(`${API}/${id}/discard`, { method: 'POST', json: {}, answer: true, giveUp: true });
     } catch (error) {
       if (!retryable(error) && error.message !== UNREADABLE_TEXT) throw error;
     }
