@@ -3,7 +3,7 @@
 The instructions carry the whole of the clinical judgment: no code decides what a note may say. Everything sent is the
 library's outline and the doctor's confirmed words; the typed header (the patient's name, the dates) is never sent.
 For an addendum there is one paragraph more in each instruction, and the signed documents it is read beside, without
-their headers.
+their headers. A visit recorded whole has instructions of its own (dictation.agents.visit_words).
 """
 from __future__ import annotations
 

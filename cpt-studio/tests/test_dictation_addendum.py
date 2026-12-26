@@ -40,6 +40,15 @@ ADDED = {'title': '', 'sections': [{'title': 'Correction', 'as': 'text', 'lines'
 PATHOLOGY = {**ADDED, 'sections': [{'title': 'Pathology Result', 'as': 'text', 'lines': [
     {'text': 'The polyp of the sigmoid colon was a tubular adenoma.', 'from': ['S2']}]}]}
 
+# the requests of test_no_request_but_a_visits_changed_with_the_visits: each step, and how its request's sha256 begins
+HEARD_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, '3715399940dbdb8d'), (a.CHECK, '582e7ec38dcd876e'),
+              (a.FIX, 'dadb8de9bd860f58'), (a.CHECK, 'db4021e3e243d44e'), (a.FIX, 'eab1795c49aec676'),
+              (a.CHECK, 'ca9a47017ab996d8')]
+CHOSEN = [(a.WRITE, 'a9aa2844f35915ca'), (a.WRITE, 'fb7839e83b4560a1'), (a.CHECK, 'c9eedceb726250a2')]
+NO_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, 'f708a0e6a59b80f9'), (a.CHECK, '4d929fc5a26b2215')]
+ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'ac7951e5224f26cd'),
+            (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'f2f41531f6d7293c'), (a.CHECK, 'e0f49c19f1b6e52d')]
+
 
 class AddendumCase(review.ReviewCase):
     def signed(self, dictation=None, **more):
@@ -221,6 +230,31 @@ class AgentsTests(AddendumCase):
             (a.CHECK, 'c55685e0bfeff3c95dbf3a7fd3a75016428e2aa485ac056c7756c44556faf69c'),
             (a.FIX, '408aa88ed649c5ff7e4303b44e31f451dee58520eb9a1c5c98a739c2b14652d1'),
             (a.CHECK, 'a510317715a9d363dd22d770624c106cd265b51989134271acc6a1b8bb50d99e')])
+
+    def test_no_request_but_a_visits_changed_with_the_visits(self):
+        """Every whole request, to the byte, of a dictation whose kind was heard, was chosen (its first answer not to be read)
+        and is none of the library's, and of an addendum corrected and then changed as its doctor asked: taken from the code
+        before a visit could be recorded (commit 523db9ed5)."""
+        def sent(answers, made, *acts) -> list:
+            with a.answering(answers) as sender:
+                a.loop()
+                if acts:
+                    self.act(made, *acts)
+                    a.loop()
+            return [(step, request.sha256[:16]) for step, request in sender.requests]
+        ask = {'op': 'ask', 'text': 'Put the plan first.'}
+        doubted = {'findings': [a.WRONG_SIZE, a.DOUBT]}
+        self.assertEqual(sent({a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.CHECK: [doubted, *[a.NOTHING_WRONG] * 2],
+                               a.FIX: [a.note()] * 2}, a.confirmed(self.membership, kind=None), ask), HEARD_KIND)
+        self.assertEqual(sent({a.WRITE: ['No.', a.note()], a.CHECK: [a.NOTHING_WRONG]}, a.confirmed(self.membership)), CHOSEN)
+        self.assertEqual(sent({a.HEAR: [a.heard('other', name='Fitness for duty statement', kind='letter')],
+                               a.WRITE: [a.note()], a.CHECK: [a.NOTHING_WRONG]},
+                              a.confirmed(self.membership, kind=None)), NO_KIND)
+        added = self.started(self.signed())
+        a.says(added, SAID)
+        wrong = {**a.DOUBT, 'kind': 'changed', 'line': 'N1', 'note': 'The sigmoid polyp was meant.'}
+        self.assertEqual(sent({a.WRITE: [ADDED], a.CHECK: [{'findings': [wrong]}, *[a.NOTHING_WRONG] * 2],
+                               a.FIX: [ADDED, ADDED]}, added, ask), ADDENDUM)
 
     def test_a_text_of_an_earlier_release_loses_its_header_and_signature_too(self):
         from dictation.render import note_text
