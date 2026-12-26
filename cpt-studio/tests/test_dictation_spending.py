@@ -209,6 +209,25 @@ class DictationSpendingTests(ConsoleCase):
         self.assertFalse(Run.objects.exists())
         self.assertEqual(self.everything(), before)
 
+    def test_a_visit_discarded_while_a_send_of_it_is_out_is_counted_once_all_the_while(self):
+        gone = self.dictation(make=ds.visit)
+        self.sent(gone, Run.TRANSCRIBE, 7)
+        out = self.sent(gone, Run.WRITE_NOTE, state=Run.SENDING)
+        before = self.everything()
+        self.assertEqual(console.spending()['dictation']['visits'], {'left_out': 1, 'each': {'count': 0}})
+        self.deleted(gone, 'discarded')
+        self.assertEqual(self.everything(), before)
+        jobs.settle(out, jobs.Outcome(state=Run.SUCCEEDED, sent=True, http_status=200, cost_units=cents(40)))
+        ended = self.everything()
+        self.assertEqual(console.spending()['dictation']['visits'], {'left_out': 0, 'each': {
+            'count': 1, 'low': '0.47', 'high': '0.47', 'median': '0.47'}})
+        reading = console._dictation_sends()
+        read = [next(reading), next(reading)]
+        self.assertEqual(sweeps.run(timezone.now())['expired'], 1)
+        self.assertEqual([*read, *reading], read, 'it went between the two reads')
+        self.assertFalse(Run.objects.exists())
+        self.assertEqual(self.everything(), ended)
+
     def test_only_a_visit_is_named_in_the_trail_the_console_shows(self):
         for event in ('dictation.started', 'dictation.discarded', 'dictation.expired'):
             self.assertEqual(console.EVENT_DETAIL_KEYS[event], ('recorded_as',))
@@ -250,6 +269,6 @@ class DictationSpendingTests(ConsoleCase):
         self.assertEqual(len(asked.captured_queries), 2)
         columns = set(re.findall(r'"(dictation_[a-z]+)"\."([a-z_]+)"', asked.captured_queries[0]['sql'].split(' FROM ')[0]))
         self.assertEqual({column for table, column in columns if table == 'dictation_dictation'},
-                         {'id', 'workspace_id', 'recorded_as'})
+                         {'id', 'client_key', 'workspace_id', 'state', 'recorded_as'})
         for path in ('/ops/spending', '/ops/spending/export.csv'):
             self.assertNotIn('Synthetic Spoken', self.ops.get(path).content.decode())

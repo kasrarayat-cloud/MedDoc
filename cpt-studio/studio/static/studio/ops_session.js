@@ -85,7 +85,8 @@
     return field ? field.value : '';
   }
 
-  // every message names this tab's session
+  // every message names this tab's session; one of a sign-in that ran out, and that no hand ended, says so (`over`): a
+  // visit that is being recorded in another tab then keeps its sound and asks the server itself (dictation.js)
   function share(message) {
     const data = Object.assign({}, message, { session: watch.session, at: Date.now() });
     try {
@@ -121,7 +122,7 @@
 
   // the server answered this tab 401: every tab of the session is told, then this one leaves
   function ended(reason) {
-    if (!watch.gone) share({ type: 'signed-out', reason });
+    if (!watch.gone) share({ type: 'signed-out', reason, over: true });
     leave(reason);
   }
 
@@ -129,7 +130,7 @@
     if (watch.gone) return;
     watch.gone = true;
     clearTimeout(watch.timer);
-    share({ type: 'signed-out', reason });
+    share({ type: 'signed-out', reason, over: true });
     clearScreen();
     form.setAttribute('action', `/logout/?reason=${reason === 'expired' ? 'expired' : 'idle'}`);
     form.submit();

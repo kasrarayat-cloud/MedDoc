@@ -65,6 +65,7 @@ class Dictation(models.Model):
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
     CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it
+    STAND_IN = 'held'  # no dictation: what stands in for a deleted one while its runs are needed (sweeps.keep_runs)
     DOCTOR, AUTO = 'doctor', 'auto'  # choose_mode: who chooses the kind of document
     DICTATED, VISIT = 'dictation', 'visit'  # recorded_as: what was recorded
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -422,9 +423,9 @@ class NoteFile(ImmutableModel):
 class VendorCopyDeletion(ImmutableModel):
     """V1-D-22's queue of the vendor's copies, append-only and never deleted (a disposal keeps it, as it keeps audit
     rows): one row per speech run that holds a `transcription_id`, written in the transaction that deletes our audio
-    (the sweeps, Discard, the disposal), or a row marked `no_id` for a send whose copy we cannot name (written by the
-    worker alone). `workspace_id`, `dictation_id` and `run_id` are plain UUIDs, never keys: the rows they name are
-    deleted and these stay. Done once, by a VendorCopyDeletionDone row."""
+    (the sweeps, Discard, the disposal; of a send that is out at a Discard, once it has ended), or a row marked `no_id`
+    for a send whose copy we cannot name (written by the worker alone). `workspace_id`, `dictation_id` and `run_id` are
+    plain UUIDs, never keys: the rows they name are deleted and these stay. Done once, by a VendorCopyDeletionDone row."""
     SWEEP, DISCARD, DISPOSAL, WORKER = 'sweep', 'discard', 'disposal', 'worker'
     account = models.CharField(max_length=20)
     transcription_id = models.CharField(max_length=64, blank=True)

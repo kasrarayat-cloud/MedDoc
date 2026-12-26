@@ -1323,6 +1323,81 @@ test('answers refused behind a press of Code again that was taken are said as a 
   });
 });
 
+// Each act whose answer starts the document's next coding review: a document it can be done on, its address, and its press.
+const ACTS_ON_A_ROUND = {
+  'Code again': ['addenda', async element => {
+    click('[data-action]', { action: 'code-addenda' });
+    await settle(() => element('#confirmDialog').open);
+    app.confirmChosen();
+  }],
+  'an answer': ['answers', async () => {
+    app.state.answers = new Map([[app.state.doc.questions[0].id, 'With a cold snare.']]);
+    app.sendAnswers(fakeElement());
+  }],
+};
+const standsOpen = doc => Object.assign(app.state, { session: fixture('session.json'), doc, route: { name: 'doc', id: doc.id }, routeSerial: 47, docKey: '',
+  viewerKey: app.viewerKey(doc) });
+
+test('an act taken on one document draws nothing on the one opened since: what was refused there is still said', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
+  const other = Object.assign(r3Doc(), { id: ADDED[2] });
+  for (const [act, [address, press]] of Object.entries(ACTS_ON_A_ROUND)) {
+    await withPage({}, async ({ element, calls }) => {
+      const give = heldAnswers();
+      standsOpen(doc);
+      await press(element);
+      standsOpen(other);
+      app.state.picks = new Map([[other.questions[0].id, 'use']]);
+      const sending = app.sendAnswers(fakeElement());
+      give(`POST ${other.id}/answers`, { status: 409, body: { error: R3_HOLD } });
+      await sending;
+      give(`POST ${doc.id}/${address}`, { status: 201, body: { round: 2 } });
+      await settle(() => !app.state.pending.size);
+      assert.match(element('#toast').textContent, /new coding review has started\.$/, `${act}: that it was taken is said wherever the person is`);
+      assert.deepEqual(calls.filter(({ url, method = 'GET' }) => method === 'GET' && url !== '/api/session'), [], act);
+      assert.equal(dom(app.questionsPanel(other, app.uiState())).one('#answersError').text, R3_HOLD, act);
+      assert.equal(app.state.pending.size, 0, act);
+    });
+  }
+});
+
+test('an act whose answer comes while the document opened since is still being read has that one read once', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
+  const other = Object.assign(r3Doc(), { id: ADDED[2] });
+  for (const [act, [address, press]] of Object.entries(ACTS_ON_A_ROUND)) {
+    await withPage({}, async ({ element, calls }) => {
+      const give = heldAnswers();
+      standsOpen(doc);
+      await press(element);
+      Object.assign(app.state, { doc: null, route: { name: 'doc', id: other.id } });
+      give(`POST ${doc.id}/${address}`, { status: 201, body: { round: 2 } });
+      await settle(() => !app.state.pending.size);
+      assert.match(element('#toast').textContent, /new coding review has started\.$/, act);
+      assert.deepEqual(calls.filter(({ url, method = 'GET' }) => method === 'GET' && url !== '/api/session'), [], act);
+    });
+  }
+});
+
+test('an act taken while its document is being opened again is followed by a read of it, and names the addendum signed since the press alone', async () => {
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
+  const since = Object.assign(dictatedDoc([], LATER.slice(0, 2), { number: 2, trigger: 'answers' }, 'encounter-reading.json'), { id: doc.id });
+  for (const [act, [address, press]] of Object.entries(ACTS_ON_A_ROUND)) {
+    await withPage({}, async ({ element, calls }) => {
+      const give = heldAnswers();
+      standsOpen(doc);
+      await press(element);
+      app.state.doc = null;
+      give(`POST ${doc.id}/${address}`, { status: 201, body: { round: 2 } });
+      await settle(() => calls.some(({ url }) => url === `/api/encounters/${doc.id}`));
+      give(`GET ${doc.id}`, { body: since });
+      await settle(() => !app.state.pending.size);
+      const words = element('#toast').textContent;
+      assert.ok(words.includes(`An addendum to this document was signed on ${DAYS[1]}.`), `${act}: ${words}`);
+      assert.ok(!words.includes(DAYS[0]), `${act}: ${words}`);
+    });
+  }
+});
+
 test('the sentence of a refused found answer stands beside the coding review it was refused on, never beside the next one\'s questions', async () => {
   const doc = r3Doc();
   const [now, next] = [0, 1].map(more => ({ ...doc, round: { ...doc.round, number: doc.round.number + more } }));
@@ -6267,6 +6342,23 @@ test('B5: the deadline is the earlier of the idle end and the cap, whose warning
   assert.match(template, /<button type="button" class="button secondary" id="idleClose" data-action="idle-close" hidden>Close<\/button>/);
 });
 
+test('a sign-in that ran out is told to the other tabs as that, one ended by Sign out as itself: a page that keeps a visit\'s sound tells them apart', async () => {
+  const fine = { match: () => true, status: 200, body: { idle_seconds: 900, cap_seconds: 28800, warning_seconds: 120, session: 'tag-a' } };
+  const cases = { 'a 401': [true, { match: () => true, status: 401, body: { error: 'signed_out', reason: 'expired' } }, () => {}],
+    'its own time': [true, fine, () => app.signOutIdle('expired')], 'Sign out': [undefined, fine, signout => signout.listeners.submit()] };
+  for (const [name, [over, answer, end]] of Object.entries(cases)) {
+    const signout = fakeElement({ listeners: {}, submit() {}, addEventListener(type, fn) { this.listeners[type] = fn; } });
+    await withTimerPage({ elements: { signoutForm: signout }, answers: [answer] }, PAGE_SECONDS, async () => {
+      const told = [];
+      app.startIdleWatch();
+      app.idle.channel = { postMessage: data => told.push(data) };
+      await app.idle.pinging;
+      end(signout);
+      assert.deepEqual(told.filter(({ type }) => type === 'signed-out').map(message => [message.reason, message.over, message.session]), [['expired', over, 'tag-a']], name);
+    });
+  }
+});
+
 test('B5: a 401 is told to every tab of the session, and another session\'s news is never adopted', async () => {
   const posted = [];
   const channel = { postMessage(data) { posted.push(data); } };
@@ -6328,8 +6420,8 @@ function consoleTab({ dataset = {}, bus, answers, clock, name = 'tab' }) {
     showModal() { this.open = true; }, close() { this.open = false; }, focus() {},
   });
   const dialogs = [];
-  const form = { attributes: { action: '/logout/' }, submitted: 0, setAttribute(key, value) { this.attributes[key] = value; },
-    submit() { this.submitted += 1; }, addEventListener() {}, querySelector: () => ({ value: 'form-token' }) };
+  const form = { attributes: { action: '/logout/' }, submitted: 0, on: {}, setAttribute(key, value) { this.attributes[key] = value; },
+    submit() { this.submitted += 1; }, addEventListener(type, listener) { this.on[type] = listener; }, querySelector: () => ({ value: 'form-token' }) };
   const main = { children: ['ZZ-PHI-MARKER'], replaceChildren() { this.children = []; } };
   const document = {
     body: { dataset, append(child) { if (child.tag === 'dialog') dialogs.push(child); } }, hidden: false, activeElement: null,
@@ -6417,8 +6509,17 @@ test('D452: the page of signed documents keeps the console\'s timer in the app\'
   // and its end is every app tab's of the session
   await clock.advance(120 * 1000);
   assert.deepEqual([signed.form.submitted, signed.form.attributes.action, signed.main.children], [1, '/logout/?reason=idle', []]);
-  assert.deepEqual(heard.filter(item => item.type === 'signed-out').map(item => [item.reason, item.session]), [['idle', 'member-a']]);
+  // (`over`: nobody ended it, so a visit still recording in another tab keeps its sound and asks the server itself)
+  const told = () => heard.filter(item => item.type === 'signed-out').map(item => [item.reason, item.session, item.over]);
+  assert.deepEqual(told(), [['idle', 'member-a', true]]);
   assert.equal(operator.calls.filter(call => call.assign).length, 0);
+  // the same where the server had ended the sign-in before; the doctor's own Sign out does not say it
+  consoleTab({ dataset: { ...own, session: 'member-c' }, bus, answers: [{ status: 401, body: { error: 'signed_out', reason: 'expired' } }], clock });
+  await clock.advance(1000);
+  const byHand = consoleTab({ dataset: { ...own, session: 'member-d' }, bus, answers: [{ status: 502, text: 'null' }], clock });
+  await clock.advance(1000);
+  byHand.form.on.submit();
+  assert.deepEqual(told().slice(1), [['expired', 'member-c', true], ['expired', 'member-d', undefined]]);
   // near the session's cap: the cap's own sentence
   const capped = consoleTab({ dataset: { ...own, capSeconds: '100', session: 'member-b' }, bus: [], answers: [{ status: 502, text: 'null' }], clock });
   await clock.advance(1000);

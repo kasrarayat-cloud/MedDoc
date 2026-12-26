@@ -276,22 +276,22 @@ class DictationTests(SweepCase):
         self.assertEqual(client.post(f'/api/dictations/{mine.pk}/discard').status_code, 200)
 
     @override_settings(DICTATION='on')
-    def test_a_hold_is_said_before_a_send_under_way_whose_end_would_change_nothing(self):
-        client = ds.doctor_client(self.doctor)
-        mine = ds.dictation(self.membership, state=dm.Dictation.WRITING)
-        for purpose, sentence in ((dm.DictationRun.TRANSCRIBE, sweeps.SENDING), (dm.DictationRun.PICK_TYPE, sweeps.PICKING),
-                                  (dm.DictationRun.WRITE_NOTE, sweeps.WRITING)):
+    def test_a_step_under_way_changes_nothing_of_it(self):
+        client, said = ds.doctor_client(self.doctor), {'words': 'synthetic'}
+        for purpose in (dm.DictationRun.TRANSCRIBE, dm.DictationRun.PICK_TYPE, dm.DictationRun.WRITE_NOTE):
             for state in sweeps.IN_FLIGHT:
                 with self.subTest(purpose=purpose, state=state):
+                    mine = ds.dictation(self.membership, state=dm.Dictation.WRITING)
                     run = ds.speech_run(mine, state=state)
-                    dm.DictationRun.objects.filter(pk=run.pk).update(purpose=purpose)
-                    said = [client.post(f'/api/dictations/{mine.pk}/discard').json()['error']]
+                    dm.DictationRun.objects.filter(pk=run.pk).update(purpose=purpose, request_body=said)
                     hold(self.ws)
-                    said.append(client.post(f'/api/dictations/{mine.pk}/discard').json()['error'])
-                    self.assertEqual(said, [sweeps.DISCARD_REFUSALS[each] for each in (sentence, sweeps.LEGAL_HOLD)])
+                    answer = client.post(f'/api/dictations/{mine.pk}/discard')
+                    self.assertEqual((answer.status_code, answer.json()['error']),
+                                     (409, sweeps.DISCARD_REFUSALS[sweeps.LEGAL_HOLD]))
+                    self.assertEqual(list(mine.runs.values_list('state', 'request_body')), [(state, said)])
                     hold(self.ws, on=False)
-                    dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.FAILED)
-        self.assertTrue(dm.Dictation.objects.filter(pk=mine.pk).exists())
+                    self.assertEqual(client.post(f'/api/dictations/{mine.pk}/discard').status_code, 200)
+                    self.assertFalse(dm.Dictation.objects.filter(pk=mine.pk).exists())
 
     @override_settings(DICTATION_VENDOR_DELETE='delete')
     def test_the_vendors_copy_of_a_held_practice_waits_too(self):

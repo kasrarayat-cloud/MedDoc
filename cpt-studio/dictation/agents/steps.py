@@ -343,6 +343,8 @@ def _ask(job, dictation, transcript, content, room=None):
     audit.record(workspace, 'dictation.note_finished', dictation=str(dictation.pk), run=str(run_.pk), read=job.kind,
                  state=outcome.state, http_status=outcome.http_status, failure_kind=outcome.failure_kind,
                  usage=dict(outcome.usage or {}), seconds=round(time.monotonic() - started, 1))
+    if settled.dictation_id != dictation.pk:  # discarded while the send was out: its answer was not kept
+        raise Gone()
     if outcome.state == 'unknown' or settled.state != outcome.state:
         raise Stopped(UNKNOWN)
     if outcome.state != 'succeeded':
