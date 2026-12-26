@@ -1877,25 +1877,25 @@ Switch back, where it can wait, while nobody is recording: a page of this
 release sends its sound to a release that knows visits and to no other, and what
 it has not sent goes with the page. When the last piece came does not tell it: a
 visit in a pause, or one that records on without a connection, sends nothing for
-a long while. The rows of `dictation_dictation` with `state` `recording` and
-`recorded_as` `visit` tell it. A switched-back pair sends nothing for Dictation,
-so a visit whose note is not written ends there as not available, or asks for
-its kind of document where that was still being heard, which cannot be chosen
-there. Its recording stays: once a release that knows visits serves, its doctor
-presses Try again, or chooses the kind. A note that is written can be corrected
-and signed there, but nothing of what was said is shown behind its lines. A
-signed one is a signed document like any other.
+a long while. Look at the rows of `dictation_dictation` with `state` `recording`
+and `recorded_as` `visit`: `last_change_at` says when each had its last piece, and
+one that was left unfinished stands there until it expires. A switched-back pair
+sends nothing for Dictation, so a visit whose note is not written ends there as
+not available, or asks for its kind of document where that was still being heard,
+which cannot be chosen there. Its recording stays: once a release that knows
+visits serves, its doctor presses Try again, or chooses the kind. A note that is
+written can be corrected and signed there, but nothing of what was said is shown
+behind its lines. A signed one is a signed document like any other.
 
 Do not let such a release serve with Dictation's sends on (an `app` of its own
 with `--speech-mode live`) while a visit waits for its note: its page asks the
 doctor to hold the button and speak into it, and its worker sends the sound as
 one doctor's words, no voice told from another. A visit whose words were written
 down there can only be discarded here, unless its doctor confirmed them there:
-then its note is written from them. An install over such a release does so by
-itself where the new web has begun to serve and the new worker does not come up:
-its undo starts the old worker as it was, its sends on, and so does
-`rollback-app` from a web that was kept serving without a worker. A visit that
-was finished in between goes out that way. And take the export of a practice
+then its note is written from them. An install over such a release that fails
+once the new web serves goes back by itself and starts the old worker as it was,
+its sends on; so does `rollback-app` after such a failure. A visit that was
+finished in between goes out that way. And take the export of a practice
 that leaves from this revision's checkout, as the note on addenda above says of
 a disposal: that release's own writes the talk of a visit into
 `confirmed-words.txt`, as if its doctor had confirmed it.

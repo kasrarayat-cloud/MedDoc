@@ -473,7 +473,9 @@ class PartFailsTests(VisitSpeechCase):
         self.assertEqual(jobs.reserve_run(made, Run.WRITE_NOTE, 0).state, Run.RESERVED)  # nor a step of the agents
         with self.assertRaises(jobs.SendInFlight):  # one in flight still does
             jobs.reserve_run(made, Run.TRANSCRIBE, 0)
+        held = jobs.held_units(lost)
         self.assertIsNotNone(jobs.reconcile(lost.pk, by=ds.OPERATOR, note='looked at the vendor history'))
+        self.assertEqual(jobs.held_units(Run.objects.get(pk=lost.pk)), held)  # it gives nothing of the limit back
         alone = ds.dictation(self.membership, state=Visit.TRANSCRIBING)
         Run.objects.create(dictation=alone, purpose=Run.TRANSCRIBE, account=Run.ELEVENLABS, state=Run.UNKNOWN,
                            worst_case_units=0)
