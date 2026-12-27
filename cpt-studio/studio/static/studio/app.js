@@ -31,8 +31,6 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
 const CLIENT_VERSION = 'customer-2026-12-30';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
-// What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
-// line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
 const CHANGED_TEXT = 'This coding review has changed, so nothing was recorded. The page now shows the latest.';
 const OFFLINE_TEXT = 'The server could not be reached. Check the connection and try again.';
 // Release 1 (RELEASE-1-SPEC B4 to B6, C4 to C6): the sign-in state the page keeps up with, the practice's team, the plain
@@ -4918,8 +4916,9 @@ async function afterChange(message, told) {
 }
 
 // A decision refused because the coding review changed under the page: nothing was recorded, so the page says so and
-// reads the document again. Nothing is sent again; the member decides on what the page now shows.
-async function afterConflict() {
+// reads the document again. Over another one the server's words would be taken for that one's.
+async function afterConflict(encounter, code) {
+  if ((state.doc || state.route)?.id !== encounter) return toast(`${code}: its coding review has changed, so nothing was recorded.`);
   toast(CHANGED_TEXT);
   loadSession();
   await refreshDocument();
@@ -4951,9 +4950,9 @@ function submitReview(event) {
       // opened again, it closes where the page now shows the line decided: the decision may be undone by then
       if (own() && currentDecision(findLine(state.doc, review.line))) closeDialog('reviewDialog');
     } catch (error) {
-      if (changedUnderPage(error) && (state.doc || state.route)?.id === review.encounter) {
+      if (changedUnderPage(error)) {
         if (own()) closeDialog('reviewDialog');
-        await afterConflict();
+        await afterConflict(review.encounter, review.code);
       } else if (own()) showError('reviewError', error.message);
       else toast(`${review.code}: ${error.message}`);
     } finally {
@@ -4975,7 +4974,7 @@ function revokeDecision(code, button) {
       await postDecision(encounter, decisionBody(target, 'revoke'));
       await afterChange(`Decision undone for ${target.code}.`, told);
     } catch (error) {
-      if (changedUnderPage(error) && (state.doc || state.route)?.id === encounter) await afterConflict();
+      if (changedUnderPage(error)) await afterConflict(encounter, target.code);
       else toast(`${target.code}: ${error.message}`);
     }
   }, button);
@@ -5497,7 +5496,7 @@ function holdMade(made) {
 // after the refusal, is shown (loadDocument).
 async function rereadAfterRefusal(encounter) {
   try {
-    await afterConflict();
+    await afterConflict(encounter);
   } finally {
     if (state.rereading === encounter) state.rereading = null;
     redrawExportDialog();

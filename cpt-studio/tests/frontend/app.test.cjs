@@ -1471,24 +1471,26 @@ test('the button of an act waits for the answer and the read after it, and can b
           give(`GET ${doc.id}`, lost);
         }
         await settle(() => !app.state.pending.size);
+        if (!taken) assert.match(element('#toast').textContent, act === 'Undo' ? /^\d{5}: Something went wrong/ : /^Something went wrong/, act);
         assert.deepEqual([...waits(), app.state.poll.count], taken && act === 'Stop' ? [true, true, 1] : [false, false, 0], `${act}, ${taken ? 'taken' : 'refused'}: the page asks again by itself, or not`);
       });
     }
   }
 });
 
-test('an act refused because its coding review changed says so on that document, which is read again; over another one it says the server\'s words, and reads nothing', async () => {
+test('an act refused because its coding review changed says so on that document, which is read again; over another one a decision says its code and that nothing was recorded, and nothing is read', async () => {
   const other = Object.assign(dictatedDoc([], [], { number: 1 }), { id: ADDED[2] });
-  const why = 'This coding review has changed. Reload to see the latest.';
-  const named = ([doc, wanted]) => `${doc.codes.find(({ line }) => line === wanted).code}: ${why}`;
+  // the server's sentences; the second, over another document, would lead to an Undo of that one's decision
+  const [why, decided] = ['This coding review has changed. Reload to see the latest.', 'This code already has a decision. Undo it first.'];
+  const named = ([doc, wanted]) => `${doc.codes.find(({ line }) => line === wanted).code}: its coding review has changed, so nothing was recorded.`;
   const approve = element => {
     app.handleDecision('approve', OPEN[1], fakeElement());
     element('#reviewAckBox').checked = true;
     app.submitReview({ preventDefault() {} });
   };
-  for (const [act, [doc, address, press], here, there] of [['Undo', ACTS_AT_ONCE.Undo, app.CHANGED_TEXT, named(DECIDED)],
-    ['Approve', [OPEN[0], 'decisions', approve], app.CHANGED_TEXT, named(OPEN)],
-    ['Code again', [dictatedDoc([], [LATER[0]], { number: 1 }), ...ACTS_ON_A_ROUND['Code again']], why, why]]) {
+  for (const [act, [doc, address, press], error, here, there] of [['Undo', ACTS_AT_ONCE.Undo, why, app.CHANGED_TEXT, named(DECIDED)],
+    ['Approve', [OPEN[0], 'decisions', approve], decided, app.CHANGED_TEXT, named(OPEN)],
+    ['Code again', [dictatedDoc([], [LATER[0]], { number: 1 }), ...ACTS_ON_A_ROUND['Code again']], why, why, why]]) {
     for (const [where, shown, id, reads, said] of [['it stands', doc, doc.id, 1, here], ['it is opened again', null, doc.id, 1, here],
       ['another one stands', other, other.id, 0, there], ['another one is still read', null, other.id, 0, there]]) {
       await withPage({}, async ({ element, calls }) => {
@@ -1497,7 +1499,7 @@ test('an act refused because its coding review changed says so on that document,
         await press(element);
         if (shown !== doc) element('#reviewDialog').open = false;  // as leaving the document closes it
         Object.assign(app.state, { doc: shown, route: { name: 'doc', id } });
-        give(`POST ${doc.id}/${address}`, { status: 409, body: { error: why } });
+        give(`POST ${doc.id}/${address}`, { status: 409, body: { error } });
         await settle(() => element('#toast').textContent && !app.state.pending.size);
         assert.deepEqual([element('#toast').textContent, readsOf(calls, doc), readsOf(calls, other)], [said, reads, 0], `${act}, ${where}`);
       });
