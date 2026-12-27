@@ -323,7 +323,7 @@ FEATURE_SPECIALTIES = ('all',)
 # release 3's four settings, as FEATURE_SETTINGS_ENV's fifth key, into every container it writes them into (the web
 # and the worker, the incoming web, a switch-back's earlier pair - whose revision, if it reads the setting, runs the
 # facts too, as it runs ICD10 'checker' - and every one-shot), and each app receipt records it among 'features'; the
-# cms-facts phase imports the nine pinned files (CMS_FACTS_FILES) before app, so the first round the new pair makes
+# cms-facts phase imports the eleven pinned files (CMS_FACTS_FILES) before app, so the first round the new pair makes
 # keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent today). The
 # anesthesia build's S4: the ninth, CMS's anesthesia base units, is told only in an anesthesia round of a Medicare
 # claim.
@@ -504,6 +504,11 @@ REFERENCE_FILES = {
 # states for it, 2022-01-01 to 2027-12-31, the window its importer holds a declared one to
 # (studio.reference.importers.BASE_UNITS_WINDOW): one file for every date of service through 2027, read by the
 # checker of an anesthesia round of a Medicare claim alone.
+# The tenth and the eleventh are the first quarter of 2027: CMS's 2027-Q1 practitioner MUE table and its January 2027
+# Alpha-Numeric HCPCS file, each the file's own link on the same two public pages, no agreement in front of it, fetched
+# on 2026-12-27 at 04:42:41Z (their receipts, lines in RECEIPTS.jsonl's shape, which the act's folder carries for them).
+# What lapses after 2027-03-31, and what has to be pinned before then: ops/INSTALL.md, "What covers dates of service
+# from 2027-01-01".
 CMS_FACTS_FILES = (
     {'kind': 'cms-mue-practitioner', 'release': '2026-Q1', 'effective_start': '2026-01-01',
      'effective_end': '2026-03-31', 'name': 'medicare-ncci-2026-q1-practitioner-services-mue-table.zip', 'size': 403260,
@@ -541,6 +546,14 @@ CMS_FACTS_FILES = (
      'effective_end': '2027-12-31', 'name': '2022-anesthesia-base-units-cpt-code.zip', 'size': 17156,
      'sha256': '3fbb43abb6ef2f4ba7680995c94572d7cc69f503a1c123264565223b2e2502d1',
      'url': 'https://www.cms.gov/files/zip/2022-anesthesia-base-units-cpt-code.zip'},
+    {'kind': 'cms-mue-practitioner', 'release': '2027-Q1', 'effective_start': '2027-01-01',
+     'effective_end': '2027-03-31', 'name': 'medicare-ncci-q1-2027-practitioner-services-mue-table.zip', 'size': 409866,
+     'sha256': 'dae4b7a1c31c9932bfb49f60fffdd8f823f65735b8b92f4561aad5e68476fcc9',
+     'url': 'https://www.cms.gov/files/zip/medicare-ncci-q1-2027-practitioner-services-mue-table.zip'},
+    {'kind': 'cms-hcpcs-modifiers', 'release': 'January-2027', 'effective_start': '2027-01-01',
+     'effective_end': '2027-03-31', 'name': 'january-2027-alpha-numeric-hcpcs-file.zip', 'size': 2579021,
+     'sha256': '3431c598c98c8a0821c15e1eb558f4db5dc6adbb9a4382e7a5d1e389bf2106dd',
+     'url': 'https://www.cms.gov/files/zip/january-2027-alpha-numeric-hcpcs-file.zip'},
 )
 
 
@@ -949,7 +962,7 @@ PHASE_ARGUMENTS = {
     'pfs_retrieved_at': {'reference'}, 'mue_retrieved_at': {'reference'},
     # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
     **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
-    # release 4.1 (D-R41-5): the folder of the nine pinned CMS facts files and their download receipts
+    # release 4.1 (D-R41-5): the folder of the eleven pinned CMS facts files and their download receipts
     'cms_facts_dir': {'cms-facts'},
     # release 4.1 (the lead's D569): the folder of the three pinned ICD-10-CM Table-and-Index archives
     'icd10cm_tables_dir': {'icd10cm-tables'},
@@ -1002,8 +1015,8 @@ def parse_args(argv=None):
                              'ICD-10-CM Table-and-Index archives (ICD10CM_TABLES_FILES), each in it or in one folder of '
                              'its own inside it, found by its pinned size and sha256 whatever its file name')
     parser.add_argument('--cms-facts-dir',
-                        help='cms-facts (release 4.1): an absolute path to the folder holding the nine pinned CMS facts '
-                             'files (CMS_FACTS_FILES), each in it or in one folder of its own inside it, and '
+                        help='cms-facts (release 4.1): an absolute path to the folder holding the eleven pinned CMS '
+                             'facts files (CMS_FACTS_FILES), each in it or in one folder of its own inside it, and '
                              f'{CMS_FACTS_RECEIPTS}, their download receipts')
     for version in ICD10CM_FILES:  # release 3 (D-X-49): each pinned archive, and when it was downloaded (9.1 step 4)
         parser.add_argument(f'--icd10cm-{version.lower()}-zip',
@@ -9953,9 +9966,9 @@ def phase_reference(ctx) -> dict:
 
 
 
-# Release 4.1 (D-R41-5; the owner's D529): the cms-facts phase. The folder it is given holds the nine files and the
-# download receipts the reference facts' build wrote when it fetched them (one JSON line per file: its name, url,
-# final_url, size, sha256 and retrieved_at - /home/claude/cpt-r32-20261201/ref/downloads keeps them so).
+# Release 4.1 (D-R41-5; the owner's D529): the cms-facts phase. The folder it is given holds the eleven files and the
+# download receipt written when each was fetched (one JSON line per file: its name, url, final_url, size, sha256 and
+# retrieved_at - /home/claude/cpt-r32-20261201/ref/downloads keeps the 2026 quarters' so).
 CMS_FACTS_RECEIPTS = 'RECEIPTS.jsonl'
 # the importer's two answer lines (studio/management/commands/import_reference.py): a fresh load, or a file the store
 # already holds under the same key and sha256
@@ -10059,7 +10072,7 @@ def cms_facts_database_problem(output) -> str:
 
 
 def phase_cms_facts(ctx) -> dict:
-    """Release 4.1 (D-R41-5; the owner's D529): the nine pinned CMS facts files (CMS_FACTS_FILES) imported, each with
+    """Release 4.1 (D-R41-5; the owner's D529): the eleven pinned CMS facts files (CMS_FACTS_FILES) imported, each with
     the importer's own command (cms_facts_command) in a one-shot of this revision's image, run in the act before app on
     a served site so the first round the new pair makes - CMS_FACTS 'checker' - keeps its sources (on a fresh host,
     whose database app first migrates, after app: the phase refuses before then, naming that order - INST-6). Every file

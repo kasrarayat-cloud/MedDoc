@@ -3,7 +3,7 @@ CMS_FACTS_FILES as REFERENCE_FILES pins its two - each file's name, size and sha
 its own link on CMS's public page - and cms_facts_command, which gives each the importer's command with every pin by
 argument.
 
-Held here: every 2026 quarter of each kind, the windows tiling the year with no gap and no overlap; the 2026-Q4 MUE
+Held here: every 2026 quarter and 2027's first of each kind, the windows with no gap and no overlap; the 2026-Q4 MUE
 table is REFERENCE_FILES' own file, the same pins; every link is an https file link on www.cms.gov, its name the file's;
 every kind is one the importer knows (studio/reference/importers.py, read as source: no Django is imported here) and
 every release one its release pattern accepts; no NCCI PTP edit file is pinned (CMS serves them only through the AMA's
@@ -12,15 +12,18 @@ read and nothing reaches the network.
 
 Release 4.1 (D-R41-5; the owner's D529): the facts switched on at install - CMS_FACTS 'checker', FEATURE_SETTINGS_ENV's
 fifth key, written by runtime_env beside release 3's four (SwitchTests); and the cms-facts phase, which holds each of
-the nine files to its pins and its download receipt before anything is copied or run, then copies and imports each
+the eleven files to its pins and its download receipt before anything is copied or run, then copies and imports each
 with cms_facts_command, its answer held to the pin, run before app (PhaseTests, RunbookTests). No Docker, sudo or
 network: test_install's host guard, and the helper and the one-shot replaced by recorders.
 
 The anesthesia build's S4 (rulings R3 (c) and (d); the build plan's section 8): a ninth file, CMS's anesthesia base
 units by CPT code, pinned by size and sha256 as fetched on 2026-12-18 under the build's receipt - one window, the one
 CMS states for it and its importer holds a declared window to (2022-01-01 to 2027-12-31: BASE_UNITS_WINDOW, read from
-studio/reference/importers.py as source), beside the two quarterly kinds' 2026 quarters; and every count of the files,
-here, in ops/install.py and in the runbook, nine.
+studio/reference/importers.py as source), beside the two quarterly kinds' quarters.
+
+2027's first quarter: a tenth and an eleventh file, CMS's 2027-Q1 practitioner MUE table and its January 2027
+Alpha-Numeric HCPCS file, pinned by size and sha256 as fetched on 2026-12-27; every count of the files, here, in
+ops/install.py and in the runbook, eleven; and the runbook says through which day they cover a date of service.
 
 REPAIR-1 (the mandatory refutation, wf_cd610696-393): a stop names the files imported before it and the file it stopped
 at, which may be imported too (StopTests, INST-5); a database with no migration applied - a fresh host - refuses before
@@ -52,8 +55,8 @@ APP_ROOT = Path(__file__).resolve().parents[1]
 IMPORTERS = APP_ROOT / 'studio' / 'reference' / 'importers.py'
 FIELDS = {'kind', 'release', 'effective_start', 'effective_end', 'name', 'size', 'sha256', 'url'}
 QUARTERS = (('2026-01-01', '2026-03-31'), ('2026-04-01', '2026-06-30'), ('2026-07-01', '2026-09-30'),
-            ('2026-10-01', '2026-12-31'))
-# the anesthesia build's S4: the two kinds pinned for every 2026 quarter, and the base units' kind, pinned once
+            ('2026-10-01', '2026-12-31'), ('2027-01-01', '2027-03-31'))
+# the anesthesia build's S4: the two kinds pinned for every quarter of QUARTERS, and the base units' kind, pinned once
 QUARTERLY_KINDS = ('cms-mue-practitioner', 'cms-hcpcs-modifiers')
 BASE_UNITS_KIND = 'cms-anesthesia-base-units'
 # CMS's file as the build fetched it on 2026-12-18 (its receipt: build/s4/files-in/DOWNLOADS.txt)
@@ -61,6 +64,17 @@ BASE_UNITS_FILE = {'kind': BASE_UNITS_KIND, 'release': '2022', 'effective_start'
                    'effective_end': '2027-12-31', 'name': '2022-anesthesia-base-units-cpt-code.zip', 'size': 17156,
                    'sha256': '3fbb43abb6ef2f4ba7680995c94572d7cc69f503a1c123264565223b2e2502d1',
                    'url': 'https://www.cms.gov/files/zip/2022-anesthesia-base-units-cpt-code.zip'}
+# CMS's two files of 2027's first quarter as fetched on 2026-12-27 (their receipts:
+# /home/claude/cpt-year-2027-20261227/files/RECEIPTS.jsonl)
+FIRST_QUARTER_OF_2027 = (
+    {'kind': 'cms-mue-practitioner', 'release': '2027-Q1', 'effective_start': '2027-01-01',
+     'effective_end': '2027-03-31', 'name': 'medicare-ncci-q1-2027-practitioner-services-mue-table.zip', 'size': 409866,
+     'sha256': 'dae4b7a1c31c9932bfb49f60fffdd8f823f65735b8b92f4561aad5e68476fcc9',
+     'url': 'https://www.cms.gov/files/zip/medicare-ncci-q1-2027-practitioner-services-mue-table.zip'},
+    {'kind': 'cms-hcpcs-modifiers', 'release': 'January-2027', 'effective_start': '2027-01-01',
+     'effective_end': '2027-03-31', 'name': 'january-2027-alpha-numeric-hcpcs-file.zip', 'size': 2579021,
+     'sha256': '3431c598c98c8a0821c15e1eb558f4db5dc6adbb9a4382e7a5d1e389bf2106dd',
+     'url': 'https://www.cms.gov/files/zip/january-2027-alpha-numeric-hcpcs-file.zip'})
 
 
 def importer_window() -> tuple:
@@ -100,13 +114,14 @@ class CmsFactsFilesTests(unittest.TestCase):
         shas = [pinned['sha256'] for pinned in install.CMS_FACTS_FILES]
         self.assertEqual(len(shas), len(set(shas)))
 
-    def test_each_kind_has_every_2026_quarter_and_no_window_overlaps_another_of_its_kind(self):
+    def test_each_kind_has_every_quarter_to_2027_s_first_and_no_window_overlaps_another_of_its_kind(self):
         kinds = {}
         for pinned in install.CMS_FACTS_FILES:
             kinds.setdefault(pinned['kind'], []).append((pinned['effective_start'], pinned['effective_end']))
-        # the anesthesia build's S4: the two quarterly kinds and the base units' kind, nine files in all
+        # the anesthesia build's S4: the two quarterly kinds and the base units' kind; since 2027's first quarter
+        # eleven files in all
         self.assertEqual(set(kinds), {*QUARTERLY_KINDS, BASE_UNITS_KIND})
-        self.assertEqual(len(install.CMS_FACTS_FILES), 9)
+        self.assertEqual(len(install.CMS_FACTS_FILES), 11)
         for kind in QUARTERLY_KINDS:
             windows = kinds[kind]
             with self.subTest(kind=kind):
@@ -119,10 +134,15 @@ class CmsFactsFilesTests(unittest.TestCase):
         self.assertEqual(importer_window(), ('2022-01-01', '2027-12-31'))
 
     def test_the_ninth_is_cms_s_anesthesia_base_units_as_the_build_fetched_them(self):
-        # pinned by size and sha256 as fetched on 2026-12-18 (the receipt), last: the eight before it keep their order
-        self.assertEqual(install.CMS_FACTS_FILES[-1], BASE_UNITS_FILE)
+        # pinned by size and sha256 as fetched on 2026-12-18 (the receipt), ninth: the eight before it keep their order
+        self.assertEqual(install.CMS_FACTS_FILES[8], BASE_UNITS_FILE)
         self.assertEqual([pinned['kind'] for pinned in install.CMS_FACTS_FILES[:8]],
                          [QUARTERLY_KINDS[0]] * 4 + [QUARTERLY_KINDS[1]] * 4)
+
+    def test_the_tenth_and_the_eleventh_are_2027_s_first_quarter_as_fetched(self):
+        # after the nine, which keep their order: a site that holds those is answered "already loaded" for each, and
+        # then given these two
+        self.assertEqual(install.CMS_FACTS_FILES[9:], FIRST_QUARTER_OF_2027)
 
     def test_the_q4_mue_table_is_reference_files_own(self):
         q4 = [pinned for pinned in install.CMS_FACTS_FILES
@@ -506,26 +526,41 @@ class RunbookTests(unittest.TestCase):
         self.assertEqual([base_units], by_kind[BASE_UNITS_KIND])
         self.assertEqual(base_units, 'cms-anesthesia-base-units-2022')
 
-    def test_every_count_of_the_files_says_nine(self):
-        # the anesthesia build's S4: "eight" became "nine" wherever the files are counted - the runbook's phase row and
-        # section, the installer's comments, its argument's help and the phase's docstring - and nowhere says eight
-        self.assertEqual(len(install.CMS_FACTS_FILES), 9)
+    def test_every_count_of_the_files_says_eleven(self):
+        # wherever the files are counted - the runbook's phase row and section, the installer's comments, its argument's
+        # help and the phase's docstring - the count is eleven since 2027's first quarter, and nowhere the eight of
+        # release 4.1 or the nine of the anesthesia build's S4
+        self.assertEqual(len(install.CMS_FACTS_FILES), 11)
         text = ' '.join((APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8').split())
         source = ' '.join((APP_ROOT / 'ops' / 'install.py').read_text(encoding='utf-8').split())
-        for phrase in ('the folder of the nine pinned files of `CMS_FACTS_FILES`', 'imports the nine files of',
-                       'holding the nine files under their pinned names', 'the nine sources installed'):
+        for phrase in ('the folder of the eleven pinned files of `CMS_FACTS_FILES`', 'imports the eleven files of',
+                       'holding the eleven files under their pinned names', 'the eleven sources installed'):
             with self.subTest(runbook=phrase):
                 self.assertIn(phrase, text)
-        for phrase in ('imports the nine pinned files (CMS_FACTS_FILES)',
-                       'the folder of the nine pinned CMS facts files', 'holding the nine pinned CMS facts',
-                       'holds the nine files and the',
-                       'the nine pinned CMS facts files (CMS_FACTS_FILES) imported'):
+        for phrase in ('imports the eleven pinned files (CMS_FACTS_FILES)',
+                       'the folder of the eleven pinned CMS facts files', 'holding the eleven pinned CMS',
+                       'holds the eleven files and the',
+                       'the eleven pinned CMS facts files (CMS_FACTS_FILES) imported'):
             with self.subTest(installer=phrase):
                 self.assertIn(phrase, source)
-        for stale in ('eight pinned', 'eight files', 'eight sources', 'eight CMS'):
+        for stale in [f'{count} {of}' for count in ('eight', 'nine') for of in ('pinned', 'files', 'sources', 'CMS')]:
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, text)
                 self.assertNotIn(stale, source)
+
+    def test_the_runbook_says_through_which_day_the_pinned_files_cover_a_date_of_service(self):
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        start = text.index('**What covers dates of service from 2027-01-01.**')
+        said = ' '.join(text[start:text.index('\n\n', start)].split())
+        ends = {max(pinned['effective_end'] for pinned in install.CMS_FACTS_FILES if pinned['kind'] == kind)
+                for kind in QUARTERLY_KINDS}
+        self.assertEqual(len(ends), 1, 'the two quarterly kinds end on different days')
+        last = ends.pop()
+        lapse = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
+        for phrase in (f'Through {last}, ', f'through {importer_window()[1]}, CMS\'s anesthesia base units',
+                       f'On {lapse} the two'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, said)
 
 
 if __name__ == '__main__':
