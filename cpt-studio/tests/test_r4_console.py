@@ -232,7 +232,10 @@ class StylesheetTests(SimpleTestCase):
                      'transform: translateX(-102%); visibility: hidden;'):
             with self.subTest(rule=rule):
                 self.assertIn(rule, phone)
-        self.assertIn('.menu-toggle, .menu-btn, .scrim-close { display: none; }', css[:css.index('@media (max-width')])
+        wide, hidden = css[:css.index('@media (max-width')], '.menu-toggle, .menu-btn, .scrim-close { display: none; }'
+        self.assertEqual(wide.count(hidden), 1)
+        # "Menu" is a .button too, and of two rules of one weight the later holds: the one that hides it stands after
+        self.assertGreater(wide.index(hidden), wide.index('\nbutton, .button { display: inline-flex;'))
 
     def test_the_frame_holds_one_inline_style_block_and_it_names_the_fonts_alone(self):
         source = (TEMPLATES / 'ops_base.html').read_text(encoding='utf-8')
