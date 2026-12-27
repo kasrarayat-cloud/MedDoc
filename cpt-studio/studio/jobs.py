@@ -412,7 +412,8 @@ def context_snapshot(encounter) -> dict:
     context exactly. Release 3 (lane A2's refutation round 1, the class of guess-3 and compliance-1): an answer that is a
     passage he chose in a conflict (chosen_from: its text the passage's fixed rendering, document text) is stored on
     one line (prompts._one_line), as the found block writes its values, so no document text starts a line of release
-    2's answers block; every other answer - release 2's, his own words - exactly as typed. Ruling R1 (the owner's D960):
+    2's answers block, and so is every question, a model's text (ruling TW-3); every other answer - release 2's, his own
+    words - exactly as typed. Ruling R1 (the owner's D960):
     with an ICD-10 mode, and only in an anesthesia workspace (modes_for: studio.features.anesthesia_for),
     ANESTHESIA_MODE under ANESTHESIA_KEY, read back by round_anesthesia from the round, never from the live workspace;
     no other round carries the key."""
@@ -422,7 +423,7 @@ def context_snapshot(encounter) -> dict:
     answers = models.CodingAnswer.objects.filter(encounter_id=encounter.pk).order_by('answered_at', 'pk')
     context = {'service_date': service_date if isinstance(service_date, str) and service_date.strip() else None,
                'insurance': insurance if insurance in INSURANCE else 'unknown',
-               'answers': [{'question': answer.question,
+               'answers': [{'question': prompts._one_line(answer.question),
                             'answer': answer.answer if answer.chosen_from_id is None else prompts._one_line(answer.answer)}
                            for answer in answers]}
     icd10, cms_facts, anesthesia = modes_for(encounter)
@@ -457,8 +458,12 @@ def dated_context(round_, value: str) -> dict:
 
 def same_context(one: dict, other: dict) -> bool:
     """Whether two rounds' contexts are the same whatever file of CMS's HCPCS codes each keeps (HCPCS_CODES_KEY): no
-    member sent it, so a file installed since does not make what he sends again another correction (ruling HE-4)."""
-    return {**one, HCPCS_CODES_KEY: None} == {**other, HCPCS_CODES_KEY: None}
+    member sent it, so a file installed since does not make what he sends again another correction (ruling HE-4). And
+    whatever line breaks a question of it holds: a round made before ruling TW-3 keeps them, one made since does not."""
+    def told(context):
+        return {**context, HCPCS_CODES_KEY: None, 'answers': [
+            {**item, 'question': prompts._one_line(item['question'])} for item in context.get('answers') or ()]}
+    return told(one) == told(other)
 
 
 # Release 3 (R3-12): the key of a round's context naming the found answers in force when it was made (context_snapshot)
