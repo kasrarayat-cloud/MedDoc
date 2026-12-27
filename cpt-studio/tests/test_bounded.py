@@ -137,8 +137,10 @@ class RunBoundedTests(SimpleTestCase):
             os.waitpid(pids[0], os.WNOHANG)  # killed and already reaped: no zombie is left behind
 
     def test_past_the_memory_allowance_the_work_is_refused(self):
+        # the child inherits what the tests before this one freed, and grows only past that: more is asked for than there is
+        asked = bounded._address_space_bytes() // MIB + 400
         with self.assertRaises(bounded.Overrun) as caught:
-            bounded.run_bounded(_allocate, 400, seconds=30, memory_bytes=64 * MIB)
+            bounded.run_bounded(_allocate, asked, seconds=30, memory_bytes=64 * MIB)
         self.assertEqual(caught.exception.reason, 'memory')
         self.assertEqual(bounded.run_bounded(_allocate, 8, seconds=30, memory_bytes=256 * MIB), 8)
 
