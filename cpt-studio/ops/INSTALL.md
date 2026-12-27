@@ -1812,6 +1812,17 @@ has a file key: an earlier revision with Dictation reads Dictation's own sealed
 files. Only then is the host's file judged, its owner and mode as by `app`:
 whatever stands there, a pair that is given no key starts without it.
 
+**Sealed files after a switch-back to a release that reads them and seals none**
+(F1; releases 6.2 to 6.7). With the host's key, which it is given, the earlier
+pair opens, converts, codes, downloads, exports and deletes what lies sealed as
+it does a plain file. What comes in while it serves it stores plain: an upload
+and its converted PDF, a report, a signed file, a recording. Under release 6.6
+or 6.7 a visit that is being recorded at the switch goes on: the pieces it has
+lie sealed, the later ones plain, and it is written down whole. No file is lost
+by it. Once a release that seals is back, step 6 of **The key of the stored
+files** seals what came in meanwhile. (Tried with release 6.7's own image, on a
+made-up site.)
+
 **Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
 refutation round 1, rollback-1). Once the release after release 4, which ships
 the Excel download (owner D437, D544), has stored an approved Excel file, a

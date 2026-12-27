@@ -1556,6 +1556,10 @@ class ManualTests(unittest.TestCase):
                              'and, sealed or not, to a revision that seals what it stores while the host has no key'),
                             ('Switching back (post-success rollback without interruption)',
                              '`studio/sealing.py` (every one before release 6.2, a5a5b77aa) reads only plain'),
+                            ('Switching back (post-success rollback without interruption)',
+                             "With the host's key, which it is given, the earlier pair opens, converts, codes, "
+                             'downloads, exports and deletes what lies sealed as it does a plain file. What comes in '
+                             'while it serves it stores plain'),
                             ('Reinstalling an older revision',
                              'refuses while one practice\'s row in `studio_filekey` is damaged, and calls the host\'s '
                              'key the wrong one: the key is right, and the row is put back first'),
