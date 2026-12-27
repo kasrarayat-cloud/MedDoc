@@ -46,3 +46,7 @@ instructions stay "current as of 2026" and say what the sheet is for. What CY-3 
 before July 1, 2026; a round dated in 2027 or later, or with no typed date, is asked what release 6.9 asks, byte for byte. A document over New Year
 entered with a day of December (CY-8) is told this sheet, not 2027's. It costs under 4 cents more for a document coded alone, and under half a cent
 within five minutes of another one.
+
+**Added 2026-12-27, the session's: two corrections.** The sheet of 2027 is 23,411 tokens by the provider's own count, so a document of 2027 coded alone
+costs about 12 cents more, not CY-5's about 11, which had been reckoned from its length. And CY-2 says less than the sheets hold: of payment and
+coverage they tell what decides whether a service is reported, and with which code, modifier, diagnosis or unit - that, and nothing else of them.

@@ -3102,13 +3102,12 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   practice codes it again by entering the document's day under "Correct the date of service"; the day already typed will
   do, but not one that already stands as a correction (then another day goes first).
 - **What it costs.** The first read writes the sheet to the prompt cache, where it stays for five minutes from its last
-  use, and the second reads it from there: about 11 cents more for a document coded alone. One that follows another
+  use, and the second reads it from there: about 12 cents more for a document coded alone. One that follows another
   within the five minutes costs less than a cent more, as both its reads find it there; documents begun at the same
   moment, up to eight of a bulk upload (`CONCURRENT_DOCUMENTS`), each write it. It is paid for each round: a question
   answered later, a corrected date and a Retry each start one. The two reads share it only while they
-  are asked of one model at one effort. The sheet is some 22,000 tokens: Claude Opus 5.6 counts one for every 2.5
-  characters of such text (measured on the two role texts on 2026-12-21). Each run's card on the console shows the
-  tokens written and read.
+  are asked of one model at one effort. The sheet is 23,411 tokens (the provider's own count for Claude Opus 5.6 on
+  2026-12-27). Each run's card on the console shows the tokens written and read.
 - **A changed file.** The sheet's sha256 is pinned in `studio/reference/code_year.py` (`YEARS`). With another file a
   round that would be told it ends before anything is counted or sent: the person reads "Coding did not finish. Try
   again.", and the worker's log names the file. Other rounds do not read it.
@@ -3141,18 +3140,17 @@ file and no other.
 - **What stays as it was.** From this release on that is a round dated before 2026-07-01. One dated in 2027 or later, or
   with no known date, is asked what release 6.9 asks, byte for byte. A document with services on both sides of New Year,
   entered with a day of December, is told this sheet and not 2027's, until its date is corrected.
-- **What it costs.** The sheet is some 7,000 tokens, reckoned at the rate at which the provider counted 2027's (one for
-  every 2.4 characters): under 4 cents more for a round coded alone, under half a cent within five minutes of another
-  one of late 2026.
+- **What it costs.** The sheet is 7,367 tokens (the provider's own count for Claude Opus 5.6 on 2026-12-27): under 4
+  cents more for a round coded alone, under half a cent within five minutes of another one of late 2026.
 - **A round that another release began** (tried on 2026-12-27: each release's own code on the rows another one left,
   ordinary and anesthesia rounds). Begun by release 6.8 or 6.9, its reader paid, a round of late 2026 was told no sheet,
   and this release finishes it without one; the document's next round is told it. After switching back, a round of late
   2026 whose reader was paid here ends on 6.9 as on 6.8 before anything more is sent, also when both its reads are paid:
   the person reads "Coding did not finish. Try again.", and a Retry codes it there without the sheet and pays both reads
-  again. So resume such rounds here before switching back. What 6.8 or 6.9 coded of late 2026, before this release or
-  after switching back, was told no sheet, and only its reader's stored request says so (its `system` is one text, not
-  two blocks); such a document is told it when it is coded again here. Rounds of 2027 and undated ones pass between 6.9
-  and this release, either way, as if nothing had changed.
+  again. What 6.8 or 6.9 coded of late 2026, before this release or after switching back, was told no sheet, and only
+  its reader's stored request says so (its `system` is one text, not two blocks); such a document is told it when it is
+  coded again here. Rounds of 2027 and undated ones pass between 6.9 and this release, either way, as if nothing had
+  changed.
 - **What it asks of 2027's next edition.** Once that sheet holds codes that begin during 2027, its row of `YEARS` needs
   words like this one's - each code from its own first day on and up to its own last day -, for `OF_THE_SHEET` speaks of
   January 1 alone. The words are also how a paid reader is known (`named_in`): with a row's words changed, a round whose
