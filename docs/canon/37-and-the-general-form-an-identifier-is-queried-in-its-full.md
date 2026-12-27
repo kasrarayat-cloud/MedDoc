@@ -183,3 +183,22 @@ JSON field, in the same breath that uses it. Never from a variable set earlier,
 never from a display line, never from memory. And when an instrument disagrees
 with a precedent, **check your own input before you check the precedent** — the
 precedent has no way to tell you that you asked it the wrong question.
+
+### ADDED 2026-12-27 — THE BY-COMMIT VIEW CAN GO BACK TO EMPTY, MINUTES AFTER IT HAD LISTED THE RUNS
+
+The propagation window was known as the half minute right after a push. This one opened again later, on a verified sha, and
+is captured first-hand in the session's own record. The merge commit of PR #1647,
+`c1210156da4357cbed07e2d7d1be72101bb00627` (printed by `git rev-parse HEAD` in the same command as the second reading):
+
+| at | `gh run list --commit <FULL sha>` | beside it |
+|---|---|---|
+| `09:48:31Z` | | the merge |
+| `09:48:40Z` | 3 runs | |
+| `09:53:21Z` | **0** | |
+| `09:53:30Z` | **0** | `--branch main`: the 3 runs, one finished, two in progress; each of the three by its own id: that sha |
+| `09:53:35Z`, `:41Z`, `:47Z` | 3 | `actions/runs?head_sha=`: 3; `--branch main`: 3 |
+
+**What it changes: "the window is over by now" is no argument.** Nearly five minutes had passed and the same question had
+already been answered rightly once. Both views, each time, and a floor under the count (*"3 runs, none unfinished"*, never
+*"none unfinished"*) remain the whole cure: the tool that reads a citation for an act here asks by commit AND by branch and
+refuses on an empty one, which is why this cost ten seconds and nothing else.
