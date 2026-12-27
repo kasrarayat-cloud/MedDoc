@@ -120,9 +120,6 @@ SENTENCES = {
     'file_not_signed': 'This document is not signed yet, so it has no file to download.',
     'file_unreadable': 'The file could not be read. Try again later.',
     'signed_not_discarded': 'A signed document cannot be discarded.',
-    'discard_while_sending': 'Transcribing. You can discard it when this ends.',
-    'discard_while_writing': 'Writing the document. You can discard it when this ends.',
-    'discard_while_picking': 'The kind of document is being worked out. You can discard it when this ends.',
     'discard_on_hold': 'Your practice must keep all its records for now, so nothing can be discarded.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
@@ -184,7 +181,10 @@ def _refuse(status, name):
 
 
 def _store_refused(dictation, error, status, name):
-    """``_refuse`` where the store could neither open nor keep a file of a dictation: the log alone says why."""
+    """``_refuse`` where the store could neither open nor keep a file of a dictation: the log alone says why. One
+    discarded meanwhile took its files and their key with it: it answers as any that is gone does, and nothing is told."""
+    if not Dictation.objects.filter(pk=dictation.pk).exists():
+        raise Http404() from None
     log.error('dictation %s: a stored file could not be opened or stored (%s)', dictation.pk, audio_store.why(error))
     _refuse(status, name)
 
@@ -426,6 +426,8 @@ def start(request, membership):
         if _same_start(stored, request.user, template_id, version, typed, auto, adds_to, recorded_as):
             return JsonResponse({'id': str(stored.pk), 'state': stored.state}, status=200)
         _refuse(409, 'client_key_used')
+    if Dictation.objects.filter(workspace_id=membership.workspace_id, pk=client_key).exists():
+        _refuse(409, 'client_key_used')  # kept for what would stand in for that dictation (sweeps.keep_runs)
     if whole and not visit.open_now():
         _refuse(409, 'visit_not_open')
     problem = name_in_force_problem(membership, request.user)
@@ -1182,8 +1184,8 @@ def choose_type(request, dictation_id):
 
 def discard(request, dictation_id):
     """POST /api/dictations/<id>/discard (the contract's "discard"): under the dictation's lock, refused for a signed
-    note; else dictation.sweeps.discard (lane F2) removes it at once, in the same transaction, or refuses: under a legal
-    hold, or while a run of it is reserved or sending (V1-D-22: no deletion meets a send in flight)."""
+    note; else dictation.sweeps.discard (lane F2) removes it at once, in the same transaction, whatever step of it is
+    under way, or refuses under a legal hold."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='discard')
     with transaction.atomic():
@@ -1193,13 +1195,11 @@ def discard(request, dictation_id):
         try:
             gone = sweeps.discard(locked, request.user)
         except sweeps.DiscardRefused as refused:
-            # each of lane F2's refusals with its own true sentence (ACC-3): never "Transcribing" for another reason
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
-            _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
-                          sweeps.PICKING: 'discard_while_picking',
-                          sweeps.LEGAL_HOLD: 'discard_on_hold'}.get(refused.reason, 'discard_while_sending'))
-        # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what its sends cost
+            _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.LEGAL_HOLD: 'discard_on_hold'}[refused.reason])
+        # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what the sends cost that
+        # went with it; those kept meanwhile are told by the row they leave (sweeps.sent_records)
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk),
                      sends=gone['sends'], **({'recorded_as': locked.recorded_as} if visit.is_visit(locked) else {}))
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})

@@ -32,7 +32,6 @@ VISIT = (
     'set under D448, which the owner has not decided',
     'the copy at the speech company, never deleted there while DICTATION_VENDOR_DELETE is hold, and the thirty days at the '
     'company that writes the note',
-    'a Discard while a step of the visit is under way',
     'what is recorded when somebody comes into the room later, and who asks them',
     'what the signed-in screen lying in the room opens to the others in it',
     'whether the sound and the conversation belong to the record a patient may ask for',

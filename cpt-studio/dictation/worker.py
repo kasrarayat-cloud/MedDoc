@@ -156,7 +156,10 @@ def _problem(error) -> StorageProblem:
 
 def _no_recording(dictation, problem):
     """The stage's end where its recording cannot be opened or stored. The log says why: to the doctor, a key that is
-    away reads as a speech service that is switched off does."""
+    away reads as a speech service that is switched off does. A dictation discarded meanwhile took its files and their
+    key with it: nothing is wrong, and nothing is told."""
+    if not dm.Dictation.objects.filter(pk=dictation.pk).exists():
+        raise jobs.StageCancelled('The dictation was discarded while it was transcribed.') from None
     log.error('dictation %s: its recording could not be opened or stored (%s)', dictation.pk, problem)
     _fail(dictation, jobs.UNAVAILABLE if isinstance(problem, KeyAway) else jobs.STORAGE)
 
@@ -311,6 +314,8 @@ def run_job(job, *, now=None):
         state, result, queued_again = Job.QUEUED, {'requeued': str(exc)}, True
     except jobs.StageCancelled as exc:
         state, error = Job.CANCELLED, str(exc)
+    except dm.Dictation.DoesNotExist:  # discarded between two of the stage's transactions, and this job with it
+        state = Job.CANCELLED
     except jobs.StageFailure as exc:
         state = Job.UNKNOWN if exc.kind == jobs.UNKNOWN_KIND else Job.FAILED
         error, result = exc.text, {'failure_kind': exc.kind}
@@ -562,6 +567,8 @@ def _send(job, dictation, engine, request, recording, requester, *, now):
                      vendor_duration_ms=elevenlabs._ms(seconds) if seconds is not None else None)
     except Exception:  # noqa: BLE001 - logged; the run's row holds the outcome
         log.exception('the speech_finished record of dictation run %s could not be written', run.pk)
+    if run.dictation_id != dictation.pk:
+        raise jobs.StageCancelled('The dictation was discarded while it was sent; its answer was not kept.')
     return run
 
 
@@ -791,6 +798,9 @@ def mark_stale(*, now=None, startup=False) -> dict:
                             or job.started_at >= now - timedelta(seconds=STALE_JOB_SECONDS)):
             continue
         with transaction.atomic():
+            # the dictation first, as a Discard locks it: neither ever waits for what the other holds
+            if dm.Dictation.objects.select_for_update().filter(pk=job.dictation_id).first() is None:
+                continue  # discarded since the jobs were read: its job went too, or is read on the stand-in next time
             since = job.started_at or now
             runs = Run.objects.filter(Q(job_id=job.pk) | Q(job__isnull=True, dictation_id=job.dictation_id,
                                                          state__in=(Run.RESERVED, Run.SENDING), created_at__gte=since))

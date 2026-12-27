@@ -48,7 +48,7 @@ from tests.test_sealed_files import Sealing, kek_text
 NOT_NOW = 'The stored document cannot be opened right now. Try again later.'
 # what a round keeps, and is still read once the key is back or where the document itself opens
 NOT_THIS_TIME = "This document's files could not be opened or saved this time. Try again later."
-RECORDING = 'Transcription is not available right now.'
+RECORDING = 'Transcription is not available right now. Try again later.'
 # what no answer may say while only the key is away
 UNTRUE = ('unchanged', 'damaged', 'changed', 'gone', 'lost', 'record it again', 'recorded again', 'upload it again')
 

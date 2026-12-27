@@ -4,11 +4,11 @@ An injected clock throughout (21:30 America/Los_Angeles on 14 Jan 2027, never th
 STATE_DIR, their ages set by os.utime relative to that clock. Each test names the shape it fails on: audio kept past its
 window or deleted inside it (mutation F-8: the audio sweep at 29 days); a sweep that asks on_for or the switch, so a
 practice switched off, closed, or a doctor whose access was turned off keeps his data (F-9); a queue row for a run with
-no transcription_id, none for one with an id, or two for one run (F-10); a Discard that meets a send in flight (F-11);
-an orphan swept too young, or a named file swept; a record holding more than ids and counts; and Discard and the sweeps
-refused to the app's database role without Dictation's DELETE grant (the control) and allowed with it. Lane B's B2,
-step A6 (AutoSweepTests): a Discard while a read of an Auto dictation's type is out refused in its own words, never
-the speech words; an Auto dictation - whose type '' and version 0 a hold anchor holds too - never taken for one.
+no transcription_id, none for one with an id, or two for one run (F-10); a Discard that waits for a send in flight, or
+loses its runs (F-11; more of it: tests.test_dictation_discard); an orphan swept too young, or a named file swept; a
+record holding more than ids and counts; and Discard and the sweeps refused to the app's database role without
+Dictation's DELETE grant (the control) and allowed with it. An Auto dictation (AutoSweepTests), whose type '' and
+version 0 an anchor holds too, is never taken for one.
 """
 import ast
 import os
@@ -147,6 +147,16 @@ class AudioSweepTests(SweepCase):
         self.assertEqual(dm.VendorCopyDeletion.objects.filter(no_id=True).count(), 0)  # the worker alone writes those
 
 
+    def test_a_send_in_flight_keeps_it(self):
+        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+            with self.subTest(state=state):
+                kept, *_ = self.signed(31 * DAY)
+                run = ds.speech_run(kept, state=state, now=NOW - 31 * DAY)
+                self.assertEqual((self.sweep()['audio_deleted'], len(self.files(kept))), (0, 3))
+                dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.FAILED)
+                self.assertEqual((self.sweep()['audio_deleted'], len(self.files(kept))), (1, 1))
+
+
 class UnsignedSweepTests(SweepCase):
     def test_an_unsigned_dictation_goes_its_window_after_its_last_change(self):
         kept = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED, now=NOW - 30 * DAY + SECOND)
@@ -186,15 +196,16 @@ class UnsignedSweepTests(SweepCase):
         """ACC-1 (the review repair): a dictation whose own run set a vendor hold still standing goes at its window
         like any other - audio, words and rows - and the hold stands on a hold anchor (no author, no text, no audio),
         which the sweep deletes once the hold is released and its own window has passed."""
-        sending = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING, now=NOW - 31 * DAY)
-        ds.speech_run(sending, state=dm.DictationRun.SENDING, now=NOW - 31 * DAY)
+        out = [ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING, now=NOW - 31 * DAY) for _ in range(2)]
+        for one, state in zip(out, (dm.DictationRun.RESERVED, dm.DictationRun.SENDING)):
+            ds.speech_run(one, state=state, now=NOW - 31 * DAY)
         held = ds.dictation(self.membership, state=dm.Dictation.FAILED, now=NOW - 31 * DAY)
         self.with_audio(held)
         refused = ds.speech_run(held, state=dm.DictationRun.FAILED, transcription_id='', now=NOW - 31 * DAY)
         hold = dm.DictationHold.objects.create(account='elevenlabs', reason='auth', http_status=401, run=refused)
         counts = self.sweep()
-        self.assertEqual((counts['expired'], counts['skipped_in_flight'], counts['skipped_held']), (1, 1, 0))
-        self.assertTrue(dm.Dictation.objects.filter(pk=sending.pk).exists())
+        self.assertEqual((counts['expired'], counts['skipped_in_flight'], counts['skipped_held']), (1, 2, 0))
+        self.assertEqual(dm.Dictation.objects.filter(pk__in=[one.pk for one in out]).count(), 2)
         self.assertFalse(dm.Dictation.objects.filter(pk=held.pk).exists())
         self.assertFalse(self.folder(held).exists())
         anchor = dm.Dictation.objects.get(runs=refused)
@@ -386,32 +397,33 @@ class DiscardTests(SweepCase):
         self.assertFalse(models.AuditEvent.objects.filter(event='dictation.discarded').exists())
         self.assertFalse(dm.VendorCopyDeletion.objects.filter(dictation_id=dictation.pk).exists())
 
-    def test_a_send_in_flight_refuses_and_writes_nothing(self):
-        """F-11: a speech run reserved or sending, or a note run in flight, refuses Discard (409 in lane A)."""
-        for purpose, state in ((dm.DictationRun.TRANSCRIBE, dm.DictationRun.RESERVED),
-                               (dm.DictationRun.TRANSCRIBE, dm.DictationRun.SENDING),
-                               (dm.DictationRun.WRITE_NOTE, dm.DictationRun.SENDING)):
+    def test_a_send_in_flight_goes_on_without_it(self):
+        """F-11: the dictation goes at once whatever is under way. While a send is out its runs stay, bare, on a row
+        that stands in for it; a reserved one goes with it, never sent."""
+        run_of = dm.DictationRun
+        for purpose, state in ((run_of.TRANSCRIBE, run_of.RESERVED), (run_of.TRANSCRIBE, run_of.SENDING),
+                               (run_of.WRITE_NOTE, run_of.SENDING)):
             with self.subTest(purpose=purpose, state=state):
                 dictation = self.unsigned()
                 done = ds.speech_run(dictation, now=NOW - DAY)  # an earlier send that holds an id
                 run = ds.speech_run(dictation, state=state, now=NOW - DAY)
-                dm.DictationRun.objects.filter(pk=run.pk).update(purpose=purpose)
-                files = self.files(dictation)
-                with self.assertRaises(sweeps.DiscardRefused) as refused:
-                    self.discard(dictation)
-                # each in its own words (ACC-3 of the review repair): a note run in flight is never "Transcribing"
-                writing = purpose == dm.DictationRun.WRITE_NOTE
-                self.assertEqual(refused.exception.reason, sweeps.WRITING if writing else sweeps.SENDING)
-                self.assertEqual(refused.exception.message, 'Writing the document. You can discard it when this ends.'
-                                 if writing else 'Transcribing. You can discard it when this ends.')
-                self.assert_untouched(dictation, files)
-                self.assertTrue(dm.DictationRun.objects.filter(pk__in=[done.pk, run.pk]).count() == 2)
+                run_of.objects.filter(pk=run.pk).update(purpose=purpose)
+                answer, out = self.discard(dictation), state == run_of.SENDING
+                self.assertEqual((answer['runs_kept'], answer['vendor_copies_queued'], len(answer['sends'])),
+                                 (2, 1, 0) if out else (0, 1, 1))
+                self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+                self.assertFalse(self.folder(dictation).exists())
+                self.assertEqual(dm.VendorCopyDeletion.objects.get(dictation_id=dictation.pk).run_id, done.pk)
+                stands_in = dm.Dictation.objects.filter(client_key=dictation.pk, state=sweeps.HELD_ANCHOR)
+                self.assertEqual(set(run_of.objects.filter(dictation__in=stands_in).values_list('pk', flat=True)),
+                                 {done.pk, run.pk} if out else set())
+                self.assertEqual(run_of.objects.filter(pk__in=[done.pk, run.pk]).count(), 2 if out else 0)
 
     def test_a_queued_send_is_cancelled_and_the_dictation_goes_at_once(self):
         dictation = self.unsigned(dm.Dictation.TRANSCRIBING)
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.TRANSCRIBE)
         answer = self.discard(dictation)
-        self.assertEqual((answer['jobs_cancelled'], answer['vendor_copies_queued'], answer['runs_kept_for_holds']),
+        self.assertEqual((answer['jobs_cancelled'], answer['vendor_copies_queued'], answer['runs_kept']),
                          (1, 0, 0))
         self.assertFalse(dm.DictationJob.objects.filter(pk=job.pk).exists())
         self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
@@ -447,7 +459,7 @@ class DiscardTests(SweepCase):
         failed = ds.speech_run(mine, state=dm.DictationRun.FAILED, transcription_id='', now=NOW - DAY)
         hold = dm.DictationHold.objects.create(account='elevenlabs', reason='quota', http_status=402, run=failed)
         answer = self.discard(mine)
-        self.assertEqual((answer['runs_kept_for_holds'], answer['vendor_copies_queued']), (2, 1))
+        self.assertEqual((answer['runs_kept'], answer['vendor_copies_queued']), (2, 1))
         self.assertFalse(dm.Dictation.objects.filter(pk=mine.pk).exists())
         self.assertFalse(self.folder(mine).exists())
         anchor = dm.Dictation.objects.get(runs=failed)
@@ -463,15 +475,12 @@ class DiscardTests(SweepCase):
 
 
 class AutoSweepTests(SweepCase):
-    """An agent hearing an Auto dictation's document (a pick_type run reserved or sending, dictation.agents.steps)
-    refuses Discard as every send in flight does - in
-    words of its own, never the speech words that are said for a transcription alone (ACC-3) - and once it has ended
-    Discard takes the dictation at once. An Auto dictation stores template '' / 0 / '' until its type is read or chosen,
-    which a hold anchor stores too (keep_holds): its mode and its state tell them apart, so it is never taken for one -
-    discarded at once and swept at its window like any other, a hold its own read set moving to a NEW anchor, in the
-    doctor's mode, `held`, nobody's, which no read of a type ever reads. Each test names the bad shape it fails on: the
-    speech words for a read of a type; an Auto dictation refused or skipped as an anchor, kept past its window, or its
-    hold lost; an anchor made in Auto's mode. Fails first on b8e3c0c12 (A5): the speech words."""
+    """An Auto dictation stores template '' / 0 / '' until its type is read or chosen, which an anchor stores too
+    (keep_runs): its mode and its state tell them apart, so it is never taken for one - discarded at once and swept at
+    its window like any other, and what stands in for it, or keeps a hold its own read set, a NEW anchor, in the
+    doctor's mode, `held`, nobody's, which no read of a type ever reads. Each test names the bad shape it fails on: an
+    Auto dictation refused or skipped as an anchor, kept past its window, or its hold lost; an anchor made in Auto's
+    mode."""
 
     def auto(self, state=dm.Dictation.WRITING, *, now=NOW - DAY):
         made = ds.dictation(self.membership, state=state, template_id='', template_version=0, now=now)
@@ -489,33 +498,18 @@ class AutoSweepTests(SweepCase):
         with self.captureOnCommitCallbacks(execute=True):
             return sweeps.discard(dictation, self.doctor)
 
-    def test_a_discard_while_a_read_of_its_type_is_out_is_refused_in_its_own_words_and_after_it_is_taken(self):
-        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+    def test_a_discard_while_its_type_is_read_is_taken_at_once(self):
+        for state, kept in ((dm.DictationRun.RESERVED, 0), (dm.DictationRun.SENDING, 1)):
             with self.subTest(run=state):
                 dictation = self.auto()
                 self.with_audio(dictation)
-                job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.PICK_TYPE,
-                                                     state=dm.DictationJob.RUNNING, requested_by=self.doctor)
-                run = self.pick_run(dictation, state)
-                dm.DictationRun.objects.filter(pk=run.pk).update(job=job)
-                files = self.files(dictation)
-                with self.assertRaises(sweeps.DiscardRefused) as refused:
-                    self.discard(dictation)
-                self.assertEqual(refused.exception.message,
-                                 'The kind of document is being worked out. You can discard it when this ends.')
-                self.assertEqual(refused.exception.reason, sweeps.PICKING)
-                for other in (sweeps.SENDING, sweeps.WRITING):
-                    self.assertNotEqual(refused.exception.message, sweeps.DISCARD_REFUSALS[other])
-                self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
-                self.assertEqual(self.files(dictation), files)
-                self.assertTrue(dm.DictationRun.objects.filter(pk=run.pk, state=state).exists())
-                # the read ended: Discard takes the dictation at once, its job and its run with it
-                dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.SUCCEEDED, finished_at=NOW)
-                answer = self.discard(dictation)
-                self.assertEqual(answer['runs_kept_for_holds'], 0)
+                self.pick_run(dictation, state)
+                self.assertEqual(self.discard(dictation)['runs_kept'], kept)
                 self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
-                self.assertFalse(dm.DictationRun.objects.filter(pk=run.pk).exists())
                 self.assertFalse(self.folder(dictation).exists())
+                self.assertEqual(list(dm.Dictation.objects.filter(client_key=dictation.pk)
+                                      .values_list('choose_mode', 'state', 'author')),
+                                 [(dm.Dictation.DOCTOR, sweeps.HELD_ANCHOR, None)] * kept)
 
     def test_an_auto_dictation_is_never_taken_for_a_hold_anchor(self):
         for state in (dm.Dictation.WRITING, dm.Dictation.CHOOSING):
@@ -525,7 +519,7 @@ class AutoSweepTests(SweepCase):
                 hold = dm.DictationHold.objects.create(account=dm.DictationRun.ANTHROPIC, reason='auth',
                                                        http_status=401, run=refused)
                 answer = self.discard(dictation)
-                self.assertEqual(answer['runs_kept_for_holds'], 1)
+                self.assertEqual(answer['runs_kept'], 1)
                 self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists(), 'discarded at once')
                 anchor = dm.Dictation.objects.get(runs=refused)
                 self.assertNotEqual(anchor.pk, dictation.pk)
@@ -619,11 +613,12 @@ class AppRoleTests(SweepCase):
 
 
 class LockTests(SweepCase):
-    """Discard and the sweeps lock the dictation's row alone (FOR UPDATE OF it): a lock taken with a join to the practice
-    would also lock the practice's row, so two Discards of one practice would wait on each other, and a sweep's
-    SKIP LOCKED would pass over a dictation whenever anything held its practice's row."""
+    """Discard and the sweeps lock the dictation's row alone (FOR UPDATE OF it), and a Discard then the rows of its
+    sends that are out: a lock taken with a join to the practice would also lock the practice's row, so two Discards of
+    one practice would wait on each other, and a sweep's SKIP LOCKED would pass over a dictation whenever anything held
+    its practice's row."""
 
-    def test_every_lock_names_the_dictations_table_only(self):
+    def test_every_lock_names_the_dictations_table_or_its_sends_only(self):
         from django.test.utils import CaptureQueriesContext
         unsigned = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED, now=NOW - DAY)
         ds.dictation(self.membership, state=dm.Dictation.REVIEW, now=NOW - 31 * DAY)
@@ -633,7 +628,10 @@ class LockTests(SweepCase):
             counts = sweeps.run(NOW)
         self.assertEqual((counts['expired'], counts['audio_deleted']), (1, 1))
         locks = [query['sql'] for query in queries.captured_queries if 'FOR UPDATE' in query['sql']]
-        self.assertEqual(len(locks), 3)  # Discard's, the unsigned sweep's, the audio sweep's
+        self.assertEqual(len(locks), 4)  # Discard's and its sends', the unsigned sweep's, the audio sweep's
+        sends = locks.pop(1)
+        self.assertIn(' FROM "dictation_dictationrun" WHERE ', sends)
+        self.assertTrue(sends.endswith(' FOR UPDATE'), sends)
         for sql in locks:
             clause = sql.split('FOR UPDATE', 1)[1]
             self.assertTrue(clause.startswith(' OF "dictation_dictation"'), clause)

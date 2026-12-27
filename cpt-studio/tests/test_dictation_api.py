@@ -3,7 +3,7 @@ route, answer and sentence; a dictation answers only the doctor who started it (
 are the missing dictation's 404, with a refused row; a viewer, an automated agent and a closed practice meet the gate's
 unknown URL); an old build gets 409; a planted string sent through every act (a typed identity field, a transcript fix, a
 typed name) is found in no act's answer and in no record, and reaches the page only through the recorded reads; a
-Discard is refused while a transcription run is reserved or sending, writing nothing. Synthetic data only.
+Discard is taken whatever step is under way. Synthetic data only.
 
 This module also holds the helpers lane A's other test modules import (doctor_client, FakeStore, DictationCase and the
 fixtures): helpers and a mixin only, so no test runs twice.
@@ -21,7 +21,7 @@ from unittest import mock
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import URLPattern
 
-from dictation import access, audio_store, compose, library, reads, sweeps, visit
+from dictation import access, audio_store, compose, jobs, library, reads, sweeps, visit
 from dictation import models as dm
 from dictation import views
 from studio import client_contract, models, read_audit
@@ -515,21 +515,23 @@ class CanaryTests(DictationCase):
 
 
 class DiscardTests(DictationCase):
-    """V1-D-22: no deletion meets a send in flight."""
+    """V1-D-22 through its route (what becomes of a send that is out: tests.test_dictation_discard)."""
 
-    def test_a_discard_is_refused_while_a_transcription_run_is_reserved_or_sending_and_writes_nothing(self):
+    def test_whatever_is_under_way_it_is_discarded_at_once(self):
         self.enterContext(mock.patch.object(sweeps, 'discard', REAL_DISCARD))
-        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
-            with self.subTest(state=state):
-                dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
-                ds.speech_run(dictation, state=state)
-                events = models.AuditEvent.objects.count()
-                response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
-                self.assertRefusedWith(response, 409, 'discard_while_sending')
-                self.assertEqual(views.SENTENCES['discard_while_sending'],
-                                 'Transcribing. You can discard it when this ends.')
-                self.assertEqual(models.AuditEvent.objects.count(), events)
-                self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+        for purpose, account in jobs.ACCOUNT_OF.items():
+            for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+                with self.subTest(purpose=purpose, state=state):
+                    dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING)
+                    dictation.runs.create(purpose=purpose, account=account, state=state, request_sha256='0' * 64,
+                                          sent=state == dm.DictationRun.SENDING)
+                    response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
+                    self.assertEqual((response.status_code, response.json()),
+                                     (200, {'id': str(dictation.pk), 'discarded': True}))
+                    self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+                    self.assertEqual(self.client.get('/api/dictations').json()['dictations'], [])
+                    self.assertEqual(models.AuditEvent.objects.get(event='dictation.discarded',
+                                                                   data__dictation=str(dictation.pk)).data['sends'], [])
 
     def test_a_settled_run_or_a_queued_job_does_not_stop_a_discard(self):
         for state in (dm.DictationRun.SUCCEEDED, dm.DictationRun.FAILED, dm.DictationRun.UNKNOWN,
@@ -548,9 +550,8 @@ class DiscardTests(DictationCase):
     def test_lane_f2s_own_refusal_is_answered_the_same_and_a_signed_note_is_never_discarded(self):
         dictation = ds.dictation(self.membership)
         # lane F2's DiscardRefused takes its reason key (the contract's stub took none: the join of 2026-12-02)
-        with mock.patch.object(sweeps, 'discard', side_effect=sweeps.DiscardRefused(sweeps.SENDING)):
-            self.assertRefusedWith(self.client.post(f'/api/dictations/{dictation.pk}/discard'), 409,
-                                   'discard_while_sending')
+        with mock.patch.object(sweeps, 'discard', side_effect=sweeps.DiscardRefused(sweeps.LEGAL_HOLD)):
+            self.assertRefusedWith(self.client.post(f'/api/dictations/{dictation.pk}/discard'), 409, 'discard_on_hold')
         signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
         self.assertRefusedWith(self.client.post(f'/api/dictations/{signed.pk}/discard'), 409, 'signed_not_discarded')
         self.assertEqual(self.discarded, [])
@@ -997,31 +998,3 @@ class ChooseTypeTests(DictationCase):
                 self.assertEqual((response.status_code, response.json()),
                                  (200, {'id': str(dictation.pk), 'discarded': True}))
                 self.assertEqual(self.discarded[-1], (dictation.pk, self.user.pk))
-
-
-class AutoDiscardTests(DictationCase):
-    """The sweeps' own Discard behind the route (not DictationCase's stand-in): refused while the hearing agent's answer
-    is out, in the route's own sentence for it; discarded at once when it has ended, with one audit row."""
-
-    def setUp(self):
-        super().setUp()
-        self.enterContext(mock.patch.object(sweeps, 'discard', REAL_DISCARD))
-
-    def test_a_discard_while_its_type_is_being_heard_is_refused_in_its_own_words(self):
-        dictation = auto_dictation(self.membership, state=dm.Dictation.WRITING)
-        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
-            with self.subTest(run=state):
-                run = dm.DictationRun.objects.create(
-                    dictation=dictation, purpose=dm.DictationRun.PICK_TYPE, account=dm.DictationRun.ANTHROPIC,
-                    state=state, sent=state == dm.DictationRun.SENDING, request_sha256=sha(str(uuid.uuid4())))
-                response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
-                self.assertRefusedWith(response, 409, 'discard_while_picking')
-                self.assertEqual(views.SENTENCES['discard_while_picking'], sweeps.DISCARD_REFUSALS[sweeps.PICKING])
-                self.assertNotEqual(views.SENTENCES['discard_while_picking'], views.SENTENCES['discard_while_sending'])
-                self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
-                self.assertFalse(models.AuditEvent.objects.filter(event='dictation.discarded').exists())
-                dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.SUCCEEDED)
-        response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
-        self.assertEqual((response.status_code, response.json()), (200, {'id': str(dictation.pk), 'discarded': True}))
-        self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
-        self.assertEqual(models.AuditEvent.objects.filter(event='dictation.discarded').count(), 1)

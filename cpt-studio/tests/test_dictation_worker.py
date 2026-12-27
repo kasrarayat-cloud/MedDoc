@@ -2,11 +2,8 @@
 DS-7/DS-20 cases on the worker's side, D-DB-19's scoped stop, and the send tested twice with FILES_ENCRYPTION pinned off
 and on (V1-D-11). Synthetic only: the speech fake and a mock HTTP transport, no vendor call; an injected clock.
 
-Lane F's store (dictation.audio_store) and its sweeps and Discard (dictation.sweeps) are still stubs on this branch: the
-in-memory store keeps the store's contract (tests.dictation_speech_support.MemoryStore), a queue row the sweeps would
-write is planted as their contract says, and Discard is exercised by its contract's stand-in (contract_discard, below).
-The tests that need lane F's real code are written here too and skip, saying so, until it is merged (lane W's AFTER.md
-lists them; they must run unskipped at the integration).
+The in-memory store keeps the store's contract (tests.dictation_speech_support.MemoryStore), and a queue row the sweeps
+would write is planted as their contract says. A Discard while a send is out: tests.test_dictation_discard.
 
 Mutations killed here: W-5's worker half, W-6, W-10 (one proof per settle site), W-11, W-12, W-13.
 """
@@ -42,32 +39,6 @@ Run, Job, Copy = dm.DictationRun, dm.DictationJob, dm.VendorCopyDeletion
 LIVE_REF = 'docs/foundation/rulings/synthetic-speech-go.md'
 ON = override_settings(DICTATION='on', SYNTHETIC_ONLY=True, SPEECH_AUTHORIZATION_REF=LIVE_REF,
                        DICTATION_CEILING_USD='3', DICTATION_VENDOR_DELETE='hold')
-
-
-def contract_discard(dictation):
-    """lane F's Discard as its contract reads (dictation/sweeps.py's skeleton, V1-D-22): the dictation locked
-    (select_for_update), refused - DiscardRefused, answered 409, nothing written - while a speech run of it is reserved
-    or sending. This stand-in deletes nothing: it answers whether the real one would have been refused."""
-    with transaction.atomic():
-        locked = dm.Dictation.objects.select_for_update().get(pk=dictation.pk)
-        if Run.objects.filter(dictation=locked, purpose=Run.TRANSCRIBE, state__in=(Run.RESERVED, Run.SENDING)).exists():
-            # lane F2's DiscardRefused takes its reason key and gives its sentence, 'Transcribing. You can discard it
-            # when this ends.' (the contract's stub took the sentence itself: the join of 2026-12-02)
-            raise sweeps.DiscardRefused(sweeps.SENDING)
-    return True
-
-
-def f2_ready(test):
-    """Skip ``test`` while lane F's Discard is still the contract's stub (asked of discard, which no test patches: the
-    stub raises NotImplementedError at once, and F2's real code refuses a missing dictation some other way)."""
-    try:
-        with transaction.atomic():
-            sweeps.discard(None, None)
-            transaction.set_rollback(True)
-    except NotImplementedError:
-        test.skipTest('lane F (F2) has not merged dictation.sweeps yet: run at the integration (lane W AFTER.md)')
-    except Exception:  # noqa: BLE001 - the real Discard refused the probe: F2 is here
-        pass
 
 
 class WorkerCase(TestCase):
@@ -285,55 +256,31 @@ class SendDisciplineTests(WorkerCase):
         self.assertEqual((sender.sent, job.state), ([], Job.CANCELLED))
 
 
-class DiscardLockTests(WorkerCase):
-    """V1-D-22: a Discard locks the dictation and is refused while a speech run is reserved or sending; step 9 writes
-    `sending` under the same lock. The real Discard is lane F's (F2); its contract's stand-in is used here."""
+class DiscardTests(WorkerCase):
+    """V1-D-22, before a send and after it (while it is out: tests.test_dictation_discard)."""
 
-    def test_a_discard_while_sending_is_refused_and_after_the_200_the_run_names_its_copy(self):
-        refusals = []
-
-        def before_send(request):
-            try:
-                contract_discard(dictation)
-            except sweeps.DiscardRefused as exc:
-                refusals.append(str(exc))
+    def test_a_queued_job_goes_with_its_dictation_and_nothing_is_sent(self):
         dictation, _ = self.recorded()
-        self.tick(fake.FakeTransport(before_send=before_send))
-        self.assertEqual(refusals, ['Transcribing. You can discard it when this ends.'])
-        self.assertTrue(contract_discard(dictation))  # after the send: allowed
-        run = self.runs(dictation)[0]
-        self.assertTrue(run.transcription_id)  # what the real Discard's queue row names (lane F)
-        self.assertFalse(Copy.objects.filter(run_id=run.pk).exists())  # and no no_id row stands in its way
-
-    def test_with_lane_fs_discard(self):
-        f2_ready(self)
-        refusals = []
-
-        def before_send(request):
-            with self.assertRaises(sweeps.DiscardRefused):
-                sweeps.discard(dictation, self.user)
-            refusals.append(True)
-        dictation, _ = self.recorded()
-        self.tick(fake.FakeTransport(before_send=before_send))
-        run = self.runs(dictation)[0]
-        sweeps.discard(dm.Dictation.objects.get(pk=dictation.pk), self.user)
-        self.assertEqual(refusals, [True])
-        self.assertEqual(list(Copy.objects.filter(dictation_id=dictation.pk).values_list('transcription_id', 'no_id')),
-                         [(run.transcription_id, False)])
-
-    def test_with_lane_fs_discard_a_queued_job_is_cancelled_and_nothing_is_sent(self):
-        f2_ready(self)
-        dictation, job = self.recorded()
         sweeps.discard(dictation, self.user)
         sender = fake.FakeTransport()
         self.tick(sender)
         self.assertEqual(sender.sent, [])
         self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())
 
+    def test_after_its_send_the_vendors_copy_is_named_by_its_id_once(self):
+        dictation, _ = self.recorded()
+        self.tick(fake.FakeTransport())
+        run = self.runs(dictation)[0]
+        self.assertTrue(run.transcription_id)
+        self.assertFalse(Copy.objects.exists())  # no row without an id stands in its way
+        sweeps.discard(dictation, self.user)
+        self.assertEqual(list(Copy.objects.values_list('dictation_id', 'run_id', 'transcription_id', 'no_id')),
+                         [(dictation.pk, run.pk, run.transcription_id, False)])
+
 
 class MarkUnderTheLockTests(TransactionTestCase):
     """W-11: `sending` is written only under the dictation's lock, so a Discard holding the lock always sees the run as
-    it was (reserved) and is refused; the mark waits for it."""
+    it was (reserved) and takes it along; the mark waits for it."""
 
     def test_the_mark_waits_for_a_held_lock(self):
         with override_settings(DICTATION='on'):
@@ -654,11 +601,6 @@ class DrainTests(WorkerCase):
         sender = fake.FakeTransport()
         self.assertEqual(worker.drain_vendor_copies(sender), {'mode': 'hold', 'sent': 0, 'done': 0})
         self.assertEqual(sender.deletes, [])
-
-    def test_with_lane_fs_sweep_the_named_row_comes_when_our_audio_goes(self):
-        f2_ready(self)
-        self.skipTest('written at the integration with lane F\'s sweeps (lane W AFTER.md): the signed chain and the '
-                      '30-day clock are F2\'s fixtures')
 
 
 class SwitchAndClaimTests(WorkerCase):
