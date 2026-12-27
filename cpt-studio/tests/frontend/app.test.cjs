@@ -1398,6 +1398,100 @@ test('an act taken while its document is being opened again is followed by a rea
   }
 });
 
+// Each act that asks nothing before it: a document it can be done on, its address, and its press.
+const [DECIDED, OPEN] = [code => code.decision, code => !code.decision && (code.allowed_actions || []).includes('approve')]
+  .map(wanted => ENCOUNTERS.map(name => fixture(name)).map(doc => [doc, doc.codes?.find(wanted)?.line]).find(([, line]) => line));
+const ACTS_AT_ONCE = {
+  Undo: [DECIDED[0], 'decisions', () => { app.handleDecision('revoke', DECIDED[1], fakeElement()); }],
+  ...Object.fromEntries(['stop', 'resume', 'retry', 'not-coded'].map(act => [act, [fixture('encounter-reading.json'), act, () => { app.progressAction(act, fakeElement()); }]])),
+};
+const readsOf = (calls, doc) => calls.filter(({ url, method = 'GET' }) => method === 'GET' && url === `/api/encounters/${doc.id}`).length;
+
+test('Undo, Stop, Resume, Retry and "Don\'t code it" belong to the document they were pressed on: only that one is read after them, also where it is being opened again', async () => {
+  const other = Object.assign(dictatedDoc([], [LATER[0]], { number: 1 }), { id: ADDED[2] });
+  for (const [act, [doc, address, press]] of Object.entries(ACTS_AT_ONCE)) {
+    for (const [where, shown, id, reads] of [['it stands', doc, doc.id, 1], ['it is opened again', null, doc.id, 1], ['another one stands', other, other.id, 0],
+      ['another one is still read', null, other.id, 0]]) {
+      await withPage({}, async ({ element, calls }) => {
+        const give = heldAnswers();
+        standsOpen(doc);
+        press();
+        Object.assign(app.state, { doc: shown, route: { name: 'doc', id } });
+        give(`POST ${doc.id}/${address}`, {});
+        await settle(() => !app.state.pending.size);
+        assert.ok(element('#toast').textContent, `${act}, ${where}: that it was taken is said wherever the person is`);
+        assert.deepEqual([readsOf(calls, doc), readsOf(calls, other)], [reads, 0], `${act}, ${where}`);
+      });
+    }
+  }
+});
+
+test('Undo, Stop, Resume, Retry and "Don\'t code it" are sent once for a document, and on another one while the first one\'s answer is still out', async () => {
+  for (const [act, [doc, address, press]] of Object.entries(ACTS_AT_ONCE)) {
+    const docs = [doc, Object.assign(clone(doc), { id: ADDED[2] })];
+    await withPage({}, async ({ calls }) => {
+      heldAnswers();
+      for (const one of docs) {
+        standsOpen(one);
+        press();
+        press();
+      }
+      assert.deepEqual(posted(calls).map(({ url }) => url), docs.map(({ id }) => `/api/encounters/${id}/${address}`), act);
+    });
+  }
+});
+
+test('an act refused because its coding review changed says so on that document, which is read again; over another one it says the server\'s words, and reads nothing', async () => {
+  const other = Object.assign(dictatedDoc([], [], { number: 1 }), { id: ADDED[2] });
+  const why = 'This decision is no longer the latest.';
+  const approve = element => {
+    app.handleDecision('approve', OPEN[1], fakeElement());
+    element('#reviewAckBox').checked = true;
+    app.submitReview({ preventDefault() {} });
+  };
+  for (const [act, [doc, address, press], here, there] of [['Undo', ACTS_AT_ONCE.Undo, app.CHANGED_TEXT, why],
+    ['Approve', [OPEN[0], 'decisions', approve], app.CHANGED_TEXT, `${OPEN[0].codes.find(({ line }) => line === OPEN[1]).code}: ${why}`],
+    ['Code again', [dictatedDoc([], [LATER[0]], { number: 1 }), ...ACTS_ON_A_ROUND['Code again']], why, why]]) {
+    for (const [where, shown, id, reads, said] of [['it stands', doc, doc.id, 1, here], ['it is opened again', null, doc.id, 1, here],
+      ['another one stands', other, other.id, 0, there], ['another one is still read', null, other.id, 0, there]]) {
+      await withPage({}, async ({ element, calls }) => {
+        const give = heldAnswers();
+        standsOpen(doc);
+        await press(element);
+        if (shown !== doc) element('#reviewDialog').open = false;  // as leaving the document closes it
+        Object.assign(app.state, { doc: shown, route: { name: 'doc', id } });
+        give(`POST ${doc.id}/${address}`, { status: 409, body: { error: why } });
+        await settle(() => element('#toast').textContent && !app.state.pending.size);
+        assert.deepEqual([element('#toast').textContent, readsOf(calls, doc), readsOf(calls, other)], [said, reads, 0], `${act}, ${where}`);
+      });
+    }
+  }
+});
+
+test('a review drawn by the read after an act is not covered by the loading line of its own opening from the list, which that read overtook', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const doc = dictatedDoc([], [LATER[0]], { number: 1 }, 'encounter-awaiting-answer.json');
+  const [address, press] = ACTS_ON_A_ROUND['an answer'];
+  const main = fakeElement();
+  await withPage({ elements: { main } }, async ({ calls }) => {
+    const give = heldAnswers();
+    standsOpen(doc);
+    await press();
+    Object.assign(app.state, { doc: null, route: { name: 'documents' }, sessionReadAt: Date.now() });
+    global.location.hash = `#doc/${doc.id}`;
+    app.route();
+    assert.equal(readsOf(calls, doc), 1, 'opened again from the list');
+    give(`POST ${doc.id}/${address}`, { status: 201, body: { round: 2 } });
+    await settle(() => readsOf(calls, doc) === 2);
+    give(`GET ${doc.id}`, { body: doc });  // the later of the two, answered first
+    await settle(() => app.state.doc);
+    for (const wait of [0, app.LOADING_AFTER_MS]) {
+      t.mock.timers.tick(wait);
+      assert.match(main.innerHTML, /^<section class="review-view">/, `after ${wait} ms`);
+    }
+  });
+});
+
 test('the sentence of a refused found answer stands beside the coding review it was refused on, never beside the next one\'s questions', async () => {
   const doc = r3Doc();
   const [now, next] = [0, 1].map(more => ({ ...doc, round: { ...doc.round, number: doc.round.number + more } }));
@@ -13306,7 +13400,7 @@ test('D809 (5), R16-REMOVAL-1: the second click of one gesture is no choice on t
     await settle(() => false);
     assert.deepEqual(stops(calls), [], 'the second click of a gesture stopped the coding');
     press('[data-action]', { action: 'stop' }, 1);  // control: a deliberate Stop
-    await settle(() => stops(calls).length === 1 && !app.state.pending.has('stop'));  // its act ended: one act at a time
+    await settle(() => stops(calls).length === 1 && !app.state.pending.size);  // its act ended: one act at a time
     assert.equal(stops(calls).length, 1, 'control: one click is a Stop');
     press('[data-action]', { action: 'stop' }, 0);  // control: a key
     await settle(() => stops(calls).length === 2);

@@ -145,6 +145,8 @@ NAMED_TESTS = (
     'what is busy, paused or not available just now is told with when to try again, beside the button for it',
     'what could not be read is asked for again from its message, by its own name, and every way that is offered leads '
     'somewhere',
+    'the list that cannot be read is asked for again while a visit is still sent from here, until it stands; with nothing '
+    'to send it is not',
     'the screen of a dictation or a visit that failed says whose it is and when it began, and leads to the list',
     'in the written-down talk what is missing does not look like a pause',
     'a sign-in that ran out in another tab is told as that, and keeps what a visit here has not sent; one that a hand '

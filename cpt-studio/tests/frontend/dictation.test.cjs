@@ -11370,6 +11370,7 @@ test('signed in again in another tab, a page with nothing to lose is loaded anew
     D.receiveSession({ type: 'page', session: '' });
     await settle(20);
     assert.deepEqual([assigned, flow.screen.main.innerHTML], [[], ''], name);
+    assert.equal(requests.filter(({ url }) => url === '/api/dictations').at(-1).headers['X-CPT-Poll'], '1', 'as nobody\'s activity');
     if (answers) heldOut(url => url === '/api/dictations').release(answers);
     else await flow.room(D.GIVE_UP_MS, { step: 5000 });
     await settle(20);
@@ -11384,16 +11385,30 @@ test('after a sign-in in this same tab the doctor\'s own pause is still one, a l
   const cases = { 'their own pause': [[], /^paused:4\d$/], 'a loss': [['loud'], /^lost:4\d$/], 'loaded again by hand': [['loud'], /^lost:4\d$/],
     'the pause of another one, which is gone': [[], /^lost:4\d$/],
     'their own pause, after which more was recorded: on another device, or here before one Back to that sign-in': [['loud'], /^lost:4\d$/],
-    'their own pause, after which another tab went on and closed before anything was sent': [[], /^lost:\d\d$/] };
+    'their own pause, after which another tab went on and closed before anything was sent': [[], /^lost:\d\d$/],
+    'their own pause, after which another device stored as many pieces as had not arrived from here': [['loud'], /^lost:4\d$/] };
   for (const [name, [rings, gap]] of Object.entries(cases)) {
     const flow = await visiting({ cap: 3700 });
+    // how what came from elsewhere ended nobody here knows
+    const more = () => {
+      flow.pieces.push({ ...flow.pieces.at(-1), index: flow.pieces.length + 1, key: '', digest: '' });
+      flow.size += flow.pieces.at(-1).size;
+    };
+    const cut = name.includes('not arrived');
     await flow.start();
-    await flow.room(9000);
+    await flow.room(cut ? 19000 : 9000);
+    if (cut) flow.answer = url => (url.endsWith('/segments') ? 'offline' : undefined);
     if (name === 'a loss') unplug('ended');
     else await flow.press('visit-pause');
     await flow.room(200000, { step: 500 });
     await flow.press('visit-resume');
     assert.match(flow.said(), /Sign in again first\.$/);
+    if (cut) {
+      more();
+      flow.answer = () => undefined;
+      await flow.room(31000);
+      assert.deepEqual([flow.sign(), flow.visit().segmenter.nextIndex - flow.pieces.length], ['NOT RECORDING', 1], 'no number tells it');
+    }
     const link = { dataset: { action: 'sign-in' } };
     D.onClick({ detail: 1, target: { closest: () => link } });
     const next = new URLSearchParams(link.href.split('?')[1]).get('next');
@@ -11401,11 +11416,6 @@ test('after a sign-in in this same tab the doctor\'s own pause is still one, a l
     const since = clock.wall;
     D.endAll('pagehide');
     flow.answer = url => (url.endsWith(OTHER_ID) ? { status: 404, body: { error: 'This dictation was discarded or deleted.' } } : undefined);
-    // how what came from elsewhere ended nobody here knows
-    const more = () => {
-      flow.pieces.push({ ...flow.pieces.at(-1), index: flow.pieces.length + 1, key: '', digest: '' });
-      flow.size += flow.pieces.at(-1).size;
-    };
     if (name.includes('more was recorded')) more();
     const from = { 'loaded again by hand': own, 'the pause of another one, which is gone': `${other}/paused-2` }[name] || next.slice('/dictation/'.length);
     const tab = await secondTab(flow, from, { boots: true });
@@ -11842,12 +11852,13 @@ test('the list that cannot be read is asked for again while a visit is still sen
   assert.equal(lists(once), 0, 'nothing is sent from here: its link leaves nothing behind');
   D.endAll('test');
 
-  for (const refused of [false, true]) {
+  for (const [came, why, times] of [[undefined, 'the server could not be reached.', 4], [{ status: 200, html: true }, 'The server answered in a way this page cannot read.', 4],
+    [{ status: 403, body: { error: 'Not now.' } }, 'Not now.', 1]]) {
     const flow = await visiting();
     await flow.start();
     await flow.room(20000);
-    flow.offline = !refused;
-    flow.answer = (url, method) => (url.endsWith('/segments') ? 'offline' : refused && url === '/api/dictations' && method === 'GET' ? { status: 403, body: { error: 'Not now.' } } : undefined);
+    flow.offline = !came;
+    flow.answer = (url, method) => (url.endsWith('/segments') ? 'offline' : came && url === '/api/dictations' && method === 'GET' ? came : undefined);
     await flow.press('visit-pause');
     await flow.press('visit-finish');
     await flow.press('visit-list');
@@ -11856,12 +11867,12 @@ test('the list that cannot be read is asked for again while a visit is still sen
     await flow.press('visit-leave');
     await at(hash.value);
     assert.deepEqual([D.page.screen, flow.one('h1').text, flow.one('p').text], ['message', 'Your dictations',
-      `Your dictations cannot be shown just now: ${refused ? 'Not now.' : 'the server could not be reached.'} A visit is still being sent from this page: keep it open.`]);
+      `Your dictations cannot be shown just now: ${why} A visit is still being sent from this page: keep it open.`]);
     const drawn = flow.one('h1');
     await flow.room(37000);
-    assert.deepEqual([lists(from), flow.one('h1') === drawn], [refused ? 1 : 4, true], 'every twelve seconds, and what stands there does not blink');
+    assert.deepEqual([lists(from), flow.one('h1') === drawn], [times, true], 'every twelve seconds, and what stands there does not blink');
     assert.ok(requests.slice(from).filter(({ url }) => url === '/api/dictations').slice(1).every(({ headers }) => headers['X-CPT-Poll'] === '1'), 'as nobody\'s activity');
-    if (refused) {
+    if (came) {
       D.endAll('test');
       continue;
     }
@@ -12983,6 +12994,11 @@ test('what could not be read is asked for again from its message, by its own nam
     press(flow, doing('list'));
     assert.equal(hash.value, '');
   }
+  // another one of the same title, by the browser's Back or a link: that one was not tried before
+  await opens(OTHER_ID, 'offline');
+  await at(`#d/${DICTATION_ID}`);
+  assert.deepEqual([ways()[0], flow.said('messageError')], ['Dictation', '']);
+  assert.deepEqual([await again_('open', 'offline'), flow.said('messageError')], [[DICTATION_ID], 'Tried again just now: still the same.']);
   // an addendum to be begun
   await opens(OTHER_ID, 'offline');
   await at(`#add/${OTHER_ID}`);

@@ -3100,7 +3100,7 @@ function showDocument(id, serial, fromList = false) {
   };
   const wait = fromList && state.ack?.id !== id;
   if (!wait) loading();
-  const timer = wait ? setTimeout(loading, LOADING_AFTER_MS) : 0;
+  const timer = wait ? setTimeout(() => state.doc || loading(), LOADING_AFTER_MS) : 0;
   return loadDocument(id, serial, false).finally(() => clearTimeout(timer));
 }
 
@@ -4906,7 +4906,7 @@ function postDecision(encounter, body) {
 // An addendum signed meanwhile stops no act: once the document is read again, the word that the act was recorded names each
 // one the person was not `told` of - by the act's own dialog, as it was opened, else by the page - and stays long enough
 // to be read.
-async function afterChange(message, told = { encounter: state.doc?.id, addenda: addendaOf(state.doc) }) {
+async function afterChange(message, told) {
   toast(message);
   loadSession();
   if ((state.doc || state.route)?.id !== told.encounter) return;  // what stands, or is still read, of another document stays
@@ -4950,7 +4950,7 @@ function submitReview(event) {
       // opened again, it closes where the page now shows the line decided: the decision may be undone by then
       if (own() && currentDecision(findLine(state.doc, review.line))) closeDialog('reviewDialog');
     } catch (error) {
-      if (changedUnderPage(error)) {
+      if (changedUnderPage(error) && (state.doc || state.route)?.id === review.encounter) {
         if (own()) closeDialog('reviewDialog');
         await afterConflict();
       } else if (own()) showError('reviewError', error.message);
@@ -4968,14 +4968,15 @@ function submitReview(event) {
 function revokeDecision(code, button) {
   const target = decisionTarget(code, state.doc);
   const encounter = state.doc.id;
-  return guarded(`revoke:${target.line}`, async () => {
+  const told = { encounter, addenda: addendaOf(state.doc) };
+  return guarded(`revoke:${encounter}:${target.line}`, async () => {
     setBusy(button, true);
     try {
       await postDecision(encounter, decisionBody(target, 'revoke'));
-      await afterChange(`Decision undone for ${target.code}.`);
+      await afterChange(`Decision undone for ${target.code}.`, told);
     } catch (error) {
       setBusy(button, false);
-      if (changedUnderPage(error)) await afterConflict();
+      if (changedUnderPage(error) && (state.doc || state.route)?.id === encounter) await afterConflict();
       else toast(error.message);
     }
   });
@@ -5338,11 +5339,13 @@ function progressAction(action, button) {
   const entry = PROGRESS_ACTIONS.find(([name]) => name === action);
   if (!state.doc || !entry) return undefined;
   const [, , address, , , , done] = entry;
-  return guarded(action, async () => {
+  const encounter = state.doc.id;
+  const told = { encounter, addenda: addendaOf(state.doc) };
+  return guarded(`${action}:${encounter}`, async () => {
     setBusy(button, true);
     try {
-      await api(`/api/encounters/${encodeURIComponent(state.doc.id)}/${address}`, { method: 'POST', json: {} });
-      await afterChange(done);
+      await api(`/api/encounters/${encodeURIComponent(encounter)}/${address}`, { method: 'POST', json: {} });
+      await afterChange(done, told);
     } catch (error) {
       toast(error.message);
       setBusy(button, false);
@@ -5371,7 +5374,7 @@ function codeAddenda(button) {
       } catch (error) {
         toast(error.message);
         setBusy(button, false);
-        if (changedUnderPage(error)) await refreshDocument();
+        if (changedUnderPage(error) && (state.doc || state.route)?.id === doc.id) await refreshDocument();
       }
     }) });
 }
