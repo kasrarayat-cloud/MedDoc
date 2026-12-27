@@ -10,6 +10,7 @@ ever, also when two first files come at the same moment.
 Synthetic data only; every key is made here and lives in the test's environment."""
 from __future__ import annotations
 
+import itertools
 import uuid
 from types import SimpleNamespace
 from unittest import mock
@@ -23,6 +24,7 @@ from studio import disposal, exports, file_crypto, models, sealing, storage
 from tests import dictation_support as ds
 from tests.support import coding as f
 from tests.test_billing_races import in_a_thread, waiting_on_a_lock
+from tests.test_dictation_store import before_call
 from tests.test_disposal import changed_rows, installer_idle, snapshot
 from tests.test_seal_stored_files import KINDS, OLDER, StoredCase
 from tests.test_sealed_files import PDF, SENTENCE
@@ -125,6 +127,19 @@ class PracticeTests(LostCase, TestCase):
         made, gone = self.sealed()[0], self.sealed('original')[0]
         with mock.patch.object(sealing, '_stored', return_value=list(sealing._stored(gone.ws.pk))):
             self.assertEqual(self.stores(made), STORED)
+
+    def test_a_recording_that_is_deleted_as_it_is_looked_at_is_none(self):
+        """Between whatever two calls of the file system: it is missing then, and never one that cannot be read now."""
+        made, _ = self.sealed()
+        folder = made.paths['segment'].parent
+        for number in itertools.count(1):
+            gone = []
+            with before_call(number, lambda: gone.append(folder.rename(folder.with_name('gone')))):
+                self.assertFalse(sealing.key_is_lost(made.ws.pk), number)
+            if not gone:
+                break
+            folder.with_name('gone').rename(folder)
+        self.assertGreater(number, 20, 'the control: that many points there are')
 
     def test_the_act_names_what_it_left_and_seals_the_others(self):
         (made, reads), other = self.sealed('original', 'segment'), self.sealed()

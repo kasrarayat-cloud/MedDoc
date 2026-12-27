@@ -9,6 +9,7 @@ more. What seals the stored files, what asks whether a key is lost and what swee
 all of it. Synthetic data only; every key is made here and lives in the test's environment."""
 from __future__ import annotations
 
+import itertools
 import os
 import shutil
 import tempfile
@@ -24,6 +25,7 @@ from studio import file_crypto, models, sealing
 from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 from tests import test_dictation_discard as under_way
+from tests.test_dictation_store import before_call
 from tests.test_dictation_visit_speech import ONE
 from tests.test_sealed_files import kek_text
 
@@ -100,6 +102,32 @@ class SealedDiscardTests(Sealed, under_way.SpeechTests):
             self.assertEqual((left(), holding()), (set(), set()), met[number - 1])
         self.assertGreater(number, 25, 'the control: that many points there are')
         self.assertEqual((len(service.sent), Dictation.objects.get().state), (2, Dictation.WRITING), 'and without a press')
+
+    def test_as_another_removes_its_files(self):
+        """The worker the pieces whose sound it has joined, or the sweep what no row names any more: between whatever two
+        calls of the file system the press or the sweep comes, nothing is told and nothing of it is left."""
+        def worked():
+            self.work(speech.InTurn(ONE, bills=True))
+
+        for name, act, meanwhile in (
+                ('the worker', worked, lambda: self.discard(made)),
+                ('the press', lambda: self.discard(made),
+                 lambda: sweeps.sweep_orphans(timezone.now() + sweeps.ORPHAN_AGE))):
+            for number in itertools.count(1):
+                made, done = self.dictated(), []
+                joined = Dictation.objects.filter(pk=made.pk).exclude(wav_name='')
+                with self.subTest(name, number=number), self.assertNoLogs('dictation', 'WARNING'), \
+                        before_call(number, lambda: done.append(meanwhile()),
+                                    once=joined.exists if act is worked else lambda: True):
+                    act()
+                if act is worked and not done:
+                    self.discard(made)
+                self.taken(made)
+                SWEEPS(timezone.now())
+                self.assertEqual((left(), holding()), (set(), set()), (name, number))
+                if not done:
+                    break
+            self.assertGreater(number, 8, 'the control: that many points there are')
 
     def test_it_needs_no_key(self):
         """And its practice, of which nothing lies sealed after it, is given its first key as ever."""

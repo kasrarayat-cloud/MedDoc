@@ -11,11 +11,14 @@ set): FILES_KEK_FILE is empty and CPT_STUDIO_FILES_KEK is a key this test makes.
 tempfile.TemporaryDirectory() under TMPDIR, removed by the test; the bytes are synthetic.
 """
 import base64
+import errno
 import hashlib
+import itertools
 import os
 import shutil
 import stat
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -44,6 +47,30 @@ SEALERS = {'segment': recording_key, 'wav': recording_key, 'pdf': file_crypto, '
 
 def kek_text():
     return base64.b64encode(os.urandom(32)).decode('ascii')
+
+
+@contextmanager
+def before_call(number, act, *, once=lambda: True):
+    """``act`` done before the store's ``number``-th call of the file system, where another process's may come between;
+    counted from the first at which ``once`` holds. Given: the calls that were counted, by name (fewer than ``number``:
+    it was never done)."""
+    met = []
+
+    class Calls:
+        def __getattr__(self, name):
+            call = getattr(os, name)
+            if name not in ('listdir', 'mkdir', 'open', 'rmdir', 'stat', 'unlink'):
+                return call
+
+            def called(*args, **kwargs):
+                if met or once():
+                    met.append(name)
+                    if len(met) == number:
+                        act()
+                return call(*args, **kwargs)
+            return called
+    with mock.patch.object(store, 'os', Calls()):
+        yield met
 
 
 class StoreCase(TestCase):
@@ -357,6 +384,74 @@ class RemovalTests(StoreCase):
                 self.assertFalse(gone.exists())
         with self.assertRaises(store.StoreRefused):
             list(store.stored_entries(''))  # no practice is not every practice
+
+    def test_what_another_removes_at_the_same_moment_is_gone_and_no_fault(self):
+        """A Discard, the sweep of the files that no row names and the worker meet in one folder: between whatever two
+        calls of the one another takes all that is there."""
+        folder = self.folder(self.dictation)
+
+        def another():
+            taken.append(sum(path.is_file() for path in folder.parent.rglob('*')))
+            shutil.rmtree(folder.parent)
+        for name, remove in (('a dictation', lambda: store.remove_dictation(self.ws.pk, self.dictation.pk)),
+                             ('its sound', lambda: store.remove_audio(self.ws.pk, self.dictation.pk)),
+                             ('one file', lambda: store.remove_file(self.dictation, names[0]))):
+            for number in itertools.count(1):
+                names, taken = [store.store_segment(self.dictation, PCM).name for _ in range(2)], []
+                with self.subTest(name, number=number), before_call(number, another):
+                    removed = remove()
+                stays = len(list(folder.glob('*')))
+                self.assertEqual(removed + sum(taken) + stays, 2, (name, number))
+                self.assertFalse(taken and folder.parent.exists(), (name, number))
+                if not taken:
+                    break
+            self.assertGreater(number, 8, 'the control: that many points there are')
+            shutil.rmtree(folder.parent, ignore_errors=True)
+
+    def test_a_file_that_goes_as_it_is_read_is_missing(self):
+        for number in itertools.count(1):
+            stored, gone = store.store_segment(self.dictation, PCM), []
+            with self.subTest(number), before_call(
+                    number, lambda: gone.append(shutil.rmtree(self.folder(self.dictation).parent))):
+                try:
+                    self.assertEqual(store.read_segment(self.dictation, stored.name, stored.sha256), PCM)
+                except store.StoreRefused as refused:
+                    self.assertEqual((refused.reason, len(gone)), ('missing', 1))
+            if not gone:
+                break
+        self.assertGreater(number, 8, 'the control: that many points there are')
+
+    def test_what_is_put_there_at_that_moment_is_refused_as_ever(self):
+        """A link in the folder's place, a folder that nobody may open now, a file in a folder that was just emptied."""
+        folder, outside = self.folder(self.dictation), Path(self.tmp.name) / 'outside'
+        outside.mkdir()
+        (outside / ('c' * 48 + '.pcm')).write_bytes(b'synthetic, outside the store')
+
+        def linked():
+            folder.rename(Path(tempfile.mkdtemp(dir=self.tmp.name)) / 'aside')
+            folder.symlink_to(outside, target_is_directory=True)
+
+        def closed():
+            raise PermissionError(errno.EACCES, 'synthetic')
+
+        def filled():
+            (folder / ('d' * 48 + '.pcm')).write_bytes(PCM)
+
+        def remove():
+            return store.remove_dictation(self.ws.pk, self.dictation.pk)
+        store.store_segment(self.dictation, PCM)
+        with before_call(0, None) as met:
+            remove()
+        opens, removes = met.index('listdir'), met.index('rmdir') + 1  # its own folder, by the number of the call
+        for number, act, refusal in ((opens, linked, 'link'), (opens, closed, 'unreadable'), (removes - 1, linked, 'link'),
+                                     (removes, linked, NotADirectoryError), (removes, filled, OSError)):
+            store.store_segment(self.dictation, PCM)
+            with self.subTest(met[number - 1], put=act.__name__):
+                with before_call(number, act), self.assertRaises((store.StoreRefused, OSError)) as refused:
+                    remove()
+                self.assertEqual(getattr(refused.exception, 'reason', type(refused.exception)), refusal)
+            folder.unlink() if folder.is_symlink() else shutil.rmtree(folder)
+        self.assertEqual([path.read_bytes() for path in outside.iterdir()], [b'synthetic, outside the store'])
 
     def test_a_sub_folder_refuses_the_removal(self):
         store.store_segment(self.dictation, PCM)

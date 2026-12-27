@@ -130,6 +130,8 @@ def _open_dir(name, *, dir_fd=None, create=False):
         raise StoreRefused('folder')
     try:
         return os.open(name, os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW, dir_fd=dir_fd)
+    except FileNotFoundError:  # removed since it was looked at
+        raise StoreRefused('missing') from None
     except OSError as error:
         raise StoreRefused('link' if error.errno in (errno.ELOOP, errno.ENOTDIR) else 'unreadable') from None
 
@@ -401,14 +403,15 @@ def _remove(workspace_id, dictation_id, suffixes, *, whole) -> int:
 
 
 def _rmdir_inside(parent: Path, name):
-    """Remove the (empty) folder ``name`` in ``parent``, never through a link."""
+    """Remove the (empty) folder ``name`` in ``parent``, never through a link. One that another process removes at the
+    same moment is gone, as it was to be."""
     try:
         info = os.stat(parent / name, follow_symlinks=False)
+        if stat.S_ISLNK(info.st_mode):
+            raise StoreRefused('link')
+        os.rmdir(parent / name)
     except FileNotFoundError:
         return
-    if stat.S_ISLNK(info.st_mode):
-        raise StoreRefused('link')
-    os.rmdir(parent / name)
 
 
 def remove_audio(workspace_id, dictation_id) -> int:
