@@ -47,7 +47,7 @@ from __future__ import annotations
 import functools
 import json
 import re
-from datetime import date, datetime, time as dt_time, timezone as dt_timezone
+from datetime import date, datetime, time as dt_time, timedelta, timezone as dt_timezone
 from decimal import Decimal
 from importlib import import_module
 
@@ -919,31 +919,38 @@ def icd10cm_lists_view(daily) -> dict:
 
 
 # What the operator reads for each kind of CMS file a coding round reads by its date of service, in the order named
-# (every such kind and no other: tests/test_tables_watch.py)
-CODE_FILES = {MUE: 'unit limits', PTP: 'pairs of codes not paid together', HCPCS_MODIFIERS: 'modifiers',
-              HCPCS_CODES: 'drug and supply codes', ANESTHESIA_BASE_UNITS: 'anesthesia base units'}
+# (every such kind and no other: tests/test_tables_watch.py): what the files are for, and what the second check, which
+# alone is told what they hold, goes by for a document dated after their last day
+CODE_FILES = {MUE: ('unit limits', "without CMS's unit limits"),
+              PTP: ('pairs of codes not paid together', "without CMS's pairs of codes not paid together"),
+              HCPCS_MODIFIERS: ('modifiers', "without CMS's descriptions of the modifiers"),
+              HCPCS_CODES: ('drug and supply codes', 'with the old list of drug and supply codes'),
+              ANESTHESIA_BASE_UNITS: ('anesthesia base units', "without CMS's anesthesia base units")}
 
 
 def code_files_view(daily, today=None) -> dict:
     """The card beside it (rulings TW-1 and TW-2): which other files of codes run out, by the last days the same record
     holds (studio.maintenance.code_files), counted from ``today``: {'lines', 'warn', 'at'}. A line for the files of CMS
-    that end on one day, from CODE_FILES_WARN_DAYS before it, with what a document dated later is coded with: nothing of
-    a file but the drug and supply codes', whose newest goes on being read. A line for the yearly sheet, from
-    CODE_YEAR_WARN_DAYS. Else the day all of them reach. A kind only a later release knows, in a record left by a
-    switch-back, is not named."""
+    that end on one day, from CODE_FILES_WARN_DAYS before it, with what a document dated later is checked with
+    (CODE_FILES) and the quarter whose files are missing. A line for the yearly sheet, from CODE_YEAR_WARN_DAYS. Else
+    the day all of them reach. A record another release left (a switch-back) never takes the page down, which also holds
+    the release of the standing holds: a kind only that one knows is not named, days in another form are said not to be
+    read."""
     from . import maintenance
     data = daily['data'] if daily and isinstance(daily['data'], dict) else {}
     at = daily['created_at'] if daily else None
-    if maintenance.CODE_FILES_STEP not in data:
-        failed = maintenance.CODE_FILES_STEP in (data.get('failed') or ())
+    today, lines = today or timezone.localdate(), []
+    try:
+        last_days = {name: date.fromisoformat(day) for name, day in data[maintenance.CODE_FILES_STEP]}
+        sheet = last_days[maintenance.CODE_YEAR]
+    except (KeyError, TypeError, ValueError):
+        failed = maintenance.CODE_FILES_STEP in data or (
+            isinstance(data.get('failed'), list) and maintenance.CODE_FILES_STEP in data['failed'])
         return {'warn': failed, 'at': at, 'lines': [
             'No daily maintenance has run yet, so these days are not known.' if daily is None else
             'The last daily maintenance could not read these days.' if failed else
             'The last daily maintenance did not read these days yet; the next one does.']}
-    today, lines = today or timezone.localdate(), []
-    last_days = {name: date.fromisoformat(day) for name, day in data[maintenance.CODE_FILES_STEP]}
     ends = {kind: last_days[kind] for kind in CODE_FILES if kind in last_days}
-    sheet = last_days[maintenance.CODE_YEAR]
 
     def written(day) -> str:
         return f'{day:%B} {day.day}, {day.year}'
@@ -958,13 +965,12 @@ def code_files_view(daily, today=None) -> dict:
     for day in sorted(set(ends.values())):
         if (day - today).days <= maintenance.CODE_FILES_WARN_DAYS:
             ending = [kind for kind in ends if ends[kind] == day]
-            files = specialty.joined(f'the {CODE_FILES[kind]}' for kind in ending)
-            later = specialty.joined(f"{'with the old' if kind == HCPCS_CODES else 'without the'} {CODE_FILES[kind]}"
-                                     for kind in ending)
+            files = specialty.joined(f'the {CODE_FILES[kind][0]}' for kind in ending)
+            later = specialty.joined(CODE_FILES[kind][1] for kind in ending)
             following = specialty.joined(dict.fromkeys(
-                f'the next {CODE_FILES[kind]}' if kind == ANESTHESIA_BASE_UNITS else "the next quarter's files"
-                for kind in ending))
-            lines.append(f"The CMS files for {files} {when(day, 'end')}. A document dated later is coded {later}. "
+                f'the next {CODE_FILES[kind][0]}' if kind == ANESTHESIA_BASE_UNITS else
+                f'the files for the quarter that begins on {written(day + timedelta(days=1))}' for kind in ending))
+            lines.append(f"The CMS files for {files} {when(day, 'end')}. A document dated later is checked {later}. "
                          f"Install {following} (ops/INSTALL.md, Release 4.1's reference facts).")
     if (sheet - today).days <= maintenance.CODE_YEAR_WARN_DAYS:
         lines.append(f"The yearly sheet of procedure codes {when(sheet, 'ends')}. A document dated later is coded without "
@@ -972,8 +978,8 @@ def code_files_view(daily, today=None) -> dict:
                      '(ops/INSTALL.md, The procedure codes of a new year).')
     warn = bool(lines)
     if not ends:
-        lines.append("No CMS file is installed here, so documents are coded without CMS's unit limits, modifiers and drug "
-                     'and supply codes.')
+        lines.append("No CMS file for today is installed here, so documents are checked without CMS's unit limits, "
+                     'descriptions of the modifiers and list of drug and supply codes.')
     return {'warn': warn, 'at': at, 'lines': lines or [
         f'All of them reach at least {written(min([*ends.values(), sheet]))}.']}
 

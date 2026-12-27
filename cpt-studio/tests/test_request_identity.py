@@ -1281,6 +1281,12 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
             found[path.removeprefix('cpt-studio/')] = meta.split()[2]
         self.assertEqual(found, RELEASE_3_BLOBS)
 
+    def test_a_question_of_several_lines_is_told_as_it_was_asked(self):
+        """Ruling TW-3: written on one line in prompts.py, that file's pin moved along, it would fail every round begun
+        before with such a question and its first read paid: what it builds is not the request sent (jobs._told_release)."""
+        told = prompts.practice_context({'answers': [{'question': 'One site?\nA: or two?', 'answer': 'One.'}]})
+        self.assertTrue(told.endswith('\nQ: One site?\nA: or two?\nA: One.'), told)
+
 
 # --- release 3, lane C: the requests of a round coded with ICD-10 (R3-6; D430, D-X-41, D-X-42, D-F-42, D-F-55) ---
 # F1: a workspace outside the features' scope (neurosurgery, orthopedic surgery) is sent release 1's requests above byte

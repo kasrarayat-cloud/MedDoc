@@ -3091,15 +3091,18 @@ CMS has put in another's place within its quarter cannot be installed beside the
 kind may not cover the same date): it needs a change of the importer first.
 
 **The console says it in time** (rulings TW-1 to TW-3 of 2026-12-27). The daily maintenance writes into its
-`maintenance.daily` record, as `code_files`, the last day of the newest installed file of each kind a coding round reads
-- every kind but the fee schedule, `cms-pfs`, which no round reads - and of the newest yearly sheet (the next section).
-From 30 days before a kind's last day while no newer file of it is installed, and after that day until one is, the
-console's front page says from that record, beside the ICD-10-CM lists, which files end and when, what a document dated
-later is coded without (of the drug and supply codes: with the old ones), and to install the next quarter's files: that
-is this phase, as above. The base units are no quarter's file, and the importer takes them for 2022 to 2027 alone
-(`BASE_UNITS_WINDOW`), so the next ones need a change of it first. With nothing to warn of, the card names the day all of
-them reach. A file just imported is seen after the next daily maintenance, so within a day. A quarter left out between
-two installed ones is not looked for. No round, request or page of a practice reads any of this.
+`maintenance.daily` record, as `code_files`, a last day for each kind of these files a coding round reads (every kind
+but the fee schedule, `cms-pfs`, which no round reads): the day its installed files reach without a gap; and one for the
+yearly sheet (the next section): the end of its newest year. From 30 days before a kind's last day until the file that
+follows it is installed, the console's front page says from that record, beside the ICD-10-CM lists, which files end and
+when, what a document dated later is checked without (of the drug and supply codes: with the old list), and which
+quarter's files to install: that is this phase, as above. The base units are no quarter's file, and the importer takes
+them for 2022 to 2027 alone (`BASE_UNITS_WINDOW`), so the next ones need a change of it first. With nothing to warn of,
+the card names the day all of them reach; a kind of which no file has begun counts as not installed. A file just
+imported is seen after the next daily maintenance, so within a day. A quarter left out between two installed ones is
+warned of until the later one begins and no longer, though a document of that quarter coded after that is checked
+without its files too. The card warns of these files also while `CMS_FACTS` is off, when no round reads them. No round,
+request or page of a practice reads any of this.
 
 ## The procedure codes of a new year: the sheet of 2027 (`studio/reference/code_years/`)
 
@@ -3155,9 +3158,10 @@ as long as the models in use did not learn it, and what the role texts say of it
 Either way the pins of `tests/test_request_identity.py` for the codes of 2027 are measured again; no other pin moves.
 
 **The console says it in time.** From 60 days before the newest year of `YEARS` ends - November 1, 2027, when the next
-sheet is begun - and until a release with the next year's row runs, the console's front page says that the yearly sheet
-ends, that a document dated later is coded without the next year's changes, and to have that year's sheet made: in the
-card of the CMS files, from the same record (the section above). It does not ask for an edition within the year.
+sheet is begun - and until the first daily maintenance of a release with the next year's row, the console's front page
+says that the yearly sheet ends, that a document dated later is coded without the next year's changes, and to have that
+year's sheet made: in the card of the CMS files, from the same record (the section above). It does not ask for an
+edition within the year.
 
 **The second half of 2026: a sheet of its own** (release 6.10). The models do not know the codes that began on July 1
 and October 1, 2026 either. So a round coded with ICD-10 on and dated 2026-07-01 to 2026-12-31 is told

@@ -53,7 +53,7 @@ from django.db.models import Count, Exists, F, Max, OuterRef
 from django.utils import timezone
 
 from . import billing, bulk, jobs, legal_hold, models, rate, security_events, session_store, storage
-from .reference import code_year, store
+from .reference import code_year, importers, store
 
 log = logging.getLogger(__name__)
 
@@ -81,7 +81,7 @@ MISMATCH, MISSING, UNREADABLE = 'mismatch', 'missing', 'unreadable'
 # Release 3 (R3-4): the ICD-10-CM lists are stale from this many days before the newest release's fiscal year ends
 ICD10CM_STALE_DAYS = 60
 ICD10CM_STEP = 'icd10cm_lists'  # its step in the daily run, named in the record's failed when it fails
-# Ruling TW-2: the console warns that a kind of CMS file ends from this many days before the last day of its newest one.
+# Ruling TW-2: the console warns that a kind of CMS file ends from this many days before its last day (code_files).
 # CMS posts a quarter's files about a month before the quarter begins, so an earlier warning could not be acted on
 CODE_FILES_WARN_DAYS = 30
 # and that the yearly sheet of procedure codes does, from this many: a year's codes are published in September and
@@ -248,13 +248,20 @@ def icd10cm_staleness(now=None) -> dict:
             'icd10cm_stale': 1 if days_left <= ICD10CM_STALE_DAYS else 0}
 
 
-def code_files() -> list:
+def code_files(now=None) -> list:
     """The other files of codes a coding round reads by its date of service (ruling TW-1), each [its name, its last day]:
-    every installed kind of CMS file by the end of its newest - but the fee schedule, which no round reads -, and the
-    yearly sheet of procedure codes (CODE_YEAR), whose newest year knows nothing of the next. One statement. Last days
-    and no counts of days: the page that shows them counts from the day it is read, not from the day of this record."""
-    newest = models.ReferenceSource.objects.exclude(kind=store.PFS).values_list('kind').annotate(Max('effective_end'))
-    return [*newest.order_by('kind'), (CODE_YEAR, date(code_year.YEARS[-1].year, 12, 31))]
+    every installed kind of CMS file - but the fee schedule, which no round reads -, and the yearly sheet of procedure
+    codes (CODE_YEAR), whose newest year knows nothing of the next. A kind's last day is how far its files reach without
+    a gap: the end of the newest one begun by today, or of the last that follows on it directly. So where a quarter is
+    left out the kind has ended, until its later file begins; one with no file begun yet is not named. The pairs of
+    codes alone go by their newest file, which answers every day before its last (cms_facts.newest_ptp). One statement.
+    Last days and no counts of days: the page that shows them counts from the day it is read, not of this record."""
+    today, last_days = timezone.localdate(now), {}
+    files = models.ReferenceSource.objects.exclude(kind=store.PFS).order_by('kind', 'effective_start')
+    for kind, first, last in files.values_list('kind', 'effective_start', 'effective_end'):
+        if kind == importers.PTP or first <= today or first - timedelta(days=1) <= last_days.get(kind, date.min):
+            last_days[kind] = last
+    return [*last_days.items(), (CODE_YEAR, date(code_year.YEARS[-1].year, 12, 31))]
 
 
 def clear_expired_sessions(now=None) -> int:
@@ -305,7 +312,7 @@ def run_daily(now=None) -> dict:
     steps = (('signin_names_hashed', lambda: hash_unmatched_signin_names(now)),
              ('login_attempts_pruned', lambda: prune_login_attempts(now)),
              ('orphan_sweep', lambda: scan_orphan_files(now=now)),
-             (ICD10CM_STEP, lambda: icd10cm_staleness(now)), (CODE_FILES_STEP, code_files))
+             (ICD10CM_STEP, lambda: icd10cm_staleness(now)), (CODE_FILES_STEP, lambda: code_files(now)))
     with transaction.atomic():
         for name, step in steps:
             try:
