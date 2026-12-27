@@ -96,6 +96,13 @@ Clarification 9): in an anesthesia round whether the diagnosis sections (and the
 read past the gaps - a marker naming a line a named gap took away is the gap's, never an unplaced marker - and the
 combination, the corrections and the citations all take that one reading (studio.fable.result.round_reads, gap_lines);
 every other round's reading is as before. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
+
+The codes of a new year (the sheet of 2027; studio.reference.code_year). A round coded with ICD-10 on whose date of
+service lies in a year whose codes the models did not learn, or is not known, has both its reads told that year's sheet,
+before role texts that name the year and say what the sheet is for (_code_year, _pair). The date alone chooses, so the
+context keeps nothing of it and an anesthesia round keeps its mode; a round of 2026 is sent what it was sent before. A
+pass that reuses the round's paid reader tells its checker the sheet and the year that reader was told, from the
+reader's own stored request. Nothing here reads the sheet: the agents judge by it (the owner's D568).
 """
 from __future__ import annotations
 
@@ -132,6 +139,7 @@ from .fable import answers as fable_answers
 from .fable import document as fable_document
 from .fable import pricing, prompts
 from .fable import result as fable_result
+from .reference import code_year
 
 log = logging.getLogger(__name__)
 
@@ -509,11 +517,14 @@ def round_model(round_, setting: str) -> str:
     return getattr(settings, setting)
 
 
-def _pair(icd10, anesthesia) -> tuple:
+def _pair(icd10, anesthesia, year=None) -> tuple:
     """(the reader's system text, the checker's) of a round coded with ``icd10`` (round_icd10) and ``anesthesia``
     (round_anesthesia): release 2's pair with no ICD-10 mode, the DX pair with one, and - ruling R1, the anesthesia
     build's S2 - the pair of the round's anesthesia mode in place of the DX pair. One pair, from the round's own modes,
-    for both sends of every pass (D-X-54: never a reader of one mode with a checker of another)."""
+    for both sends of every pass (D-X-54: never a reader of one mode with a checker of another). ``year`` (_code_year):
+    that pair's texts of the code year both reads are told the sheet of."""
+    if year:
+        return code_year.role_texts(year, _pair(icd10, anesthesia))
     if anesthesia:
         return ANESTHESIA_PAIRS[anesthesia]
     if icd10:
@@ -522,12 +533,30 @@ def _pair(icd10, anesthesia) -> tuple:
 
 
 def _system_text(body):
-    """The system text of a stored request's ``body``: the same words whether it was sent as they are or marked for the
-    prompt cache (studio.fable.client.build_request: one text block)."""
+    """The role's text of a stored request's ``body``: the same words whether it was sent as they are, marked for the
+    prompt cache (studio.fable.client.build_request: one text block) or after a code year's sheet (the last of two)."""
     system = body.get('system') if isinstance(body, dict) else None
-    if isinstance(system, list) and len(system) == 1 and isinstance(system[0], dict):
-        return system[0].get('text')
+    if isinstance(system, list) and len(system) in (1, 2) and isinstance(system[-1], dict):
+        return system[-1].get('text')
     return system
+
+
+def _code_year(round_, kept_reader) -> tuple:
+    """(the code year's sheet, the year its role texts name) both reads of ``round_`` are told
+    (studio.reference.code_year), or ('', None): with ICD-10 off, as every request is release 2's then; for a date of
+    service (_lists_date) before the first such year; and in a later pass of a round whose paid reader ``kept_reader``
+    was told none. A pass that reuses that reader tells its checker the very sheet and year its reader was told, read
+    from the reader's own stored request, whatever sheet the installed release has by then (as _told_release does), so
+    no round is ever read by one with the sheet and one without, or with another."""
+    if round_icd10(round_) is None:
+        return '', None
+    if kept_reader is None:
+        year = code_year.for_date(_lists_date(round_))
+        return ('', None) if year is None else (code_year.sheet(year), year.year)
+    system = kept_reader.request_body.get('system')
+    if not isinstance(system, list) or len(system) != 2:
+        return '', None
+    return system[0]['text'], code_year.named_in(system[1]['text'])
 
 
 def _same_mode(run, reader_system: str, anesthesia) -> None:
@@ -537,7 +566,9 @@ def _same_mode(run, reader_system: str, anesthesia) -> None:
     before its checker is sent, so no checker of one mode is ever sent beside a reader answer of another (a Retry codes a
     new round). Any other round's reused reader is not read here, so its passes are as before."""
     sent = _system_text(run.request_body)
-    texts = {reader for reader, _checker in ANESTHESIA_PAIRS.values()}
+    pairs = list(ANESTHESIA_PAIRS.values())
+    texts = {reader for reader, _checker in
+             pairs + [code_year.role_texts(row.year, pair) for row in code_year.YEARS for pair in pairs]}
     if sent != reader_system and (anesthesia or sent in texts):
         raise ValueError("the paid reader of this round was sent another mode's reader text than the round's")
 
@@ -1148,6 +1179,10 @@ def _code(job, round_):
         _fail(round_, exc.failure_kind, text=exc.text, data=exc.recorded())
     _keep_view(round_, document, encounter)
     _page_check(round_, document)  # release 4.5: the pages' facts, before the specialty check and the coder
+    # the codes of 2027: what both reads are told of the round's code year, known before anything is counted or sent - a
+    # sheet that is not the pinned file ends the round here
+    kept_reader = _reused(round_, READER)
+    sheet, year = _code_year(round_, kept_reader)
     from . import specialty  # here: studio.specialty imports this module
     specialty.gate(job, round_, document, coder)  # D572: the specialty check, before the coder's first request
     context = round_.context or {}
@@ -1155,14 +1190,13 @@ def _code(job, round_):
     # ruling R1 (the anesthesia build's S2): the round's own anesthesia mark, never the live workspace; its two texts in
     # place of the DX pair, both from the round's modes (_pair)
     anesthesia = round_anesthesia(round_)
-    reader_system, checker_system = _pair(icd10, anesthesia)
+    reader_system, checker_system = _pair(icd10, anesthesia, year)
     # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read from the lists
     # and the round's date alone on the pass that sends the reader; never read with ICD-10 off, whose requests stay
     # release 2's. A later pass that reuses this round's paid reader (a Resume, a requeue) tells its checker the block
     # that reader was told, taken from the reader's own stored request, never the lists read again: a release installed
     # between two passes never gives the checker another release in force than its reader (lane DX repair, request-0;
     # R3-6, D-X-54)
-    kept_reader = _reused(round_, READER)
     if kept_reader is not None:
         _same_mode(kept_reader, reader_system, anesthesia)  # D-X-54: never a reader of one mode beside another's checker
     if not icd10:
@@ -1174,7 +1208,7 @@ def _code(job, round_):
     reader_request = fable_client.build_request(
         system=reader_system, document=document,
         instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
-        effort=settings.READER_EFFORT, model=round_model(round_, 'MODEL_READER'))
+        effort=settings.READER_EFFORT, model=round_model(round_, 'MODEL_READER'), reference=sheet)
     # the switch to Claude Opus 5.6 (D1259): a round's reader and checker are one model's. A later pass that reuses a
     # paid reader sent to another model than this pass would send it to - an install between the two passes moved it -
     # sends its checker to that reader's model, so no install pairs a reader of one with a checker of another
@@ -1207,7 +1241,7 @@ def _code(job, round_):
             checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
         checker_request = fable_client.build_request(system=checker_system, document=document,
                                                      instruction=checker_instruction, effort=settings.CHECKER_EFFORT,
-                                                     model=checker_model)
+                                                     model=checker_model, reference=sheet)
         checker_run = _send(job, round_, CHECKER, checker_request, coder)
     _update_round(round_, checker_run=checker_run)
     checker_message = _settled(round_, checker_run, document)

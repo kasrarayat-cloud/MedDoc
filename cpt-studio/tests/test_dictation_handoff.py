@@ -283,7 +283,8 @@ class TheCodingRequestTests(HandOffCase):
                 reader_system = self.systems[revision.encounter_id][0]
                 if modes[0] == 'on':
                     self.assertEqual(dictated_round.context.get(jobs.ICD10_KEY), 'on')
-                    self.assertEqual(reader_system, prompts.READER_SYSTEM_DX)  # release 3's reader, not release 2's
+                    # release 3's reader, not release 2's, told the codes of 2027: the note's date of service is in it
+                    self.assertEqual(reader_system, f.year_system(prompts.READER_SYSTEM_DX))
                 else:
                     self.assertNotIn(jobs.ICD10_KEY, dictated_round.context)
                     self.assertEqual(reader_system, prompts.READER_SYSTEM)

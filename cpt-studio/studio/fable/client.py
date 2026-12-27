@@ -29,6 +29,11 @@ document, and writing it costs 1.25 times its input. Caching works with the docu
 top-level document content blocks that serve as the source material for citations can be cached", prompt-caching;
 pdf-support: "Cache PDFs with prompt caching"); the count takes a cache marker as it is ("you may provide cache_control
 blocks in your token counting request", build-with-claude/token-counting).
+A coding round of a new code year (studio.reference.code_year) is sent that year's sheet before its role's text, in a
+block of its own that carries the marker whatever PROMPT_CACHE says: the reader's and the checker's requests then begin
+with the same tens of thousands of characters, so the checker, sent a minute after the reader to the same model at the
+same effort, reads them from the cache, and so does the next document of a bulk upload. With PROMPT_CACHE 'on' the
+role's block carries its own marker too. No other request is given such a text.
 
 The outcome of one send:
 - a final message: ``succeeded``, or ``failed`` with stop reason ``refusal`` (DECLINED: the whole fallback chain
@@ -164,10 +169,12 @@ def fallback_params(model: str) -> dict:
 
 
 def build_request(*, system: str, document, instruction: str, effort: str, model: Optional[str] = None,
-                  cache: Optional[bool] = None) -> Request:
+                  cache: Optional[bool] = None, reference: str = '') -> Request:
     """The request for one read of ``document`` (studio.fable.document.Document) by ``model`` (settings.CODER_MODEL
     when None) at ``effort``; its system text carries a cache marker when ``cache`` (settings.PROMPT_CACHE 'on' when
-    None). ValueError for a model the documentation does not name as current, or an effort it does not take."""
+    None). ``reference``: a text that stands before ``system``, in a block of its own that always carries the marker;
+    with none, the request is what it was without the argument, byte for byte. ValueError for a model the documentation
+    does not name as current, or an effort it does not take."""
     model = settings.CODER_MODEL if model is None else model
     facts = catalog.current(model)
     if effort not in facts.efforts:
@@ -175,9 +182,15 @@ def build_request(*, system: str, document, instruction: str, effort: str, model
     marked = settings.PROMPT_CACHE == 'on' if cache is None else bool(cache)
     fallback = fallback_params(model)
 
+    def told():
+        if not reference and not marked:
+            return system
+        role = {'type': 'text', 'text': system, **({'cache_control': dict(CACHE_MARKER)} if marked else {})}
+        before = [{'type': 'text', 'text': reference, 'cache_control': dict(CACHE_MARKER)}] if reference else []
+        return [*before, role]
+
     def body(block):
-        return {'model': model, 'max_tokens': min(MAX_TOKENS, facts.max_output),
-                'system': [{'type': 'text', 'text': system, 'cache_control': dict(CACHE_MARKER)}] if marked else system,
+        return {'model': model, 'max_tokens': min(MAX_TOKENS, facts.max_output), 'system': told(),
                 'messages': [{'role': 'user', 'content': [block, {'type': 'text', 'text': instruction}]}],
                 'output_config': {'effort': effort}, **fallback}
     stored = body(document.stored_block)

@@ -102,14 +102,18 @@ def _sha256_text(text: str) -> str:
 
 
 def request_parts(body) -> dict:
-    """What the judge's pin check reads of a stored request, and the document it sent: the system text's sha256, the
+    """What the judge's pin check reads of a stored request, and the document it sent: the role's system text's sha256
+    and, beside it, that of a code year's sheet standing before it (studio.reference.code_year; None: no sheet), the
     parameters, whether it carries tools, and the document block's kind and sha256 (its text kept apart)."""
     body = body if isinstance(body, dict) else {}
-    system = body.get('system')
-    if (isinstance(system, list) and len(system) == 1 and isinstance(system[0], dict)
-            and system[0].get('type') == 'text'):
-        system = system[0].get('text')  # the prompt cache's marked text (the bench patch): its text, its marker apart
+    system, sheet = body.get('system'), None
+    if isinstance(system, list) and all(isinstance(block, dict) and block.get('type') == 'text' for block in system):
+        if len(system) == 1:  # the prompt cache's marked text (the bench patch): its text, its marker apart
+            system = system[0].get('text')
+        elif len(system) == 2 and system[0].get('cache_control'):  # the sheet, always marked, then the role's text
+            sheet, system = (block.get('text') for block in system)
     out = {'system_sha256': _sha256_text(system) if isinstance(system, str) else None,
+           'sheet_sha256': _sha256_text(sheet) if isinstance(sheet, str) else None,
            'params': {name: body.get(name) for name in PARAM_KEYS if name in body},
            'tools': bool(body.get('tools')), 'document': None, 'text': None}
     for message in body.get('messages') or []:
@@ -235,7 +239,8 @@ def export(params: dict) -> dict:  # pragma: no cover - runs inside the test ins
                 runs.append({'id': str(run.pk), 'round': scope.get('round'), 'purpose': run.purpose,
                              'state': run.state, 'sent': run.sent, 'endpoint': run.endpoint,
                              'http_status': run.http_status, 'request_sha256': run.request_sha256,
-                             'system_sha256': parts['system_sha256'], 'params': parts['params'],
+                             'system_sha256': parts['system_sha256'], 'sheet_sha256': parts['sheet_sha256'],
+                             'params': parts['params'],
                              'tools': parts['tools'], 'document': parts['document'],
                              'message': final_message(run.response_bytes), 'usage': run.usage,
                              'console_cost': None if cost is None else str(cost),

@@ -3078,6 +3078,51 @@ window and url, with their download receipts), and this phase imports them under
 files about a month before the quarter begins and puts a revised one in a file's place, at times after the quarter has
 begun (its pages give each file's date): look for them from the beginning of March 2027.
 
+## The procedure codes of a new year: the sheet of 2027 (`studio/reference/code_years/`)
+
+The coding models learned the procedure codes up to the middle of 2026: asked about 2027 they name codes that ended, and
+none of the new ones. So a coding round of 2027 is given one text, the year's sheet
+(`studio/reference/code_years/cpt-2027.txt`): what is new, what ended and what changed on January 1, 2027, in CPT and in
+HCPCS Level II, in our own words and from public sources, never the CPT book's. The two coders judge by it. No code
+reads it, looks a code up in it, warns or holds (the owner's D568).
+
+- **Which rounds.** Those coded with ICD-10 on whose date of service - the corrected one, else the typed one - is
+  2027-01-01 or later, or is not known: a document entered with no date states its own, and the sheet says which
+  services it is for. Both reads are sent the same sheet, first, in a block of its own that is always marked for the
+  prompt cache (no word of a document stands in what is marked), then the role's text, which names 2027 where it named
+  2026 and says what the sheet is for.
+- **What stays as it was.** A round dated before 2027-01-01, a round with ICD-10 off and every other request (the
+  specialty check, the quote check, the date reads, the document search) is sent what release 6.8 sends, byte for byte.
+  There is no phase, setting, switch or migration: the sheet comes with the image. The date of service chooses, never
+  the day it is today, so from the install on a round dated in 2027 is told the sheet, in December too.
+- **A round that was under way.** A pass that reuses a round's paid reader (a Resume, a requeue) tells its checker what
+  that reader was told, from the reader's stored request: its sheet, or none where release 6.8 sent it.
+- **What it costs.** The first read writes the sheet to the prompt cache, where it stays for five minutes from its last
+  use, and the second reads it from there: about 11 cents more for a document coded alone. One that follows another
+  within the five minutes costs less than a cent more, as both its reads find it there; documents begun at the same
+  moment, up to eight of a bulk upload (`CONCURRENT_DOCUMENTS`), each write it. The two reads share it only while they
+  are asked of one model at one effort. The sheet is some 21,000 tokens: Claude Opus 5.6 counts one for every 2.5
+  characters of such text (measured on the two role texts on 2026-12-21). Each run's card on the console shows the
+  tokens written and read.
+- **A changed file.** The sheet's sha256 is pinned in `studio/reference/code_year.py` (`YEARS`). With another file a
+  round that would be told it ends before anything is counted or sent: the person reads "Coding did not finish. Try
+  again.", and the worker's log names the file. Other rounds do not read it.
+- **Switching back.** Release 6.8 cannot read a request whose system is two blocks: a round whose reader was paid here
+  and whose checker was not stops there before its second read and offers Retry, so none is read by one coder with the
+  sheet and one without.
+
+**What it does not cover.** A round has one date. A document with services on both sides of New Year is told the sheet
+when it was entered with a day of 2027 or with none, and the coders then judge each service by its own day; entered with
+a day of 2026 it is asked as before, until its date is corrected.
+
+**The next edition.** The sheet holds the changes known when it was made. Category III and HCPCS Level II codes change
+again within the year (April 1, July 1 and October 1, 2027), the whole book on January 1, 2028: published in September,
+explained by the societies by December, so that sheet is begun in November. An edition within the year is a changed file
+with its new sha256 in its row of `YEARS`, and it says of each code from which day it holds, since the rounds of the
+months before are told it too. A new year is one more row and one more file. It also has to hold what 2027 changed, for
+as long as the models in use did not learn it, and what the role texts say of it (`OF_THE_SHEET`) is read again then.
+Either way the pins of `tests/test_request_identity.py` for the codes of 2027 are measured again; no other pin moves.
+
 ## Release 4.1's official ICD-10-CM text: the `icd10cm-tables` phase (the lead's D569)
 
 A round coded with `ICD10` `checker` gives its checker, after the list's facts and the CMS reference facts, the official

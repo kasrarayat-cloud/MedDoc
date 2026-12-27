@@ -104,6 +104,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from studio import features, jobs, models
 from studio.fable import client as fable_client
 from studio.fable import prompts
+from studio.reference import code_year
 from tests.support import coding as f
 from tests.support import rounds as r
 
@@ -883,7 +884,10 @@ RELEASE_3_BLOBS = {
     # (the switch to Claude Opus 5.6, 2026-12-21, D1259: the worker's start checks the models of the two kinds of round
     # that name their own - an anesthesia round's three sends, an answered round's two - beside the others; no request's
     # bytes move and no table moves; it was 7b8ce465)
-    'studio/fable/client.py': 'f85e45634a4175497443337c512b6438fb1294be',
+    # (the codes of 2027, 2026-12-27: build_request takes a text that stands before the role's, in a block of its own
+    # that always carries the cache's marker - a code year's sheet; with none given the request is what it was, byte for
+    # byte, and no table above moves; it was f85e4563)
+    'studio/fable/client.py': '30255e611444849ddece597fdb214a5c9c137c85',
     # (the bench patch, 2026-12-20: what the documentation says of each model a send may name and of each model
     # its fallback may run on - the output limit, the efforts, the server-side fallbacks and their targets,
     # citations, PDFs, the thinking default, the cache minimum - which decide a request's max_tokens and
@@ -1032,6 +1036,11 @@ RELEASE_3_BLOBS = {
     'studio/reference/icd10cm_index.py': 'f743937c114a193cf8fda3a0511a61e842e4b2ca',
     'studio/reference/guidelines/icd10cm-guidelines-fy2026.json': '70b77c1093561df5f87996a4cf3588b7b458845b',
     'studio/reference/guidelines/icd10cm-guidelines-fy2027.json': '1e7d531881fc398688aba57069e4d4bfe6e1fc40',
+    # (the codes of 2027, 2026-12-27: the sheet both reads of a round are told whose date of service is in 2027 or is
+    # not known - which rounds, and the words their role texts then carry -, and the sheet itself; new, and pinned from
+    # the commit that adds them, with CODE_YEAR_2027_REQUESTS and CODE_YEAR_UNDATED_REQUESTS below)
+    'studio/reference/code_year.py': '35e35aaeb65bf7f79346aaebcc476bd08f2e502e',
+    'studio/reference/code_years/cpt-2027.txt': '6cf93c3a3101bbad5a557f9f8545403b0d73f85e',
 }
 
 
@@ -2949,3 +2958,143 @@ class TheCoderIsToldTheReleaseInForceTests(TestCase):
 
     def test_with_icd10_checker_each_request_goes_on_the_wire_as_pinned(self):
         self.assert_wire_pinned(self.measured(R3_CHECKER), R3_RELEASE_CHECKER_WIRE)
+
+
+# --- the codes of 2027 (2026-12-27): a round told a code year's sheet (studio.reference.code_year) -------------------
+# A round coded with ICD-10 on whose date of service is in 2027, or is not known, is sent the year's sheet before its
+# role's text, in a system of two blocks. Pinned as live asks it - ICD-10 'checker', the models ops/install.py gives the
+# sends - over a pasted text and a PDF, in a gastroenterology and an anesthesia practice, dated 2027-01-04 and undated;
+# the round of the same document with no code year is asked the same but for its system, so the pins above stand for
+# everything else. Measured twice, in two fresh processes on two test databases, equal value for value. These move with
+# the sheet and with the words around it alone, through the coding-path gate.
+LIVE_2027 = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',),
+             'MODEL_READER': 'claude-opus-5-6', 'MODEL_CHECKER': 'claude-opus-5-6',
+             'MODEL_ANESTHESIA': 'claude-opus-5-6'}
+CODE_YEAR_CASES = tuple((slug, case) for slug in (f.GI, f.ANESTHESIA) for case in ('paste', 'pdf'))
+CODE_YEAR_2027_REQUESTS = {
+    ('gastroenterology', 'paste'): (
+        ('reader', 'c822ef91065a50d592897b5a7d965e348e120cf1254071bdf2622eaf01aaf27a',
+         'c822ef91065a50d592897b5a7d965e348e120cf1254071bdf2622eaf01aaf27a', 2),
+        ('checker', 'd9b03c3fd41fb061ade4b46ea2c842adaff9a05ca1aec7d62c5cd4ee46da3839',
+         'd9b03c3fd41fb061ade4b46ea2c842adaff9a05ca1aec7d62c5cd4ee46da3839', 2),
+    ),
+    ('gastroenterology', 'pdf'): (
+        ('reader', 'dfb31360cfb6f047e6ef15bace92c6f10d09cba90e7733a40f68dc04c95c92ef',
+         'b968102dbb5ef730b95c17252f9ec2338140e281c439114dc36e7c2648df3243', 2),
+        ('checker', '8b8cf8f62544a50d47262b10ff791a3f05cc5d9a6ad6323d68f7f052f5b47246',
+         '2fd9ead6d068bade3461182df59f9203dfae794ff71f2cafaa0fb629e94b015c', 2),
+    ),
+    ('anesthesia', 'paste'): (
+        ('reader', 'ee84795fad9ed0ae8badf4aa697ecfd561940e1cb29445a1be8292d042910b96',
+         'ee84795fad9ed0ae8badf4aa697ecfd561940e1cb29445a1be8292d042910b96', 2),
+        ('checker', '4f2b4d63dc7d17795e93b7517ba3f5af73d5159872d55b2f1bcc3257b372b2d5',
+         '4f2b4d63dc7d17795e93b7517ba3f5af73d5159872d55b2f1bcc3257b372b2d5', 2),
+    ),
+    ('anesthesia', 'pdf'): (
+        ('reader', 'db565b36d53ecb82b62644c105031f67677ef22a9277528c4202523025f103b6',
+         '778be69e281cd96c40ae618ee59bc719d15ab9b0494d88dbd9e2e42de36e4dd7', 2),
+        ('checker', 'e26bcde8f9c26fb68d6870f1d150739e0015bf021e177b164c7397cf010ebecd',
+         'd6f728c2d1088eee75da3c1477b24ab509177b44bf27e91ea02fb159bdcf5438', 2),
+    ),
+}
+CODE_YEAR_UNDATED_REQUESTS = {
+    ('gastroenterology', 'paste'): (
+        ('reader', '33e8819a64fb7907d0f6431970ffd8e1cafcb9a0d4006b6813e9d3c8fae891da',
+         '33e8819a64fb7907d0f6431970ffd8e1cafcb9a0d4006b6813e9d3c8fae891da', 2),
+        ('checker', '3d194d70f4d3eea5d8cd965a4a3d17612a0640077de8ea9842f1815178b3e150',
+         '3d194d70f4d3eea5d8cd965a4a3d17612a0640077de8ea9842f1815178b3e150', 2),
+    ),
+    ('gastroenterology', 'pdf'): (
+        ('reader', 'b82edeb04052c47ef49608348316a81f29953e37f59dfe76a455b50dd2e8ef51',
+         '94d3457c552f9a33d36caf05cec2c5b1ec30bf346991de0e5551fe5c97942b9a', 2),
+        ('checker', 'b5ec9fe082357f58efd9e5cab95f518044b66190daaccb2e26109b5319b8172c',
+         'e8cb0fefc3aa2faaaaed1012def3d870e990c5cad06210bfeb07806987cafd2a', 2),
+    ),
+    ('anesthesia', 'paste'): (
+        ('reader', '4aa608e7851caf2768dbfbd0dc8464b224328d6c3baf1bf110d3b0e633aa715b',
+         '4aa608e7851caf2768dbfbd0dc8464b224328d6c3baf1bf110d3b0e633aa715b', 2),
+        ('checker', 'f53937473f51fd3f063985b86dfc4550c6c2ee6b8c7e54c4be5fe22193337ebb',
+         'f53937473f51fd3f063985b86dfc4550c6c2ee6b8c7e54c4be5fe22193337ebb', 2),
+    ),
+    ('anesthesia', 'pdf'): (
+        ('reader', '8b1bd5ad5d9d5e49110d3a297586b975349c110c98cad64ac98a1736a15bbb86',
+         '6f0573ffd18d795eb7bdcaad3bd880003e188ee454b7a71247f911437ea048fc', 2),
+        ('checker', 'f95a1587a863ee65f90c55f720d34bc57057b5bcf71d80afad4e69a3a452d488',
+         '8f4ac5785855e5a4d7084b82f04bd62dc4043827c504258eacf08dbdd373b913', 2),
+    ),
+}
+
+
+def coded_on(ws, user, case, service_date) -> tuple:
+    """coded_dx() - in an anesthesia practice coded_anes() - for a round dated ``service_date`` (None: no date): the
+    (role, Request) pairs the coder was sent, in order, and the round's final state."""
+    enc = f.encounter(ws, user, service_date=service_date, insurance='medicare', title='Request identity case')
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    round_ = jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    reader = RELEASE_ANES_READER if jobs.round_anesthesia(round_) else RELEASE_3_DX_READER
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    return list(fake.calls), models.CodingRound.objects.get(encounter=enc).state
+
+
+class TheCoderIsToldTheCodesOf2027Tests(TestCase):
+    """The requests of a round told a code year's sheet, pinned; each is the round's own but for its system."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals, cls._state = tempfile.TemporaryDirectory(), tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name), STATE_DIR=Path(cls._state.name),
+                                          **LIVE_2027)
+        cls._override.enable()
+        forget_archives()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        cls._state.cleanup()
+        forget_archives()
+        super().tearDownClass()
+
+    def measured(self, service_date) -> dict:
+        """{(practice, case): the (role, Request) pairs the coder was sent} of a round dated ``service_date``."""
+        out = {}
+        for slug, case in CODE_YEAR_CASES:
+            ws = f.workspace('Requests of 2027', slug=slug)
+            calls, final = coded_on(ws, f.member(ws), case, service_date)
+            self.assertEqual((final, [role for role, _ in calls]), (models.CodingRound.DONE, ['reader', 'checker']))
+            out[slug, case] = calls
+        return out
+
+    def assert_pinned(self, service_date, pinned):
+        install_pinned_release()
+        measured = self.measured(service_date)
+        with mock.patch.object(code_year, 'YEARS', ()):  # the same rounds with no code year to tell
+            untold = self.measured(service_date)
+        for key, calls in measured.items():
+            with self.subTest(practice=key[0], case=key[1]):
+                sent = tuple((role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                              request.attempts) for role, request in calls)
+                self.assertEqual(sent, pinned.get(key))  # an empty table shows the measured value here
+                for (role, request), (_role, bare) in zip(calls, untold[key], strict=True):  # no diff of a sheet
+                    self.assertTrue(request.params['system'] == f.year_system(bare.params['system']), role)
+                    self.assertTrue({**request.params, 'system': bare.params['system']} == bare.params, role)
+
+    def test_a_round_dated_in_2027_is_told_the_sheet_and_is_pinned(self):
+        self.assert_pinned('2027-01-04', CODE_YEAR_2027_REQUESTS)
+
+    def test_a_round_with_no_date_is_told_the_sheet_and_is_pinned(self):
+        self.assert_pinned(None, CODE_YEAR_UNDATED_REQUESTS)
+
+    def test_each_goes_on_the_wire_with_the_count_and_the_send_every_request_has(self):
+        for key, calls in self.measured('2027-01-04').items():
+            for role, request in calls:
+                with self.subTest(practice=key[0], case=key[1], role=role):
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
