@@ -17,7 +17,7 @@ from django.conf import settings
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from studio import audit, jobs, models, state
+from studio import audit, dates, jobs, models, state
 from studio.fable import client as fable_client
 from tests.support import coding as f
 
@@ -284,6 +284,12 @@ class CustomerCase:
 
     def setUp(self):
         super().setUp()
+        # the notes of the bulk tests carry dates of 2026: the window in which a date settles begins in 2024, whatever
+        # year the tests run in
+        years = dates.PLAUSIBLE_YEARS + dates.today_utc().year - 2026
+        patcher = mock.patch.object(dates, 'PLAUSIBLE_YEARS', years)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.ws = f.workspace('Gastroenterology')
         self.reviewer = f.member(self.ws)
         self.viewer = f.member(self.ws, role=models.Membership.VIEWER)
