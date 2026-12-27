@@ -325,9 +325,10 @@ FEATURE_SPECIALTIES = ('all',)
 # facts too, as it runs ICD10 'checker' - and every one-shot), and each app receipt records it among 'features'; the
 # cms-facts phase imports the eleven pinned files (CMS_FACTS_FILES: sixteen imports) before app, so the first round the
 # new pair makes keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent
-# today). The anesthesia build's S4: the ninth, CMS's anesthesia base units, is told only in an anesthesia round of a
-# Medicare claim. Ruling HE-1 (2026-12-27): whoever pays the claim, the checker is also told what CMS's file says of
-# each HCPCS Level II code the first coder wrote that is not in force on the date of service.
+# today, but for the HCPCS codes: of those files it keeps the newest one begun on its date). The anesthesia build's S4:
+# the ninth, CMS's anesthesia base units, is told only in an anesthesia round of a Medicare claim. Ruling HE-1
+# (2026-12-27): whoever pays the claim, the checker is also told what CMS's file says of each HCPCS Level II code the
+# first coder wrote that is not in force on the date of service.
 # Turned off again, like the four, only by a reviewed change of this constant and an app phase under its own small
 # declaration; ops/test_install_cms_facts.py and ops/test_install_release3.py pin it.
 CMS_FACTS = 'checker'
@@ -10088,11 +10089,12 @@ def phase_cms_facts(ctx) -> dict:
     there) and imported, in the pinned order, its
     answer held to the pin (cms_facts_answer_problem). Each import is one transaction: every stop from the first copy on
     - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names the files imported
-    before it and the file it stopped at, which may have committed if the stop came after its import began (a rerun
-    answers it 'already loaded' if so): in its details always ('imported', 'stopped_at'; the phase's own stops also
-    'failed'), and in its message too but for an interrupt, whose message main writes (INST-5, R2-INST-3); a rerun finds
-    the imported ones already loaded and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE
-    table, if the reference phase imported it) is answered 'already loaded'."""
+    before it and the file it stopped at, each after its kind (a HCPCS file is imported for two); the one it stopped at
+    may have committed if the stop came after its import began (a rerun answers it 'already loaded' if so). It names
+    them in its details always ('imported', 'stopped_at'; the phase's own stops also 'failed'), and in its message too
+    but for an interrupt, whose message main writes (INST-5, R2-INST-3); a rerun finds the imported ones already loaded
+    and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE table, if the reference phase
+    imported it) is answered 'already loaded'."""
     image_id = installed_image(ctx)
     require_db()
     files = cms_facts_files(ctx.args.cms_facts_dir)
@@ -10105,29 +10107,27 @@ def phase_cms_facts(ctx) -> dict:
     results, step = [], None
 
     def imported_before():
-        return [result['name'] for result in results]
+        return [f'{result["kind"]} {result["name"]}' for result in results]
     try:
         for pinned, path, retrieved_at in files:
-            label = f'{pinned["kind"]}-{pinned["release"]}'
-            step = f'{pinned["name"]}\'s copy into the files volume'
+            label, what = f'{pinned["kind"]}-{pinned["release"]}', f'{pinned["kind"]} {pinned["name"]}'
+            step = f'{what}\'s copy into the files volume'
             copy = files_volume_helper({'sha256': pinned['sha256']},
                                        [f'type=bind,src={path},dst=/in/source.zip,readonly'])
             in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
-            step = f'import_reference {pinned["name"]}'
+            step = f'import_reference {what}'
             imported = oneshot(image_id, cms_facts_command(pinned, in_volume, retrieved_at), env,
                                mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
             log = ctx.log(f'import-{label}', imported.stdout + imported.stderr)
             done = ', '.join(imported_before()) or 'none'
             if imported.returncode:
-                raise CmsFactsStop(f'import_reference {pinned["name"]} failed (exit {imported.returncode}); see {log}. '
+                raise CmsFactsStop(f'{step} failed (exit {imported.returncode}); see {log}. '
                                    f'Imported before it: {done}; a rerun finds them already loaded.',
-                                   details={'imported': imported_before(), 'stopped_at': step,
-                                            'failed': pinned['name']})
+                                   details={'imported': imported_before(), 'stopped_at': step, 'failed': what})
             problem = cms_facts_answer_problem(pinned, imported.stdout)
             if problem:
-                raise CmsFactsStop(f'import_reference {pinned["name"]}: {problem}; see {log}. Imported before it: '
-                                   f'{done}.', details={'imported': imported_before(), 'stopped_at': step,
-                                                        'failed': pinned['name']})
+                raise CmsFactsStop(f'{step}: {problem}; see {log}. Imported before it: {done}.',
+                                   details={'imported': imported_before(), 'stopped_at': step, 'failed': what})
             results.append({'name': pinned['name'], 'kind': pinned['kind'], 'release': pinned['release'],
                             'sha256': pinned['sha256'], 'effective_start': pinned['effective_start'],
                             'effective_end': pinned['effective_end'], 'retrieved_at': retrieved_at,

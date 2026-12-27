@@ -627,7 +627,8 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         # the state this report is made from (D-X-84), read BEFORE the snapshot: what the report prints is then never
         # older than what it records, and anything committed later - a withdrawal or an install in flight now - makes
         # the next request make it again (customer.changed_since)
-        made_from = customer.report_state(locked.pk, round_, fmt)  # release 4.5: a PDF's names its page check
+        # release 4.5: a PDF's names its page check; ruling HE-5: a draft's, what its second checks would report
+        made_from = customer.report_state(locked.pk, round_, fmt, kind)
         added = customer.addenda(locked) if locked.dictated else []
         coded = customer.addenda_coded(locked) if locked.dictated and round_.revision.number > 1 else []
         now = timezone.now()
