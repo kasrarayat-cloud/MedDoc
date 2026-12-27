@@ -144,6 +144,8 @@ ALSO_UNMATCHED = ('Another review by the second check names this line or this co
                   'your review.')
 UNPLACED_CHECK = 'A review by the second check names none of these lines, so this code needs your review.'
 ALSO_UNPLACED = 'Another review by the second check names none of these lines, so this code needs your review.'
+# Ruling HE-5 (2026-12-27): beside a code line the second check disagrees with, its own answer where that differs
+WOULD_REPORT = 'The second check would report: {answer}.'
 # A note on the encounter for each review that belongs to no line (FIX-SPEC-2 section 3), with its reason as written
 UNPLACED_NOTE = 'The second check made a comment that could not be tied to one line'
 # Release 3 (D-X-52; refutation round 1, truth-0): a diagnosis review no D line holds sends every D and E line to review,
@@ -1672,7 +1674,8 @@ def check_json(row) -> dict:
     reviewed. Release 3: a diagnosis's second check may also count the reviews that reach it by naming another
     diagnosis line ('reached', diagnosis_reach); a code line's never does. Release 3.2 (D-R32-1 (e)): a line CPT
     Studio held while every review of it agreed (fable.result.HELD_WHILE_AGREEING, its studio_reason) shows that
-    sentence and then the review's reason, with no verdict."""
+    sentence and then the review's reason, with no verdict. Ruling HE-5 (2026-12-27): a code line's that disagrees ends
+    with what the check itself would report, where that is another answer than the line's (would_report)."""
     if row.get('listed_by') == 'checker':
         words = CHECK_STATUS_WORDS.get(row.get('listed_status'))
         return {'agrees': None, 'reason': ADDED_WITH_STATUS.format(status=words) if words else ADDED_BY_CHECK}
@@ -1692,7 +1695,33 @@ def check_json(row) -> dict:
         # your review" - CPT Studio's sentence, then the review's own reason
         agrees, words = None, [fable_result.HELD_WHILE_AGREEING, *words]
     words += [ALSO_UNMATCHED] * bool(unmatched) + [REACHED_CHECK] * bool(reached) + [ALSO_UNPLACED] * bool(unplaced)
+    if agrees is False:
+        words.append(would_report(row))
     return {'agrees': agrees, 'reason': ' '.join(word for word in words if word) or None}
+
+
+def would_report(row) -> Optional[str]:
+    """Ruling HE-5 (2026-12-27): the sentence a code line's second check ends with (check_json) - the code, units and
+    modifiers the check itself would report -, or None: for a line it does not disagree with, for one it would leave out
+    (its correct_status), where it states nothing other than the line's, and for a diagnosis, whose check states no
+    units. Its own stored answer, which decides nothing here."""
+    check = row.get('second_check')
+    if (not isinstance(check, dict) or check.get('agrees') is not False
+            or check.get('verdict') != fable_result.DISAGREE or 'correct_units' not in check
+            or not (check.get('correct_code') or '').strip()
+            or check.get('correct_status') == fable_result.NOT_SUPPORTED
+            or not fable_result._contrary(fable_result._said(
+                check, row, ('correct_code', 'correct_units', 'correct_modifiers'), ordered=anesthesia_row(row)))):
+        return None
+    units, modifiers = check['correct_units'], _modifiers(check.get('correct_modifiers'))
+    answer = [shown_code(check['correct_code'])]
+    if units is not None:
+        answer.append('1 unit' if units == 1 else f'{units} units')
+    if modifiers:
+        answer.append(('modifier ' if len(modifiers) == 1 else 'modifiers ') + MODIFIER_GAP.join(modifiers))
+    elif modifiers is not None and row.get('modifiers'):
+        answer.append('no modifier')
+    return WOULD_REPORT.format(answer=', '.join(answer))
 
 
 # What every surface lists a line's modifiers with ("Modifiers: 59, XS" in the reports): the name filter reads each
@@ -1999,7 +2028,7 @@ MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_
 PAGE_MARKED_FORMATS = ('pdf',)
 
 
-def report_state(encounter_id, round_=None, fmt=None) -> dict:
+def report_state(encounter_id, round_=None, fmt=None, kind=None) -> dict:
     """What a report of the document made now is made from (D-X-84), besides its round - read in the export's
     transaction before its snapshot (studio.exports.create):
 
@@ -2031,6 +2060,10 @@ def report_state(encounter_id, round_=None, fmt=None) -> dict:
                 carrying no mark - is made again on its next request, as releases 4.5, 4.6 and 4.7 each marked their
                 own; every other report's state is as before, byte for byte (the key is no bare slug: R1's source
                 test, tests/test_features.py)
+        would_report  ruling HE-5 (2026-12-27) - only for a draft PDF (``kind``: the approved report prints no second
+                check), and only when it prints what a second check would report (would_report_mark): a mark of those
+                sentences, so a draft stored without them, or with other words, is made again on its next request;
+                every other report's state is as before
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
@@ -2049,6 +2082,9 @@ def report_state(encounter_id, round_=None, fmt=None) -> dict:
     anesthesia = anesthesia_mark(round_) if fmt in PAGE_MARKED_FORMATS else None
     if anesthesia is not None:  # S8's repair (L3-A1): an anesthesia round's PDF content
         made['anesthesia_content'] = anesthesia
+    would = would_report_mark(round_) if fmt in PAGE_MARKED_FORMATS and kind == models.ExportArtifact.DRAFT else None
+    if would is not None:  # ruling HE-5: what the second checks would report, which a draft alone prints
+        made['would_report'] = would
     return made
 
 
@@ -2090,7 +2126,9 @@ def changed_since(export, step=None) -> bool:
     Excel file prints nothing of the check, so it is never judged by it). S8's repair of the anesthesia build (L3-A1;
     the lead's D1176): a PDF of an anesthesia round whose state names no anesthesia content, or other content, than a
     PDF prints now (report_state's 'anesthesia_content' against with_changed_after's anesthesia_now; both absent,
-    None, for every other round) - one release 4.6 or 4.7 made after a switch-back. Ruling DA-18: an addendum was signed
+    None, for every other round) - one release 4.6 or 4.7 made after a switch-back. Ruling HE-5: a draft PDF whose state
+    names other sentences of what a second check would report than a draft prints now, or none (report_state's
+    'would_report' against with_changed_after's would_report_now). Ruling DA-18: an addendum was signed
     since to the dictated note (the state's 'addenda' against addenda_now), so the report does not say it. False for an
     export read without the marks: judged as before."""
     if not hasattr(export, 'made_from'):
@@ -2108,6 +2146,10 @@ def changed_since(export, step=None) -> bool:
         return True
     if (getattr(export, 'fmt', None) in PAGE_MARKED_FORMATS and hasattr(export, 'anesthesia_now')
             and made.get('anesthesia_content') != export.anesthesia_now):  # S8's repair (L3-A1): its anesthesia content
+        return True
+    if (getattr(export, 'fmt', None) in PAGE_MARKED_FORMATS and hasattr(export, 'would_report_now')
+            and export.kind == models.ExportArtifact.DRAFT  # ruling HE-5: what the second checks would report
+            and made.get('would_report') != export.would_report_now):
         return True
     if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
         return True
@@ -2488,6 +2530,21 @@ def anesthesia_mark(round_) -> Optional[str]:
     return physician_report.FORMAT_VERSION_ANESTHESIA
 
 
+def would_report_mark(round_) -> Optional[str]:
+    """Ruling HE-5 (2026-12-27): what a draft PDF's state records of the sentences it prints of what the second checks
+    would report (report_state's 'would_report', with_changed_after's would_report_now) - None when no code line of
+    ``round_`` has one, so every other report's state is as before; else a digest of them, line by line, as they read
+    now (would_report). So a draft an earlier release stored, which printed none and records no mark, is made again on
+    its next request. The round's own loaded columns: no statement."""
+    if round_ is None:
+        return None
+    said = [[row['line'], sentence] for row in line_rows(round_) if (sentence := would_report(row)) is not None]
+    if not said:
+        return None
+    words = json.dumps(said, ensure_ascii=False, separators=(',', ':'))
+    return 'would-report-' + hashlib.sha256(words.encode('utf-8')).hexdigest()[:32]
+
+
 def with_changed_after(exports_, round_):
     """``exports_`` - a query of the document's exports - with what changed_since compares for a report of ``round_``,
     the latest round, read in the same statement as the exports, so no statement is added (D-F-23): ``made_from``, the
@@ -2515,6 +2572,9 @@ def with_changed_after(exports_, round_):
              # S8's repair of the anesthesia build (L3-A1): an anesthesia round's PDF content now - a constant of the
              # round's own loaded context (report_state's 'anesthesia_content'; None for every other round)
              'anesthesia_now': Value(anesthesia_mark(round_), output_field=CharField()),
+             # ruling HE-5: what a draft prints now of what the second checks would report - a constant of the round's
+             # own loaded rows (report_state's 'would_report'; None when it prints none)
+             'would_report_now': Value(would_report_mark(round_), output_field=CharField()),
              'addenda_now': ArraySubquery(addenda_left_out(**{ADDED_TO: round_.encounter_id}).values('pk'))}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:

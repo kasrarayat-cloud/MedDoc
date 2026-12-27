@@ -935,7 +935,10 @@ RELEASE_3_BLOBS = {
     # answer on real documents that it lists, once, as an answers.found_unjudged audit row (ids and counts only); with
     # no found answer in force it still reads one statement and writes nothing, so no request's bytes move; it was
     # 22e4ea28)
-    'studio/decisions.py': '6145ac02f3857fb0d7547257479eb7a3071289c3',
+    # (CMS's entries of the HCPCS codes, 2026-12-27, HE-4: the correction in force sent again alone is refused though a
+    # file of CMS's codes was installed since the latest round was made, studio.jobs.same_context; no request's bytes
+    # move; it was 6145ac02)
+    'studio/decisions.py': '03dca22c02848bc4df9ca40e0c15c46621c3c872',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
@@ -1044,6 +1047,11 @@ RELEASE_3_BLOBS = {
     'studio/reference/code_year.py': '3da997f36be8618c899d08a55685939dc697ba46',
     'studio/reference/code_years/cpt-2026-late.txt': '0d76273d6408fd258cb6eef20f1beb3e37365dd7',
     'studio/reference/code_years/cpt-2027.txt': 'f594cfd9f72db481c8828916ed20bec498472717',
+    # (CMS's entries of the HCPCS codes, 2026-12-27, HE-1 to HE-4: what a checker is told of each Level II code its
+    # first coder wrote that is not in force on the date of service, from the file its round keeps - new, and pinned
+    # from the commit that adds it. Only a round made with CMS_FACTS 'checker' keeps a file, so no pinned request moves;
+    # tests/test_hcpcs_codes.py pins the words)
+    'studio/reference/hcpcs_codes.py': '7b5a29802c3b4f046afbd23870b433a13fce03dc',
 }
 
 

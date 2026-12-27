@@ -15,6 +15,7 @@ from datetime import date
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from studio import api, customer, decisions, jobs, models, state
 from studio.fable import answers, prompts
@@ -384,6 +385,24 @@ class CorrectedDateTests(AnswersCase):
                                                           event='encounter.service_date_corrected').count(), 2)
         self.assertEqual(models.Encounter.objects.get(pk=self.enc.pk).user_values['service_date_corrected'],
                          '2026-10-29')
+
+    @override_settings(ICD10='on', AUTO_ANSWER='off', CMS_FACTS='checker', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_the_correction_in_force_is_refused_though_a_file_of_cms_s_codes_was_installed_since(self):
+        # ruling HE-4 (2026-12-27): which of CMS's files of HCPCS codes a round keeps is no part of what a member sent,
+        # so a file installed since the latest round - the first, or a newer one - does not make the same date alone
+        # another correction, which would pay for the same reads again
+        self.accepted(self.enc, {'service_date': '2026-10-30'})
+        self.finish(self.enc)
+        for month in (7, 10):
+            latest, start = state.latest_round(self.enc), date(2026, month, 1)
+            models.ReferenceSource.objects.create(
+                kind='cms-hcpcs-codes', key=f'cms-hcpcs-codes-{month}', sha256=f'{month:064d}', release=str(month),
+                url='https://www.cms.gov/x.zip', retrieved_at=timezone.now(), effective_start=start,
+                effective_end=start)
+            now = jobs.context_snapshot(models.Encounter.objects.get(pk=self.enc.pk))
+            self.assertEqual({key for key in now if now[key] != latest.context.get(key)}, {'hcpcs_codes'})
+            self.refused(self.enc, {'service_date': '2026-10-30'}, 409, decisions.ROUND_CHANGED)
+            Round.objects.filter(pk=latest.pk).update(context=now)  # as a round made then, before the next file
 
     @override_settings(AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
     def test_the_correction_in_force_reaches_a_latest_round_coded_without_it(self):

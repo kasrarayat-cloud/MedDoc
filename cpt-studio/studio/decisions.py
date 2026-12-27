@@ -800,7 +800,7 @@ def record_changes(encounter, user, send) -> models.CodingRound:
         values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
         correcting = bool(send.service_date) and values.get('service_date_corrected') != send.service_date
         if (send.service_date and not correcting and not (send.items or send.found or send.changes)
-                and jobs.context_snapshot(locked) == latest.context):
+                and jobs.same_context(jobs.context_snapshot(locked), latest.context)):
             # refutation round 1 (A-r1-idempotent-3): the correction in force sent again alone - a page left open, a
             # second tab, a lost response - when the latest round was coded with it changes nothing and would pay for
             # the same reads again: release 2's refusal of a stale page, so the page reloads (R3-14: a page left open is
