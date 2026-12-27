@@ -376,7 +376,7 @@ class WorkerTests(KeyAwayCase):
         for write in ((), ('--write', '--by', 'Synthetic Operator')):
             with self.subTest(write), self.assertRaises(CommandError) as refused:
                 call_command('seal_stored_files', *write, stdout=io.StringIO())
-            self.assertEqual(str(refused.exception).count('cannot be read or sealed now'), len(self.pieces(made)))
+            self.assertEqual(str(refused.exception).count('no key opens it'), len(self.pieces(made)))
         QuerySet.update(rows, wrapped_key=whole)
         self.assertEqual(self.doctor.post(f'/api/dictations/{made.pk}/transcribe-again', '{}',
                                           content_type='application/json').status_code, 200)

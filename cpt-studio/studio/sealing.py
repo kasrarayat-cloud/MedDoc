@@ -27,11 +27,12 @@ So a file is the old one or the new one at every moment, and both read. A killed
 copy it was writing (storage.sealing_copy), which the next run, the orphan sweep or a disposal removes. A segment the
 worker is unlinking at that very moment can come back sealed, named by no row: the orphan sweep removes it too.
 
-A file whose bytes are not the recorded ones, one that is missing, and one that cannot be read or sealed now is left
-exactly as it is, counted, and named by the id of its row. Nothing runs while files are not being sealed, without the
-key-encryption key, or with one that opens none of the keys the practices already have: that is another site's key, and
-every key made under it would be one more that the right one does not open. One that opens any of them is the right one:
-a row it does not open is damaged, and that practice is left out whole and named.
+A file whose bytes are not the recorded ones, one that is missing, one that lies sealed and that no key opens, and one
+that cannot be read or sealed now is left exactly as it is, counted, and named by the id of its row. Nothing runs
+while files are not being sealed, without the key-encryption key, or with one that opens none of the keys the
+practices already have: that is another site's key, and every key made under it would be one more that the right one
+does not open. One that opens any of them is the right one: a row it does not open is damaged, and that practice is
+left out whole and named.
 
 What the act cannot reach: a file's old bytes in the disk's freed blocks, a report's in the database's freed pages (a
 VACUUM follows every finished run that finds one sealed, now or by a run before it: one that was stopped had none) and
@@ -57,8 +58,8 @@ from .models import CodingRound, Encounter, ExportArtifact, FileKey, ReportArtif
 
 EVENT = 'storage.files_sealed'
 PLAIN, SEALED, ALREADY, HELD, GONE = 'plain', 'sealed', 'already', 'held', 'gone'
-CHANGED, MISSING, FAILED = 'changed', 'missing', 'failed'
-PROBLEMS = (CHANGED, MISSING, FAILED)
+CHANGED, MISSING, NO_KEY, FAILED = 'changed', 'missing', 'no_key', 'failed'
+PROBLEMS = (CHANGED, MISSING, NO_KEY, FAILED)
 REFUSALS = (file_crypto.FileCryptoError, storage.OriginalCorrupted, audio_store.StoreRefused, OSError)  # a store's own
 
 
@@ -173,12 +174,14 @@ def _step(kind, practice, pk, lock_id, write, keyed, held=False) -> str:
 
 
 def _problem(exc) -> str:
-    """Which of PROBLEMS a store's refusal is: no file there; one that cannot be read, opened or written now; or bytes
-    that are not the recorded ones."""
+    """Which of PROBLEMS a store's refusal is: no file there; no key for it, gone or damaged; one that cannot be read or
+    written now; or bytes that are not the recorded ones."""
     reason = getattr(exc, 'reason', '')
     if isinstance(exc, FileNotFoundError) or reason == 'missing':
         return MISSING
-    if isinstance(exc, (OSError, file_crypto.FileCryptoError)) or reason in ('no_key', 'unreadable'):
+    if isinstance(exc, (file_crypto.KeyUnavailable, storage.StoreKeyUnavailable)) or reason == 'no_key':
+        return NO_KEY
+    if isinstance(exc, (OSError, file_crypto.FileCryptoError)) or reason == 'unreadable':
         return FAILED
     return CHANGED
 
@@ -229,6 +232,10 @@ def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
                     at_limit = True
                     break
                 outcome = _step(kind, practice, pk, lock_id, write, keyed, held)
+                if outcome == NO_KEY and write:
+                    # there is none to seal it with, which says nothing of the file: a plain one opens without a key
+                    outcome = _step(kind, practice, pk, lock_id, False, keyed, held)
+                    outcome = FAILED if outcome == PLAIN else outcome
                 if outcome != GONE:
                     done.add(kind.name, outcome, pk)
             if at_limit:
@@ -266,7 +273,7 @@ def key_is_lost(practice, dictation=None) -> bool:
             if row is not None:
                 kind.seal(practice, row, write=False)
         except REFUSALS as exc:
-            if _problem(exc) == FAILED:
+            if _problem(exc) in (NO_KEY, FAILED):
                 return True
     return False
 

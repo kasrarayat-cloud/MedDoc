@@ -206,8 +206,8 @@ CANNOT_REACH = (
     'expressly authorized.',
     "Deleted rows and the write-ahead log on the database's disk, until that volume is cryptographically erased. This "
     "host's disk is not encrypted, which is one reason it must never hold real PHI (PHY-13).",
-    'Backups: none are taken on this host today (INSTALL.md). On the new server, every backup holding this data counts '
-    'until it expires.',
+    'Backups: any copy of the database or of the stored files that was taken before this destruction still holds this '
+    'data, until that copy is destroyed or expires. No scheduled backup is taken on this host today (INSTALL.md).',
     'The audit trail it keeps (OWNER DECISION D25, for counsel): the destroyed documents\' audit rows still hold their '
     'decisions\' code and line values and the sha256 of each original and of every request sent, and the read records '
     'name the document ids, who read them and when. Values and hashes, not the documents\' text, but not "no trace".',

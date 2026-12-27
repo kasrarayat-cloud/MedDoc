@@ -262,8 +262,8 @@ class SealTests(StoredCase, TestCase):
                          {'studio_exportartifact', 'studio_filekey', 'studio_securityevent', 'dictation_recordingkey'})
         self.assertEqual((models.FileKey.objects.count(), dm.RecordingKey.objects.count()), (2, 2))
         event = Event.objects.get(event=sealing.EVENT)
-        self.assertEqual(event.data, {'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'failed': 0,
-                                      'more': False, 'problems': [], 'damaged': []})
+        self.assertEqual(event.data, {'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'no_key': 0,
+                                      'failed': 0, 'more': False, 'problems': [], 'damaged': []})
         self.assertEqual(event.actor_label, BY)
         self.turn('off')  # a read never asks the switch
         self.assertEqual(self.reads(made), reads)
@@ -712,7 +712,7 @@ class DamagedKeyTests(StoredCase, TestCase):
         self.assertEqual((self.row.get().wrapped_key, models.FileKey.objects.count()), (row, 3))
         self.assertFalse(dm.RecordingKey.objects.filter(dictation=self.damaged.dictation).exists())
         self.assertEqual(Event.objects.get(event=sealing.EVENT).data, {
-            'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'failed': 0, 'more': False,
+            'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'no_key': 0, 'failed': 0, 'more': False,
             'problems': [], 'damaged': [str(self.damaged.ws.pk)]})
 
     def test_once_its_row_is_back_the_next_run_seals_it(self):

@@ -194,8 +194,9 @@ sealed (AES-256-GCM, `studio/file_crypto.py`) with its practice's own key and fo
 in another practice nor in another file's place: the originals and the converted PDFs here, the reports (5.8), and
 Dictation's signed files and recordings (5.14; a recording with a key of its own, itself sealed with the practice's).
 The practice's key is in the database, wrapped by one that is not: the installer makes that one once, as a protected file
-on the host, and mounts it into the web and the worker alone (`ops/INSTALL.md`, The key of the stored files). The
-database and the files volume together open nothing without it, and its loss is the loss of every sealed file.
+on the host, and mounts it into the web, the worker and its own one-shots that open stored files, and into nothing else
+(`ops/INSTALL.md`, The key of the stored files). The database and the files volume together open nothing without it,
+and its loss is the loss of every sealed file.
 
 - *The stored bytes say what they are, never the switch.* A read compares the recorded sha256 first: bytes that match it
   are the file, whatever they begin with. Then it knows the sealed format, opens it, and compares what it held. So plain
@@ -212,8 +213,8 @@ database and the files volume together open nothing without it, and its loss is 
   key is committed before anything is sealed with it; the sealed copy is written beside the file, synced, read back,
   opened and compared with the recorded sha256; then it takes the file's name in one rename. So the name holds the old
   file or the new one at every moment, and both read: the act can be stopped or killed anywhere, and run again. A file
-  it cannot vouch for - missing, unreadable, or not the recorded bytes - is left and named, and nothing of a practice
-  under a legal hold is touched.
+  it cannot vouch for - missing, sealed with a key that is gone or damaged, unreadable, or not the recorded bytes - is
+  left and named, and nothing of a practice under a legal hold is touched.
 - *A practice's disposal destroys its key last* (`studio/disposal.py`), once its rows are committed as deleted and none of
   its files is left: the wrapped key is overwritten and its row says when. What a backup of the volume still holds of the
   practice then opens only with a backup of the database from before. One document's disposal leaves the key.

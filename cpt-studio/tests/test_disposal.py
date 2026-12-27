@@ -480,6 +480,11 @@ class PracticeDisposalTests(PracticeCase, TestCase):
         self.assertIn('CPT Studio destruction certificate', output)
         for text in disposal.CANNOT_REACH:
             self.assertIn(text, output)
+        # true whether or not anybody ever took a copy, and the manual says no other
+        self.assertIn('any copy of the database or of the stored files that was taken before this destruction still holds '
+                      'this data, until that copy is destroyed or expires. No scheduled backup is taken on this host today '
+                      '(INSTALL.md).', output)
+        self.assertIn('has no scheduled backup', (Path(settings.BASE_DIR) / 'ops' / 'INSTALL.md').read_text(encoding='utf-8'))
         rows = json.dumps(list(Event.objects.values()), default=str)
         for marker in MARKERS:  # no PHI in the certificate or the ledger rows
             self.assertNotIn(marker, output)

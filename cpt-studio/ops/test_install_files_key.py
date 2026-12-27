@@ -17,6 +17,7 @@ import re
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import uuid
@@ -1448,18 +1449,85 @@ class ManualTests(unittest.TestCase):
                           encoding='utf-8')
         docker.chmod(0o700)
         return subprocess.run(['bash', '-c', command], cwd=folder, capture_output=True,
-                              env={**os.environ, 'PATH': f'{folder}:{os.environ["PATH"]}'})
+                              env={**os.environ, 'LC_ALL': 'C', 'PATH': f'{folder}:{os.environ["PATH"]}'})
 
     def test_the_backup_s_command_is_the_site_s_own_database_into_a_file_for_root_alone(self):
         asked = f'exec {install.DB_CONTAINER} pg_dump -U {install.DB_USER} -d {install.DB_NAME} -Fc'
-        for where, name in (('The key of the stored files', 'cptstudio.dump'), ('Disposal, returns and the ledger (release 1, D1, D2)', 'newest.dump')):
-            [command] = re.findall(r'```bash\n([^`]*pg_dump[^`]*)```', self.section(where))
+        [backup], [restore] = (re.findall(r'```bash\n([^`]*pg_dump[^`]*)```', self.section(where)) for where in (
+            'The key of the stored files', 'Disposal, returns and the ledger (release 1, D1, D2)'))
+        # step 7's, the same in the words of the damaged rows, and that of a restore, begun again before a pair was started
+        for name, command, again, holds in (
+                ('cptstudio.dump', backup, (0, b''), b'the next\n'),
+                ('before.dump', backup.replace('cptstudio.dump', 'before.dump'), (0, b''), b'the next\n'),
+                ('newest.dump', restore, (1, b'File exists\n'), b'the first\n')):
             with self.subTest(name), tempfile.TemporaryDirectory() as folder:
                 dump = Path(folder) / name
-                for answers, code, holds in ((asked, 0, b'the first\n'), ('nothing', 1, b'the first\n'), (asked, 0, b'the next\n')):
-                    shown = self.with_docker(folder, command, answers, holds)  # a database that is down empties no dump
-                    self.assertEqual((shown.returncode, shown.stdout, shown.stderr), (code, b'', b''))
-                    self.assertEqual((dump.read_bytes(), stat.S_IMODE(dump.stat().st_mode)), (holds, 0o600))
+                for answers, output, (code, told), kept in (
+                        (asked, b'the first\n', (0, b''), b'the first\n'),
+                        ('nothing', b'the first\n', (1, b''), b'the first\n'),  # a database that is down empties no dump
+                        (asked, b'the next\n', again, holds)):
+                    shown = self.with_docker(folder, command, answers, output)
+                    self.assertEqual((shown.returncode, shown.stdout, shown.stderr[-len(b'File exists\n'):]), (code, b'', told))
+                    self.assertEqual((dump.read_bytes(), stat.S_IMODE(dump.stat().st_mode)), (kept, 0o600))
+
+    def test_a_restore_copies_the_files_volume_aside_whole_and_over_no_other_copy(self):
+        """The command is run as the manual prints it, with a docker that knows the one volume."""
+        [command] = re.findall(r'```bash\n([^`]*volume inspect[^`]*)```',
+                               self.section('Disposal, returns and the ledger (release 1, D1, D2)'))
+        asked = f'volume inspect -f {{{{.Mountpoint}}}} {install.FILES_VOLUME}'
+        with tempfile.TemporaryDirectory() as folder:
+            volume, copy = Path(folder) / 'volume', Path(folder) / 'newest.tar'
+
+            def stands() -> dict:
+                """Every file and folder of the volume: its bytes, mode and owner."""
+                return {str(path.relative_to(volume)): (path.is_file() and path.read_bytes(), stat.S_IMODE(path.stat().st_mode),
+                                                        path.stat().st_uid, path.stat().st_gid, '')
+                        for path in (volume, *volume.rglob('*'))}
+
+            def take(answers=asked) -> tuple:
+                shown = self.with_docker(folder, command, answers, str(volume).encode())
+                self.assertEqual(shown.stdout, b'')
+                return shown.returncode, shown.stderr.decode()[-len('File exists\n'):]
+
+            def held(of) -> dict:
+                with tarfile.open(of) as tar:
+                    return {str(Path(each.name)): (each.isfile() and tar.extractfile(each).read(), each.mode, each.uid,
+                                                   each.gid, each.uname + each.gname) for each in tar}
+            for name in ('originals/a/b.pdf', 'dictation/c/d/e.pcm'):
+                (volume / name).parent.mkdir(parents=True, mode=0o700)
+                (volume / name).write_bytes(os.urandom(4_096))
+                (volume / name).chmod(0o600)
+            self.assertNotEqual(take('nothing')[0], 0)  # a docker that has no such volume
+            self.assertFalse(copy.exists())
+            first = stands()
+            self.assertEqual(take(), (0, ''))
+            self.assertEqual((held(copy), stat.S_IMODE(copy.stat().st_mode)), (first, 0o600))
+            (volume / 'originals/a/b.pdf').unlink()  # a pair was started since, and swept
+            self.assertEqual(take(), (1, 'File exists\n'))
+            self.assertEqual(held(copy), first)
+            copy.rename(Path(folder) / 'older.tar')  # that of another restore, moved aside
+            self.assertEqual(take(), (0, ''))
+            self.assertEqual((held(copy), held(Path(folder) / 'older.tar')), (stands(), first))
+            self.assertFalse((Path(folder) / 'files.new').exists())
+
+    def test_a_copy_of_a_restore_that_was_cut_off_between_its_two_names_is_not_written_over(self):
+        """It has both names then. The command, begun again once the older database and its files stand there, must not
+        write through the first name into the only copy of what was there before."""
+        section = self.section('Disposal, returns and the ledger (release 1, D1, D2)')
+        for name, first_name, words, answers in (
+                ('newest.dump', 'newest.new', 'pg_dump',
+                 f'exec {install.DB_CONTAINER} pg_dump -U {install.DB_USER} -d {install.DB_NAME} -Fc'),
+                ('newest.tar', 'files.new', 'volume inspect',
+                 f'volume inspect -f {{{{.Mountpoint}}}} {install.FILES_VOLUME}')):
+            [command] = re.findall(rf'```bash\n([^`]*{words}[^`]*)```', section)
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                kept, older = Path(folder) / name, Path(folder) / 'older'
+                older.mkdir()  # the volume put back from the backup, and what the older database prints
+                kept.write_bytes(b'what was there before the restore')
+                os.link(kept, kept.with_name(first_name))
+                shown = self.with_docker(folder, command, answers, str(older).encode())
+                self.assertEqual((shown.returncode, shown.stderr[-len(b'File exists\n'):]), (1, b'File exists\n'))
+                self.assertEqual(kept.read_bytes(), b'what was there before the restore')
 
     def test_a_copy_put_back_as_the_manual_says_is_the_file_the_installer_takes(self):
         section, mode = ' '.join(self.section('The key of the stored files').split()), INSTALLED['mode'][2:]
@@ -1527,7 +1595,12 @@ class ManualTests(unittest.TestCase):
                      'Nothing is sealed with a key that opens no practice\'s own,',
                      'a database restored from a backup older than they are does not open what was sealed since',
                      'and again after every later `--write` and after the first file a practice stores: each can make '
-                     'a key that no earlier backup holds.',
+                     'a key that no earlier backup holds. Take the two while no dictation is being recorded or written: '
+                     'of one that the worker joins between them, neither holds the whole.',
+                     '`f`: the piece is lost, unless this database was restored and the volume stayed as it is '
+                     '(**Restoring the database**, step 6).',
+                     'A file that is missing, that no key opens, that cannot be read now, or whose bytes are not the '
+                     'recorded ones is left as it is, and the act fails naming the id of its row.',
                      'It prints the fingerprint of step 1, and `grep -c . copy.env` prints `1`: the file holds that '
                      'one line and no other.',
                      'So a file there is moved aside, never written over.',
@@ -1580,12 +1653,31 @@ class ManualTests(unittest.TestCase):
         steps = [restore.index(step) for step in (
             f'run as root on `{KEY["target"]}`', '`docker stop cpt-studio-worker`',
             'Last, while the database that is about to be replaced still answers, take a dump of it, as root: it alone '
-            'has the newest keys of sealed files.', 'mv newest.new newest.dump)', '2. Restore the database',
+            'has the newest keys of sealed files. (That of a fresh server is empty: none is taken.)',
+            'ln newest.new newest.dump && rm newest.new)', '`File exists` says that there is a `newest.dump`: one of this '
+            'same restore, begun again before a pair was started, stays; any other is moved aside, and the command is run '
+            'again. So it is with `newest.tar` in step 2.',
+            '2. First copy the files volume aside as it is now, whole and as root, and keep that copy with `newest.dump`: '
+            'it alone holds what was stored since the backup. The pair of step 5 deletes every file that the '
+            'restored database does not name: at its worker\'s first pass the recordings made or joined since, and within a '
+            'day, or at once, the documents; the newest of them go last. (A fresh server has none to copy.)',
+            'ln files.new newest.tar && rm files.new)', 'Then restore the database, and the files volume from the same',
             'the database opens no file whose key was made since that backup: put the rows of `studio_filekey` and '
             '`dictation_recordingkey` back from `newest.dump`, or from the newest dump there is, before a pair is started',
             'Start a pair.', '6. Where files are sealed, `--command seal-stored-files --by <person>`, without `--write`, '
-            'must name no file.', 'it is sealed again with `--write`, and backed up.')]
+            'must say of no file that `no key opens it`: where it does, the rows of step 2 are not all back, and no dump is '
+            'thrown away before they are. Nor that it `cannot be read or sealed now`: where it does, the files came back '
+            'with another owner or mode, or the disk does not give them. `missing` is not the rows\' matter: where the '
+            'volume stayed as it is, that file was deleted since the backup, or its recording joined.',
+            'it is sealed again with `--write`, and backed up.')]
         self.assertEqual(steps, sorted(steps))
+
+    def test_the_papers_name_what_is_given_the_key_and_every_phase_that_asks_what_is_sealed(self):
+        self.assertIn('| `SEALED_FILES` | this revision\'s | `app`, before the switch; `switch-back`; `rollback-app`; '
+                      '`files-key` | ', self.text)
+        architecture = (Path(install.__file__).resolve().parents[1] / 'ARCHITECTURE.md').read_text(encoding='utf-8')
+        self.assertIn('mounts it into the web, the worker and its own one-shots that open stored files, and into nothing '
+                      'else', ' '.join(architecture.split()))
 
 
 class RowsPutBackTests(DatabaseTest):
@@ -1744,7 +1836,8 @@ class RowsPutBackTests(DatabaseTest):
             self.assertOpens(*practice)
         for said in ('`practice keys put back: <n>` and `recording keys put back: <n>`; run again, both say `0`',
                      'Where the first run says `0` twice, the dump holds no key that is missing here: if step 6 still '
-                     'names files, it is from before their keys, and a newer one is taken.',
+                     'says so of a file, first see whether a row that stands is damaged (below); if none is, the dump is '
+                     'from before that file\'s key, and a newer one is taken.',
                      'Without those two lines it was an error, and nothing was changed, or it was interrupted, and is '
                      'run again.'):
             self.assertIn(said, ' '.join(self.section.split()))
@@ -1780,6 +1873,39 @@ class RowsPutBackTests(DatabaseTest):
                 self.assertEqual(self.put_back(printed), ['practice keys put back: 0', 'recording keys put back: 1'])
                 self.assertEqual([row[1:] for row in self.rows()[1]], [row[1:] for row in whole[1]])
                 self.assertOpens(*made)
+
+    def test_a_row_is_deleted_only_where_the_act_says_that_no_key_opens_it_and_after_a_dump(self):
+        """The words the manual goes by are the act's own."""
+        from studio import sealing
+        from studio.management.commands.seal_stored_files import PROBLEMS
+        no_key, missing, failed = (PROBLEMS[each] for each in (sealing.NO_KEY, sealing.MISSING, sealing.FAILED))
+        said = ' '.join(self.section.split())
+        steps = [said.index(step) for step in (
+            f'Step 6\'s command without `--write` then says of no file any more that `{no_key}`.',
+            'Before the first row is deleted, take a dump of the database as it is, by step 7\'s command with `before.dump` in the '
+            'place of `cptstudio.dump`, and keep it: it alone has the row again if that was good.',
+            '"delete from studio_filekey',
+            'Where step 6 says of all that is stored of one recording, and of nothing else of its practice, that '
+            f'`{no_key}`, the damaged row is the recording\'s own. No row is deleted for a file that is `{missing}` or that '
+            f'`{failed}`: neither says that a row is damaged.',
+            'Where step 6 still says so of the same files afterwards, the row may have been good: the command puts it back '
+            'from `before.dump`.', '"delete from dictation_recordingkey')]
+        self.assertEqual(steps, sorted(steps))
+        restore = ' '.join(ManualTests.section(ManualTests, 'Disposal, returns and the ledger (release 1, D1, D2)').split())
+        for each in (f'must say of no file that `{no_key}`', f'Nor that it `{failed}`', f'`{missing}` is not the rows\' matter'):
+            self.assertIn(each, restore)
+
+    def test_a_good_row_that_was_deleted_comes_back_from_the_dump_taken_before_it(self):
+        older, made = self.printed(), self.practice()
+        before, whole = self.printed(), self.rows()
+        [delete] = re.findall(r'"(delete from dictation_recordingkey [^"]+)"', self.section)
+        self.sql(delete.replace('<id>', str(made[1].pk)))
+        self.assertEqual(self.put_back(older), ['practice keys put back: 0', 'recording keys put back: 0'])
+        with self.assertRaises(self.file_crypto.KeyUnavailable):
+            self.assertOpens(*made)
+        self.assertEqual(self.put_back(before), ['practice keys put back: 0', 'recording keys put back: 1'])
+        self.assertEqual(self.rows(), whole)
+        self.assertOpens(*made)
 
     def test_a_dump_that_does_not_read_to_its_end_puts_nothing_back(self):
         self.practice()

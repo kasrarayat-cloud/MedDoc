@@ -10,12 +10,16 @@ ever, also when two first files come at the same moment.
 Synthetic data only; every key is made here and lives in the test's environment."""
 from __future__ import annotations
 
+import contextlib
+import errno
 import itertools
+import os
 import uuid
 from types import SimpleNamespace
 from unittest import mock
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.test import TestCase, TransactionTestCase
 
 from dictation import audio_store
@@ -33,7 +37,20 @@ from tests.test_sealed_files import PDF, SENTENCE
 REFUSED = {'original': storage.StoreKeyUnavailable, 'report': exports.NotMade,
            **dict.fromkeys(('segment', 'recording', 'note'), file_crypto.KeyUnavailable)}
 STORED = dict.fromkeys(REFUSED)
-LEFT = 'cannot be read or sealed now'
+LEFT, NO_KEY = 'cannot be read or sealed now', 'no key opens it'  # what the act says of a file that it left
+
+
+@contextlib.contextmanager
+def withheld(path):
+    """The disk does not give the file at ``path``: whoever opens it is refused, root too."""
+    real = os.open
+
+    def opened(name, *args, **kwargs):
+        if os.path.basename(os.fspath(name)) == path.name:
+            raise PermissionError(errno.EACCES, 'synthetic')
+        return real(name, *args, **kwargs)
+    with mock.patch.object(os, 'open', opened):
+        yield
 
 
 def taken(rows):
@@ -147,11 +164,16 @@ class PracticeTests(LostCase, TestCase):
         out, refusal = self.refused()
         self.assertIn('Still plain: 12 (originals 1, converted PDFs 2, reports 4, recording segments 1, recordings 2, '
                       'signed files 2). Sealed already: 0.', out)
-        self.assertEqual(refusal.count(LEFT), 2)
+        self.assertEqual((refusal.count(NO_KEY), refusal.count(LEFT)), (2, 0))
         with mock.patch.object(sealing, 'key_is_lost', wraps=sealing.key_is_lost) as asked:
             out, refusal = self.refused('--write')
         self.assertIn('Sealed now: 7 (', out)
-        self.assertEqual(refusal.count(LEFT), 7)
+        # a plain one, which there is no key to seal with, is not told as one that no key opens
+        self.assertEqual((refusal.count(NO_KEY), refusal.count(LEFT)), (2, 5))
+        for named in (f'original {made.pks["original"]}', f'segment {made.pks["segment"]}'):
+            self.assertIn(f'{named}: {NO_KEY}', refusal)
+        event = models.SecurityEvent.objects.filter(event=sealing.EVENT).latest('created_at').data
+        self.assertEqual([event[each] for each in ('sealed', 'no_key', 'failed')], [7, 2, 5])
         # each answer has read the files of its practice, or of its recording: it is asked for once, not at every file
         self.assertCountEqual([call.args for call in asked.call_args_list], [
             args for each in (made, other[0]) for args in ((each.ws.pk,), (each.ws.pk, each.dictation.pk))])
@@ -161,6 +183,20 @@ class PracticeTests(LostCase, TestCase):
                          or dm.RecordingKey.objects.filter(dictation=made.dictation).exists())
         back()
         self.assertIn('Sealed now: 5 (', self.act('--write'))
+        self.assertSealed(made, reads)
+
+    def test_of_a_plain_file_the_act_never_says_that_no_key_opens_it(self):
+        """A practice that has no key yet, of which the disk does not give one file: nobody can say that this one lies
+        plain, so no first key is made, and nothing of the practice is sealed. But no key of it is missing."""
+        made, reads = self.sealed()
+        before, keys = self.stored(made), models.FileKey.objects.count()
+        for kind in ('original', 'note'):  # a document's, and a dictation's
+            with self.subTest(kind), withheld(made.paths[kind]):
+                out, refusal = self.refused('--write', '--workspace-id', str(made.ws.pk))
+                self.assertIn('Sealed now: 0 (', out)
+                self.assertEqual((refusal.count(LEFT), refusal.count(NO_KEY)), (7, 0))
+        self.assertEqual((self.stored(made), models.FileKey.objects.count()), (before, keys))
+        self.act('--write', '--workspace-id', str(made.ws.pk))
         self.assertSealed(made, reads)
 
     def test_it_stores_again_once_nothing_of_it_lies_sealed_any_more(self):
@@ -192,14 +228,32 @@ class RecordingTests(LostCase, TestCase):
                 self.assertEqual(audio_store.read_segment(another, piece.name, piece.sha256), SENTENCE)
                 _, refusal = self.refused('--write', '--workspace-id', str(made.ws.pk))
                 self.assertTrue(refusal.startswith('2 stored file(s) were left as they are.'), refusal)
-                for named in (f'segment {made.pks["segment"]}', f'recording of dictation {made.pks["recording"]}'):
-                    self.assertIn(f'{named}: {LEFT}', refusal)
+                for each, named in (('segment', 'segment'), ('recording', 'recording of dictation')):
+                    self.assertIn(f'{named} {made.pks[each]}: {NO_KEY if each == kind else LEFT}', refusal)
                 self.assertEqual({each: self.stored(made)[each] for each in own}, {each: before[each] for each in own})
                 self.assertFalse(dm.RecordingKey.objects.filter(dictation=made.dictation).exists())
                 back()
                 self.assertEqual((self.reads(made), self.stores(made)), (reads, STORED))
                 self.act('--write', '--workspace-id', str(made.ws.pk))
                 self.assertSealed(made, reads)
+
+    def test_a_damaged_row_is_told_apart_from_a_file_that_the_disk_does_not_give(self):
+        """For the first ops/INSTALL.md has the row deleted and put back; for the second no row is deleted."""
+        made, reads = self.sealed('segment', 'recording', 'note')
+        rows = dm.RecordingKey.objects.filter(dictation=made.dictation)
+        whole = bytes(rows.get().wrapped_key)
+        QuerySet.update(rows, wrapped_key=whole[:-1] + bytes([whole[-1] ^ 1]))
+        for write in ((), ('--write',)):
+            with self.subTest(write), withheld(made.paths['note']):
+                _, refusal = self.refused(*write, '--workspace-id', str(made.ws.pk))
+                self.assertTrue(refusal.startswith('3 stored file(s) were left as they are.'), refusal)
+                for named, said in ((f'segment {made.pks["segment"]}', NO_KEY),
+                                    (f'recording of dictation {made.pks["recording"]}', NO_KEY),
+                                    (f'signed file {made.pks["note"]}', LEFT)):
+                    self.assertIn(f'{named}: {said}', refusal)
+        QuerySet.update(rows, wrapped_key=whole)
+        self.act('--workspace-id', str(made.ws.pk))
+        self.assertSealed(made, reads)
 
 
 class FirstFilesTests(LostCase, TransactionTestCase):

@@ -6,10 +6,11 @@ Without --write it reads every stored file and counts: nothing is written. With 
 time, so a run can be stopped and run again - by Ctrl-C or a stop signal, which leave the file under way as it was or
 sealed, and end the command with 128 + the signal's number once the run's SecurityEvent is written (dispose.Stopped);
 --limit bounds how many one run seals, and --by names the person who runs it, for that event. The output is counts, and
-the ids of the rows whose file was left because its bytes are not the recorded ones, or it is missing, or it cannot be
-read or sealed now: then the command answers an error. So it does where it left a practice out whose file key is
-damaged; how many there are, and their ids, every run says but one that is stopped. It is refused while
-FILES_ENCRYPTION is off. Run through the installer, as `--phase manage --command seal-stored-files` (ops/install.py).
+the ids of the rows whose file was left because its bytes are not the recorded ones, or it is missing, or it lies sealed
+and no key opens it, or it cannot be read or sealed now: then the command answers an error. So it does where it left a
+practice out whose file key is damaged; how many there are, and their ids, every run says but one that is stopped. It
+is refused while FILES_ENCRYPTION is off. Run through the installer, as `--phase manage --command seal-stored-files`
+(ops/install.py).
 """
 import uuid
 
@@ -26,7 +27,7 @@ KINDS = {'original': 'originals', 'converted': 'converted PDFs', 'report': 'repo
 ROWS = {'original': 'original', 'converted': 'converted PDF of round', 'report': 'report', 'segment': 'segment',
         'recording': 'recording of dictation', 'note': 'signed file'}
 PROBLEMS = {sealing.CHANGED: 'not the recorded bytes', sealing.MISSING: 'missing',
-            sealing.FAILED: 'cannot be read or sealed now'}
+            sealing.NO_KEY: 'no key opens it', sealing.FAILED: 'cannot be read or sealed now'}
 
 
 class Command(BaseCommand):

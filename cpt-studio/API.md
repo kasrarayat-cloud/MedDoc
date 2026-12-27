@@ -1129,7 +1129,7 @@ the latest round offers of the answers found only with the answer step on for th
   the state it was made from, and a stored Excel file is reused only while that is the current writer and the state
   is the state now, so a writer fix - or the AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
-  their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
+  their format, and download exactly as they were made (`text/plain` or `text/csv`); none is made again.
 
 The approved report lists only the lines whose current decision is an approval and whose status is `ready` or
 `needs_review`, each with who approved it, their kind and when. Units or modifiers the coding review did not give read
@@ -1137,7 +1137,7 @@ The approved report lists only the lines whose current decision is an approval a
 
 ### `GET /api/encounters/<id>/original` and `?view=1`
 
-Without `view`: the upload as an attachment, exactly as stored (`404` for a paste; for a dictated note the PDF printed
+Without `view`: the upload as an attachment, exactly as it was uploaded (`404` for a paste; for a dictated note the PDF printed
 when it was signed, and with `?format=original` its Word file, for every member of the practice) - except a Word document, whose
 download is the PDF its coding review read, the file the in-page view shows (release 1, C6). The Word file itself comes
 only with `?format=original`, which the page asks for after warning that it can contain links and embedded content; a

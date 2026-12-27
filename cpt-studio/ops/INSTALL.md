@@ -1813,15 +1813,15 @@ files. Only then is the host's file judged, its owner and mode as by `app`:
 whatever stands there, a pair that is given no key starts without it.
 
 **Sealed files after a switch-back to a release that reads them and seals none**
-(F1; releases 6.2 to 6.7). With the host's key, which it is given, the earlier
+(F1; releases 6.2 to 6.8). With the host's key, which it is given, the earlier
 pair opens, converts, codes, downloads, exports and deletes what lies sealed as
 it does a plain file. What comes in while it serves it stores plain: an upload
-and its converted PDF, a report, a signed file, a recording. Under release 6.6
-or 6.7 a visit that is being recorded at the switch goes on: the pieces it has
+and its converted PDF, a report, a signed file, a recording. Under releases 6.6
+to 6.8 a visit that is being recorded at the switch goes on: the pieces it has
 lie sealed, the later ones plain, and it is written down whole. No file is lost
 by it. Once a release that seals is back, step 6 of **The key of the stored
-files** seals what came in meanwhile. (Tried with release 6.7's own image, on a
-made-up site.)
+files** seals what came in meanwhile. (Tried with the images of releases 6.7 and
+6.8 themselves, on a made-up site.)
 
 **Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
 refutation round 1, rollback-1). Once the release after release 4, which ships
@@ -2248,7 +2248,7 @@ the earlier image only for what that pair reads of its own.
 | `CREDENTIALS_CHECK`, `PARTICIPANT_CREDENTIALS_CHECKS`, `INTERPRETER_CREDENTIALS_CHECK` | the previous pair's | `switch-back` with that mode live | kept: Corti, the participants and the interpreter exist only there; never run in this revision's image (`app` starts them disabled) |
 | `CODING_CREDENTIALS_CHECK` | this revision's | `app --coding-mode live` | kept |
 | `CONVERSION_GATE` | the image just built | `image` | new: the conversion gate |
-| `SEALED_FILES` | this revision's | `app`, before the switch; `switch-back`; a way back to a revision without `studio/sealing.py`; `files-key` | not of that build (F1): whether an original or a report is stored sealed, how many practices have a file key, how many of those the host's key does not open, and whether the host's file holds a key at all |
+| `SEALED_FILES` | this revision's | `app`, before the switch; `switch-back`; `rollback-app`; `files-key` | not of that build (F1): whether an original or a report is stored sealed, how many practices have a file key, how many of those the host's key does not open, and whether the host's file holds a key at all |
 | `FILES_KEY_READ` | this revision's | `files-key` | not of that build (F1): the fingerprint of the key the application reads |
 | `LICENSE_NOTE_FIX`, `OPERATOR_ACCOUNTS`, `OPERATOR_CHECK` | this revision's | `license-note`, `operators` | kept |
 | `INSTALLED_STATES`, `REAPPLY_REVERTED`, `UPDATE_PENDING` | - | - | removed: 057a7d39's derivation and design v2's update put-back need the earlier pipeline's modules, and this revision's close sets nothing back |
@@ -2785,16 +2785,16 @@ The steps, in this order:
    the same file, so every file is whole and readable at every moment. A run
    whose time is up ends with the installer's words alone (`did not finish
    within`): what was sealed stays sealed, nothing is lost, and the same command
-   is run again for the rest. A file that is missing, that cannot be read now, or
-   whose bytes are not the recorded ones is left as it is, and the act fails
-   naming the id of its row. What is still plain of a practice under a legal hold
-   is left too, and counted: a run after its release seals it. A practice whose
-   own key is damaged beside others that open (its row in `studio_filekey`) is
-   left out whole: the act names it, seals what is stored of the others, and fails;
-   it is run again once that row is back from a database backup. Nothing is sealed
-   with a key that opens no practice's own, while the pair that serves could not
-   read a sealed file, or while an install or a switch-back is in progress: the
-   act refuses.
+   is run again for the rest. A file that is missing, that no key opens, that
+   cannot be read now, or whose bytes are not the recorded ones is left as it is,
+   and the act fails naming the id of its row. What is still plain of a practice
+   under a legal hold is left too, and counted: a run after its release seals it.
+   A practice whose own key is damaged beside others that open (its row in
+   `studio_filekey`) is left out whole: the act names it, seals what is stored of
+   the others, and fails; it is run again once that row is back from a database
+   backup. Nothing is sealed with a key that opens no practice's own, while the
+   pair that serves could not read a sealed file, or while an install or a
+   switch-back is in progress: the act refuses.
 
    Run it soon after step 5. The first file that a practice stores from then on
    waits while all that it had stored is read: about a second for 300 documents,
@@ -2814,10 +2814,14 @@ The steps, in this order:
 
    `t`: it is, and it is whole: a run that reaches its end has read it too, and
    names one that does not read (`recording of dictation <id>`). The piece's line
-   goes when the dictation's audio is deleted. `f`: the piece is lost.
+   goes when the dictation's audio is deleted. `f`: the piece is lost, unless this
+   database was restored and the volume stayed as it is (**Restoring the
+   database**, step 6).
 7. **Back up the database at once**, and the files volume after it, and again
    after every later `--write` and after the first file a practice stores: each
-   can make a key that no earlier backup holds.
+   can make a key that no earlier backup holds. Take the two while no dictation is
+   being recorded or written: of one that the worker joins between them, neither
+   holds the whole.
 
    ```bash
    (umask 077; docker exec cpt-studio-db pg_dump -U cptstudio -d cptstudio -Fc > cptstudio.new \
@@ -2915,33 +2919,41 @@ restore is about to replace, where it still answers:
 
 It ends with two lines, `practice keys put back: <n>` and `recording keys put
 back: <n>`; run again, both say `0`. Step 6's command without `--write` then
-names no file any more that cannot be read. Where the first run says `0` twice,
-the dump holds no key that is missing here: if step 6 still names files, it is
-from before their keys, and a newer one is taken. Without those two lines it was
-an error, and nothing was changed, or it was interrupted, and is run again. Where
-it says that `dictation_recordingkey` does not exist, the database is from before
-that table: the command is run again once the migrations are applied, by the dry
-run of step 4 of **Restoring the database** and before its `--execute`, or by
-`app`.
+says of no file any more that `no key opens it`. Where the first run says `0`
+twice, the dump holds no key that is missing here: if step 6 still says so of a
+file, first see whether a row that stands is damaged (below); if none is, the
+dump is from before that file's key, and a newer one is taken. Without those two
+lines it was an error, and nothing was changed, or it was interrupted, and is run
+again. Where it says that `dictation_recordingkey` does not exist, the database is
+from before that table: the command is run again once the migrations are applied,
+by the dry run of step 4 of **Restoring the database** and before its `--execute`,
+or by `app`.
 
 Only what is missing is put back: no row that stands is written over, and none
 comes back for a practice or a dictation that this database does not have or knows
 to be destroyed, nor for a recording whose sound it knows to be deleted. A
 recording that was deleted after this database was backed up is there again, and
-gets its key back until the worker's sweep deletes both. A damaged row is deleted
-first, by the id of its practice, which step 6 names; then the command puts it
-back from a dump made before the damage (a row stays the same until its practice
-is destroyed):
+gets its key back until the worker's sweep deletes both.
+
+Before the first row is deleted, take a dump of the database as it is, by step 7's
+command with `before.dump` in the place of `cptstudio.dump`, and keep it: it alone
+has the row again if that was good. A damaged row is deleted first, by the id of
+its practice, which step 6 names; then the command puts it back from a dump made
+before the damage (a row stays the same until its practice is destroyed):
 
 ```bash
 docker exec cpt-studio-db psql -U cptstudio -d cptstudio -c \
   "delete from studio_filekey where workspace_id = '<id>'"
 ```
 
-Where step 6 names all that is stored of one recording and nothing else of its
-practice, the damaged row is the recording's own. It is deleted by the id of one
-of its pieces (`segment <id>`), or of the dictation (`recording of dictation
-<id>`), and put back by the same command:
+Where step 6 says of all that is stored of one recording, and of nothing else of
+its practice, that `no key opens it`, the damaged row is the recording's own. No
+row is deleted for a file that is `missing` or that `cannot be read or sealed
+now`: neither says that a row is damaged. The recording's row is deleted by the id
+of one of its pieces (`segment <id>`), or of the dictation (`recording of
+dictation <id>`), and put back by the same command. Where step 6 still says so of
+the same files afterwards, the row may have been good: the command puts it back
+from `before.dump`.
 
 ```bash
 docker exec cpt-studio-db psql -U cptstudio -d cptstudio -c \
@@ -3134,13 +3146,33 @@ serves both kinds of host (refutation round 3, installer-0):
    `cpt-studio-web` nor `cpt-studio-worker`) and nothing to stop.
 
    Last, while the database that is about to be replaced still answers, take a
-   dump of it, as root: it alone has the newest keys of sealed files.
+   dump of it, as root: it alone has the newest keys of sealed files. (That of a
+   fresh server is empty: none is taken.)
 
    ```bash
-   (umask 077; docker exec cpt-studio-db pg_dump -U cptstudio -d cptstudio -Fc > newest.new \
-     && mv newest.new newest.dump)
+   (umask 077; rm -f newest.new
+    docker exec cpt-studio-db pg_dump -U cptstudio -d cptstudio -Fc > newest.new \
+      && ln newest.new newest.dump && rm newest.new)
    ```
-2. Restore the database, and the files volume from the same backup. Where the
+
+   `File exists` says that there is a `newest.dump`: one of this same restore,
+   begun again before a pair was started, stays; any other is moved aside, and
+   the command is run again. So it is with `newest.tar` in step 2.
+2. First copy the files volume aside as it is now, whole and as root, and keep
+   that copy with `newest.dump`: it alone holds what was stored since the backup.
+   The pair of step 5 deletes every file that the restored database does not name:
+   at its worker's first pass the recordings made or joined since, and within a
+   day, or at once, the documents; the newest of them go last. (A fresh server
+   has none to copy.)
+
+   ```bash
+   (umask 077; rm -f files.new
+    tar --numeric-owner -cf files.new \
+      -C "$(docker volume inspect -f '{{.Mountpoint}}' cpt-studio-files)" . \
+      && ln files.new newest.tar && rm files.new)
+   ```
+
+   Then restore the database, and the files volume from the same backup. Where the
    volume stays as it is, the database opens no file whose key was made since
    that backup: put the rows of `studio_filekey` and `dictation_recordingkey`
    back from `newest.dump`, or from the newest dump there is, before a pair is
@@ -3177,10 +3209,13 @@ serves both kinds of host (refutation round 3, installer-0):
    stage only redirects). `https-vhost` republishes a stage that is already
    live and refuses on a fresh server (refutation round 4, installer-2).
 6. Where files are sealed, `--command seal-stored-files --by <person>`, without
-   `--write`, must name no file. Where it does, the rows of step 2 are not all
-   back, and no dump is thrown away before they are. What it counts as still
-   plain is from a backup older than its sealing: it is sealed again with
-   `--write`, and backed up.
+   `--write`, must say of no file that `no key opens it`: where it does, the rows
+   of step 2 are not all back, and no dump is thrown away before they are. Nor
+   that it `cannot be read or sealed now`: where it does, the files came back with
+   another owner or mode, or the disk does not give them. `missing` is not the
+   rows' matter: where the volume stayed as it is, that file was deleted since the
+   backup, or its recording joined. What it counts as still plain is from a backup
+   older than its sealing: it is sealed again with `--write`, and backed up.
 
 The ledger's MAC is keyed by the application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
 must keep the same secret key: with another key the ledger cannot be verified,
