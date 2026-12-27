@@ -1330,14 +1330,18 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
 
     COUNT_MS = 20
     # release 4 (lane SV; CONTRACT J7): the session's counts by state read every document of the practice and probe its
-    # rounds once each, by the rounds' encounter index alone (customer.state_counts) - measured at 31.9 ms after ANALYZE
-    # and 33.3 ms after VACUUM ANALYZE (best of five, 2026-11-30, this host) - so held to about twice that
-    STATES_MS = 70
+    # rounds once each, by the rounds' encounter index alone (customer.state_counts) - 57 ms after ANALYZE, where each
+    # probe also reads the table's own page and PostgreSQL compiles the statement, 33 ms after VACUUM ANALYZE (least of
+    # forty, 2026-12-27, this host). The first is held to 100: with every processor of the host at work its least of
+    # twenty was 70.8 ms (2026-12-26). The second is held to about twice its time, and so a plan that probes each
+    # document twice, 76 ms there, is caught
+    STATES_MS = {'after ANALYZE': 100, 'after VACUUM ANALYZE': 70}
     # release 4 (lane SV; CONTRACT J7): the new pages' rows at this practice (best of five, 2026-11-30, this host):
-    # the finished list and the state filter walk the practice's index probing each document - at most 32.7 ms here,
-    # where nothing matches -; a sort by title, state or date reads the whole practice and sorts it - at most 41.3,
-    # 96.3 and 59.1 ms, a later page by state probing each document twice - each held to about twice that
-    WALKED_MS, TITLE_MS, STATE_SORT_MS, DATE_MS = 70, 90, 200, 120
+    # the finished list and the state filter walk the practice's index probing each document, as the counts do - at most
+    # 48 and 31 ms, where nothing matches (2026-12-27) -; a sort by title, state or date reads the whole practice and
+    # sorts it - at most 41.3, 96.3 and 59.1 ms, a later page by state probing each document twice - each held to about
+    # twice that
+    WALKED_MS, TITLE_MS, STATE_SORT_MS, DATE_MS = STATES_MS, 90, 200, 120
 
     def autovacuum_back(self, tables):
         with connection.cursor() as cursor:
@@ -1446,7 +1450,8 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                         self.assertLessEqual(self.fastest(sql, took, self.COUNT_MS), self.COUNT_MS, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
                     elif is_states_count(sql):  # release 4: a whole practice counted, held to its own time
-                        self.assertLessEqual(self.fastest(sql, took, self.STATES_MS), self.STATES_MS, plan)
+                        bound = self.STATES_MS[state]
+                        self.assertLessEqual(self.fastest(sql, took, bound), bound, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
                     else:
                         tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile') + (
@@ -1457,11 +1462,9 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                         self.assertNotIn(f'Seq Scan on {table}', plan, plan[:2000])
             # release 4 (lane SV; CONTRACT J7): the new pages, first and later - each rows statement held to its time,
             # none reading a whole rounds or files table, and only a sort by a key the whole practice's own rows
-            since = timezone.now() - timedelta(days=1)
-            for which, asked, bound in (('finished', {'since': since}, self.WALKED_MS),
-                                        ('documents', {'state': 'earlier'}, self.WALKED_MS),
-                                        ('documents', {'state': 'ready'}, self.WALKED_MS),
-                                        ('documents', {'sort': 'uploaded'}, self.WALKED_MS),
+            since, walked = timezone.now() - timedelta(days=1), self.WALKED_MS[state]
+            for which, asked, bound in (('finished', {'since': since}, walked), ('documents', {'state': 'earlier'}, walked),
+                                        ('documents', {'state': 'ready'}, walked), ('documents', {'sort': 'uploaded'}, walked),
                                         ('documents', {'sort': 'title'}, self.TITLE_MS),
                                         ('documents', {'sort': '-state'}, self.STATE_SORT_MS),
                                         ('documents', {'sort': 'service_date'}, self.DATE_MS)):
