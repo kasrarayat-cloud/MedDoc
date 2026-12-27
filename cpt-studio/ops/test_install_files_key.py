@@ -1540,8 +1540,8 @@ class ManualTests(unittest.TestCase):
                      'until the rows of `studio_filekey` and `dictation_recordingkey` are put back from the newest '
                      'database there is.',
                      'A second key would open none of them: this release makes none, and stores nothing new for their '
-                     'practices until then. Releases 6.2 to 6.6 make none either: they open none of those files, and '
-                     'store plain what comes in while they serve.',
+                     'practices until then. The releases before it, from 6.2 on, make none either: they open none of '
+                     'those files, and store plain what comes in while they serve.',
                      'such a practice stores again once nothing of it lies sealed any more (`dispose` destroys a '
                      'document with its files), and its people can go on in a new one, with new logins (`provision`).',
                      'Never the converter'):

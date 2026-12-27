@@ -2274,9 +2274,9 @@ further: **Switching back**), by more steps first: switch back revision by
 revision, newest first, each with its own installer (`switch-back`), until the
 web the moving `ingress` found serves; then that revision's `ingress-rollback`
 (the receipt holding the stage is that revision's); then the older installer. The
-`app` of releases 6.2 to 6.6 refuses while one practice's row in `studio_filekey`
-is damaged, and calls the host's key the wrong one: the key is right, and the row
-is put back first (**The key of the stored files**). A
+`app` of the releases before this one, from 6.2 on, refuses while one practice's
+row in `studio_filekey` is damaged, and calls the host's key the wrong one: the
+key is right, and the row is put back first (**The key of the stored files**). A
 later revision's `ingress-rollback` refuses and names that way. This revision's
 own `rollback-app` refuses while admin is moved. (DECISIONS D396 records why
 this is not taken to the owner as a class-b loss: nothing a person uses stops
@@ -2868,15 +2868,15 @@ refuse nothing for it. Those files open in no release until the rows of
 `studio_filekey` and `dictation_recordingkey` are put back from the newest
 database there is. The command is below. A second key would open none of them:
 this release makes none, and stores nothing new for their practices until then.
-Releases 6.2 to 6.6 make none either: they open none of those files, and store
-plain what comes in while they serve. See first that the key on this host has the
-fingerprint of step 1: with no row left, nothing else tells it from another one.
-One practice whose row alone is gone is in the same state, and no phase tells of
-it: step 6 does, naming its files, and the worker's weekly check of the originals,
-in the security events alone. Where the rows are gone for good, so is what they
-sealed: such a practice stores again once nothing of it lies sealed any more
-(`dispose` destroys a document with its files), and its people can go on in a new
-one, with new logins (`provision`).
+The releases before it, from 6.2 on, make none either: they open none of those
+files, and store plain what comes in while they serve. See first that the key on
+this host has the fingerprint of step 1: with no row left, nothing else tells it
+from another one. One practice whose row alone is gone is in the same state, and
+no phase tells of it: step 6 does, naming its files, and the worker's weekly check
+of the originals, in the security events alone. Where the rows are gone for good,
+so is what they sealed: such a practice stores again once nothing of it lies
+sealed any more (`dispose` destroys a document with its files), and its people can
+go on in a new one, with new logins (`provision`).
 
 **The rows put back.** As root, beside the newest dump there is, here
 `newest.dump`: step 7's, or one taken by the same command of the database that a
