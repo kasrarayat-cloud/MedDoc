@@ -43,6 +43,10 @@
 <p>{{ icd10cm.sentence }}{% if icd10cm.at %} <span class="muted mono">(daily maintenance of {{ icd10cm.at|date:"Y-m-d H:i:s" }})</span>{% endif %}</p>
 </section>
 {% endif %}
+<section class="card{% if code_files.warn %} hold{% endif %}" aria-labelledby="code-files-title">
+<h2 id="code-files-title">Other code files and their last days</h2>
+{% for line in code_files.lines %}<p>{{ line }}{% if forloop.last and code_files.at %} <span class="muted mono">(daily maintenance of {{ code_files.at|date:"Y-m-d H:i:s" }})</span>{% endif %}</p>
+{% endfor %}</section>
 
 <h2>Encounters</h2>
 <p class="muted">Each document is named by its short reference, never its title or file name: its page opens on its metadata, and its content opens with a reason.{% if closed %} The documents of {{ closed }} closed workspace{{ closed|pluralize }} are left out.{% endif %}</p>

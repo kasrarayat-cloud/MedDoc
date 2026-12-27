@@ -66,6 +66,7 @@ from .fable import pricing
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 from .fable import specialty as fable_specialty
+from .reference.importers import ANESTHESIA_BASE_UNITS, HCPCS_CODES, HCPCS_MODIFIERS, MUE, PTP
 from .storage import OriginalCorrupted
 
 MAX_REASON_CHARS = 2000
@@ -852,13 +853,15 @@ def index(request):
                      'state_label': state.label(encounter.state) if latest is not None else no_round_label(encounter)})
     read_audit.record(request, view=read_audit.OPS_LIST, encounter_ids=[row['encounter'].pk for row in rows],
                       count=len(rows), filters=list_filters(choices, before) or None)
+    daily = last_daily_maintenance()
     query = '&'.join(part for part in (
         f'q={choices["reference"]}' if choices['reference'] else '',
         f'workspace={choices["workspace"].pk}' if choices['workspace'] is not None else '',
         f'state={choices["state"]}' if choices['state'] else '') if part)
     return render(request, 'studio/ops_index.html', {
         'rows': rows, 'total': chosen.count(), 'every': listed.count(), 'limit': LIST_LIMIT, 'holds': holds_view(),
-        'icd10cm': icd10cm_lists_view(),  # release 3, lane R (R3-4, D-X-50)
+        'icd10cm': icd10cm_lists_view(daily),  # release 3, lane R (R3-4, D-X-50)
+        'code_files': code_files_view(daily),  # ruling TW-1
         'closed': models.Workspace.objects.filter(closed_at__isnull=False).count(),
         'error': ERRORS.get(request.GET.get('error', '')) or choices['refused'] or (
             'That page address could not be read. The newest documents are shown from the start link below.'
@@ -872,14 +875,19 @@ def index(request):
         'ceiling_text': _dollars(jobs.ceiling_usd())})
 
 
-def icd10cm_lists_view() -> dict:
+def last_daily_maintenance():
+    """The last daily maintenance's record, {'created_at', 'data'}, or None: one statement, for the two cards below."""
+    from . import maintenance  # here, as studio.jobs reads it: maintenance reads modules this one reads too
+    return (models.SecurityEvent.objects.filter(event=maintenance.DAILY_EVENT).order_by('-created_at', '-pk')
+            .values('created_at', 'data').first())
+
+
+def icd10cm_lists_view(daily) -> dict:
     """The ICD-10-CM lists' line on the front page (release 3, R3-4; D-X-50), read from the last daily maintenance
-    record (studio.maintenance.icd10cm_staleness) - one statement, never a query of the lists themselves: {'sentence',
+    record ``daily`` (studio.maintenance.icd10cm_staleness), never by a query of the lists themselves: {'sentence',
     'warn', 'at'}. A warning when the newest release ends within the staleness window with no successor installed, when
     none is installed, or when the daily run could not read them. Counts only."""
-    from . import maintenance  # here, as studio.jobs reads it: maintenance reads modules this one reads too
-    daily = (models.SecurityEvent.objects.filter(event=maintenance.DAILY_EVENT).order_by('-created_at', '-pk')
-             .values('created_at', 'data').first())
+    from . import maintenance
     if daily is None:
         return {'sentence': 'ICD-10-CM lists: no daily maintenance has run yet, so their state is not known.',
                 'warn': False, 'at': None}
@@ -908,6 +916,66 @@ def icd10cm_lists_view() -> dict:
                 'warn': True, 'at': daily['created_at']}
     return {'sentence': f'{installed}; the newest {when} (staleness count: 0).', 'warn': False,
             'at': daily['created_at']}
+
+
+# What the operator reads for each kind of CMS file a coding round reads by its date of service, in the order named
+# (every such kind and no other: tests/test_tables_watch.py)
+CODE_FILES = {MUE: 'unit limits', PTP: 'pairs of codes not paid together', HCPCS_MODIFIERS: 'modifiers',
+              HCPCS_CODES: 'drug and supply codes', ANESTHESIA_BASE_UNITS: 'anesthesia base units'}
+
+
+def code_files_view(daily, today=None) -> dict:
+    """The card beside it (rulings TW-1 and TW-2): which other files of codes run out, by the last days the same record
+    holds (studio.maintenance.code_files), counted from ``today``: {'lines', 'warn', 'at'}. A line for the files of CMS
+    that end on one day, from CODE_FILES_WARN_DAYS before it, with what a document dated later is coded with: nothing of
+    a file but the drug and supply codes', whose newest goes on being read. A line for the yearly sheet, from
+    CODE_YEAR_WARN_DAYS. Else the day all of them reach. A kind only a later release knows, in a record left by a
+    switch-back, is not named."""
+    from . import maintenance
+    data = daily['data'] if daily and isinstance(daily['data'], dict) else {}
+    at = daily['created_at'] if daily else None
+    if maintenance.CODE_FILES_STEP not in data:
+        failed = maintenance.CODE_FILES_STEP in (data.get('failed') or ())
+        return {'warn': failed, 'at': at, 'lines': [
+            'No daily maintenance has run yet, so these days are not known.' if daily is None else
+            'The last daily maintenance could not read these days.' if failed else
+            'The last daily maintenance did not read these days yet; the next one does.']}
+    today, lines = today or timezone.localdate(), []
+    last_days = {name: date.fromisoformat(day) for name, day in data[maintenance.CODE_FILES_STEP]}
+    ends = {kind: last_days[kind] for kind in CODE_FILES if kind in last_days}
+    sheet = last_days[maintenance.CODE_YEAR]
+
+    def written(day) -> str:
+        return f'{day:%B} {day.day}, {day.year}'
+
+    def when(day, verb) -> str:
+        """'end on March 31, 2027, in 30 days', 'end today, March 31, 2027', 'ended on March 31, 2027, 1 day ago'."""
+        left = (day - today).days
+        days = f'{abs(left)} day{"" if abs(left) == 1 else "s"}'
+        return (f'{verb} today, {written(day)}' if left == 0 else f'{verb} on {written(day)}, in {days}' if left > 0
+                else f'ended on {written(day)}, {days} ago')
+
+    for day in sorted(set(ends.values())):
+        if (day - today).days <= maintenance.CODE_FILES_WARN_DAYS:
+            ending = [kind for kind in ends if ends[kind] == day]
+            files = specialty.joined(f'the {CODE_FILES[kind]}' for kind in ending)
+            later = specialty.joined(f"{'with the old' if kind == HCPCS_CODES else 'without the'} {CODE_FILES[kind]}"
+                                     for kind in ending)
+            following = specialty.joined(dict.fromkeys(
+                f'the next {CODE_FILES[kind]}' if kind == ANESTHESIA_BASE_UNITS else "the next quarter's files"
+                for kind in ending))
+            lines.append(f"The CMS files for {files} {when(day, 'end')}. A document dated later is coded {later}. "
+                         f"Install {following} (ops/INSTALL.md, Release 4.1's reference facts).")
+    if (sheet - today).days <= maintenance.CODE_YEAR_WARN_DAYS:
+        lines.append(f"The yearly sheet of procedure codes {when(sheet, 'ends')}. A document dated later is coded without "
+                     f'the changes of {sheet.year + 1}. Have the sheet of {sheet.year + 1} made and installed '
+                     '(ops/INSTALL.md, The procedure codes of a new year).')
+    warn = bool(lines)
+    if not ends:
+        lines.append("No CMS file is installed here, so documents are coded without CMS's unit limits, modifiers and drug "
+                     'and supply codes.')
+    return {'warn': warn, 'at': at, 'lines': lines or [
+        f'All of them reach at least {written(min([*ends.values(), sheet]))}.']}
 
 
 @operator_view

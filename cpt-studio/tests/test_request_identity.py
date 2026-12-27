@@ -1044,7 +1044,9 @@ RELEASE_3_BLOBS = {
     # the commit that adds them, with CODE_YEAR_2027_REQUESTS and CODE_YEAR_UNDATED_REQUESTS below)
     # (the codes of late 2026, 2026-12-27: a sheet for the dates of service from 2026-07-01 to 2026-12-31, and what the
     # role texts say of each sheet, by its row; pinned with CODE_YEAR_LATE_2026_REQUESTS; code_year.py was 0b3a5582)
-    'studio/reference/code_year.py': '3da997f36be8618c899d08a55685939dc697ba46',
+    # (ruling TW-1, 2026-12-27: its docstring alone, which names the second reader of YEARS, the console's warning that
+    # the newest year ends; no code and no pinned request moves; it was 3da997f3)
+    'studio/reference/code_year.py': '38be891382149d50c9dfd43ea772de732799c96c',
     'studio/reference/code_years/cpt-2026-late.txt': '0d76273d6408fd258cb6eef20f1beb3e37365dd7',
     'studio/reference/code_years/cpt-2027.txt': 'f594cfd9f72db481c8828916ed20bec498472717',
     # (CMS's entries of the HCPCS codes, 2026-12-27, HE-1 to HE-4: what a checker is told of each Level II code its
