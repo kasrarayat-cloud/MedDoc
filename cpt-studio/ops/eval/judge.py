@@ -99,7 +99,8 @@ the ledger (``ledger``: report.py's LEDGER_DIR), the leak scans made after the p
 --out files), the throughput report, DECISIONS.md (``decisions``, its path) and the rows recording what the owner was
 told (``owner_told``: {"I8": [ROW, ...], "I9": [ROW, ...], "A8": [ROW, ...]}, each ROW {"decision": "Dnnn", "at":
 "<ISO time>", "words_sha256": "<64 hex>"}). ``pins`` prints the sha256 of each system text the acceptance file names
-(module:NAME, read from the integrated tree) for the lead to enter as the template pins. ``told`` prints the ROW of each
+(module:NAME, or module:NAME@YEAR for a round that is told the sheet of that code year, read from the integrated tree)
+for the lead to enter as the template pins. ``told`` prints the ROW of each
 decision number, read from DECISIONS.md by number - its number, its heading's time and the sha256 of its words, never
 the words - and refuses (exit 2) a number written there other than once, or whose heading names no exact time. Exit 0
 when the format pair and every gate of both features are PASS and the ledger is within the ceiling, 1 otherwise, 2 when
@@ -1229,14 +1230,23 @@ def told_rows(text: str, numbers) -> list:
 
 
 def template_pins(tree, acceptance: dict) -> dict:
-    """The sha256 of each system text the acceptance file names (module:NAME), read from the integrated tree."""
+    """The sha256 of each system text the acceptance file names, read from the integrated tree: module:NAME, or
+    module:NAME@YEAR, that text as a round told the sheet of the code year YEAR is sent it, which
+    studio.reference.code_year.role_texts makes of it."""
     sys.path.insert(0, str(Path(tree).resolve()))
     out = {}
     for purpose, names in _dict(_dict(acceptance.get('pins')).get('system_constants')).items():
         hashes = []
         for name in _list(names):
             module, _, constant = str(name).partition(':')
-            value = getattr(importlib.import_module(module), constant)
+            constant, told, year = constant.partition('@')
+            texts = importlib.import_module(module)
+            value = getattr(texts, constant)
+            if told:
+                role, _, rest = constant.partition('_')
+                pair = [getattr(texts, f'{each}_{rest}') for each in ('READER', 'CHECKER')]
+                code_year = importlib.import_module('studio.reference.code_year')
+                value = code_year.role_texts(int(year), pair)[('READER', 'CHECKER').index(role)]
             hashes.append(hashlib.sha256(value.encode('utf-8')).hexdigest())
         out[purpose] = hashes
     return out

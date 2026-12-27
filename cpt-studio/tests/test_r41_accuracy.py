@@ -332,7 +332,8 @@ class RoundCase(dxjob.DiagnosisJobCase):
         tells it."""
         (reader_role, reader_system, _), (checker_role, checker_system, _) = self.texts(fake)
         self.assertEqual((reader_role, checker_role), ('reader', 'checker'))
-        self.assertEqual((reader_system, checker_system), (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX))
+        self.assertEqual((reader_system, checker_system), dxjob.TOLD)
+        reader_system, checker_system = reader_system[-1]['text'], checker_system[-1]['text']  # after the sheet
         for name in names:
             sentence = CONSTANTS[name]
             with self.subTest(sentence=name):

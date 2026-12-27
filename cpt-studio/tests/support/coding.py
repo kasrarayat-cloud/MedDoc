@@ -31,12 +31,16 @@ and quote_check_message builds a reading's answer - a sentence per quotation, an
 The codes of 2027 (additions only): a round of a code year is told that year's sheet before its role's text
 (studio.reference.code_year), so its system is two blocks. The coder knows them only together, as the app sends them:
 the installed release's sheet, marked for the cache, then the reader's or the checker's text of that year
-(year_systems). Any other text in front, a year's text with no sheet, or 2026's text behind one raises UnknownSystem. A
-test in which another release's reader was told another sheet names that sheet (FakeCoder's ``sheets``)."""
+(year_systems). Any other text in front, a year's text with no sheet, or today's text behind one raises UnknownSystem. A
+test in which another release's reader was told another sheet names that sheet (FakeCoder's ``sheets``). Since the sheet
+of late 2026 a round dated 2026-07-01 or later is told one: year_system says what a round of a date is told, for a test
+that holds a request's system to one text."""
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
+from datetime import date
 
 from django.utils import timezone
 
@@ -395,15 +399,23 @@ def year_texts(year) -> dict:
 
 def year_systems(sheets=()) -> dict:
     """{(sheet, role text): role} of every send of a round of a code year (the codes of 2027): each year's own sheet -
-    or one of ``sheets``, another release's - before each of its role texts."""
-    return {(sheet, told): role for year in code_year.YEARS for sheet in (code_year.sheet(year), *sheets)
-            for role, told in year_texts(year).values()}
+    or one of ``sheets``, another release's - before each of its role texts. None of a year whose file is not the pinned
+    one: no round is told that."""
+    out = {}
+    for year in code_year.YEARS:
+        with contextlib.suppress(code_year.SheetChanged):
+            out.update({(sheet, told): role for sheet in (code_year.sheet(year), *sheets)
+                        for role, told in year_texts(year).values()})
+    return out
 
 
-def year_system(text) -> list:
-    """What a round of the newest code year is sent as its system where a round of 2026 is sent ``text``: the year's
-    sheet, marked for the cache, then that text as the year's rounds are sent it (year_texts)."""
-    year = code_year.YEARS[-1]
+def year_system(text, service_date=None):
+    """What a round coded with ICD-10 on and dated ``service_date`` (YYYY-MM-DD; None: no date) is sent as its system
+    where ``text`` is its role's text of today: the sheet of that date's code year, marked for the cache, then that text
+    as the year's rounds are sent it (year_texts); ``text`` alone for a date before the first."""
+    year = code_year.for_date(date.fromisoformat(service_date) if service_date else None)
+    if year is None:
+        return text
     return [{'type': 'text', 'text': code_year.sheet(year), 'cache_control': {'type': 'ephemeral'}},
             {'type': 'text', 'text': year_texts(year)[text][1]}]
 

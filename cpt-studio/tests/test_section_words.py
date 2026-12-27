@@ -346,17 +346,18 @@ class TheRoundsAreToldItTests(dxjob.DiagnosisJobCase):
                     self.assertEqual(round_.context['icd10'], mode)
                     (reader_role, reader_system, _), (checker_role, checker_system, _) = self.texts(fake)
                     self.assertEqual((reader_role, checker_role), ('reader', 'checker'))
+                    pair = ((prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES) if slug == f.ANESTHESIA
+                            else (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX))
+                    self.assertEqual([reader_system, checker_system],
+                                     [f.year_system(text, '2026-10-05') for text in pair])
+                    reader_system, checker_system = reader_system[-1]['text'], checker_system[-1]['text']
                     if slug == f.ANESTHESIA:
                         # ruling R1, and the merge of main's release 4.7 into the anesthesia build (the lead's D1180):
                         # the anesthesia texts, their own principle once in each and this sentence in neither
-                        self.assertEqual((reader_system, checker_system),
-                                         (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES))
                         for system in (reader_system, checker_system):
                             self.assertEqual(system.count(prompts._MARKER_WORDS_SENTENCE), 0)
                             self.assertEqual(system.count(prompts._SECTION_PRINCIPLE_ANALYSIS), 1)
                         continue
-                    self.assertEqual((reader_system, checker_system),
-                                     (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX))
                     self.assertEqual(reader_system.count(prompts._MARKER_WORDS_SENTENCE), 1)
                     self.assertEqual(checker_system.count(prompts._MARKER_WORDS_SENTENCE), 1)
 

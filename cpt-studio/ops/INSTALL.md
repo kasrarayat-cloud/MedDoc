@@ -3092,8 +3092,9 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   services it is for. Both reads are sent the same sheet, first, in a block of its own that is always marked for the
   prompt cache (no word of a document stands in what is marked), then the role's text, which names 2027 where it named
   2026 and says what the sheet is for.
-- **What stays as it was.** A round dated before 2027-01-01, a round with ICD-10 off and every other request (the
-  specialty check, the quote check, the date reads, the document search) is sent what release 6.8 sends, byte for byte.
+- **What stays as it was.** A round dated before 2026-07-01 (one of July to December 2026 is told a sheet of its own,
+  below), a round with ICD-10 off and every other request (the specialty check, the quote check, the date reads, the
+  document search) is sent what release 6.8 sends, byte for byte.
   There is no phase, setting, switch or migration: the sheet comes with the image. The date of service chooses, never
   the day it is today, so from the install on a round dated in 2027 is told the sheet, in December too.
 - **A round that was under way.** A pass that reuses a round's paid reader (a Resume, a requeue) tells its checker what
@@ -3102,13 +3103,12 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   practice codes it again by entering the document's day under "Correct the date of service"; the day already typed will
   do, but not one that already stands as a correction (then another day goes first).
 - **What it costs.** The first read writes the sheet to the prompt cache, where it stays for five minutes from its last
-  use, and the second reads it from there: about 11 cents more for a document coded alone. One that follows another
+  use, and the second reads it from there: about 12 cents more for a document coded alone. One that follows another
   within the five minutes costs less than a cent more, as both its reads find it there; documents begun at the same
   moment, up to eight of a bulk upload (`CONCURRENT_DOCUMENTS`), each write it. It is paid for each round: a question
   answered later, a corrected date and a Retry each start one. The two reads share it only while they
-  are asked of one model at one effort. The sheet is some 22,000 tokens: Claude Opus 5.6 counts one for every 2.5
-  characters of such text (measured on the two role texts on 2026-12-21). Each run's card on the console shows the
-  tokens written and read.
+  are asked of one model at one effort. The sheet is 23,411 tokens (the provider's own count for Claude Opus 5.6 on
+  2026-12-27). Each run's card on the console shows the tokens written and read.
 - **A changed file.** The sheet's sha256 is pinned in `studio/reference/code_year.py` (`YEARS`). With another file a
   round that would be told it ends before anything is counted or sent: the person reads "Coding did not finish. Try
   again.", and the worker's log names the file. Other rounds do not read it.
@@ -3121,7 +3121,8 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
 
 **What it does not cover.** A round has one date. A document with services on both sides of New Year is told the sheet
 when it was entered with a day of 2027 or with none, and the coders then judge each service by its own day; entered with
-a day of 2026 it is asked as before, until its date is corrected.
+a day from July to December 2026 it is told the sheet of that half-year instead (below), with an earlier one none, until
+its date is corrected.
 
 **The next edition.** The sheet holds the changes known when it was made. Category III and HCPCS Level II codes change
 again within the year (April 1, July 1 and October 1, 2027), the whole book on January 1, 2028: published in September,
@@ -3130,6 +3131,39 @@ with its new sha256 in its row of `YEARS`, and it says of each code from which d
 months before are told it too. A new year is one more row and one more file. It also has to hold what 2027 changed, for
 as long as the models in use did not learn it, and what the role texts say of it (`OF_THE_SHEET`) is read again then.
 Either way the pins of `tests/test_request_identity.py` for the codes of 2027 are measured again; no other pin moves.
+
+**The second half of 2026: a sheet of its own** (release 6.10). The models do not know the codes that began on July 1
+and October 1, 2026 either. So a round coded with ICD-10 on and dated 2026-07-01 to 2026-12-31 is told
+`code_years/cpt-2026-late.txt` in the same way: what changed during 2026, each code with its own first or last day. The
+sheet stands first and is marked for the cache; the role's text keeps its year and says after its first sentence what
+the sheet is for (`OF_LATE_2026`). The date chooses here too, and a changed file ends the rounds that would be told that
+file and no other.
+
+- **What stays as it was.** From this release on that is a round dated before 2026-07-01. One dated in 2027 or later, or
+  with no known date, is asked what release 6.9 asks, byte for byte. A document with services on both sides of New Year,
+  entered with a day of December, is told this sheet and not 2027's, until its date is corrected.
+- **What it costs.** The sheet is 7,367 tokens (the provider's own count for Claude Opus 5.6 on 2026-12-27): under 4
+  cents more for a round coded alone, under half a cent within five minutes of another one of late 2026.
+- **A round that another release began** (tried on 2026-12-27: each release's own code on the rows another one left,
+  ordinary and anesthesia rounds). Begun by release 6.8 or 6.9, its reader paid, a round of late 2026 was told no sheet,
+  and this release finishes it without one; the document's next round is told it. After switching back, a round of late
+  2026 whose reader was paid here ends on 6.9 as on 6.8 before anything more is sent, also when both its reads are paid:
+  the person reads "Coding did not finish. Try again.", and a Retry codes it there without the sheet and pays both reads
+  again. What 6.8 or 6.9 coded of late 2026, before this release or after switching back, was told no sheet, and only
+  its reader's stored request says so (its `system` is one text, not two blocks); such a document is told it when it is
+  coded again here. Rounds of 2027 and undated ones pass between 6.9 and this release, either way, as if nothing had
+  changed.
+- **What it asks of 2027's next edition.** Once that sheet holds codes that begin during 2027, its row of `YEARS` needs
+  words like this one's - each code from its own first day on and up to its own last day -, for `OF_THE_SHEET` speaks of
+  January 1 alone. The words are also how a paid reader is known (`named_in`): with a row's words changed, a round whose
+  reader was paid with the old ones ends before its second read and offers Retry.
+- **What a read reserves.** A send whose worst case would pass its document's ceiling (25 dollars) fails its round,
+  never sent, and a request with anything marked for the cache has its whole input reckoned at the cache's write rate.
+  So each read told this sheet reserves more than the sheet costs: some 22 cents more for a short document, a dollar at
+  some 350,000 tokens (2027's sheet, since release 6.9: 40 cents, and a dollar at some 270,000). A very long document,
+  or one with several sends of unknown outcome, can so reach its ceiling sooner than without a sheet, and a round that
+  failed there is not offered again (tried on 2026-12-27: one of 480,000 tokens, a question answered after each round,
+  stops in its fourth, which release 6.9 finishes).
 
 ## Release 4.1's official ICD-10-CM text: the `icd10cm-tables` phase (the lead's D569)
 

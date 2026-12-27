@@ -123,7 +123,7 @@ class SwitchBackCase(TestCase):
         self.assertEqual((round_.state, round_.context.get('icd10'), fake.roles()), (Round.CANCELLED, 'on', ['reader']))
         (run,) = Run.objects.filter(encounter=enc)
         self.assertEqual((run.purpose, run.state, run.request_body['system']),
-                         (jobs.READER, Run.SUCCEEDED, prompts.READER_SYSTEM_DX))
+                         (jobs.READER, Run.SUCCEEDED, f.year_system(prompts.READER_SYSTEM_DX, '2026-10-05')))
         return enc, round_
 
     def died(self):

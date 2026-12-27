@@ -1039,7 +1039,10 @@ RELEASE_3_BLOBS = {
     # (the codes of 2027, 2026-12-27: the sheet both reads of a round are told whose date of service is in 2027 or is
     # not known - which rounds, and the words their role texts then carry -, and the sheet itself; new, and pinned from
     # the commit that adds them, with CODE_YEAR_2027_REQUESTS and CODE_YEAR_UNDATED_REQUESTS below)
-    'studio/reference/code_year.py': '0b3a558234bf4f7e3b78d4f3ceb6c4de5621d5f6',
+    # (the codes of late 2026, 2026-12-27: a sheet for the dates of service from 2026-07-01 to 2026-12-31, and what the
+    # role texts say of each sheet, by its row; pinned with CODE_YEAR_LATE_2026_REQUESTS; code_year.py was 0b3a5582)
+    'studio/reference/code_year.py': '3da997f36be8618c899d08a55685939dc697ba46',
+    'studio/reference/code_years/cpt-2026-late.txt': '0d76273d6408fd258cb6eef20f1beb3e37365dd7',
     'studio/reference/code_years/cpt-2027.txt': 'f594cfd9f72db481c8828916ed20bec498472717',
 }
 
@@ -2088,6 +2091,24 @@ ANESTHESIA_CHECKER_REQUESTS = {
 }
 ANES_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',)}
 ANES_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',)}
+LATE_2026 = code_year.for_date(date(2026, 11, 2))  # the code year of these rounds' dates
+
+
+def but_for_the_sheet(calls) -> list:
+    """The (role, Request) pairs ``calls`` of a round of late 2026 coded with ICD-10 on, as they were when its table was
+    measured, before such a round was told a sheet (2026-12-27; the last section below). Each read has to have been told
+    exactly that sheet and the text beside it, or this is an error; its role's text of today is put in their place and
+    nothing else of it touched, so the tables hold every other word of what the round is asked."""
+    today = {(code_year.sheet(LATE_2026), told): text for text, (_role, told) in f.year_texts(LATE_2026).items()}
+    out = []
+    for role, request in calls:
+        if role in (f.READER_ROLE, f.CHECKER_ROLE):
+            text = today[tuple(block['text'] for block in request.params['system'])]
+            params, stored = ({**body, 'system': text} for body in (request.params, request.stored))
+            request = fable_client.Request(params, stored, hashlib.sha256(fable_client.canonical(stored)).hexdigest(),
+                                           request.attempts)
+        out.append((role, request))
+    return out
 
 
 def coded_dx(ws, user, case) -> tuple:
@@ -2170,7 +2191,7 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                 calls, final = coded_dx(ws, user, case)
                 self.assertEqual(final, models.CodingRound.DONE, case)
                 self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
-                out[case] = calls
+                out[case] = but_for_the_sheet(calls)
         return out
 
     def assert_pinned(self, measured, pinned):
@@ -2208,9 +2229,9 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
             for case in CASES:
                 calls, final = coded_anes(ws, user, case)
                 self.assertEqual(final, models.CodingRound.DONE, case)
-                self.assertEqual([(role, request.params['system']) for role, request in calls],
+                measured[case] = but_for_the_sheet(calls)
+                self.assertEqual([(role, request.params['system']) for role, request in measured[case]],
                                  [('reader', prompts.READER_SYSTEM_ANES), ('checker', prompts.CHECKER_SYSTEM_ANES)], case)
-                measured[case] = calls
         rounds = models.CodingRound.objects.filter(encounter__workspace=ws)
         self.assertEqual([jobs.round_anesthesia(round_) for round_ in rounds], ['anesthesia@1'] * len(CASES))
         return measured
@@ -2422,7 +2443,7 @@ class TheCoderIsToldTheCorrectedDateTests(TestCase):
                 self.assertEqual(final, models.CodingRound.DONE, case)
                 self.assertEqual(context.get('service_date_corrected'), R3_CORRECTED_DATE, case)
                 self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
-                out[case] = calls
+                out[case] = but_for_the_sheet(calls)
         return out
 
     def test_each_request_tells_the_coder_the_corrected_date_and_is_pinned(self):
@@ -2685,7 +2706,7 @@ class TheDocumentSearchIsPinnedTests(TestCase):
                 self.assertEqual(states, [models.CodingRound.DONE, models.CodingRound.DONE], case)
                 self.assertEqual([role for role, _ in calls], R3_SEARCH_ROLES, case)
                 self.assertEqual([entry['reading'] for entry in context['found']], list(R3_FOUND_READINGS), case)
-                out[case] = calls
+                out[case] = but_for_the_sheet(calls) if corrected else calls
         return out
 
     def assert_carried(self, calls, *, corrected):
@@ -2920,7 +2941,7 @@ class TheCoderIsToldTheReleaseInForceTests(TestCase):
                     self.assertEqual(text.count(f'\n{R3_RELEASE_LINE}'), 1, (case, role))
                     self.assertGreater(text.index(R3_RELEASE_LINE),
                                        text.index('Information from the practice, entered at upload'), (case, role))
-                out[case] = calls
+                out[case] = but_for_the_sheet(calls)
         return out
 
     def assert_pinned(self, measured, pinned, untold):
@@ -2967,10 +2988,39 @@ class TheCoderIsToldTheReleaseInForceTests(TestCase):
 # the round of the same document with no code year is asked the same but for its system, so the pins above stand for
 # everything else. Measured twice, in two fresh processes on two test databases, equal value for value. These move with
 # the sheet and with the words around it alone, through the coding-path gate.
+# The same day, the codes that began during 2026: a round dated from 2026-07-01 to 2026-12-31 is sent a sheet of its own
+# in the same way, pinned here dated 2026-10-15 and measured as the others were; no other value of this module moved for
+# it: the rounds of 2026-11-02 above are told that sheet too, and their tables hold the rest (but_for_the_sheet).
 LIVE_2027 = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',),
              'MODEL_READER': 'claude-opus-5-6', 'MODEL_CHECKER': 'claude-opus-5-6',
              'MODEL_ANESTHESIA': 'claude-opus-5-6'}
 CODE_YEAR_CASES = tuple((slug, case) for slug in (f.GI, f.ANESTHESIA) for case in ('paste', 'pdf'))
+CODE_YEAR_LATE_2026_REQUESTS = {
+    ('gastroenterology', 'paste'): (
+        ('reader', '9ad26ae2a94c6b2c80d1562213942208b702d39c95c66a2fd3399e8fd2dd4056',
+         '9ad26ae2a94c6b2c80d1562213942208b702d39c95c66a2fd3399e8fd2dd4056', 2),
+        ('checker', '99d1df0ba261b229091edef4754e55f83bb5b3c014955afde1aec32f1bc703c8',
+         '99d1df0ba261b229091edef4754e55f83bb5b3c014955afde1aec32f1bc703c8', 2),
+    ),
+    ('gastroenterology', 'pdf'): (
+        ('reader', 'ae67a2760eae0b16d1461582b50621d5cdee41ae06d7eb0e6b74e1a4d4f47130',
+         'ee8f937dce6644dff931eb923ee2187401ea29259291df47507efb32dc84e80a', 2),
+        ('checker', 'dcf780a017faa819ab75fa8e85498ea9c00e9b2e9a1a41ec4bedd75bb80a8644',
+         'a47025ba19ef0a29906f3098b17e556c46fcbbe974d40fbf676cd27dd8e9de98', 2),
+    ),
+    ('anesthesia', 'paste'): (
+        ('reader', 'f9f7c80f2f3df7924b8f8a3de9476e0705b2c344041d0e4ae4bf99bbb0deaa04',
+         'f9f7c80f2f3df7924b8f8a3de9476e0705b2c344041d0e4ae4bf99bbb0deaa04', 2),
+        ('checker', '356776ddc8d6bc0974b5b01b3c6374666ca6b9ddf9375c4ab8e3e3df5b3b5f99',
+         '356776ddc8d6bc0974b5b01b3c6374666ca6b9ddf9375c4ab8e3e3df5b3b5f99', 2),
+    ),
+    ('anesthesia', 'pdf'): (
+        ('reader', '7fb83cc5da883a7b6beaa9f58fe29728c0b737641014a6211944e7fe51b52bed',
+         '8c969dc09c42dee3a61b4f32760e1443fe443903266fb793e533f7c9cac4a75a', 2),
+        ('checker', '2bbd55fb202f10ad8b2d282be5eced81e9db3d79baee8bc01515375643629269',
+         'd46aa0271920282a3d0b4e083c7f66242164a779a17af80c614ee6b9e9b115ea', 2),
+    ),
+}
 CODE_YEAR_2027_REQUESTS = {
     ('gastroenterology', 'paste'): (
         ('reader', '718481a0f4ad6045dd8d875db4dce5ccd24c18f5cdb7a1fc3d62b85eb6d9d198',
@@ -3081,8 +3131,18 @@ class TheCoderIsToldTheCodesOf2027Tests(TestCase):
                               request.attempts) for role, request in calls)
                 self.assertEqual(sent, pinned.get(key))  # an empty table shows the measured value here
                 for (role, request), (_role, bare) in zip(calls, untold[key], strict=True):  # no diff of a sheet
-                    self.assertTrue(request.params['system'] == f.year_system(bare.params['system']), role)
+                    system = f.year_system(bare.params['system'], service_date)
+                    self.assertTrue(request.params['system'] == system, role)
                     self.assertTrue({**request.params, 'system': bare.params['system']} == bare.params, role)
+
+    def test_a_round_dated_before_the_first_sheet_is_asked_as_if_there_were_none(self):
+        install_pinned_release()
+        asked = {key: r3_identities(calls) for key, calls in self.measured('2026-06-30').items()}
+        with mock.patch.object(code_year, 'YEARS', ()):
+            self.assertEqual({key: r3_identities(calls) for key, calls in self.measured('2026-06-30').items()}, asked)
+
+    def test_a_round_dated_in_late_2026_is_told_its_sheet_and_is_pinned(self):
+        self.assert_pinned('2026-10-15', CODE_YEAR_LATE_2026_REQUESTS)
 
     def test_a_round_dated_in_2027_is_told_the_sheet_and_is_pinned(self):
         self.assert_pinned('2027-01-04', CODE_YEAR_2027_REQUESTS)
@@ -3091,7 +3151,7 @@ class TheCoderIsToldTheCodesOf2027Tests(TestCase):
         self.assert_pinned(None, CODE_YEAR_UNDATED_REQUESTS)
 
     def test_each_goes_on_the_wire_with_the_count_and_the_send_every_request_has(self):
-        for key, calls in self.measured('2027-01-04').items():
+        for key, calls in [*self.measured('2026-10-15').items(), *self.measured('2027-01-04').items()]:
             for role, request in calls:
                 with self.subTest(practice=key[0], case=key[1], role=role):
                     wire, status, counted = on_the_wire(request)
