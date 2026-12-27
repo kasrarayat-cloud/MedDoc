@@ -3806,7 +3806,7 @@ test('R13-CARD-1 (D637, every path that draws the card): typed in the box as eac
       assert.equal(h.news(), bulk.CARD_CHANGED);
       await finishes(h, 'an export finishing');
     }],
-    // another document's act: Stop pressed on C, answered once the person types in A's card (afterChange: R11A-2)
+    // another document's act: Stop pressed on C, answered once the person types in A's card: A is not read for it (afterChange)
     'another document\'s act': [served(C, { state: 'processing', progress: BUSY }), async h => {
       const stop = h.hold(call => call.url === `/api/encounters/${C}/stop`);
       const pressed = app.progressAction('stop', { disabled: false, setAttribute() {}, removeAttribute() {}, toggleAttribute() {},
@@ -3817,7 +3817,7 @@ test('R13-CARD-1 (D637, every path that draws the card): typed in the box as eac
       types(h, 'another document\'s act');
       h.docs.set(A, now);
       await lands(h, 'another document\'s act', async () => { stop.open(); await pressed; });
-      assert.equal(h.news(), bulk.CARD_CHANGED);
+      assert.equal(h.news(), '', 'A was read');
       await finishes(h, 'another document\'s act');
     }],
     // a failure: a read that fails (the server not reached) - said, nothing drawn

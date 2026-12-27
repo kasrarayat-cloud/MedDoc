@@ -1881,11 +1881,11 @@ function messageView(title, words, ways = button('list', 'Your dictations')) {
     + `<p${ways && ' class="actions"'}>${ways}<a class="button" href="/">Back to CPT Studio</a></p></section>`;
 }
 
-// What could not be read is asked for again from its message, and the list is offered beside it. The same message once more says
-// that it was tried, for nothing else of it changes. A page that CPT Studio has outgrown reads nothing until it is loaded again:
-// its list leads on only to a visit that is still at work here.
+// What could not be read is asked for again from its message, and the list is offered beside it. The same message once more
+// (of the same document) says that it was tried, for nothing else of it changes. A page that CPT Studio has outgrown reads
+// nothing until it is loaded again: its list leads on only to a visit that is still at work here.
 function drawUnread(title, error, act, data) {
-  const words = () => ['h1', 'p'].map(at => $(`#main ${at}`)?.textContent).join();
+  const words = () => [...['h1', 'p'].map(at => $(`#main ${at}`)?.textContent), $('#main [data-id]')?.dataset.id].join();
   const before = words();
   const outgrown = isClientOutdated(error.status, error.data);
   draw(messageView(title, error.message, (outgrown ? '' : button(act, 'Try again', { data }))
@@ -3166,7 +3166,7 @@ async function showList(again = false) {
         const here = busy.state === 'discarding' ? VISIT_STAYS_TEXT : VISIT_HERE_TEXT;
         draw(messageView('Your dictations', `${LIST_AWAY_TEXT} ${why} ${here}`, back));
       }
-      if (busy && retryable(error)) page.poll = env.setTimeout(() => showList(true), POLL_MS * 4);
+      if (busy && (retryable(error) || error.message === UNREADABLE_TEXT)) page.poll = env.setTimeout(() => showList(true), POLL_MS * 4);
     }
   }
 }
@@ -5923,9 +5923,9 @@ function onClick(event) {
   } else if (action === 'reload') globalThis.location?.reload();
   else if (action === 'sign-in') {
     // in this tab, and back to where the doctor is (comesBack); but beside it while a visit is still at work here, which goes
-    // on with the new sign-in (goOn)
+    // on with the new sign-in (goOn). A pause whose last sound never arrived is a loss
     const beside = visitBusy();
-    const how = page.visit?.reason === 'paused' ? `paused-${page.visit.segmenter.nextIndex}` : 'back';
+    const how = page.visit?.reason === 'paused' && !page.visit.unsent ? `paused-${page.visit.segmenter.nextIndex}` : 'back';
     const back = encodeURIComponent(PAGE_PATH + (beside ? '' : `${env.hash()}/${how}`));
     Object.assign(button, { target: beside ? '_blank' : '', href: `/login/?next=${back}` });
   }
