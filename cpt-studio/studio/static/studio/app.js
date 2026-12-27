@@ -4888,13 +4888,15 @@ async function openReview(line, action) {
   openDialog('reviewDialog');
 }
 
-async function guarded(key, task) {
+async function guarded(key, task, button) {
   if (state.pending.has(key)) return;
   state.pending.add(key);
+  setBusy(button, true);
   try {
     await task();
   } finally {
     state.pending.delete(key);
+    setBusy(button, false);
   }
 }
 
@@ -4903,9 +4905,8 @@ function postDecision(encounter, body) {
 }
 
 // an act's answer that finds a card shown came from elsewhere (D652 (1)): a late answer, drawing nothing (D643; R11A-2)
-// An addendum signed meanwhile stops no act: once the document is read again, the word that the act was recorded names each
-// one the person was not `told` of - by the act's own dialog, as it was opened, else by the page - and stays long enough
-// to be read.
+// An addendum signed meanwhile stops no act: the word after the read names each one the person was not `told` of - by the
+// act's own dialog, as it was opened, else by the page - and stays long enough to be read.
 async function afterChange(message, told) {
   toast(message);
   loadSession();
@@ -4964,22 +4965,20 @@ function submitReview(event) {
   });
 }
 
-// Undo posts at once, naming the decision the row shows (the server refuses it when that is no longer the one standing).
+// Undo posts at once, naming the decision the row shows (the server refuses one that no longer stands).
 function revokeDecision(code, button) {
   const target = decisionTarget(code, state.doc);
   const encounter = state.doc.id;
   const told = { encounter, addenda: addendaOf(state.doc) };
   return guarded(`revoke:${encounter}:${target.line}`, async () => {
-    setBusy(button, true);
     try {
       await postDecision(encounter, decisionBody(target, 'revoke'));
       await afterChange(`Decision undone for ${target.code}.`, told);
     } catch (error) {
-      setBusy(button, false);
       if (changedUnderPage(error) && (state.doc || state.route)?.id === encounter) await afterConflict();
-      else toast(error.message);
+      else toast(`${target.code}: ${error.message}`);
     }
-  });
+  }, button);
 }
 
 // A decision button's click: the row is found by the button's line, never by its code.
@@ -5350,7 +5349,7 @@ function progressAction(action, button) {
       toast(error.message);
       setBusy(button, false);
     }
-  });
+  }, action !== 'stop' && button);  // the server would record a second Stop
 }
 
 // A note coded again with every addendum signed to it, once its box is answered. What the page showed is sent: another
@@ -5367,16 +5366,14 @@ function codeAddenda(button) {
       approved && `${approved === 1 ? '1 code is' : `${approved} codes are`} approved. The new codes need a new approval.`,
       questionsOf(doc).some(({ id }) => state.picks.has(id) || text(state.answers.get(id))) && 'Answers you have typed and not sent are lost when it starts.'].filter(Boolean).join(' '),
     action: 'Code again', run: () => guarded(`code-addenda:${doc.id}`, async () => {
-      setBusy(button, true);
       try {
         await api(`/api/encounters/${encodeURIComponent(doc.id)}/addenda`, { method: 'POST', json: { round: doc.round.number, addenda: addenda.map(one => one.id) } });
         await afterChange('A new coding review has started.', { encounter: doc.id, addenda });
       } catch (error) {
         toast(error.message);
-        setBusy(button, false);
         if (changedUnderPage(error) && (state.doc || state.route)?.id === doc.id) await refreshDocument();
       }
-    }) });
+    }, button) });
 }
 
 // The export dialog is built from the document and coding review it was opened on, and a download names that review, so

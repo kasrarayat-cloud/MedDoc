@@ -1446,16 +1446,48 @@ test('Undo, Stop, Resume, Retry and "Don\'t code it" are sent once for a documen
   }
 });
 
+test('the button of an act waits for the answer and the read after it, and can be pressed again where either failed; Stop\'s, once taken, waits for the page\'s next read, for the server would record a second one', async () => {
+  const [failed, reading] = ['encounter-failed.json', 'encounter-reading.json'].map(name => fixture(name));
+  const lost = { status: 503, body: { error: 'Something went wrong on our side.' } };
+  for (const [act, doc, address, data, asked] of [['Undo', DECIDED[0], 'decisions', { decision: 'revoke', line: DECIDED[1] }], ['Resume', failed, 'resume'], ['Retry', failed, 'retry'],
+    ["Don't code it", stoppedDoc(), 'not-coded', { action: 'not-coded' }, true], ['Code again', dictatedDoc([], [LATER[0]], { number: 1 }), 'addenda', { action: 'code-addenda' }, true],
+    ['Stop', reading, 'stop']]) {
+    for (const taken of [true, false]) {
+      await withPage({}, async ({ element, calls }) => {
+        const give = heldAnswers();
+        standsOpen(doc);
+        const button = click(act === 'Undo' ? '[data-decision]' : '[data-action]', data || { action: address });
+        if (asked) {
+          await settle(() => element('#confirmDialog').open);
+          app.confirmChosen();
+        }
+        const waits = () => [button.disabled, 'aria-busy' in button.attributes];
+        await settle(() => posted(calls).length);
+        assert.deepEqual(waits(), [true, true], `${act}: while it is out`);
+        give(`POST ${doc.id}/${address}`, taken ? {} : lost);
+        if (taken) {
+          await settle(() => readsOf(calls, doc));
+          assert.deepEqual(waits(), [true, true], `${act}: while the document is read`);
+          give(`GET ${doc.id}`, lost);
+        }
+        await settle(() => !app.state.pending.size);
+        assert.deepEqual([...waits(), app.state.poll.count], taken && act === 'Stop' ? [true, true, 1] : [false, false, 0], `${act}, ${taken ? 'taken' : 'refused'}: the page asks again by itself, or not`);
+      });
+    }
+  }
+});
+
 test('an act refused because its coding review changed says so on that document, which is read again; over another one it says the server\'s words, and reads nothing', async () => {
   const other = Object.assign(dictatedDoc([], [], { number: 1 }), { id: ADDED[2] });
-  const why = 'This decision is no longer the latest.';
+  const why = 'This coding review has changed. Reload to see the latest.';
+  const named = ([doc, wanted]) => `${doc.codes.find(({ line }) => line === wanted).code}: ${why}`;
   const approve = element => {
     app.handleDecision('approve', OPEN[1], fakeElement());
     element('#reviewAckBox').checked = true;
     app.submitReview({ preventDefault() {} });
   };
-  for (const [act, [doc, address, press], here, there] of [['Undo', ACTS_AT_ONCE.Undo, app.CHANGED_TEXT, why],
-    ['Approve', [OPEN[0], 'decisions', approve], app.CHANGED_TEXT, `${OPEN[0].codes.find(({ line }) => line === OPEN[1]).code}: ${why}`],
+  for (const [act, [doc, address, press], here, there] of [['Undo', ACTS_AT_ONCE.Undo, app.CHANGED_TEXT, named(DECIDED)],
+    ['Approve', [OPEN[0], 'decisions', approve], app.CHANGED_TEXT, named(OPEN)],
     ['Code again', [dictatedDoc([], [LATER[0]], { number: 1 }), ...ACTS_ON_A_ROUND['Code again']], why, why]]) {
     for (const [where, shown, id, reads, said] of [['it stands', doc, doc.id, 1, here], ['it is opened again', null, doc.id, 1, here],
       ['another one stands', other, other.id, 0, there], ['another one is still read', null, other.id, 0, there]]) {
