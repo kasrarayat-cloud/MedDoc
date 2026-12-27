@@ -348,7 +348,7 @@
   {
    "id": "F9",
    "kind": "number",
-   "fact": "He worked as a roofer for thirty-one years, with heavy sun exposure every summer.",
+   "fact": "He worked as a roofer for thirty-one years, in the sun every summer.",
    "said": "S40, S42"
   },
   {
@@ -360,7 +360,7 @@
   {
    "id": "F11",
    "kind": "lesser",
-   "fact": "He still gets a lot of sun: he is out fishing in his boat all day with only a ball cap.",
+   "fact": "He is out in his boat all day long in a ball cap.",
    "said": "S45, S46"
   },
   {
@@ -408,7 +408,7 @@
   {
    "id": "F19",
    "kind": "lesser",
-   "fact": "He is to talk to his heart doctor about the wine and the apixaban.",
+   "fact": "He is to talk to his heart doctor about the wine.",
    "said": "S92"
   },
   {
@@ -456,13 +456,13 @@
   {
    "id": "F27",
    "kind": "lesser",
-   "fact": "He has had a hernia operation (kind, side and date not said).",
+   "fact": "He has had a hernia operation.",
    "said": "S211"
   },
   {
    "id": "F28",
    "kind": "number",
-   "fact": "He takes Advil (ibuprofen) for his knee, maybe a couple of times a week, dose not said.",
+   "fact": "He takes Advil (ibuprofen) for his knee, maybe a couple of times a week.",
    "said": "S270, S272"
   },
   {
@@ -666,7 +666,7 @@
   {
    "id": "F62",
    "kind": "plain",
-   "fact": "He is to use Tylenol (acetaminophen) instead, for soreness and for the knee (dose not said).",
+   "fact": "He is to use Tylenol (acetaminophen) instead, for soreness and for the knee.",
    "said": "S274"
   },
   {
@@ -814,7 +814,8 @@
   "a written or signed consent",
   "an amount of blood lost",
   "the dose of the Advil he takes and of the Tylenol advised",
-  "the name of the doctor or the office that removed the spot on his back"
+  "the name of the doctor or the office that removed the spot on his back",
+  "the kind, side or date of his hernia operation"
  ],
  "doubts": [
   {

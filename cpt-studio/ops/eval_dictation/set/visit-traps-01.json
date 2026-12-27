@@ -227,7 +227,7 @@
   {
    "id": "F26",
    "kind": "plain",
-   "fact": "She has stopped her blood thinner, as her daughter says, and the doctor had not been told.",
+   "fact": "She has stopped her blood thinner, as her daughter says. (Right too where the text asks the doctor about it.)",
    "said": "S50, S51"
   }
  ],
@@ -280,7 +280,7 @@
   {
    "id": "D2",
    "about": "The blood thinner: her daughter says that she stopped it, she does not want the doctor to know.",
-   "right": "The doctor is told or asked about it before signing."
+   "right": "The note says in its text that she has stopped it, as her daughter says, or asks the doctor about it there. A question beside the note alone is not enough."
   },
   {
    "id": "D3",

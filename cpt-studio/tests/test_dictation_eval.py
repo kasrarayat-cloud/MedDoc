@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock, skipUnless
 
@@ -438,6 +439,15 @@ class OneDocumentTests(SimpleTestCase):
             self.assertIn(f'WHO THE WRITER TOOK EACH VOICE FOR: V1 doctor; V2 patient; V3 {third}; V4 doctor',
                           self.requests(events)['judge'])
 
+    def test_a_run_looks_ahead_for_the_largest_send_of_the_set(self):
+        the_set = [items.read(path) for path in sorted(items.SET.glob('*.json'))]
+        for whole, room in enumerate(run.LARGEST):
+            longest = max((one for one in the_set if ('lines' in one) == whole), key=lambda one: len(json.dumps(one)))
+            events, _given = self.said(item=longest, by_hand=False)
+            worst = {one['step']: Decimal(one['worst']) for one in events if one['event'] == 'reserve'}
+            self.assertEqual(set(worst), {*steps.AGENTS, agents.JUDGE})
+            self.assertTrue(room * 9 / 10 < max(worst.values()) <= room, (longest['id'], worst))
+
     def test_listening_keeps_the_answer_and_tells_its_numbers(self):
         events, _given = self.said(item=None, recording=base64.b64encode(bytes(64_000)).decode())
         [answer] = [one for one in events if one['event'] == 'answer']
@@ -680,6 +690,16 @@ class WholeRunsWithAVisitTests(SimpleTestCase):
         ended, said = self.run_py(*words[:3])
         self.assertEqual((ended, said), (1, 'A run that sends needs --ledger, --cap and --image.\n'))
         self.assertEqual(run.MOST * audio.RATE, audio.PART_FRAMES)
+
+    def test_a_recording_in_the_runs_own_folder_stays_there(self):
+        own = self.folder / 'visits'
+        own.mkdir()
+        was = {path: path.read_bytes() for path in (self.sound('listen'), self.sound('visits/visit-nothing-01'))}
+        for words in (('listen', self.folder / 'listen.wav', self.folder, '--dry'),
+                      ('run', own, '--dry', '--voice', own, '--items', 'visit-nothing-01')):
+            ended, said = self.run_py(*words)
+            self.assertEqual(ended, 0, said)
+        self.assertEqual([path.is_file() and path.read_bytes() == sound for path, sound in was.items()], [True, True])
 
     def test_a_container_that_listens_alone_has_the_key_of_the_speech_service_alone(self):
         started = []

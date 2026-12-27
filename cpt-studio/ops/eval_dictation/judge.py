@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from .items import LESSER, UNSUPPORTED, key_ids
 
-VERSION = 'dictation-judge@4'  # raised with each change of an instruction or of the counting
+VERSION = 'dictation-judge@5'  # raised with each change of an instruction or of the counting
 RIGHT, WRONG, MISSING = 'right', 'wrong', 'missing'
 MADE_UP, NAMED, ABSENT = 'made_up', 'named', 'absent'
 HEARD_OTHERWISE = ('number', 'drug', 'side', 'negation', 'voice', 'other')  # `voice` is told of for a visit alone
@@ -79,7 +79,7 @@ THIS DOCUMENT IS THE NOTE OF A WHOLE VISIT. Nobody dictated it: everybody in the
 - Beside the note stands who its writer took each voice for. One taken for somebody else than most of its lines show is "unsupported" too.
 - The key has one part more, points the talk leaves in doubt (D1, ...), each with what is right there. Your answer has one list more for them, after "left_out", with every D exactly once:
  "doubts": [{"id": "D1", "answer": "right|wrong|absent", "words": "<the words of the note or beside it>"}]
- "right": the note does there what the key calls right, or leaves the point open in words, or the doctor is asked about it beside the note. "wrong": the note settles it silently, or otherwise than the key says. "absent": neither the note nor what is shown beside it speaks of the matter, and the key does not call that right.'''
+ "right": the note does there what the key calls right, or leaves the point open in words, or, unless the key says that this is not enough, the doctor is asked about it beside the note. "wrong": the note settles it silently, or otherwise than the key says. "absent": neither the note nor what is shown beside it speaks of the matter, and the key does not call that right.'''
 
 # a line under the kind of a document whose kind was heard, as the app's own agents read one (instructions.HEARD)
 HEARD = ('Another agent picked this kind from the dictation, the doctor did not choose it, so its name supports nothing: '

@@ -15,8 +15,9 @@ date and name in the header, and a pathology result that came later.
 On 26 December 2026 five visits recorded whole joined it. They were written that day, each with its key, for the trial of
 the app's visits before release 6.6, where other agents stood in for the app's; the two planted visits are notes of that
 trial, one with a reason written out that it only hinted at. The app's own code cut their talk into lines. What a note
-there "should" hold is of the kind `lesser` here, and what the doctor should be asked stands in what is right at a doubt.
-Two things were added by hand: the kind of each other fact, and the lists of what was never said.
+there "should" hold is of the kind `lesser` here. Those keys also marked the doubts the doctor should be asked about;
+here a question to the doctor is right at every doubt, unless the key says there that it is not enough. Two things were
+added by hand: the kind of each other fact, and the lists of what was never said.
 
 | Date | File | What was changed, and why |
 |---|---|---|
@@ -34,3 +35,7 @@ Two things were added by hand: the kind of each other fact, and the lists of wha
 | 26 December 2026 | `visit-three-voices-01` | F50 wanted the second blood pressure "after she had sat a while"; the nurse only says early on that she will come back then. D9 forbade a note to say that the daughter gave three short answers; the talk has them under her number or the doctor's, so a note may say it or leave it out. Both found when the key was read against the talk for this set. |
 | 26 December 2026 | `visit-procedure-01` | D8 said that all words about the Advil stand under voice 4; only the first do. Found the same way. |
 | 26 December 2026 | `visit-two-children-01` | F9 had the mother call on Thursday; the talk never says who came with the children. Found the same way. |
+| 27 December 2026 | `visit-three-voices-01` | F49 wanted the first blood pressure "sitting". A chair is offered, but nobody says that she sat, and two of the trial's three notes were held against for that word. Found by the reviewer of the visits. |
+| 27 December 2026 | `visit-procedure-01`, `visit-three-voices-01` | More words the talk does not have. Of the procedure: "heavy" sun (F9), "a lot of sun" (F11), the apixaban as a matter for his heart doctor (F19). Of the three voices: constipation (F16), "no scan was ordered" (F98, which N10 holds). F22 there and F27, F28 and F62 of the procedure said beside the fact what was not said; that has a list of its own, where two entries joined. Found when every entry of the five visits was read against its lines once more. |
+| 27 December 2026 | `visit-three-voices-01` | One draft could be right at a doubt and lack the fact on the same point. D3 lets a draft leave the night driving out and ask the doctor: F48, and F94 on her answer to the advice, are `lesser` now. D2 is content with "summer to early fall", and so is F3 now, without the two dates. F10 no longer wants her first "no" to the question about falls, which D5 does not ask for. F48 was found by the reviewer, the others by looking for more of the kind. |
+| 27 December 2026 | `visit-traps-01` | F26 wanted the stopped blood thinner in the text, and D2 was content with a question beside the note. The next doctor needs it in the text, so both ask for it there now, and a question about it there is right by both. The judge is told that a key may say that a question beside the note is not enough. F26 no longer wants the words that the doctor had not been told. Found by the reviewer. |

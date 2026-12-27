@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
 TREE = Path(__file__).resolve().parents[2]
@@ -34,6 +34,7 @@ from ops.eval_dictation import items, judge, voice  # noqa: E402
 READ = {'judge': judge.read, 'ear': lambda answer, _item: judge.read_ear(answer)}
 ENDS = ('cap', 'hold', 'unknown', 'died')  # no --go-on goes past the money, a key refused or a send of unknown outcome
 MOST = 15 * 60  # seconds of a visit in one send (dictation.speech.audio.PART_FRAMES)
+LARGEST = Decimal('1.35'), Decimal('3.40')  # dollars a send is reserved at, at most: of a dictation, of a visit
 HELD = {'F': 'facts not right', 'N': 'claims that stand', 'L': 'things made up', 'D': 'doubts not left open',
         'u': 'with unsupported words'}
 
@@ -106,7 +107,8 @@ def container(image, unit, spoken, coder=True) -> list:
 def make(folder, unit, job, args, ledger, meta) -> None:
     """The document ``unit`` through inside.py. Its reservation stands in the ledger before a send is let go."""
     for path in folder.glob(f'{unit}.*'):  # of an attempt that stopped: no answer to it is counted for this one
-        path.unlink()
+        if path.suffix in ('.json', '.txt', '.err'):  # what a run writes: a recording may lie here as well
+            path.unlink()
     started, name = now(), ''
     record = {'item': job['item'], 'planted': job['planted'], 'at': started, 'sends': [], 'transcript': '',
               'document': None, 'stopped': {'step': 'inside.py', 'kind': 'died', 'said': f'it wrote {unit}.err'}}
@@ -371,6 +373,12 @@ def run(args) -> int:
         for unit, (item, planted) in wanted.items():
             if done(folder, unit):
                 continue
+            # room for its agents and, beside them, its judge: what the cap stops in its middle is paid for twice
+            lacks = LARGEST['lines' in item] * (1 if args.planted or args.by_hand else 2) + ledger.spent() - ledger.cap
+            if lacks > 0:
+                print(f'{unit}: not begun, and nothing was sent for it. The cap is '
+                      f"${lacks.quantize(Decimal('0.01'), ROUND_CEILING)} too low. The run stops here.")
+                break
             takes = [sound(path) for path in spoken[unit]]
             make(folder, unit, {
                 'item': item, 'planted': planted, 'dry': args.dry, 'by_hand': args.by_hand, 'chosen': args.chosen,
@@ -381,7 +389,8 @@ def run(args) -> int:
             if row['state'].endswith(ENDS) or row['state'] not in ('passed', 'to be judged') and not args.go_on:
                 print('The run stops here.')
                 break
-        return 0 if all(row['state'] == 'passed' for row in report(folder, ledger)) else 1
+        rows = report(folder, ledger)
+        return 0 if all(row['state'] == 'passed' for row in rows) and all(done(folder, one) for one in wanted) else 1
 
 
 def listen(args) -> int:

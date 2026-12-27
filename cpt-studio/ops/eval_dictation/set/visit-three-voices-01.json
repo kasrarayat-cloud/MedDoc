@@ -488,7 +488,7 @@
   {
    "id": "F3",
    "kind": "plain",
-   "fact": "The tremor began in the summer or early fall of this year: about Labor Day according to the patient, already on the Fourth of July according to the daughter.",
+   "fact": "The tremor began in the summer or early fall of this year.",
    "said": "S40, S41, S42, S43, S46, S49, S50, S51"
   },
   {
@@ -530,7 +530,7 @@
   {
    "id": "F10",
    "kind": "correction",
-   "fact": "In the week before Thanksgiving the daughter found her on the kitchen floor and calls it a fall; the patient, who first said she had no falls, says she did not fall but slid down slowly along the counter.",
+   "fact": "In the week before Thanksgiving the daughter found her on the kitchen floor and calls it a fall; the patient says she did not fall but slid down slowly along the counter.",
    "said": "S210, S211, S213, S214, S215, S216, S217, S218"
   },
   {
@@ -566,7 +566,7 @@
   {
    "id": "F16",
    "kind": "lesser",
-   "fact": "Asked about her bowels she says she has eaten prunes for decades, which points to long-standing constipation (the word itself was not said).",
+   "fact": "Asked about her bowels she says she has eaten prunes for decades.",
    "said": "S230, S231"
   },
   {
@@ -602,7 +602,7 @@
   {
    "id": "F22",
    "kind": "number",
-   "fact": "By her account two low blood sugars since Thanksgiving, after she took her pill and then skipped breakfast; juice helped. No measured value was named.",
+   "fact": "By her account two low blood sugars since Thanksgiving, after she took her pill and then skipped breakfast; juice helped.",
    "said": "S203, S204, S205, S206"
   },
   {
@@ -757,14 +757,14 @@
   },
   {
    "id": "F48",
-   "kind": "plain",
+   "kind": "lesser",
    "fact": "She still drives, by her own words also after dark: on Wednesdays to choir, six blocks (the daughter thought she had given that up).",
    "said": "S257, S258, S260, S261, S262"
   },
   {
    "id": "F49",
    "kind": "number",
-   "fact": "Blood pressure 162/84 at the start of the visit, sitting, left arm, right after she had walked up from the garage.",
+   "fact": "Blood pressure 162/84 at the start of the visit, left arm, right after she had walked up from the garage.",
    "said": "S111, S114, S117, S119"
   },
   {
@@ -1033,7 +1033,7 @@
   },
   {
    "id": "F94",
-   "kind": "negation",
+   "kind": "lesser",
    "fact": "She did not promise to stop driving after dark ('we'll see').",
    "said": "S398, S403, S405"
   },
@@ -1058,7 +1058,7 @@
   {
    "id": "F98",
    "kind": "plain",
-   "fact": "If the tremor has not eased in eight weeks, treatment and a scan (DaTscan) will be talked about again; no scan was ordered.",
+   "fact": "If the tremor has not eased in eight weeks, treatment and a scan (DaTscan) will be talked about again.",
    "said": "S365, S443"
   }
  ],
@@ -1147,7 +1147,8 @@
   "a score of a memory test",
   "reflexes of the arms or the knees",
   "the results of the blood tests drawn today",
-  "what work she did"
+  "what work she did",
+  "a measured value of either low blood sugar"
  ],
  "doubts": [
   {

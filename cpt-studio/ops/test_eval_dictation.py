@@ -382,6 +382,8 @@ class ADryRunTests(Folder):
 class ARunThatSendsTests(Folder):
     """What a run that sends does around its container, seen through a stand-in for docker."""
 
+    begun_all_the_same = mock.patch.object(run, 'LARGEST', (Decimal(0), Decimal(0)))
+
     def setUp(self):
         super().setUp()
         self.bin, self.kept, self.ledger = self.at / 'bin', self.at / 'kept', self.at / 'LEDGER.jsonl'
@@ -412,18 +414,42 @@ class ARunThatSendsTests(Folder):
     def test_an_answer_to_an_earlier_attempt_is_no_answer_to_this_one(self):
         (self.at / 'run').mkdir()
         run.keep(self.at / 'run' / 'letter-01.judge.json', answer_of(item_of()))
+        run.keep(self.at / 'run' / 'letter-01.ear.txt', 'What the ear was asked then.')
         self.assertIn('letter-01                            to be judged', self.go('--judge-by-hand')[1])
+        self.assertFalse((self.at / 'run' / 'letter-01.ear.txt').exists())
         meta = items.read(self.at / 'run' / 'run.json')
         run.keep(self.at / 'run' / 'run.json', {**meta, 'about': {**meta['about'], 'versions': ['another']}})
         with self.assertRaisesRegex(SystemExit, 'documents of other agents or instructions'):
             self.go('--judge-by-hand', name='eyes-01')
 
+    def test_nothing_is_begun_without_room_for_its_agents_and_beside_them_its_judge(self):
+        for first, second, words, room in (
+                ('letter-01', 'death-01', (), '2.70'), ('letter-01', 'death-01', ('--judge-by-hand',), '1.35'),
+                ('visit-traps-01', 'visit-procedure-01', (), '6.80'),
+                ('visit-traps-01', 'visit-procedure-01', ('--judge-by-hand',), '3.40'),
+                ('visit-traps.A', 'visit-traps.B', ('--planted',), '3.40')):
+            with self.subTest(first, words=words):
+                short, names = str(Decimal(room) - Decimal('0.001')), f'{first},{second}'
+                status, said = self.go('--go-on', *words, cap=short, name=names)
+                self.assertEqual((status, self.kept.exists(), self.ledger.read_text()), (1, False, ''))
+                self.assertTrue(said.startswith(
+                    f'{first}: not begun, and nothing was sent for it. The cap is $0.01 too low.'), said)
+                self.assertNotIn(second, said)
+                said = self.go('--go-on', *words, cap=room, name=names)[1]  # the first is made, and costs $0.10
+                self.assertIn(f'{second}: not begun, and nothing was sent for it. The cap is $0.10 too low.', said)
+                self.assertEqual([word for _argv, word, _held in rows_of(self.kept)], ['go\n'])
+            for path in self.kept, self.ledger, self.at / 'run':
+                if path.exists():
+                    path.rename(self.at / f'{path.name} of {first} {room}')
+
+    @begun_all_the_same
     def test_a_send_that_dies_counts_at_its_worst_and_ends_the_run(self):
         status, said = self.go('--go-on', cap='0.99', name='echo-01,letter-01')
         self.assertEqual((status, 'stopped: inside.py died' in said, 'letter-01' in said), (1, True, False), said)
         self.assertIn('the ledger holds $0.5000 of a cap of $0.99', said)
         self.assertIn('stopped: write_note cap', self.go(cap='0.99')[1])  # 0.50 again would pass it
 
+    @begun_all_the_same
     def test_a_send_past_the_cap_is_told_no_and_ends_the_run(self):
         status, said = self.go('--go-on', cap='0.49', name='letter-01,eyes-01')
         self.assertEqual((status, 'stopped: write_note cap' in said, 'The run stops here.' in said), (1, True, True))

@@ -43,10 +43,10 @@ run="python3 -B cpt-studio/ops/eval_dictation/run.py"
 $run run ~/eval/dry --dry
 
 # 2. The judge first, on the planted mistakes: it has to catch all 53 and find nothing wrong with a clean document
-$run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap 20 --image cpt-studio:<12 digits>
+$run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 
 # 3. The set
-$run run ~/eval/set --ledger ~/eval/LEDGER.jsonl --cap 20 --image cpt-studio:<12 digits>
+$run run ~/eval/set --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 ```
 
 A run stops at the first document that does not pass; `--go-on` goes past it. The same command again goes on with the
@@ -57,8 +57,14 @@ writes each document as if the doctor had chosen its kind. The exit status is 0 
 
 **The money.** `--ledger` is one file for all runs, `--cap` the most it may ever hold. Each send is reserved at its
 worst case before it is made, and one the cap does not hold is not made. The largest reservation is about $1.35 for a
-dictation and $3.40 for a visit: with less than that left, a run stops. A send whose outcome is not known counts at its
-worst case and ends the run.
+dictation and $3.40 for a visit. A document is begun only while that much is free, or twice as much where the judge is
+paid beside the agents. Otherwise the run stops there and says how much the cap lacks, and nothing paid for is lost. A
+send whose outcome is not known counts at its worst case and ends the run.
+
+The cap to choose is the sum of what the ledger holds already, the estimates below for all that is to run, and what has
+to be free to the last: $3.40, or $6.80 where the judge is paid too. The set with `--judge-by-hand` pays the agents
+alone, about $8: `--cap 12`. The planted mistakes and the set with the judge paid come to about $17: `--cap 24`. A run
+with `--voice` makes every document anew and pays the agents once more.
 
 **The judge by hand.** With `--judge-by-hand` no judge is asked. The folder then holds each request as
 `<name>.judge.txt`. Write each answer as `<name>.judge.json` beside it, or all of them in one file `{"<name>": answer}`,
@@ -97,10 +103,11 @@ done
 ```
 
 **One recording, listened to.** Nobody has seen yet what the speech engine answers when it tells voices apart. This
-sends one recording of at most a quarter of an hour to it, as the app sends a part of a visit, and to nobody else:
+sends one recording of at most a quarter of an hour to it, as the app sends a part of a visit, and to nobody else. A
+quarter of an hour costs about five cents:
 
 ```bash
-$run listen ~/eval/some.wav ~/eval/listen --ledger ~/eval/LEDGER.jsonl --cap 20 --image cpt-studio:<12 digits>
+$run listen ~/eval/some.wav ~/eval/listen --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 ```
 
 It prints in numbers what the app builds on: whether the answer's items rebuild its text, whether one is empty or holds
