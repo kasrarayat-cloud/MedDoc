@@ -1,9 +1,10 @@
 """The sheets of the codes the models did not learn (studio.reference.code_year), of late 2026 and of 2027: which coding
 rounds are told which, by their date of service alone; that both reads of a round are told the very same one, the
 checker of a later pass what its paid reader was told; that a round dated before the first is asked what it was asked
-before there was a sheet; that the sheet stands first, marked for the cache, and is paid for as it is billed; and that a
-file that is not the pinned one ends a round before anything is counted or sent. What each request holds byte for byte
-is tests/test_request_identity.py's. Synthetic data only; a fake coder answers in memory."""
+before there was a sheet; that the sheet stands first, marked for the cache, and is paid for as it is billed; that a
+file that is not the pinned one ends a round before anything is counted or sent; and that the judge of the paid tests
+knows each round's texts by the names of its year. What each request holds byte for byte is
+tests/test_request_identity.py's. Synthetic data only; a fake coder answers in memory."""
 from __future__ import annotations
 
 import hashlib
@@ -15,6 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 
 from studio import jobs, models, spend
@@ -435,6 +437,33 @@ class AChangedSheetTests(RoundCase):
         self.assertEqual(client.post(f'/api/encounters/{document.pk}/retry').status_code, 201)
         with override_settings(SPECIALTY_CHECK='off'):  # the right file again
             self.assert_told(self.code(Round.objects.get(encounter=document, number=2)), systems[day])
+
+
+class TheJudgeTests(RoundCase):
+    """ops/eval/judge.py refuses a paid request whose role text is not one its acceptance file names."""
+
+    def test_a_round_s_texts_are_those_named_with_its_own_year_and_no_other_s(self):
+        from ops.eval import export_round, judge
+
+        def pins(mode, year):
+            return judge.template_pins(settings.BASE_DIR, {'pins': {'system_constants': {
+                purpose: [f'studio.fable.prompts:{role}_SYSTEM_{mode}{year}']
+                for purpose, role in ((jobs.READER, 'READER'), (jobs.CHECKER, 'CHECKER'))}}})
+        for slug, mode in ((f.GI, 'DX'), (f.ANESTHESIA, 'ANES')):
+            named = {year: pins(mode, year) for year in ('', '@2026', '@2027')}
+            for service_date, its_own in (('2026-06-30', ''), ('2026-07-01', '@2026'), ('2026-12-31', '@2026'),
+                                          ('2027-01-01', '@2027'), (None, '@2027')):
+                with self.subTest(practice=slug, service_date=service_date):
+                    round_ = self.made(service_date, slug=slug)
+                    self.code(round_)
+                    sent = [{'sent': True, 'purpose': run.purpose, **export_round.request_parts(run.request_body)}
+                            for run in Run.objects.filter(encounter=round_.encounter)]
+                    refused = {year: len(judge.report_problems({'runs': sent}, {'pins': {'template': {
+                        run['purpose']: {'system_sha256': pinned[run['purpose']], 'params': run['params']}
+                        for run in sent}}}, sealed=False)) for year, pinned in named.items()}
+                    self.assertEqual(refused, {year: 0 if year == its_own else 2 for year in named})  # both reads
+        for no_year in ('@', '@2031'):  # nor is any sha256 given for a year this release does not have
+            self.assertRaises(ValueError, pins, 'DX', no_year)
 
 
 @override_settings(MODEL_READER='claude-opus-5-6', MODEL_CHECKER='claude-opus-5-6')  # live's
