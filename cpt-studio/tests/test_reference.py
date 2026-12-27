@@ -52,9 +52,11 @@ def pfs_members(csv_bytes=None) -> dict:
             'PPRRVU2026_Oct_QPP.csv': b'not,this,one\r\n', 'RVU26D.pdf': b'%PDF-1.4 synthetic'}
 
 
-def mue_members(csv_bytes=None) -> dict:
-    return {MUE_MEMBER: csv_bytes if csv_bytes is not None else fixture(MUE_MEMBER),
-            MUE_MEMBER.replace('.csv', '.xlsx'): b'PK synthetic workbook'}
+def mue_members(csv_bytes=None, mark='') -> dict:
+    # mark: what follows the date in the names of both members ('_R1' in the 2027-Q1 archive)
+    name = MUE_MEMBER.replace('.csv', mark)
+    return {f'{name}.csv': csv_bytes if csv_bytes is not None else fixture(MUE_MEMBER),
+            f'{name}.xlsx': b'PK synthetic workbook'}
 
 
 class ArchiveMixin:
@@ -113,6 +115,34 @@ class ParserTests(SimpleTestCase):
     def test_mue_member_date_must_equal_the_declared_start(self):
         with self.assertRaisesRegex(ReferenceImportError, 'is effective 2026-10-01'):
             parse_mue(zip_bytes(mue_members()), date(2026, 10, 2))
+
+    def test_an_mue_table_with_a_revision_mark_after_its_date_is_read_and_held_to_that_date(self):
+        # the 2027-Q1 archive's is MCR_MUE_PractitionerServices_Eff_01-01-2027_R1.csv
+        unmarked = parse_mue(zip_bytes(mue_members()), date(2026, 10, 1))
+        for mark in ('_R1', '_R2', '_R12'):
+            with self.subTest(mark=mark):
+                data = zip_bytes(mue_members(mark=mark))
+                table = parse_mue(data, date(2026, 10, 1))
+                self.assertEqual(table.member, MUE_MEMBER.replace('.csv', f'{mark}.csv'))
+                self.assertEqual(table.rows, unmarked.rows)
+                with self.assertRaisesRegex(ReferenceImportError, f'{mark}.csv is effective 2026-10-01; the declared '
+                                                                  'effective start is 2027-01-01'):
+                    parse_mue(data, date(2027, 1, 1))
+
+    def test_an_mue_table_with_any_other_ending_is_not_read(self):
+        for ending in ('_R', '_Rx', '_R1x', '_R1_', '_R 1', '_R123', '_R1_R2', '_1', 'R1', '-R1', ' R1', '_V1'):
+            with self.subTest(ending=ending):
+                with self.assertRaisesRegex(ReferenceImportError, 'Expected exactly one MCR_MUE.*; found none'):
+                    parse_mue(zip_bytes(mue_members(mark=ending)), date(2026, 10, 1))
+
+    def test_two_mue_tables_in_one_archive_are_refused_whichever_way_they_are_named(self):
+        marked = MUE_MEMBER.replace('.csv', '_R1.csv')
+        for names in ((MUE_MEMBER, marked), (marked, MUE_MEMBER.replace('.csv', '_R2.csv')),
+                      (MUE_MEMBER, marked.replace('10-01-2026', '01-01-2027'))):
+            with self.subTest(names=names):
+                members = {name: fixture(MUE_MEMBER) for name in names}
+                with self.assertRaisesRegex(ReferenceImportError, f'Expected exactly one .*; found {", ".join(names)}'):
+                    parse_mue(zip_bytes(members), date(2026, 10, 1))
 
     def test_exactly_one_matching_member_is_required(self):
         with self.assertRaisesRegex(ReferenceImportError, 'found none'):
@@ -203,6 +233,14 @@ class ImporterTests(ArchiveMixin, TestCase):
         self.assertEqual(source.row_count, 11)
         fact = ReferenceCodeFact.objects.get(source=source, code='45385')
         self.assertEqual(fact.facts['mai'], {'indicator': 2, 'label': 'Date of Service Edit: Policy'})
+
+    def test_an_mue_table_with_a_revision_mark_is_its_quarter_s_source_its_name_kept_in_the_title(self):
+        member = 'MCR_MUE_PractitionerServices_Eff_01-01-2027_R1.csv'
+        source = self.load_mue({member: fixture(MUE_MEMBER)}, release='2027-Q1', effective_start=date(2027, 1, 1),
+                               effective_end=date(2027, 3, 31))
+        self.assertEqual(source.key, 'cms-mue-practitioner-2027q1')
+        self.assertEqual(source.title, f'Medicare NCCI practitioner services MUE table ({member})')
+        self.assertEqual(source.row_count, 11)
 
     def test_sha_mismatch_is_refused_before_the_archive_is_parsed(self):
         path, _ = self.archive(pfs_members())

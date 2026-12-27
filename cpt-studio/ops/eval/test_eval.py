@@ -3495,6 +3495,15 @@ class ExportRefusalTests(unittest.TestCase):
         marked = {'system': [{'type': 'text', 'text': 'SYSTEM TEXT', 'cache_control': {'type': 'ephemeral'}}]}
         self.assertEqual(export_round.request_parts(marked)['system_sha256'],
                          hashlib.sha256(b'SYSTEM TEXT').hexdigest())
+        self.assertIsNone(export_round.request_parts(marked)['sheet_sha256'])
+        # the codes of 2027: a code year's sheet stands before the role's text, in a block of its own that is always
+        # marked; the role's text is hashed as ever and the sheet's hash named beside it, the role's block marked or not
+        sheet, role = {**marked['system'][0], 'text': 'THE SHEET'}, {'type': 'text', 'text': 'SYSTEM TEXT'}
+        for told in ([sheet, role], [sheet, marked['system'][0]]):
+            with self.subTest(marked=len(told[1])):
+                parts = export_round.request_parts({'system': told})
+                self.assertEqual((parts['system_sha256'], parts['sheet_sha256']),
+                                 (hashlib.sha256(b'SYSTEM TEXT').hexdigest(), hashlib.sha256(b'THE SHEET').hexdigest()))
         for system in ([{'type': 'text', 'text': 'A'}, {'type': 'text', 'text': 'B'}], [{'type': 'image'}], [],
                        [{'type': 'text', 'text': 7}], None):
             with self.subTest(system=system):

@@ -26,7 +26,13 @@ empty - read as its absence was read before - and READER_ANES and CHECKER_ANES a
 
 Release 4.7 (the quote check; additions only): its one system text routes to a role of its own (studio.fable.quotecheck's
 SYSTEM: quote_check), read from that module only while it exists, as the others are; FakeCoder takes an answer for it;
-and quote_check_message builds a reading's answer - a sentence per quotation, and the fenced JSON."""
+and quote_check_message builds a reading's answer - a sentence per quotation, and the fenced JSON.
+
+The codes of 2027 (additions only): a round of a code year is told that year's sheet before its role's text
+(studio.reference.code_year), so its system is two blocks. The coder knows them only together, as the app sends them:
+the installed release's sheet, marked for the cache, then the reader's or the checker's text of that year
+(year_systems). Any other text in front, a year's text with no sheet, or 2026's text behind one raises UnknownSystem. A
+test in which another release's reader was told another sheet names that sheet (FakeCoder's ``sheets``)."""
 from __future__ import annotations
 
 import itertools
@@ -37,6 +43,7 @@ from django.utils import timezone
 from studio import models
 from studio.fable import client as fable_client
 from studio.fable import prompts
+from studio.reference import code_year
 from studio.storage import store_original
 
 _counter = itertools.count(1)
@@ -377,11 +384,40 @@ def system_text(system):
     return system
 
 
-def role_of(system) -> str:
-    """The role of a send by its system text alone (system_text: a marked one by its text); UnknownSystem for a text the
-    coding path never sends."""
-    system = system_text(system)
-    role = systems().get(system) if isinstance(system, str) else None
+def year_texts(year) -> dict:
+    """{today's role text: (its role, that text as a round of the code year ``year`` is sent it)}: the pairs a round
+    with ICD-10 on is coded with (studio.jobs._pair), the DX pair and the anesthesia pair."""
+    return {today: (role, told)
+            for pair in ((prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX),
+                         (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES))
+            for today, told, role in zip(pair, code_year.role_texts(year.year, pair), (READER_ROLE, CHECKER_ROLE))}
+
+
+def year_systems(sheets=()) -> dict:
+    """{(sheet, role text): role} of every send of a round of a code year (the codes of 2027): each year's own sheet -
+    or one of ``sheets``, another release's - before each of its role texts."""
+    return {(sheet, told): role for year in code_year.YEARS for sheet in (code_year.sheet(year), *sheets)
+            for role, told in year_texts(year).values()}
+
+
+def year_system(text) -> list:
+    """What a round of the newest code year is sent as its system where a round of 2026 is sent ``text``: the year's
+    sheet, marked for the cache, then that text as the year's rounds are sent it (year_texts)."""
+    year = code_year.YEARS[-1]
+    return [{'type': 'text', 'text': code_year.sheet(year), 'cache_control': {'type': 'ephemeral'}},
+            {'type': 'text', 'text': year_texts(year)[text][1]}]
+
+
+def role_of(system, sheets=()) -> str:
+    """The role of a send by its system text alone (system_text: a marked one by its text; year_systems: two blocks, the
+    first marked, by both their texts); UnknownSystem for a text the coding path never sends."""
+    if isinstance(system, list) and len(system) == 2:
+        role = (year_systems(sheets).get(tuple(block.get('text') for block in system))
+                if system[0].get('cache_control') == fable_client.CACHE_MARKER else None)
+        system = system[0].get('text')
+    else:
+        system = system_text(system)
+        role = systems().get(system) if isinstance(system, str) else None
     if role is None:
         raise UnknownSystem(f'no role sends this system text (its first 60 characters: {str(system)[:60]!r})')
     return role
@@ -392,16 +428,17 @@ class FakeCoder:
     callables of the request returning one. Each send goes to the role its system text names (role_of: a text it does
     not know raises UnknownSystem; a known role given no answer raises AssertionError, as release 2's fake did, which
     studio.jobs._send records as an unknown outcome). Records every call as (role, request). Like the live coder it counts a request's input tokens before the send (``counted``: the count, None for a
-    count that failed, or an exception the count raises); records every request it counted in ``counts``."""
+    count that failed, or an exception the count raises); records every request it counted in ``counts``. ``sheets``:
+    the sheets of a code year it knows besides the installed release's (year_systems)."""
     mode, endpoint = 'test', fable_client.ENDPOINT
 
     def __init__(self, reader=None, checker=None, counted=COUNTED, *, answer_finder=None, answer_checker=None,
-                 specialty_text=None, specialty_pages=None, specialty_ref=None, quote_check=None):
+                 specialty_text=None, specialty_pages=None, specialty_ref=None, quote_check=None, sheets=()):
         self.answers = {READER_ROLE: reader, CHECKER_ROLE: checker, FINDER_ROLE: answer_finder,
                         ANSWER_CHECKER_ROLE: answer_checker, SPECIALTY_TEXT_ROLE: specialty_text,
                         SPECIALTY_PAGES_ROLE: specialty_pages, SPECIALTY_REF_ROLE: specialty_ref,
                         QUOTE_CHECK_ROLE: quote_check}
-        self.calls, self.counted, self.counts = [], counted, []
+        self.calls, self.counted, self.counts, self.sheets = [], counted, [], sheets
 
     def count_input_tokens(self, request):
         self.counts.append(request)
@@ -410,7 +447,7 @@ class FakeCoder:
         return self.counted
 
     def send(self, request):
-        role = role_of(request.stored['system'])
+        role = role_of(request.stored['system'], self.sheets)
         self.calls.append((role, request))
         answer = self.answers[role]
         if answer is None:

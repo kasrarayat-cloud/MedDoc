@@ -136,7 +136,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `studio/operator.py`, `studio/console.py`, `templates/studio/ops_*.html`, `static/studio/fonts/` | the platform-operator console (5.9): its encounter pages, and its people, workspaces, spending and activity |
 | `studio/views.py`, `studio/access.py`, `studio/audit.py` | health, sign-in, the page shell, tenancy, security headers, the audit trail |
 | `studio/static/studio/`, `templates/studio/index.html` | the customer page ([`CORE-UX-DESIGN.md`](CORE-UX-DESIGN.md) 8); `session_news.js`, which the sign-in and account pages load (6) |
-| `studio/reference/` | CMS reference sources and passages (5.5) |
+| `studio/reference/` | CMS reference sources and passages, and the sheet of a new code year (5.5) |
 | `studio/bounded.py` | work in a forked child under a wall clock and a memory allowance |
 | `ops/` | installer, rollback check, sign-in verifier, customer scanner, browser walk, the browser speed gate (`test_viewer_speed.cjs`) and the bench (`bench/`) (9); none of it is in the image (`deploy/.dockerignore`) |
 
@@ -255,8 +255,10 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   `_QUOTE_CHECK`, `_ANSWER`, `_DATE`) - one of the models the documentation names as current (`catalog.py`), and the
   reader's and checker's efforts are `CPT_STUDIO_READER_EFFORT` and `CPT_STUDIO_CHECKER_EFFORT` (each the coder's effort
   when not given); a model with no server-side fallback (`claude-haiku-5-5`) is sent none; `CPT_STUDIO_PROMPT_CACHE`
-  `on` marks each send's system text for the prompt cache (`off` by default); the worker's start refuses a combination
-  the documentation says a model does not take. Every default sends release 4.7's request, byte for byte.
+  `on` marks each send's system text for the prompt cache (`off` by default; the sheet of a new code year, which stands
+  before that text in a block of its own, is marked whatever the setting says: 5.5); the worker's start refuses a
+  combination the documentation says a model does not take. Every default sends release 4.7's request, byte for byte, to
+  every round but those told such a sheet.
   The switch to Claude Opus 5.6 (2026-12-21, D1259): the installer writes the model of every send
   (`ops/install.py` `CODING_MODELS`; the receipt's `coding_models`), and a send is moved only where a paid test has
   shown the model there. On `claude-opus-5-6`: the reader, the checker and the quote check of a document's own round,
@@ -612,6 +614,15 @@ does not decide a line: refutation round 2, F-r2-0-0): CMS's values and words un
 sentence of ours, never AMA content. The reader is
 never told them and nothing else reads them: the combination stays the only decision logic. The PTP files sit behind
 CMS's AMA click-through agreement, so none is installed until the owner decides.
+
+The codes of a new year (`code_year.py`, `code_years/`): the coding models learned the procedure codes before those of
+2027. So both reads of a round coded with ICD-10 on whose date of service is 2027-01-01 or later, or is not known,
+are told one text, the year's sheet - what is new, what ended and what changed on January 1, in our own words and from
+public sources - before role texts that name the year (`jobs._code_year`, `jobs._pair`). A pass that reuses a paid
+reader tells its checker what that reader was told, from the reader's stored request. The coders judge by the sheet:
+nothing looks a code up in it, checks one against it, warns or holds (D568). Its sha256 is pinned, and a round that
+would be told another file ends before anything is counted or sent. Every other round is asked what it was asked before,
+byte for byte. `ops/INSTALL.md` says what the sheet costs and what its next edition has to bring.
 
 ### 5.6 Encounter state (`studio/state.py`)
 

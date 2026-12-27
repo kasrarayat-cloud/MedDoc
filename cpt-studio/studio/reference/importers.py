@@ -108,8 +108,11 @@ PFS_COLUMNS = {
     'pctc': ('PCTC IND', re.compile(r'[0-9]')),
 }
 
+# CMS writes a revision mark after the date of a table it has revised: the 2027-Q1 archive's is
+# 'MCR_MUE_PractitionerServices_Eff_01-01-2027_R1.csv'. The date before the mark still names the window.
 MUE_MEMBER = re.compile(
-    r'MCR_MUE_PractitionerServices_Eff_(?P<month>[0-9]{2})-(?P<day>[0-9]{2})-(?P<year>[0-9]{4})\.csv', re.IGNORECASE)
+    r'MCR_MUE_PractitionerServices_Eff_(?P<month>[0-9]{2})-(?P<day>[0-9]{2})-(?P<year>[0-9]{4})(?:_R[0-9]{1,2})?\.csv',
+    re.IGNORECASE)
 # column -> header with all whitespace removed, upper-cased ('HCPCS/\nCPT Code' -> 'HCPCS/CPTCODE')
 MUE_COLUMNS = {'code': 'HCPCS/CPTCODE', 'value': 'PRACTITIONERSERVICESMUEVALUES',
                'mai': 'MUEADJUDICATIONINDICATOR', 'rationale': 'MUERATIONALE'}
@@ -326,7 +329,7 @@ def parse_pfs(data: bytes, effective_start: date) -> ParsedTable:
 # --- CMS NCCI practitioner services MUE table -----------------------------------------
 
 def parse_mue(data: bytes, effective_start: date) -> ParsedTable:
-    member, text = _member_text(data, MUE_MEMBER, 'MCR_MUE_PractitionerServices_Eff_<MM-DD-YYYY>.csv table')
+    member, text = _member_text(data, MUE_MEMBER, 'MCR_MUE_PractitionerServices_Eff_<MM-DD-YYYY>[_R<n>].csv table')
     match = MUE_MEMBER.fullmatch(member)
     try:
         stated = date(int(match['year']), int(match['month']), int(match['day']))
