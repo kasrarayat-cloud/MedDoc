@@ -35,5 +35,6 @@ December 31, 2027. The next year's sheet is one more file and one more row, and 
 notices are out.
 
 **CY-8. Its limits.** The sheet is made by agents from public sources and checked by others against CMS's files; it is not the CPT book, and a rule
-that only the book prints can be missing. A document whose services lie on both sides of New Year is coded with the sheet, which says that an older
-service keeps the codes of its own day.
+that only the book prints can be missing. A round has one date: a document whose services lie on both sides of New Year is told the sheet when it was
+entered with a day of 2027 or with none, and the sheet says that an older service keeps the codes of its own day; entered with a day of 2026 it is
+asked as before, until its date is corrected.
