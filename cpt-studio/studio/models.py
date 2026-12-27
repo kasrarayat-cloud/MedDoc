@@ -771,11 +771,13 @@ class AuditEvent(ImmutableModel):
 
 
 # CMS reference sources (ARCHITECTURE 5.5): read by the coding path only for the second check's CMS facts - release 3.2,
-# D503: studio.reference.cms_facts, in a round coded with ICD-10 on and made with CMS_FACTS 'checker'
+# D503: studio.reference.cms_facts and, ruling HE-1, hcpcs_codes, in a round coded with ICD-10 on and made with
+# CMS_FACTS 'checker'
 class ReferenceSource(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     key = models.CharField(max_length=60, unique=True)
-    # cms-pfs | cms-mue-practitioner | cms-ptp-practitioner | cms-hcpcs-modifiers
+    # cms-pfs | cms-mue-practitioner | cms-ptp-practitioner | cms-hcpcs-modifiers | cms-hcpcs-codes |
+    # cms-anesthesia-base-units
     kind = models.CharField(max_length=40)
     publisher = models.CharField(max_length=120)
     title = models.CharField(max_length=200)
@@ -796,7 +798,7 @@ class ReferenceSource(models.Model):
 
 # CMS reference facts, keyed by code (a HCPCS Level II modifier's by the modifier; a PTP source's legend by a key no
 # code has): read by the coding path only for the second check's CMS facts (release 3.2, D503:
-# studio.reference.cms_facts)
+# studio.reference.cms_facts; ruling HE-1: studio.reference.hcpcs_codes)
 class ReferenceCodeFact(models.Model):
     id = models.BigAutoField(primary_key=True)
     source = models.ForeignKey(ReferenceSource, on_delete=models.PROTECT, related_name='facts')

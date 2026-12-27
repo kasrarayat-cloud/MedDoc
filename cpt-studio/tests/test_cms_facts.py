@@ -65,7 +65,7 @@ from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result as fable_result
 from studio.models import ReferenceCodeFact, ReferenceSource
-from studio.reference import cms_facts, importers
+from studio.reference import cms_facts, hcpcs_codes, importers
 from studio.reference.importers import ANESTHESIA_BASE_UNITS, HCPCS_MODIFIERS, PTP, ReferenceImportError
 from studio.reference.store import MUE
 from tests.support import coding as f
@@ -1766,7 +1766,7 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
             shas[name] = self.shas(fake)
         self.assertEqual(shas['off'], shas['checker'])
 
-    def test_the_snapshot_costs_one_statement_with_the_facts_on_and_none_more_without(self):
+    def test_the_snapshot_costs_two_statements_with_the_facts_on_and_none_more_without(self):
         self.load_all()
         enc, _ = self.document()
         statements = {}
@@ -1776,7 +1776,7 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
                 jobs.context_snapshot(enc)
             statements[name] = [query['sql'] for query in queries if 'SAVEPOINT' not in query['sql']]
         sources = [sql for sql in statements['on'] if '"studio_referencesource"' in sql]
-        self.assertEqual(len(sources), 1)  # the one read of the sources, and nothing else more
+        self.assertEqual(len(sources), 2)  # the reads of these sources and of CMS's code files, and nothing else more
         self.assertEqual([sql for sql in statements['on'] if sql not in sources], statements['off'])
         self.assertEqual(statements['icd off'], statements['icd off, facts off'])
 
@@ -2048,10 +2048,13 @@ class TheAnesthesiaCheckerIsToldTheBaseUnitsTests(BaseUnitsMixin, CodingPathCase
 
 
 class NothingButTheCheckerReadsTheFactsTests(SimpleTestCase):
+    """Held for this module and for CMS's entries of the codes (studio.reference.hcpcs_codes, ruling HE-2)."""
+    MODULES = ('cms_facts', 'hcpcs_codes')
+
     def test_only_studio_jobs_imports_the_module_and_no_decision_reads_the_facts(self):
-        importers_of = []
+        importers_of = {module: set() for module in self.MODULES}
         for path in sorted(STUDIO.rglob('*.py')):
-            if 'migrations' in path.parts or path.name == 'cms_facts.py':
+            if 'migrations' in path.parts:
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 names = []
@@ -2059,21 +2062,27 @@ class NothingButTheCheckerReadsTheFactsTests(SimpleTestCase):
                     names = [f'{node.module}.{alias.name}' for alias in node.names] + [str(node.module)]
                 elif isinstance(node, ast.Import):
                     names = [alias.name for alias in node.names]
-                if any(name.endswith('cms_facts') for name in names):
-                    importers_of.append(path.relative_to(STUDIO).as_posix())
-        self.assertEqual(sorted(set(importers_of)), ['jobs.py'])
+                for module in self.MODULES:
+                    if any(name.endswith(module) for name in names):
+                        importers_of[module].add(path.relative_to(STUDIO).as_posix())
+        self.assertEqual(importers_of, {module: {'jobs.py'} for module in self.MODULES})
         for name in ('fable/result.py', 'fable/prompts.py', 'decisions.py', 'customer.py', 'exports.py',
                      'physician_report.py', 'record_bundle.py', 'state.py', 'api.py', 'operator.py'):
-            with self.subTest(module=name):
-                self.assertNotIn('cms_facts', (STUDIO / name).read_text(encoding='utf-8'))
+            for module in self.MODULES:
+                with self.subTest(reader=name, module=module):
+                    self.assertNotIn(module, (STUDIO / name).read_text(encoding='utf-8'))
 
     def test_the_module_holds_no_code_no_modifier_and_no_list_of_either(self):
-        tree = ast.parse((STUDIO / 'reference' / 'cms_facts.py').read_text(encoding='utf-8'))
         code_shape = re.compile(r'[0-9]{4}[0-9FTU]|[A-Z][0-9]{4}')
         modifier_shape = re.compile(r'[0-9A-Z]{2}')
-        found = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
-                 and (code_shape.search(node.value) or modifier_shape.fullmatch(node.value))]
-        self.assertEqual(found, [])
+        for module in self.MODULES:
+            tree = ast.parse((STUDIO / 'reference' / f'{module}.py').read_text(encoding='utf-8'))
+            found = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)
+                     and isinstance(node.value, str)
+                     and (code_shape.search(node.value) or modifier_shape.fullmatch(node.value))]
+            with self.subTest(module=module):
+                self.assertEqual(found, [])
 
     def test_the_job_s_constants_are_the_module_s(self):
         self.assertEqual((jobs.CMS_FACTS_KEY, jobs.CMS_FACTS_CHECKER), (cms_facts.CONTEXT_KEY, cms_facts.CHECKER))
+        self.assertEqual(jobs.HCPCS_CODES_KEY, hcpcs_codes.CONTEXT_KEY)

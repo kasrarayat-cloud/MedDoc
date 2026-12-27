@@ -87,7 +87,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory set to 512m with no swap in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
-| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eleven pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
+| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eleven files the sixteen entries of `CMS_FACTS_FILES` pin, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction an entry; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
 | 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
 | 4d | `files-key` | — | the key of the stored files (F1), made once: `/etc/cpt-studio/files-kek.env`; the receipt holds its fingerprint, never the key. After `db`; the next `app` gives it to the web and the worker. Only a release that seals files needs it (**The key of the stored files**, below) |
 | 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given) and `--speech-mode` and `--note-mode` (each `disabled` or `live`; release 4.2: always explicit too, refused when not given; `live` each under its own `--speech-authorization-ref` / `--note-authorization-ref`, the speech key's installed copy mounted read-only into the worker alone): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
@@ -3016,13 +3016,20 @@ modifiers the first coder wrote, each HCPCS Level II modifier's CMS definition a
 code's practitioner MUE; no NCCI PTP edit file is installed (CMS serves them only under the AMA's agreement, D506).
 The anesthesia build's S4 (rulings R3 (c) and (d)): in an anesthesia round of a Medicare claim alone, the checker is
 also told each listed code's CMS anesthesia base units, as CMS's file states them (`2022 BASE UNIT`); every other
-round keeps and is told exactly what it was before.
+round keeps and is told exactly what it was before. The rulings HE-1 to HE-4 (2026-12-27,
+`studio.reference.hcpcs_codes`): whoever pays the claim, the checker is also told, of each HCPCS Level II code the first
+coder wrote that is not in force on the round's date of service, CMS's own entry - its words, its first and its last
+day - and the codes that began the day after its last one, from the newest of the HCPCS files that had begun on that
+date. This costs nothing for a claim whose codes are in force on its date; for a code whose last day is over it costs up
+to 6.5 US cents, by how many codes began the day after: 0.7 for one that ended on 2025-06-30, about 3 for one that ended
+on 2025-12-31 (the provider's count of 2026-12-27, at Claude Opus 5.6's price).
 
-The `cms-facts` phase imports the eleven files of `CMS_FACTS_FILES` - the practitioner MUE table and the Alpha-Numeric
-HCPCS file of every 2026 quarter and of 2027's first, and CMS's anesthesia base units by CPT code (the 2022 file, which
-CMS states unchanged for CY 2023 to 2027: its window 2022-01-01 to 2027-12-31) - **before `app`** on a served site, so
-the first round the new pair makes keeps its sources (a round made with no source covering its date keeps none and is
-sent what it is sent today). **On a fresh host
+The `cms-facts` phase makes sixteen imports of eleven files, the entries of `CMS_FACTS_FILES` - the practitioner MUE
+table and the Alpha-Numeric HCPCS file of every 2026 quarter and of 2027's first, the HCPCS file once for its modifiers
+(`cms-hcpcs-modifiers`) and once for its codes (`cms-hcpcs-codes`), and CMS's anesthesia base units by CPT code (the
+2022 file, which CMS states unchanged for CY 2023 to 2027: its window 2022-01-01 to 2027-12-31) - **before `app`** on a
+served site, so the first round the new pair makes keeps its sources (a round made with no source covering its date
+keeps none and is sent what it is sent today). **On a fresh host
 (D425's empty new server) it runs after `app`**, which migrates the empty database, and before `provision`, so still
 before any practice exists: before the reference tables exist the importer cannot run, and the phase refuses at once,
 copying and importing nothing, with "the database has not applied 0001_initial ... run --phase app first" (it reads
@@ -3057,10 +3064,10 @@ python3 -B cpt-studio/ops/install.py --phase cms-facts --revision "$REV" --recei
   --cms-facts-dir <abs>
 ```
 
-The release's declaration names what the act holds after it: the eleven sources installed (keys
-`cms-mue-practitioner-2026q1` to `-2027q1`, `cms-hcpcs-modifiers-january2026` to `-january2027` and
-`cms-anesthesia-base-units-2022`, as the importer's `source_key` writes them: the release's letters and digits
-alone), and the web and
+The release's declaration names what the act holds after it: the sixteen sources installed (keys
+`cms-mue-practitioner-2026q1` to `-2027q1`, `cms-hcpcs-modifiers-january2026` to `-january2027`,
+`cms-hcpcs-codes-january2026` to `-january2027` and `cms-anesthesia-base-units-2022`, as the importer's `source_key`
+writes them: the release's letters and digits alone), and the web and
 the worker each given `CPT_STUDIO_CMS_FACTS=checker` beside the four settings - where release 4's post-check read no
 `CPT_STUDIO_CMS_FACTS` at all. A `switch-back` starts the earlier pair with the same six, so a revision that reads the
 setting (release 3.2 on) runs the facts too, as it runs `ICD10` `checker`; `CMS_FACTS` is turned off again only by a
@@ -3070,14 +3077,18 @@ sources stay, read by nothing while it is off.
 **What covers dates of service from 2027-01-01.** Through 2027-03-31, CMS's 2027-Q1 practitioner MUE table and its
 January 2027 Alpha-Numeric HCPCS file; through 2027-12-31, CMS's anesthesia base units, told only in an anesthesia round
 of a Medicare claim. The 2026 quarters' files cover no date after 2026-12-31. On 2027-04-01 the two of 2027's first
-quarter lapse: a round dated on or after it keeps no source and its checker is sent no CMS facts - exactly the request
-a round made with `CMS_FACTS` off is sent, with no warning in the round -, but for an anesthesia round of a Medicare
-claim, which is still told its codes' base units. A release installed before that day has to pin CMS's 2027-Q2
-practitioner MUE table and its April 2027 Alpha-Numeric HCPCS file in `CMS_FACTS_FILES` (their name, size, sha256,
-window and url, with their download receipts), and this phase imports them under its declaration. CMS posts a quarter's
-files about a month before the quarter begins and puts a revised one in a file's place, at times after the quarter has
-begun (its pages give the day of the last revision): look for them from the beginning of March 2027, and plan the import
-for the last week of that month, with the files as they then stand.
+quarter lapse: the checker of a round dated on or after it is told no MUE and no modifier's definition, with no warning
+in the round (an anesthesia round of a Medicare claim is still told its codes' base units). It is still told CMS's entry
+of a listed HCPCS code whose last day has passed and the codes that began the day after, from the newest file, January
+2027's, the round's day written as one "for which no newer file is installed here, so later changes are missing". A
+release installed before that day has to pin CMS's 2027-Q2 practitioner MUE table and its April 2027 Alpha-Numeric HCPCS
+file in `CMS_FACTS_FILES` (their name, size, sha256, window and url, with their download receipts), the HCPCS file once,
+for its modifiers - its entry for the codes is made from that one -, and this phase makes the quarter's three imports
+under its declaration. CMS posts a quarter's files about a month before the quarter begins and puts a revised one in a
+file's place, at times after the quarter has begun (its pages give the day of the last revision): look for them from the
+beginning of March 2027, and plan the import for the last week of that month, with the files as they then stand. A file
+CMS has put in another's place within its quarter cannot be installed beside the first or over it (two sources of one
+kind may not cover the same date): it needs a change of the importer first.
 
 ## The procedure codes of a new year: the sheet of 2027 (`studio/reference/code_years/`)
 

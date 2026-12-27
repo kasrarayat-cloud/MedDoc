@@ -144,6 +144,8 @@ ALSO_UNMATCHED = ('Another review by the second check names this line or this co
                   'your review.')
 UNPLACED_CHECK = 'A review by the second check names none of these lines, so this code needs your review.'
 ALSO_UNPLACED = 'Another review by the second check names none of these lines, so this code needs your review.'
+# Ruling HE-5 (2026-12-27): beside a code line the second check disagrees with, its own answer where that differs
+WOULD_REPORT = 'The second check would report: {answer}.'
 # A note on the encounter for each review that belongs to no line (FIX-SPEC-2 section 3), with its reason as written
 UNPLACED_NOTE = 'The second check made a comment that could not be tied to one line'
 # Release 3 (D-X-52; refutation round 1, truth-0): a diagnosis review no D line holds sends every D and E line to review,
@@ -1672,7 +1674,9 @@ def check_json(row) -> dict:
     reviewed. Release 3: a diagnosis's second check may also count the reviews that reach it by naming another
     diagnosis line ('reached', diagnosis_reach); a code line's never does. Release 3.2 (D-R32-1 (e)): a line CPT
     Studio held while every review of it agreed (fable.result.HELD_WHILE_AGREEING, its studio_reason) shows that
-    sentence and then the review's reason, with no verdict."""
+    sentence and then the review's reason, with no verdict. Ruling HE-5 (2026-12-27): a code line's that disagrees ends
+    with the code, units and modifiers the check itself would report, where it states another than the line's and would
+    not leave the line out (its correct_status) - its own stored answer, which decides nothing here."""
     if row.get('listed_by') == 'checker':
         words = CHECK_STATUS_WORDS.get(row.get('listed_status'))
         return {'agrees': None, 'reason': ADDED_WITH_STATUS.format(status=words) if words else ADDED_BY_CHECK}
@@ -1692,6 +1696,19 @@ def check_json(row) -> dict:
         # your review" - CPT Studio's sentence, then the review's own reason
         agrees, words = None, [fable_result.HELD_WHILE_AGREEING, *words]
     words += [ALSO_UNMATCHED] * bool(unmatched) + [REACHED_CHECK] * bool(reached) + [ALSO_UNPLACED] * bool(unplaced)
+    if (agrees is False and 'correct_units' in check  # a diagnosis's check states none
+            and (check.get('correct_code') or '').strip() and check.get('correct_status') != fable_result.NOT_SUPPORTED
+            and fable_result._contrary(fable_result._said(
+                check, row, ('correct_code', 'correct_units', 'correct_modifiers'), ordered=anesthesia_row(row)))):
+        units, modifiers = check['correct_units'], _modifiers(check.get('correct_modifiers'))
+        answer = [shown_code(check['correct_code'])]
+        if units is not None:
+            answer.append('1 unit' if units == 1 else f'{units} units')
+        if modifiers:
+            answer.append(('modifier ' if len(modifiers) == 1 else 'modifiers ') + MODIFIER_GAP.join(modifiers))
+        elif modifiers is not None and row.get('modifiers'):
+            answer.append('no modifier')
+        words.append(WOULD_REPORT.format(answer=', '.join(answer)))
     return {'agrees': agrees, 'reason': ' '.join(word for word in words if word) or None}
 
 

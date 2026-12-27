@@ -4,10 +4,12 @@
         --url https://www.cms.gov/files/zip/... --effective-start 2026-10-01 --effective-end 2026-12-31 \\
         --retrieved-at 2026-10-23T20:59:00Z
 
-Only code-keyed facts are stored; descriptors are never imported (but a HCPCS Level II modifier's CMS descriptor,
-release 3.2). Re-running with the same file is a no-op; a different file under the same release is refused.
+Only code-keyed facts are stored; descriptors are never imported (but CMS's own of a HCPCS Level II modifier, release
+3.2, and of a HCPCS Level II code, ruling HE-1). Re-running with the same file is a no-op; a different file under the
+same release is refused.
 
-Release 3.2 (D503): --kind cms-hcpcs-modifiers takes one Alpha-Numeric HCPCS file, as the others take theirs; --kind
+Release 3.2 (D503): --kind cms-hcpcs-modifiers and --kind cms-hcpcs-codes each take one Alpha-Numeric HCPCS file - the
+same one, loaded once for its modifiers and once for its codes -, as the others take theirs; --kind
 cms-ptp-practitioner takes a quarter's PTP edit files as one source, each part by its own --zip and --expected-sha256,
 in the same order (studio.reference.importers.import_cms_ptp_practitioner). Every other kind takes exactly one of each.
 """
@@ -40,7 +42,7 @@ def _aware_datetime(value):
 
 
 class Command(BaseCommand):
-    help = 'Import a public CMS reference file (code-keyed facts only; descriptors are never imported).'
+    help = 'Import a public CMS reference file (code-keyed facts only; no CPT descriptor is ever imported).'
 
     def add_arguments(self, parser):
         parser.add_argument('--kind', required=True, choices=sorted(IMPORTERS))

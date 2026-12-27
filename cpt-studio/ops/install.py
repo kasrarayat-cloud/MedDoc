@@ -323,10 +323,11 @@ FEATURE_SPECIALTIES = ('all',)
 # release 3's four settings, as FEATURE_SETTINGS_ENV's fifth key, into every container it writes them into (the web
 # and the worker, the incoming web, a switch-back's earlier pair - whose revision, if it reads the setting, runs the
 # facts too, as it runs ICD10 'checker' - and every one-shot), and each app receipt records it among 'features'; the
-# cms-facts phase imports the eleven pinned files (CMS_FACTS_FILES) before app, so the first round the new pair makes
-# keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent today). The
-# anesthesia build's S4: the ninth, CMS's anesthesia base units, is told only in an anesthesia round of a Medicare
-# claim.
+# cms-facts phase imports the eleven pinned files (CMS_FACTS_FILES: sixteen imports) before app, so the first round the
+# new pair makes keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent
+# today). The anesthesia build's S4: the ninth, CMS's anesthesia base units, is told only in an anesthesia round of a
+# Medicare claim. Ruling HE-1 (2026-12-27): whoever pays the claim, the checker is also told what CMS's file says of
+# each HCPCS Level II code the first coder wrote that is not in force on the date of service.
 # Turned off again, like the four, only by a reviewed change of this constant and an app phase under its own small
 # declaration; ops/test_install_cms_facts.py and ops/test_install_release3.py pin it.
 CMS_FACTS = 'checker'
@@ -487,7 +488,7 @@ REFERENCE_FILES = {
 # Release 3.2 (D503; the owner's D499): the CMS files the second check's reference facts read
 # (studio.reference.cms_facts), every 2026 quarter of each, pinned by size and sha256 as REFERENCE_FILES are: the
 # practitioner MUE tables (the 2026-Q4 one is REFERENCE_FILES' own file, the same pins) and the Alpha-Numeric HCPCS
-# files, whose Level II modifiers alone are imported. Each URL is the file's own link on CMS's public page (the MUE page
+# files, read here for their Level II modifiers. Each URL is the file's own link on CMS's public page (the MUE page
 # and its archive; the HCPCS quarterly update page), no agreement in front of it; each was fetched on 2026-12-01 at
 # 06:02Z (the reference facts' BUILD record keeps the receipts). The windows are the quarters the files are effective
 # for. Release 4.1 (D-R41-5): the cms-facts phase imports them, before app, and CMS_FACTS is 'checker' (below); until
@@ -555,6 +556,10 @@ CMS_FACTS_FILES = (
      'sha256': '3431c598c98c8a0821c15e1eb558f4db5dc6adbb9a4382e7a5d1e389bf2106dd',
      'url': 'https://www.cms.gov/files/zip/january-2027-alpha-numeric-hcpcs-file.zip'},
 )
+# Ruling HE-1 (2026-12-27): each HCPCS file a second time, for its codes (studio.reference.hcpcs_codes) - made from its
+# entry above, so a quarter's file is pinned once and its two imports are of one file, with one receipt
+CMS_FACTS_FILES += tuple({**pinned, 'kind': 'cms-hcpcs-codes'} for pinned in CMS_FACTS_FILES
+                         if pinned['kind'] == 'cms-hcpcs-modifiers')
 
 
 def cms_facts_command(pinned, path, retrieved_at) -> list:
@@ -10072,13 +10077,15 @@ def cms_facts_database_problem(output) -> str:
 
 
 def phase_cms_facts(ctx) -> dict:
-    """Release 4.1 (D-R41-5; the owner's D529): the eleven pinned CMS facts files (CMS_FACTS_FILES) imported, each with
-    the importer's own command (cms_facts_command) in a one-shot of this revision's image, run in the act before app on
-    a served site so the first round the new pair makes - CMS_FACTS 'checker' - keeps its sources (on a fresh host,
-    whose database app first migrates, after app: the phase refuses before then, naming that order - INST-6). Every file
+    """Release 4.1 (D-R41-5; the owner's D529): the eleven pinned CMS facts files imported, each under every kind
+    CMS_FACTS_FILES gives it (sixteen imports), with the importer's own command (cms_facts_command) in a one-shot of
+    this revision's image, run in the act before app on a served site so the first round the new pair makes - CMS_FACTS
+    'checker' - keeps its sources (on a fresh host, whose database app first migrates, after app: the phase refuses
+    before then, naming that order - INST-6). Every file
     is held to its pins and its download receipt first (cms_facts_files), then the database to holding the reference
     tables (cms_facts_database_problem), so a refusal copies and runs nothing; then each file is copied into the files
-    volume as reference/<sha256>.zip (as the reference phase copies its two) and imported, in the pinned order, its
+    volume as reference/<sha256>.zip (as the reference phase copies its two; a HCPCS file's second import finds its copy
+    there) and imported, in the pinned order, its
     answer held to the pin (cms_facts_answer_problem). Each import is one transaction: every stop from the first copy on
     - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names the files imported
     before it and the file it stopped at, which may have committed if the stop came after its import began (a rerun
@@ -10145,7 +10152,7 @@ def phase_cms_facts(ctx) -> dict:
         error.details = {'imported': imported_before(), 'stopped_at': step}
         raise
     return {'files': results, 'cms_facts': CMS_FACTS,
-            'summary': f'{len(results)} CMS facts files imported or already loaded'}
+            'summary': f'{len(results)} imports of CMS facts files made or already loaded'}
 
 
 

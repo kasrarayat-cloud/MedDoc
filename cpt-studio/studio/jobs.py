@@ -70,6 +70,11 @@ cms_facts from the mark the round is made with (context_snapshot) and reads back
 round keeps and is told exactly what it was before. A round coded with ICD-10 off never carries the key, so its context
 and both its requests stay release 2's; nor does one made with the switch off, whose requests are as before. The
 reader is never told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
+CMS's own entries of the HCPCS Level II codes go the same way (rulings HE-1 to HE-4, 2026-12-27), whoever pays the
+claim: such a round also keeps, under HCPCS_CODES_KEY, the newest file of them begun on its date of service, and its
+checker is told that file's words and days of each code the first coder wrote that is not in force on the date, with
+the codes that began the day after its last one (studio.reference.hcpcs_codes, _with_hcpcs_codes) - a round whose
+codes are all in force exactly what it was told before.
 
 The anesthesia mode (ruling R1, the owner's D960; the anesthesia build's S1). A round made in an anesthesia workspace
 (studio.features.anesthesia_for, asked in modes_for from the one read of the workspace with its category) with ICD-10
@@ -187,6 +192,9 @@ ICD10_KEY = 'icd10'
 # kept only in a round coded with ICD-10 on, and only when the mode is 'checker'
 CMS_FACTS_CHECKER = 'checker'
 CMS_FACTS_KEY = 'cms_facts'
+# Ruling HE-1 (2026-12-27): beside it, the key that keeps the round's file of CMS's HCPCS Level II codes
+# (studio.reference.hcpcs_codes.CONTEXT_KEY; held equal by the same test), only when one had begun on its date
+HCPCS_CODES_KEY = 'hcpcs_codes'
 # Ruling R1 (the owner's D960): the anesthesia mode a new round is made with, the modes a round can be coded with, and
 # the round's context key that keeps the mode - only in a round made in an anesthesia workspace with ICD-10 on
 # (context_snapshot; round_anesthesia). A later change to the anesthesia texts makes 'anesthesia@2' (ruling R1). The key
@@ -423,6 +431,10 @@ def context_snapshot(encounter) -> dict:
             context[CORRECTED_DATE_KEY] = corrected
         if cms_facts == CMS_FACTS_CHECKER:  # release 3.2 (D503): only with ICD-10 on, so release 2's context holds
             context[CMS_FACTS_KEY] = _cms_facts_entry(context, anesthesia)  # S4: the mark set just below
+            from .reference import hcpcs_codes
+            file = hcpcs_codes.context_entry(_lists_date(SimpleNamespace(context=context)))
+            if file is not None:  # ruling HE-1: whoever pays the claim
+                context[HCPCS_CODES_KEY] = file
         if anesthesia:  # ruling R1 (D960): only with ICD-10 on, as the CMS facts, so every other round's context holds
             context[ANESTHESIA_KEY] = ANESTHESIA_MODE
     found = found_answers_in_force(encounter.pk)
@@ -432,6 +444,12 @@ def context_snapshot(encounter) -> dict:
                                           if isinstance(quote, dict) and isinstance(quote.get('text'), str)]}
                               for row in found]
     return context
+
+
+def same_context(one: dict, other: dict) -> bool:
+    """Whether two rounds' contexts are the same whatever file of CMS's HCPCS codes each keeps (HCPCS_CODES_KEY): no
+    member sent it, so a file installed since does not make what he sends again another correction (ruling HE-4)."""
+    return {**one, HCPCS_CODES_KEY: None} == {**other, HCPCS_CODES_KEY: None}
 
 
 # Release 3 (R3-12): the key of a round's context naming the found answers in force when it was made (context_snapshot)
@@ -1237,7 +1255,8 @@ def _code(job, round_):
             # ruling R1: an anesthesia round's listing carries each reader line's block (the plan's section 5)
             checker_instruction = prompts.checker_instruction_dx(
                 context, fable_result.listing(reader, diagnoses=True, anesthesia=bool(anesthesia)),
-                _with_official(_with_cms_facts(facts, round_, reader), round_, reader, icd10, first), release)
+                _with_official(_with_hcpcs_codes(_with_cms_facts(facts, round_, reader), round_, reader), round_,
+                               reader, icd10, first), release)
         else:
             checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
         checker_request = fable_client.build_request(system=checker_system, document=document,
@@ -1906,6 +1925,16 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
     from .reference import cms_facts
     block = cms_facts.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
                                     _lists_date(round_), anesthesia=round_anesthesia(round_) is not None)
+    return '\n\n'.join(part for part in (facts, block) if part)
+
+
+def _with_hcpcs_codes(facts: str, round_, reader) -> str:
+    """The same slot, then what the file the round kept says of each HCPCS Level II code the first coder wrote that is
+    not in force on its date of service (studio.reference.hcpcs_codes.checker_block; ruling HE-1): ``facts`` exactly
+    when none is told."""
+    from .reference import hcpcs_codes
+    block = hcpcs_codes.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
+                                      _lists_date(round_))
     return '\n\n'.join(part for part in (facts, block) if part)
 
 

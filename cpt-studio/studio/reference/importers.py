@@ -1,10 +1,10 @@
 """Importers for public CMS reference files (ARCHITECTURE 5.5).
 
-Only code-keyed facts are stored; descriptor text is never read into a row - no CPT descriptor, and no HCPCS code's.
-The one text kept is CMS's own long descriptor of a HCPCS Level II modifier - its definition (release 3.2, D499 and
-D503 (2): public CMS data, never AMA content), never its short descriptor, an abbreviation (refutation round 2, F-r2-0-1
-and F-r2-1-0) -, and a file holding a modifier of CPT's shape - one that begins with a digit - is refused whole, so no
-CPT modifier's definition is ever stored.
+Only code-keyed facts are stored; no CPT or dental descriptor is ever read into a row. The one text kept is CMS's own
+long descriptor of a HCPCS Level II modifier (release 3.2, D499 and D503 (2)) and of a HCPCS Level II code (ruling HE-1
+of 2026-12-27) - public CMS data, never AMA content -, never a short descriptor, an abbreviation (refutation round 2,
+F-r2-0-1 and F-r2-1-0). A file holding a modifier or a code of CPT's shape - one that begins with a digit - or a dental
+(D) code is refused whole, so no word of the AMA's or the ADA's is ever stored.
 The archive is read once and its sha256 must equal the expected value before
 it is opened, so the bytes that were verified are the bytes that are parsed.
 Any row that does not match the expected layout refuses the whole import.
@@ -13,6 +13,8 @@ Release 3.2 (D503) adds two kinds, read only by studio.reference.cms_facts for t
 - HCPCS_MODIFIERS: the modifier records of a quarter's Alpha-Numeric HCPCS file (HCPC<year>_<Mon>_ANWEB*.txt, record
   layout HCPC<year>_recordlayout.txt: record id 7 is a modifier's first line, 8 its next lines), one row per modifier
   with its long descriptor, the date it was added and its termination date, as the file states them;
+- HCPCS_CODES (ruling HE-1 of 2026-12-27; read only by studio.reference.hcpcs_codes): the code records of the same file
+  (record id 3 is a code's first line, 4 its next lines), one row per code with the same three facts;
 - PTP: a quarter's NCCI practitioner procedure-to-procedure edit files (the version's parts, each a zip of its own,
   each file named by CMS with the version the source is declared as, read as one source whose sha256 is that of a
   manifest naming each part and its sha256), one row per column 1 code
@@ -67,6 +69,8 @@ LICENSE_NOTE = ('CPT codes are copyright the American Medical Association; descr
 # Release 3.2 (D503): the two kinds the second check's facts read beside the MUE table (studio.reference.cms_facts)
 PTP = 'cms-ptp-practitioner'
 HCPCS_MODIFIERS = 'cms-hcpcs-modifiers'
+# Ruling HE-1 (2026-12-27): the same file's codes, read by studio.reference.hcpcs_codes
+HCPCS_CODES = 'cms-hcpcs-codes'
 # The anesthesia build's S4 (rulings R3 (c), (d)): CMS's anesthesia base units, read by studio.reference.cms_facts for
 # an anesthesia round of a Medicare claim alone
 ANESTHESIA_BASE_UNITS = 'cms-anesthesia-base-units'
@@ -77,6 +81,8 @@ SCOPE_NOTES = {
           'deletion dates, modifier indicator (not every payer)'),
     HCPCS_MODIFIERS: ('HCPCS Level II modifiers and their CMS long descriptors (no HCPCS code descriptor and no CPT '
                       'modifier is imported)'),
+    HCPCS_CODES: ('HCPCS Level II codes, their CMS long descriptors and the dates they were added and terminated (no '
+                  'short descriptor, no price or coverage field and no CPT or dental code is imported)'),
     ANESTHESIA_BASE_UNITS: ('Medicare anesthesia base units by CPT code, for codes 00100 to 01999: the CODE and 2022 '
                             'BASE UNIT columns of the 2022 file, which CMS states unchanged for CY 2023 to 2027 (no '
                             'descriptor, time unit or conversion factor is imported; not every payer)'),
@@ -87,6 +93,8 @@ LICENSE_NOTES = {
           'whether to accept it is the owner\'s decision.'),
     HCPCS_MODIFIERS: ('HCPCS Level II modifiers and their descriptors are CMS public use data (the HCPCS quarterly '
                       'update); no CPT code, descriptor or modifier is imported.'),
+    HCPCS_CODES: ('HCPCS Level II codes and their descriptors are CMS public use data (the HCPCS quarterly update); no '
+                  'CPT code or descriptor and no dental (D) code is imported.'),
 }
 MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -124,16 +132,18 @@ UNITS = re.compile(r'[0-9]{1,6}')
 # trailing blanks cut. A modifier's records: positions 1-3 blank, 4-5 the modifier, 6-10 a sequence number, 11 the
 # record id (7 its first line, 8 each next line, which carries no detail), 12-91 the long descriptor, its first line
 # also 92-119 its short descriptor (field 8, never read), 269-276 the date it was added and 285-292 its termination date
-# (YYYYMMDD; blank: none).
+# (YYYYMMDD; blank: none). A code's records are the same with the code in positions 1-5 and the record ids 3 and 4; one
+# of the January 2026 file's (G9871) has blanks written on past position 320.
 HCPCS_MEMBER = re.compile(r'HCPC(?P<year>[0-9]{4})_(?P<month>[A-Za-z]{3})_ANWEB(?:_[0-9]{8})?\.txt', re.IGNORECASE)
 HCPCS_RECORD = 320
-HCPCS_FIRST, HCPCS_NEXT = '7', '8'
 HCPCS_SEQUENCE = re.compile(r'[0-9]{5}')
 # A Level II modifier begins with a letter. CPT's modifiers (Level I) are two digits, and CPT's Category II modifiers a
 # digit and a letter: AMA content either way, so a file holding a modifier that does not begin with a letter is refused
 # whole (D503: never a CPT modifier's definition).
 LEVEL_II_MODIFIER = re.compile(r'[A-Z][0-9A-Z]')
-HCPCS_TEXT = re.compile(r'[\x20-\x7e]*')  # what a modifier's record may hold: printable ASCII, no control character
+# A Level II code is a letter and four digits; the dental ones (D) are the ADA's, and CMS's file holds none.
+LEVEL_II_CODE = re.compile(r'[A-CE-Z][0-9]{4}')
+HCPCS_TEXT = re.compile(r'[\x20-\x7e]*')  # what a record may hold: printable ASCII, no control character
 YYYYMMDD = re.compile(r'[0-9]{8}')
 
 # Release 3.2 (D503): a quarter's NCCI practitioner PTP edit files - one text member per part (the version's own name,
@@ -391,13 +401,10 @@ def _calendar_date(value: str, member: str, number: int, name: str) -> Optional[
         _refuse_row(member, number, f'{name} {value!r} is not a calendar date')
 
 
-# --- CMS Alpha-Numeric HCPCS file: its Level II modifiers (release 3.2, D503) ------------
+# --- CMS Alpha-Numeric HCPCS file: its Level II modifiers (release 3.2, D503) and codes (HE-1) ------------
 
 def parse_hcpcs_modifiers(data: bytes, effective_start: date) -> ParsedTable:
-    """The modifier records of a quarter's Alpha-Numeric HCPCS file (HCPCS_MEMBER, the record layout above): one row
-    per modifier, keyed by the modifier as the file writes it, holding its long descriptor - its lines' text joined,
-    each run of white space one space -, the date it was added and its termination date (ISO; None for none), as the
-    file states them. No other record is read: no HCPCS code, no code's descriptor, no short descriptor, no pricing.
+    """The modifier records of a quarter's Alpha-Numeric HCPCS file (_hcpcs_records): one row per modifier.
 
     The long descriptor is the modifier's definition, the fact D503 (2) names. The short descriptor (the layout's field
     8, "28 characters or less") is CMS's abbreviation of it, and an abbreviation can drop the very condition that tells
@@ -406,14 +413,31 @@ def parse_hcpcs_modifiers(data: bytes, effective_start: date) -> ParsedTable:
     refutation round 2 took it back (F-r2-0-1, F-r2-1-0). The long descriptor is read the same way for every modifier,
     whatever its words - one that speaks of payment, liability or billing as part of its definition, as TC's and GA's
     do, is kept as CMS wrote it (refutation round 1's F-r1-0-1, a residual recorded for the lead) -, so nothing chooses
-    among definitions or cuts one by its words or by modifier (D497, D358).
+    among definitions or cuts one by its words or by modifier (D497, D358)."""
+    return _hcpcs_records(data, effective_start, 'modifier', slice(3, 5), ('7', '8'), LEVEL_II_MODIFIER,
+                          "a Level II modifier (a letter first); a modifier of CPT's shape refuses the whole file")
 
-    Refused whole: a file whose name's month is not the declared start's; a modifier that does not begin with a letter
-    (CPT's shape: LEVEL_II_MODIFIER); a modifier's record out of its layout - longer than the record, a character that
-    is not printable ASCII, a sequence number that is not five digits, a next line before its first line or of another
-    modifier, a next line with detail, a modifier written twice, no added date, a date that is no calendar date -; a
-    record with no HCPCS code that is not a modifier's; two lines of a descriptor that meet with no space on either side
-    (where they join cannot be told); a modifier with no descriptor; and a file with no modifier."""
+
+def parse_hcpcs_codes(data: bytes, effective_start: date) -> ParsedTable:
+    """The code records of the same file (_hcpcs_records): one row per HCPCS Level II code (ruling HE-1)."""
+    return _hcpcs_records(data, effective_start, 'code', slice(0, 5), ('3', '4'), LEVEL_II_CODE,
+                          "a Level II code (a letter and four digits); a code of CPT's shape or a dental (D) one "
+                          'refuses the whole file')
+
+
+def _hcpcs_records(data: bytes, effective_start: date, noun: str, at: slice, ids: tuple, shape: re.Pattern,
+                   wanted: str) -> ParsedTable:
+    """The ``noun`` records of a quarter's Alpha-Numeric HCPCS file (HCPCS_MEMBER, the record layout above): one row
+    per modifier or code, keyed as the file writes it (at the positions ``at``), holding its long descriptor - its
+    lines' text joined, each run of white space one space -, the date it was added and its termination date (ISO; None
+    for none), as the file states them. No other record of the file is read, and no other field of these.
+
+    Refused whole: a file whose name's month is not the declared start's; a key not of the ``shape`` (CPT's and the
+    dental ones among them); a record out of its layout - anything but blanks past the record's end, a character that is
+    not printable ASCII, another record id, a sequence number that is not five digits, a next line before its first line
+    or of another key, a next line with detail, a key written twice, no added date, a date that is no calendar date -;
+    two lines of a descriptor that meet with no space on either side (where they join cannot be told); a key with no
+    descriptor; and a file with none."""
     member, text = _member_text(data, HCPCS_MEMBER, 'HCPC<year>_<Mon>_ANWEB[_<MMDDYYYY>].txt file')
     match = HCPCS_MEMBER.fullmatch(member)
     month = match['month'].upper()
@@ -425,54 +449,51 @@ def parse_hcpcs_modifiers(data: bytes, effective_start: date) -> ParsedTable:
     for number, line in enumerate(text.split('\r\n'), start=1):
         if '\r' in line or '\n' in line:
             _refuse_row(member, number, 'a line ends otherwise than with CR LF')
-        if not line.strip():
+        # a blank record, or one of the other sort (a code's holds its code in positions 1-5): never read
+        if not line.strip() or (line[:3] == '   ') != (at.start == 3):
             current = None
             continue
-        if line[:3] != '   ':  # a HCPCS code's record (its code in positions 1-5): never read
-            current = None
-            continue
-        if len(line) > HCPCS_RECORD:
+        if line[HCPCS_RECORD:].strip():
             _refuse_row(member, number, f'{len(line)} positions where the record has {HCPCS_RECORD}')
         if not HCPCS_TEXT.fullmatch(line):
             _refuse_row(member, number, 'a character that is not printable ASCII')
-        if len(line) < 11 or line[10] not in (HCPCS_FIRST, HCPCS_NEXT):
-            _refuse_row(member, number, 'a record with no HCPCS code that is not a modifier record (record id 7 or 8)')
-        modifier = line[3:5]
-        if not LEVEL_II_MODIFIER.fullmatch(modifier):
-            _refuse_row(member, number, f'modifier {modifier!r} is not a Level II modifier (a letter first); a '
-                                        "modifier of CPT's shape refuses the whole file")
+        if line[10:11] not in ids:
+            _refuse_row(member, number, f'a record that is not a {noun} record (record id {ids[0]} or {ids[1]})')
+        key = line[at]
+        if not shape.fullmatch(key):
+            _refuse_row(member, number, f'{noun} {key!r} is not {wanted}')
         if not HCPCS_SEQUENCE.fullmatch(line[5:10]):
             _refuse_row(member, number, f'sequence number {line[5:10]!r} is not five digits')
-        if line[10] == HCPCS_FIRST:
-            if modifier in records:
-                _refuse_row(member, number, f'modifier {modifier} appears twice')
+        if line[10] == ids[0]:
+            if key in records:
+                _refuse_row(member, number, f'{noun} {key} appears twice')
             record = line.ljust(HCPCS_RECORD)
             added = _calendar_date(record[268:276], member, number, 'added date')
             if added is None:
-                _refuse_row(member, number, f'modifier {modifier} has no added date')
-            records[modifier] = {'number': number, 'chunks': [line[11:91]], 'added': added,
-                                 'terminated': _calendar_date(record[284:292], member, number, 'termination date')}
-            current = modifier
+                _refuse_row(member, number, f'{noun} {key} has no added date')
+            records[key] = {'number': number, 'chunks': [line[11:91]], 'added': added,
+                            'terminated': _calendar_date(record[284:292], member, number, 'termination date')}
+            current = key
         else:
-            if current != modifier:
-                _refuse_row(member, number, f'a next line of modifier {modifier} that does not follow its first line')
+            if current != key:
+                _refuse_row(member, number, f'a next line of {noun} {key} that does not follow its first line')
             if line[91:].strip():
-                _refuse_row(member, number, f'a next line of modifier {modifier} carries detail')
-            records[modifier]['chunks'].append(line[11:91])
+                _refuse_row(member, number, f'a next line of {noun} {key} carries detail')
+            records[key]['chunks'].append(line[11:91])
     rows = []
-    for modifier, record in records.items():
+    for key, record in records.items():
         chunks = record['chunks']
         if any(len(left) == 80 and left[-1] != ' ' and right[:1] not in ('', ' ')
                for left, right in zip(chunks, chunks[1:])):
-            _refuse_row(member, record['number'], f'two lines of modifier {modifier}\'s descriptor meet with no space')
+            _refuse_row(member, record['number'], f'two lines of {noun} {key}\'s descriptor meet with no space')
         descriptor = ' '.join(' '.join(chunks).split())
         if not descriptor:
-            _refuse_row(member, record['number'], f'modifier {modifier} has no descriptor')
+            _refuse_row(member, record['number'], f'{noun} {key} has no descriptor')
         terminated = record['terminated']
-        rows.append((modifier, '', {'descriptor': descriptor, 'added': record['added'].isoformat(),
-                                    'terminated': terminated.isoformat() if terminated else None}))
+        rows.append((key, '', {'descriptor': descriptor, 'added': record['added'].isoformat(),
+                               'terminated': terminated.isoformat() if terminated else None}))
     if not rows:
-        raise ReferenceImportError(f'{member} holds no modifier record.')
+        raise ReferenceImportError(f'{member} holds no {noun} record.')
     return ParsedTable(member=member, rows=tuple(rows))
 
 
@@ -841,7 +862,8 @@ def _confirm_existing(existing: ReferenceSource, declared: Declared) -> Referenc
 
 
 def _refuse_conflicts(declared: Declared):
-    same_file = ReferenceSource.objects.filter(sha256=declared.sha256).first()
+    # within the kind: one HCPCS file is loaded once for its modifiers and once for its codes
+    same_file = ReferenceSource.objects.filter(kind=declared.kind, sha256=declared.sha256).first()
     if same_file is not None:
         raise ReferenceImportError(f'This file (sha256 {declared.sha256}) is already loaded as {same_file.key}.')
     overlap = ReferenceSource.objects.filter(kind=declared.kind, effective_start__lte=declared.effective_end,
@@ -905,6 +927,14 @@ def import_cms_hcpcs_modifiers(zip_path, *, expected_sha256, release, url, effec
     return _import(declared, zip_path, parse_hcpcs_modifiers, 'CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file)')
 
 
+def import_cms_hcpcs_codes(zip_path, *, expected_sha256, release, url, effective_start, effective_end,
+                           retrieved_at) -> ReferenceSource:
+    """Load the Level II codes of a quarter's Alpha-Numeric HCPCS file (ruling HE-1): each code's CMS long descriptor,
+    added date and termination date (parse_hcpcs_codes); nothing else of the file."""
+    declared = _declare(HCPCS_CODES, expected_sha256, release, url, effective_start, effective_end, retrieved_at)
+    return _import(declared, zip_path, parse_hcpcs_codes, 'CMS HCPCS Level II codes (Alpha-Numeric HCPCS file)')
+
+
 def import_cms_anesthesia_base_units(zip_path, *, expected_sha256, release, url, effective_start, effective_end,
                                      retrieved_at) -> ReferenceSource:
     """Load CMS's anesthesia base units by CPT code (the anesthesia build's S4): each code's base units as the file
@@ -957,6 +987,7 @@ def import_cms_ptp_practitioner(zip_paths, *, expected_sha256s, release, url, ef
 
 
 IMPORTERS = {PFS: import_cms_pfs, MUE: import_cms_mue_practitioner, HCPCS_MODIFIERS: import_cms_hcpcs_modifiers,
-             PTP: import_cms_ptp_practitioner, ANESTHESIA_BASE_UNITS: import_cms_anesthesia_base_units}
+             HCPCS_CODES: import_cms_hcpcs_codes, PTP: import_cms_ptp_practitioner,
+             ANESTHESIA_BASE_UNITS: import_cms_anesthesia_base_units}
 # the kinds whose importer takes one file; PTP's takes its parts (import_cms_ptp_practitioner)
-ONE_FILE_KINDS = (PFS, MUE, HCPCS_MODIFIERS, ANESTHESIA_BASE_UNITS)
+ONE_FILE_KINDS = (PFS, MUE, HCPCS_MODIFIERS, HCPCS_CODES, ANESTHESIA_BASE_UNITS)

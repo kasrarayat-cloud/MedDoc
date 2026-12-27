@@ -615,6 +615,14 @@ sentence of ours, never AMA content. The reader is
 never told them and nothing else reads them: the combination stays the only decision logic. The PTP files sit behind
 CMS's AMA click-through agreement, so none is installed until the owner decides.
 
+CMS's entries of the codes (`hcpcs_codes.py`; HE-1 to HE-6, 2026-12-27): the same HCPCS file is also loaded once for its
+Level II codes - CMS's long words and the first and last day of each, never a dental or a CPT code. Such a round keeps
+the newest file begun on its date of service, whoever pays, and its checker is told that file's entry of each code the
+first coder wrote, found by the code exactly as written, that is not in force on the date (with no date: that has a
+last day), and the codes in force that began the day after such a last day. They are chosen by their days alone: which
+of them took an ended code's place is the checker's to say, and a round whose codes are all in force is asked what it
+was asked before.
+
 The codes of a new year (`code_year.py`, `code_years/`): the coding models learned the procedure codes before those of
 2027. So both reads of a round coded with ICD-10 on whose date of service is 2027-01-01 or later, or is not known,
 are told one text, the year's sheet - what is new, what ended and what changed on January 1, in our own words and from
