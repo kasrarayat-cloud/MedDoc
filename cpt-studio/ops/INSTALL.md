@@ -3092,8 +3092,9 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   services it is for. Both reads are sent the same sheet, first, in a block of its own that is always marked for the
   prompt cache (no word of a document stands in what is marked), then the role's text, which names 2027 where it named
   2026 and says what the sheet is for.
-- **What stays as it was.** A round dated before 2027-01-01, a round with ICD-10 off and every other request (the
-  specialty check, the quote check, the date reads, the document search) is sent what release 6.8 sends, byte for byte.
+- **What stays as it was.** A round dated before 2026-07-01 (one of July to December 2026 is told a sheet of its own,
+  below), a round with ICD-10 off and every other request (the specialty check, the quote check, the date reads, the
+  document search) is sent what release 6.8 sends, byte for byte.
   There is no phase, setting, switch or migration: the sheet comes with the image. The date of service chooses, never
   the day it is today, so from the install on a round dated in 2027 is told the sheet, in December too.
 - **A round that was under way.** A pass that reuses a round's paid reader (a Resume, a requeue) tells its checker what
@@ -3120,7 +3121,8 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
 
 **What it does not cover.** A round has one date. A document with services on both sides of New Year is told the sheet
 when it was entered with a day of 2027 or with none, and the coders then judge each service by its own day; entered with
-a day of 2026 it is asked as before, until its date is corrected.
+a day from July to December 2026 it is told the sheet of that half-year instead (below), with an earlier one none, until
+its date is corrected.
 
 **The next edition.** The sheet holds the changes known when it was made. Category III and HCPCS Level II codes change
 again within the year (April 1, July 1 and October 1, 2027), the whole book on January 1, 2028: published in September,
@@ -3155,6 +3157,13 @@ file and no other.
   words like this one's - each code from its own first day on and up to its own last day -, for `OF_THE_SHEET` speaks of
   January 1 alone. The words are also how a paid reader is known (`named_in`): with a row's words changed, a round whose
   reader was paid with the old ones ends before its second read and offers Retry.
+- **What a read reserves.** A send whose worst case would pass its document's ceiling (25 dollars) fails its round,
+  never sent, and a request with anything marked for the cache has its whole input reckoned at the cache's write rate.
+  So each read told this sheet reserves more than the sheet costs: some 22 cents more for a short document, a dollar at
+  some 350,000 tokens (2027's sheet, since release 6.9: 40 cents, and a dollar at some 270,000). A very long document,
+  or one with several sends of unknown outcome, can so reach its ceiling sooner than without a sheet, and a round that
+  failed there is not offered again (tried on 2026-12-27: one of 480,000 tokens, a question answered after each round,
+  stops in its fourth, which release 6.9 finishes).
 
 ## Release 4.1's official ICD-10-CM text: the `icd10cm-tables` phase (the lead's D569)
 

@@ -744,6 +744,7 @@ release3_pins=(
   tests.test_code_year.ALaterPassTests.test_a_reader_told_another_release_s_sheet_gives_its_checker_that_one
   tests.test_code_year.ALaterPassTests.test_a_reader_of_another_mode_or_an_unknown_year_ends_the_round_with_no_checker
   tests.test_code_year.AChangedSheetTests.test_it_ends_a_round_of_the_year_before_anything_is_counted_or_sent_and_no_other
+  tests.test_code_year.TheJudgeTests.test_a_round_s_texts_are_those_named_with_its_own_year_and_no_other_s
   tests.test_code_year.WhatItCostsTests.test_the_run_cards_and_the_money_count_what_was_written_and_read
   tests.test_code_year.WhatItCostsTests.test_the_worst_case_is_never_under_what_can_be_billed
   # the suite in parts (CPT_STUDIO_CI_PART): the workflow runs every part once, and every test that discovery finds is
