@@ -16,8 +16,9 @@ other code looks anything up in it, checks a code against it, warns or holds (th
 - The role texts of a year (role_texts): a pair of studio.fable.prompts' texts naming that year in place of 2026, with
   the words that say what its sheet is for. They are made from the pair, so whatever changes in it reaches them.
 
-studio.jobs alone reads this module. The next year is one more row of YEARS and one more file; ops/INSTALL.md says what
-it has to hold and by when.
+studio.jobs alone tells a round by this module; studio.maintenance reads the newest year of YEARS, so that the console
+says in time that it ends. The next year is one more row of YEARS and one more file; ops/INSTALL.md says what it has to
+hold and by when.
 """
 from __future__ import annotations
 

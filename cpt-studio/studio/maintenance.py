@@ -19,8 +19,9 @@
                                        it has committed, so a record that cannot be written leaves every record in
                                        place (refutation round 2); one more, maintenance.daily_files_removed, then
                                        holds what the files' removal did. Release 3 (R3-4, D-X-50): the record also
-                                       counts the ICD-10-CM lists' staleness (icd10cm_staleness), which the operator
-                                       console's front page shows from it.
+                                       counts the ICD-10-CM lists' staleness (icd10cm_staleness), and since the ruling
+                                       TW-1 it holds the last day of each other file of codes a coding round reads
+                                       (code_files): the operator console's front page shows both from it.
     verify_originals()                 the integrity check (164.312(c)(1)): a sample of stored originals and converted
                                        PDFs read again and their sha256 checked; each mismatch, missing or unreadable
                                        file writes a SecurityEvent storage.original_mismatch (ids only), and the run one
@@ -33,8 +34,8 @@
                                        Release 4: billing_sweep() at every tick (lane BC's studio.billing.sweep; none
                                        while billing is off). The bulk upload: bulk_sweep() at every tick.
 
-Every value below is a constant of the release, like the settings' own figures (cptstudio/settings.py is the
-foundation lane's file, so D3's figures live here). Ids, counts and fixed words only in every record (studio/audit.py).
+Every value below is a constant of the release, like the settings' own figures (cptstudio/settings.py is the foundation
+lane's file, so D3's figures live here). Ids, counts, days and fixed words only in every record (studio/audit.py).
 """
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ import logging
 import math
 import time
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 from django.contrib.sessions.models import Session
@@ -52,6 +53,7 @@ from django.db.models import Count, Exists, F, Max, OuterRef
 from django.utils import timezone
 
 from . import billing, bulk, jobs, legal_hold, models, rate, security_events, session_store, storage
+from .reference import code_year, importers, store
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +81,14 @@ MISMATCH, MISSING, UNREADABLE = 'mismatch', 'missing', 'unreadable'
 # Release 3 (R3-4): the ICD-10-CM lists are stale from this many days before the newest release's fiscal year ends
 ICD10CM_STALE_DAYS = 60
 ICD10CM_STEP = 'icd10cm_lists'  # its step in the daily run, named in the record's failed when it fails
+# Ruling TW-2: the console warns that a kind of CMS file ends from this many days before its last day (code_files).
+# CMS posts a quarter's files about a month before the quarter begins, so an earlier warning could not be acted on
+CODE_FILES_WARN_DAYS = 30
+# and that the yearly sheet of procedure codes does, from this many: a year's codes are published in September and
+# explained by the societies until December, and its sheet is begun in November (ops/INSTALL.md)
+CODE_YEAR_WARN_DAYS = 60
+CODE_FILES_STEP = 'code_files'  # their step in the daily run, and their name in its record
+CODE_YEAR = 'code-year'  # the yearly sheet's name there, beside the kinds of the CMS files
 
 
 # --- the orphan sweep -----------------------------------------------------------------------------------------------------
@@ -238,6 +248,22 @@ def icd10cm_staleness(now=None) -> dict:
             'icd10cm_stale': 1 if days_left <= ICD10CM_STALE_DAYS else 0}
 
 
+def code_files(now=None) -> list:
+    """The other files of codes a coding round reads by its date of service (ruling TW-1), each [its name, its last day]:
+    every installed kind of CMS file - but the fee schedule, which no round reads -, and the yearly sheet of procedure
+    codes (CODE_YEAR), whose newest year knows nothing of the next. A kind's last day is how far its files reach without
+    a gap: the end of the newest one begun by today, or of the last that follows on it directly. So where a quarter is
+    left out the kind has ended, until its later file begins; one with no file begun yet is not named. The pairs of
+    codes alone go by their newest file, which answers every day before its last (cms_facts.newest_ptp). One statement.
+    Last days and no counts of days: the page that shows them counts from the day it is read, not of this record."""
+    today, last_days = timezone.localdate(now), {}
+    files = models.ReferenceSource.objects.exclude(kind=store.PFS).order_by('kind', 'effective_start')
+    for kind, first, last in files.values_list('kind', 'effective_start', 'effective_end'):
+        if kind == importers.PTP or first <= today or first - timedelta(days=1) <= last_days.get(kind, date.min):
+            last_days[kind] = last
+    return [*last_days.items(), (CODE_YEAR, date(code_year.YEARS[-1].year, 12, 31))]
+
+
 def clear_expired_sessions(now=None) -> int:
     """Django's clearsessions; the number of expired sessions it found."""
     expired = Session.objects.filter(expire_date__lt=now or timezone.now()).count()
@@ -286,7 +312,7 @@ def run_daily(now=None) -> dict:
     steps = (('signin_names_hashed', lambda: hash_unmatched_signin_names(now)),
              ('login_attempts_pruned', lambda: prune_login_attempts(now)),
              ('orphan_sweep', lambda: scan_orphan_files(now=now)),
-             (ICD10CM_STEP, lambda: icd10cm_staleness(now)))
+             (ICD10CM_STEP, lambda: icd10cm_staleness(now)), (CODE_FILES_STEP, lambda: code_files(now)))
     with transaction.atomic():
         for name, step in steps:
             try:

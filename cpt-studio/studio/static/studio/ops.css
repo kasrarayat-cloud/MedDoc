@@ -112,7 +112,6 @@ main > h2 + *, main > h3 + * { margin-top: 10px; }
 .foot-wrap { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between;
   padding: 18px var(--pad) 22px; border-top: 1px solid var(--line); font-size: .75rem; color: var(--muted); }
 .foot-note, .foot { max-width: 80ch; margin: 0; }
-.menu-toggle, .menu-btn, .scrim-close { display: none; }
 
 /* ---- surfaces ---- */
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; }
@@ -191,6 +190,8 @@ button.secondary, .button.secondary { background: var(--paper); color: var(--ink
 button.secondary:hover, .button.secondary:hover { background: var(--soft); color: var(--ink); }
 button.danger, .button.danger { background: var(--bad-bg); color: var(--bad-ink); }
 button.danger:hover, .button.danger:hover { background: var(--bad-bg); color: var(--bad-ink); border-color: var(--bad-ink); }
+/* the drawer's parts, for smaller windows alone (below): after the rules of .button, which "Menu" is too, or they would show it */
+.menu-toggle, .menu-btn, .scrim-close { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .actions form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .actions select { width: auto; min-width: 140px; }

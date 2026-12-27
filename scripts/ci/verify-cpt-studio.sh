@@ -782,6 +782,24 @@ release3_pins=(
   tests.test_hcpcs_codes.WhatItWouldReportTests.test_the_sentence
   tests.test_hcpcs_codes.WhatItWouldReportTests.test_no_sentence
   tests.test_hcpcs_codes.WhereItIsPrintedTests.test_a_draft_stored_without_it_is_made_again_once
+  # the console says in time that a file of codes runs out (TW-1 to TW-3): every kind a round reads and no other; its
+  # last day in the daily record, after what that held before; the borders to the day, and of each what is true of it;
+  # no day silent before a round lacks one, a quarter left out included; and the operator's page alone, from the record
+  # alone, whatever that holds
+  tests.test_tables_watch.WhatIsWatchedTests.test_each_kind_a_round_reads_by_its_date_and_no_other
+  tests.test_tables_watch.WhatIsWatchedTests.test_the_last_day_of_each_kind_s_newest_file_and_of_the_newest_sheet_in_one_statement
+  tests.test_tables_watch.WhatIsWatchedTests.test_a_quarter_left_out_ends_its_kind_until_the_later_file_begins
+  tests.test_tables_watch.TheRecordTests.test_the_daily_record_holds_the_last_days_after_all_it_held_before
+  tests.test_tables_watch.TheRecordTests.test_the_card_reads_what_the_daily_run_wrote_of_every_file_of_a_quarter
+  tests.test_tables_watch.TheCardTests.test_a_file_of_cms_is_warned_of_from_thirty_days_before_its_last_day_until_a_newer_one_is_installed
+  tests.test_tables_watch.TheCardTests.test_files_that_end_on_one_day_stand_in_one_line_which_says_of_each_what_is_true_of_it
+  tests.test_tables_watch.TheCardTests.test_the_yearly_sheet_is_warned_of_from_sixty_days_before_its_year_ends
+  tests.test_tables_watch.NoDayIsSilentTests.test_every_day_to_march_2028_with_live_s_files_and_with_release_6_10_s
+  tests.test_tables_watch.NoDayIsSilentTests.test_a_quarter_left_out_is_warned_of_on_each_of_its_days_and_nothing_is_that_no_round_lacks
+  tests.test_tables_watch.ThePageTests.test_the_operator_reads_a_warning_marked_and_the_quiet_sentence_plain
+  tests.test_tables_watch.ThePageTests.test_days_written_in_another_form_are_said_not_to_be_read_and_the_page_still_answers
+  tests.test_tables_watch.ThePageTests.test_the_two_cards_take_one_statement_and_the_page_reads_no_table_of_codes
+  tests.test_tables_watch.ThePageTests.test_nobody_else_is_told
   # the suite in parts (CPT_STUDIO_CI_PART): the workflow runs every part once, and every test that discovery finds is
   # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it
   tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped
