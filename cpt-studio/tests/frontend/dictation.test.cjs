@@ -13026,9 +13026,10 @@ test('what could not be read is asked for again from its message, by its own nam
       await at(hash.value);
       assert.deepEqual([hash.value, ...ways()], [`#${screen}`, title, offered, ['/']]);
     }
-    read = 'offline';
+    [list, read] = ['offline', 'offline'];
     await at('');
     await at(`#${screen}`);
+    assert.equal(flow.said('messageError'), '', 'it was the list that could not be read a moment ago');
     await again_(screen, 'offline');
     assert.equal(flow.said('messageError'), 'Tried again just now: still the same.');
     assert.deepEqual(await again_(screen, { status: 200, body }), [`dictation-${screen === 'practice' ? 'practice-details' : screen}`]);
