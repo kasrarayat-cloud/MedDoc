@@ -40,14 +40,17 @@ ENTRY = '{lines} {code} [{days}] {descriptor}'
 BEGAN = ("Codes that began on {day}, the day after the last one of {codes}. CMS often begins a code's successor on "
          'that day, but the successor can also be an older code, or one that began later:')
 BEGUN = '{code} {descriptor}'
+# after the lists, for one that would take the part past MAX_BLOCK_CHARS
+LEFT_OUT = ('Codes that began on {day}, the day after the last one of {codes}: {count}, not shown here for lack of '
+            'room. The successor may be one of them.')
 SUCCESSOR = ('For a code that was not in force on the day of the service: if you find its successor, here or from what '
              "you know, give it with its own units; if not, tell the office to look for it in CMS's current list, and "
              'do not write that there is none.')
 
 
 class KeptSourceChanged(ValueError):
-    """The file a round was made with, or a row of it, is not as it was. Raised before anything is sent: the coding
-    stage's unexpected error fails the round (fail closed; a Retry makes a new round)."""
+    """The file a round was made with, or a row of it, is not as it was. Raised before the second check is counted or
+    sent: the coding stage's unexpected error fails the round (fail closed; a Retry makes a new round)."""
 
 
 def context_entry(day: Optional[date]) -> Optional[dict]:
@@ -73,8 +76,9 @@ def checker_block(context: dict, lines: list, day: Optional[date]) -> str:
     that is not in force on ``day`` (with no day: that has a last one), in the order written, with the lines that list
     it; then, for each such last day that is over, the codes in force that began the day after it, by code. '' when the
     round keeps no file, when no listed code is told, and (logged) when the rows could not be read or the entries alone
-    would pass MAX_BLOCK_CHARS; a day's codes are left out whole, and logged, where they would pass it.
-    KeptSourceChanged when the file is not installed as kept, or a row is not as the importer writes it."""
+    would pass MAX_BLOCK_CHARS; a day's codes that would take the part past it are left out whole, logged, and one line
+    after the others says so. KeptSourceChanged when the file is not installed as kept, or a row is not as the importer
+    writes it."""
     kept = context.get(CONTEXT_KEY)
     if kept is None:
         return ''
@@ -132,11 +136,16 @@ def checker_block(context: dict, lines: list, day: Optional[date]) -> str:
     if len(whole(part)) > MAX_BLOCK_CHARS:
         log.warning("CMS's HCPCS entries passed %d characters; the second check is sent without them", MAX_BLOCK_CHARS)
         return ''
+    left_out = []  # apart, so that no line of it takes the room of another day's codes
     for first, codes in after.items():
-        more = [BEGAN.format(day=first, codes=' and '.join(codes)), *began[first]] if began[first] else []
+        if not began[first]:
+            continue
+        ended = ' and '.join(codes)
+        more = [BEGAN.format(day=first, codes=ended), *began[first]]
         if len(whole(part + more)) > MAX_BLOCK_CHARS:
             log.warning('the %d HCPCS codes that began on %s would pass %d characters and are left out',
                         len(began[first]), first, MAX_BLOCK_CHARS)
-            continue
-        part += more
-    return whole(part)
+            left_out.append(LEFT_OUT.format(day=first, codes=ended, count=len(began[first])))
+        else:
+            part += more
+    return whole(part + left_out)

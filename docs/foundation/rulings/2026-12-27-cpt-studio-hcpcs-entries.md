@@ -39,33 +39,40 @@ decided whether a coder saw a knee brace's twin.
   date "Codes the first coder listed that have a last day:"
 - before the codes that began the day after: "Codes that began on 2025-07-01, the day after the last one of J3370. CMS
   often begins a code's successor on that day, but the successor can also be an older code, or one that began later:"
+- after them, for each day whose codes are left out, here for J2796: "Codes that began on 2025-01-01, the day after the
+  last one of J2796: 161, not shown here for lack of room. The successor may be one of them."
 - last: "For a code that was not in force on the day of the service: if you find its successor, here or from what you
   know, give it with its own units; if not, tell the office to look for it in CMS's current list, and do not write that
   there is none."
 
 An entry reads `L2 J3370 [1986-01-01 to 2025-06-30] Injection, vancomycin hcl, 500 mg`, or `[from 2027-04-01]` where CMS
 gives no last day; a code that began reads `J3373 Injection, vancomycin hydrochloride, 10 mg`. No question to either
-agent changes. The part is never longer than 60,000 characters (one ended code brings under 47,000): a day's codes that
-would pass it are left out whole, and logged.
+agent changes. A day's codes that would take the part past 60,000 characters (one ended code brings under 47,000) are
+left out whole, logged, and the line quoted above says so.
 
 **HE-4. The day.** The date of service decides, a corrected one first: a round keeps the newest file whose quarter has
 begun on it. Where that quarter is over and no newer file is installed, the part says so. A round whose date nobody
 typed is shown the newest file and told to go by the day the document states. A round keeps its file: a later pass is
-asked what the first was, and a file no longer installed as it was ends the round before anything is counted or sent. A
-file installed since is no reason to pay for a round again: the date in force sent a second time is refused as before.
+asked what the first was, and a file no longer installed as it was ends the round before its second read is counted or
+sent. A file of these codes installed since is, by itself, no reason to pay for a round again: the date in force sent a
+second time is refused as before.
 
 **HE-5. The page says what the second check would report.** Beside a code line it disagrees with, where it would report
 another code, other units or other modifiers, the page and the draft report add its own stored answer: "The second check
 would report: J3373, 100 units." Nothing where it finds the line not supported. It decides nothing: the line waits for a
-person as before.
+person as before. A draft stored without that sentence is made again the next time it is asked for.
 
 **HE-6. Its limits.** A claim whose codes are all in force is asked as before, so an unclassified code written where a
 newer code exists is not caught by this. A successor that began on another day is not among the codes shown (Biobrane's
-A2043 for Q4100, J9264 for J9259, J2290 for S0032), and the second read is asked to have the office look for it. A line
-the second read corrects is held for a person, not mended. The file does not say which modifier belongs to a code, how
-waste is billed, what a payer asks, or whether a thing has a line of its own on a claim. A file CMS puts in another's
-place within a quarter needs a change of the importer (`cpt-studio/ops/INSTALL.md`, "What covers dates of service from
-2027-01-01").
+A2043 for Q4100, J9264 for J9259, J2290 for S0032), nor is one that is a CPT code, which the part never holds (98016 for
+G2012, by CMS's own cross-reference; in the trial the second read named such a code, 77407 for G6012, all the same). The
+second read is asked to have the office look for the one it does not find. A code its round's file does not hold is not
+told, such as most of those that begin after the file's quarter; nor is any code of a service before 2026-01-01, when
+the first file begins. CMS's slips are told as they stand: its January 2027 file gives J7517 the first day 2026-01-01,
+the four before it 2000-01-01. A line the second read corrects is held for a person, not mended. The file does not say
+which modifier belongs to a code, how waste is billed, what a payer asks, or whether a thing has a line of its own on a
+claim. A file CMS puts in another's place within a quarter needs a change of the importer (`cpt-studio/ops/INSTALL.md`,
+"What covers dates of service from 2027-01-01").
 
 **The first form, and why it went.** It told the second read CMS's entry of every Level II code the first one wrote. In
 a free trial on made-up documents (2026-12-27, 64 answers) it disputed the wrong line in 20 of 20 readings (that day's

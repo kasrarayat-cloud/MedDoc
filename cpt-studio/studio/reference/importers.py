@@ -3,8 +3,9 @@
 Only code-keyed facts are stored; no CPT or dental descriptor is ever read into a row. The one text kept is CMS's own
 long descriptor of a HCPCS Level II modifier (release 3.2, D499 and D503 (2)) and of a HCPCS Level II code (ruling HE-1
 of 2026-12-27) - public CMS data, never AMA content -, never a short descriptor, an abbreviation (refutation round 2,
-F-r2-0-1 and F-r2-1-0). A file holding a modifier or a code of CPT's shape - one that begins with a digit - or a dental
-(D) code is refused whole, so no word of the AMA's or the ADA's is ever stored.
+F-r2-0-1 and F-r2-1-0). A HCPCS file is loaded for its modifiers or for its codes; each load reads the records of its
+own sort alone and refuses the whole file for one of CPT's shape - it begins with a digit - or a dental (D) code, so no
+word of the AMA's or the ADA's is ever stored.
 The archive is read once and its sha256 must equal the expected value before
 it is opened, so the bytes that were verified are the bytes that are parsed.
 Any row that does not match the expected layout refuses the whole import.

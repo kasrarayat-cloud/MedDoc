@@ -1051,7 +1051,7 @@ RELEASE_3_BLOBS = {
     # first coder wrote that is not in force on the date of service, from the file its round keeps - new, and pinned
     # from the commit that adds it. Only a round made with CMS_FACTS 'checker' keeps a file, so no pinned request moves;
     # tests/test_hcpcs_codes.py pins the words)
-    'studio/reference/hcpcs_codes.py': '493da18eb8875bf1d4aa1fb867df67660eac3965',
+    'studio/reference/hcpcs_codes.py': '7b5a29802c3b4f046afbd23870b433a13fce03dc',
 }
 
 

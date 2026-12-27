@@ -750,8 +750,9 @@ release3_pins=(
   # what CMS's file says of a HCPCS code the first coder wrote that is not in force on the day (HE-1 to HE-5): the file
   # read whole or refused, no CPT or dental word in it; the newest one begun on the day; the ruling's words, for exactly
   # those codes and the ones that began the day after, a day's all or none; told to the second check alone, whoever
-  # pays, the request as before where every code is in force and the one first built on every pass, and none sent on a
-  # changed file; no round paid again for a file installed since; the page's sentence
+  # pays, by the corrected date, and nothing but its words moved; the request as before where every code is in force and
+  # the one first built on every pass, and none sent on a changed file; no round paid again for a file installed since;
+  # the page's sentence, and a draft stored without it made again
   tests.test_hcpcs_codes.ImportTests.test_each_code_is_kept_by_its_long_words_and_its_days_and_nothing_else_of_its_record
   tests.test_hcpcs_codes.ImportTests.test_a_file_that_is_not_as_cms_lays_it_out_is_refused_whole
   tests.test_hcpcs_codes.ImportTests.test_one_zip_is_loaded_once_as_modifiers_and_once_as_codes_and_never_twice_as_one_kind
@@ -766,6 +767,8 @@ release3_pins=(
   tests.test_no_rule_engine.NoRuleSetTests.test_an_entry_is_found_by_the_code_written_or_its_first_day_and_nothing_else
   tests.test_hcpcs_codes.TheRoundTests.test_the_second_check_is_told_after_the_cms_facts_and_before_the_official_text
   tests.test_hcpcs_codes.TheRoundTests.test_every_payer_s_claim_is_told_and_only_its_second_check
+  tests.test_hcpcs_codes.TheRoundTests.test_a_corrected_date_chooses_the_file
+  tests.test_hcpcs_codes.TheRoundTests.test_nothing_but_the_words_moves_where_both_coders_find_the_ended_code_ready
   tests.test_hcpcs_codes.TheRoundTests.test_a_round_whose_codes_are_all_in_force_is_asked_as_without_the_file
   tests.test_hcpcs_codes.TheRoundTests.test_a_later_pass_builds_the_request_first_built_though_a_newer_file_came_between
   tests.test_hcpcs_codes.TheRoundTests.test_a_file_no_longer_as_kept_ends_the_round_before_its_second_check_is_counted
@@ -773,6 +776,7 @@ release3_pins=(
   tests.test_answers_api.CorrectedDateTests.test_the_correction_in_force_is_refused_though_a_file_of_cms_s_codes_was_installed_since
   tests.test_hcpcs_codes.WhatItWouldReportTests.test_the_sentence
   tests.test_hcpcs_codes.WhatItWouldReportTests.test_no_sentence
+  tests.test_hcpcs_codes.WhereItIsPrintedTests.test_a_draft_stored_without_it_is_made_again_once
   # the suite in parts (CPT_STUDIO_CI_PART): the workflow runs every part once, and every test that discovery finds is
   # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it
   tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped

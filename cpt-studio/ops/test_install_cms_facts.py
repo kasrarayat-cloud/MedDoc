@@ -81,6 +81,11 @@ FIRST_QUARTER_OF_2027 = (
      'url': 'https://www.cms.gov/files/zip/january-2027-alpha-numeric-hcpcs-file.zip'})
 
 
+def named(pinned) -> str:
+    """A pinned import as every stop of the phase names it: its kind, then its file - which two kinds may share."""
+    return f"{pinned['kind']} {pinned['name']}"
+
+
 def importer_window() -> tuple:
     """studio/reference/importers.py's BASE_UNITS_WINDOW, (start, end) as ISO dates, read with ast: its value is
     written as two date(year, month, day) calls."""
@@ -288,8 +293,9 @@ class PhaseCase(TemporaryDirectoryTest):
                 calls['shown'].append(command)
                 return shown or self.SHOWN
             calls['oneshot'].append(command)
-            pinned = next(item for item in self.pins if item['sha256'] == command[command.index('--expected-sha256') + 1])
-            answer = (answers or {}).get(pinned['name'])
+            asked = [command[command.index(name) + 1] for name in ('--kind', '--expected-sha256')]
+            pinned = next(item for item in self.pins if [item['kind'], item['sha256']] == asked)
+            answer = (answers or {}).get(named(pinned))
             if isinstance(answer, BaseException):
                 raise answer
             return answer or answered(pinned)
@@ -339,7 +345,7 @@ class PhaseTests(PhaseCase):
                          [('cms-hcpcs-modifiers', 'cms-hcpcs-codes')])
 
     def test_a_file_already_loaded_is_answered_so_and_the_phase_goes_on(self):
-        details, error, _ = self.run_phase({self.pins[1]['name']: answered(self.pins[1], already=True)})
+        details, error, _ = self.run_phase({named(self.pins[1]): answered(self.pins[1], already=True)})
         self.assertIsNone(error)
         self.assertEqual([item['answer'] for item in details['files']], ['loaded', 'already loaded', 'loaded'])
 
@@ -379,10 +385,10 @@ class PhaseTests(PhaseCase):
 
     def test_an_import_that_fails_stops_and_names_what_was_imported_before_it(self):
         failed = SimpleNamespace(returncode=1, stdout=b'', stderr=b'CommandError: synthetic')
-        details, error, calls = self.run_phase({self.pins[1]['name']: failed})
+        details, error, calls = self.run_phase({named(self.pins[1]): failed})
         self.assertIsNone(details)
-        self.assertIn(f"import_reference {self.pins[1]['name']} failed (exit 1)", str(error))
-        self.assertIn(f"Imported before it: {self.pins[0]['name']}", str(error))
+        self.assertIn(f'import_reference {named(self.pins[1])} failed (exit 1)', str(error))
+        self.assertIn(f'Imported before it: {named(self.pins[0])};', str(error))
         self.assertEqual(len(calls['oneshot']), 2)  # the third never run
 
     def test_an_answer_for_another_file_or_window_stops_the_phase(self):
@@ -391,14 +397,15 @@ class PhaseTests(PhaseCase):
         for answer, words in ((wrong_sha, 'another sha256'), (wrong_window, 'window is not the pinned one'),
                               (SimpleNamespace(returncode=0, stdout=b'nothing', stderr=b''), 'no answer')):
             with self.subTest(words=words):
-                details, error, _ = self.run_phase({self.pins[0]['name']: answer})
+                details, error, _ = self.run_phase({named(self.pins[0]): answer})
                 self.assertIsNone(details)
                 self.assertIn(words, str(error))
 
 
 class StopTests(PhaseCase):
     """INST-5: every stop from the first copy on names the files imported before it and the file it stopped at - which
-    may be imported too, if the stop came after its import began - in its message and its details."""
+    may be imported too, if the stop came after its import began - in its message and its details, each after its
+    kind."""
 
     def test_a_helper_refusal_names_what_was_imported_before_it(self):
         refused = install.InstallError('Root helper refused: an existing reference copy differs from its name',
@@ -411,31 +418,31 @@ class StopTests(PhaseCase):
         details, error, calls = self.run_phase(helper_effect=effect)
         self.assertIsNone(details)
         message = str(error)
-        self.assertIn(f"{self.pins[2]['name']}'s copy into the files volume stopped the phase", message)
-        self.assertIn(f"Imported before it: {self.pins[0]['name']}, {self.pins[1]['name']}", message)
-        self.assertEqual(error.details['imported'], [self.pins[0]['name'], self.pins[1]['name']])
+        self.assertIn(f"{named(self.pins[2])}'s copy into the files volume stopped the phase", message)
+        self.assertIn(f'Imported before it: {named(self.pins[0])}, {named(self.pins[1])};', message)
+        self.assertEqual(error.details['imported'], [named(self.pins[0]), named(self.pins[1])])
         self.assertEqual(error.details['stopped_by'], {'error': 'an existing reference copy differs from its name'})
         self.assertEqual(len(calls['oneshot']), 2)
 
     def test_a_one_shot_that_timed_out_says_its_file_may_be_imported(self):
         timed_out = install.InstallError('docker run cpt-studio-oneshot-0 did not finish within 600 s.')
-        details, error, _ = self.run_phase({self.pins[2]['name']: timed_out})
+        details, error, _ = self.run_phase({named(self.pins[2]): timed_out})
         self.assertIsNone(details)
         message = str(error)
-        self.assertIn(f"import_reference {self.pins[2]['name']} stopped the phase", message)
-        self.assertIn(f"Imported before it: {self.pins[0]['name']}, {self.pins[1]['name']}", message)
+        self.assertIn(f'import_reference {named(self.pins[2])} stopped the phase', message)
+        self.assertIn(f'Imported before it: {named(self.pins[0])}, {named(self.pins[1])};', message)
         self.assertIn('may be imported too', message)
-        self.assertEqual(error.details['stopped_at'], f"import_reference {self.pins[2]['name']}")
+        self.assertEqual(error.details['stopped_at'], f'import_reference {named(self.pins[2])}')
 
     def test_the_phase_s_own_stop_names_its_step_in_its_details_as_the_runbook_says(self):
         # round 2's R2-INST-3: every stop's details carry 'imported' and 'stopped_at'; the phase's own add 'failed'
         failed = SimpleNamespace(returncode=1, stdout=b'', stderr=b'CommandError: synthetic')
         for answer in (failed, answered({**self.pins[2], 'sha256': 'f' * 64})):
             with self.subTest(answer=answer.returncode):
-                details, error, _ = self.run_phase({self.pins[2]['name']: answer})
-                self.assertEqual(error.details, {'imported': [self.pins[0]['name'], self.pins[1]['name']],
-                                                 'stopped_at': f"import_reference {self.pins[2]['name']}",
-                                                 'failed': self.pins[2]['name']})
+                details, error, _ = self.run_phase({named(self.pins[2]): answer})
+                self.assertEqual(error.details, {'imported': [named(self.pins[0]), named(self.pins[1])],
+                                                 'stopped_at': f'import_reference {named(self.pins[2])}',
+                                                 'failed': named(self.pins[2])})
         text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
         self.assertIn("receipt's details the files imported before it (`imported`) and the step it stopped at "
                       '(`stopped_at`', ' '.join(text.split()))
@@ -443,9 +450,22 @@ class StopTests(PhaseCase):
 
     def test_an_interrupt_carries_what_was_imported_in_its_details(self):
         with self.assertRaises(install.Interrupted) as caught:
-            self.run_phase({self.pins[1]['name']: install.Interrupted('SIGTERM')})
-        self.assertEqual(caught.exception.details,
-                         {'imported': [self.pins[0]['name']], 'stopped_at': f"import_reference {self.pins[1]['name']}"})
+            self.run_phase({named(self.pins[1]): install.Interrupted('SIGTERM')})
+        self.assertEqual(caught.exception.details, {'imported': [named(self.pins[0])],
+                                                    'stopped_at': f'import_reference {named(self.pins[1])}'})
+
+    def test_a_file_imported_for_one_of_its_two_kinds_is_never_named_as_the_one_that_failed(self):
+        # one zip is imported as modifiers and as codes: named by its file alone, it stood both among those imported
+        # and as the one the phase stopped at
+        self.pins.append({**self.pins[1], 'kind': 'cms-hcpcs-codes'})
+        failed = SimpleNamespace(returncode=1, stdout=b'', stderr=b'CommandError: synthetic')
+        _, error, _ = self.run_phase({named(self.pins[3]): failed})
+        imported = [named(pinned) for pinned in self.pins[:3]]
+        self.assertEqual(error.details, {'imported': imported, 'failed': named(self.pins[3]),
+                                         'stopped_at': f'import_reference {named(self.pins[3])}'})
+        self.assertNotIn(error.details['failed'], error.details['imported'])
+        self.assertIn(f'import_reference {named(self.pins[3])} failed (exit 1)', str(error))
+        self.assertIn(f'Imported before it: {", ".join(imported)};', str(error))
 
 
 class FreshHostTests(PhaseCase):
