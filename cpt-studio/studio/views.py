@@ -116,6 +116,9 @@ def _cpt_door_sign_in(request, user, door, next_url, since):
                 user = None
             if user is not None and user.memberships.filter(active=True).exists():
                 login(request, user)
+                if next_url.startswith('/dictation/'):  # a doctor's tab came from there; without Dictation it is no page
+                    from dictation.access import gate_membership
+                    next_url = next_url if gate_membership(request) else '/'
                 return redirect(next_url)
             _admission_withdrawn(door, since)
     return None

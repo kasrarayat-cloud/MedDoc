@@ -194,7 +194,7 @@ class UnsignedSweepTests(SweepCase):
     def test_a_send_in_flight_keeps_it_and_a_standing_hold_moves_to_an_anchor_while_the_dictation_goes(self):
         """ACC-1 (the review repair): a dictation whose own run set a vendor hold still standing goes at its window
         like any other - audio, words and rows - and the hold stands on a hold anchor (no author, no text, no audio),
-        which the sweep deletes once the hold is released and its own window has passed."""
+        which the first sweep after the hold's release deletes."""
         out = [ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING, now=NOW - 31 * DAY) for _ in range(2)]
         for one, state in zip(out, (dm.DictationRun.RESERVED, dm.DictationRun.SENDING)):
             ds.speech_run(one, state=state, now=NOW - 31 * DAY)
@@ -211,9 +211,9 @@ class UnsignedSweepTests(SweepCase):
         self.assertEqual((anchor.author_id, anchor.state, anchor.typed, anchor.workspace_id),
                          (None, sweeps.HELD_ANCHOR, {}, held.workspace_id))
         self.assertTrue(jobs.standing_holds('elevenlabs').filter(pk=hold.pk).exists())
+        self.assertEqual([self.sweep()[count] for count in ('expired', 'skipped_held')], [0, 1])  # while the hold stands
         dm.DictationHoldRelease.objects.create(hold=hold, released_by=ds.OPERATOR, note='synthetic release')
-        self.assertEqual(self.sweep()['expired'], 0)  # the anchor's own window first
-        self.assertEqual(self.sweep(NOW + 31 * DAY)['expired'], 1)  # released and due: the hold and its release go
+        self.assertEqual(self.sweep()['expired'], 1)  # the hold and its release go with it
         self.assertFalse(dm.DictationHold.objects.filter(pk=hold.pk).exists())
         self.assertFalse(dm.Dictation.objects.filter(pk=anchor.pk).exists())
 
@@ -252,6 +252,23 @@ class OrphanSweepTests(SweepCase):
         self.assertEqual(counts['folders_removed'], 2)  # the stray dictation's folder, then its practice's
         self.assertTrue(self.folder(dictation).exists())  # a dictation with a row keeps its folder
         self.assertFalse(stray.parent.exists())
+
+    def test_a_practices_folder_that_goes_with_its_last_dictation_meanwhile_ends_no_sweep(self):
+        dictation = ds.dictation(self.membership, state=dm.Dictation.RECORDING, now=NOW)
+        self.with_audio(dictation, when=NOW - 2 * 3600 * SECOND)
+        dm.AudioSegment.objects.filter(dictation=dictation).update(removed_at=NOW)  # an orphan now
+        theirs = self.state / 'dictation' / str(uuid.UUID(int=1))  # read before the other one
+        theirs.mkdir()
+        iterdir = Path.iterdir
+
+        def goes(folder):
+            if folder == theirs:
+                folder.rmdir()
+            return iterdir(folder)
+        with mock.patch.object(Path, 'iterdir', goes):
+            counts = self.sweep()
+        self.assertFalse(theirs.exists())
+        self.assertEqual((counts['failed'], counts['orphan_files']), (0, 1))
 
 
 class WholeVisitTests(SweepCase):

@@ -194,3 +194,6 @@ as it was written).**
   neither one the send set at its company, which waits for an operator, nor a legal hold. Then the costs are written into the trail under
   the id of the dictation that was discarded, the copy at the speech company is queued as any other, and the row goes too. A legal hold and
   a signed document refuse a Discard as before. Decided by the session: nobody loses anything by it.
+  *Added 2026-12-27, with the pull request of the small things after release 6.7:* the row goes at the first pass of the sweeps after that.
+  Where a hold stood at the press it had stayed for thirty days at least, and with it the name and the note of the operator who released
+  that hold.
