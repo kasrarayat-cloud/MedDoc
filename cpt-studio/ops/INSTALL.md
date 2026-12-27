@@ -3020,16 +3020,19 @@ round keeps and is told exactly what it was before. The rulings HE-1 to HE-4 (20
 `studio.reference.hcpcs_codes`): whoever pays the claim, the checker is also told, of each HCPCS Level II code the first
 coder wrote that is not in force on the round's date of service, CMS's own entry - its words, its first and its last
 day - and the codes that began the day after its last one, from the newest of the HCPCS files that had begun on that
-date. This costs nothing for a claim whose codes are in force on its date; for a code whose last day is over it costs up
-to 6.5 US cents, by how many codes began the day after: 0.7 for one that ended on 2025-06-30, about 3 for one that ended
-on 2025-12-31 (the provider's count of 2026-12-27, at Claude Opus 5.6's price).
+date. A code that file does not hold is not told, such as most of those that begin after its quarter; nor is any code of
+a service before 2026-01-01, when the first file begins. This costs nothing for a claim whose codes are in force on its
+date; for a code whose last day is over it costs up to 6.5 US cents, by how many codes began the day after: 0.7 for one
+that ended on 2025-06-30, about 3 for one that ended on 2025-12-31 (the provider's count of 2026-12-27, at Claude Opus
+5.6's price).
 
 The `cms-facts` phase makes sixteen imports of eleven files, the entries of `CMS_FACTS_FILES` - the practitioner MUE
 table and the Alpha-Numeric HCPCS file of every 2026 quarter and of 2027's first, the HCPCS file once for its modifiers
 (`cms-hcpcs-modifiers`) and once for its codes (`cms-hcpcs-codes`), and CMS's anesthesia base units by CPT code (the
 2022 file, which CMS states unchanged for CY 2023 to 2027: its window 2022-01-01 to 2027-12-31) - **before `app`** on a
 served site, so the first round the new pair makes keeps its sources (a round made with no source covering its date
-keeps none and is sent what it is sent today). **On a fresh host
+keeps none and is sent what it is sent today, but for the HCPCS codes: of those files it keeps the newest one begun on
+its date). **On a fresh host
 (D425's empty new server) it runs after `app`**, which migrates the empty database, and before `provision`, so still
 before any practice exists: before the reference tables exist the importer cannot run, and the phase refuses at once,
 copying and importing nothing, with "the database has not applied 0001_initial ... run --phase app first" (it reads
@@ -3052,9 +3055,10 @@ every pin by argument (`cms_facts_command`), its answer held to the pin: "Loaded
 sha256, or "<key> is already loaded from this file (sha256 ...)". Each import is one transaction: every stop from the
 first copy on - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names in its
 receipt's details the files imported before it (`imported`) and the step it stopped at (`stopped_at`; the phase's own
-stops also name the file in `failed`), and every one but an interrupt names them in its message too (an interrupt's
-message is the installer's own "interrupted by SIGTERM before the phase finished"); the file it stopped at may be
-imported too if the stop came after its import began; a rerun answers those "already loaded" and goes on.
+stops also name the file in `failed`), each file after its kind, since a HCPCS file is imported for two, and every one
+but an interrupt names them in its message too (an interrupt's message is the installer's own "interrupted by SIGTERM
+before the phase finished"); the file it stopped at may be imported too if the stop came after its import began; a rerun
+answers those "already loaded" and goes on.
 A copy stopped before its link leaves a `reference/<sha256>.zip.new`, never read; the next copy removes it and goes on
 (the helper's answer says `removed_leftover`). The 2026-Q4 MUE table is `REFERENCE_FILES`' own file: where the
 `reference` phase imported it, it is answered already loaded.
@@ -3089,6 +3093,20 @@ file's place, at times after the quarter has begun (its pages give the day of th
 beginning of March 2027, and plan the import for the last week of that month, with the files as they then stand. A file
 CMS has put in another's place within its quarter cannot be installed beside the first or over it (two sources of one
 kind may not cover the same date): it needs a change of the importer first.
+
+**The console says it in time** (rulings TW-1 to TW-3 of 2026-12-27). The daily maintenance writes into its
+`maintenance.daily` record, as `code_files`, a last day for each kind of these files a coding round reads (every kind
+but the fee schedule, `cms-pfs`, which no round reads): the day its installed files reach without a gap; and one for the
+yearly sheet (the next section): the end of its newest year. From 30 days before a kind's last day until the file that
+follows it is installed, the console's front page says from that record, beside the ICD-10-CM lists, which files end and
+when, what a document dated later is checked without (of the drug and supply codes: with the old list), and which
+quarter's files to install: that is this phase, as above. The base units are no quarter's file, and the importer takes
+them for 2022 to 2027 alone (`BASE_UNITS_WINDOW`), so the next ones need a change of it first. With nothing to warn of,
+the card names the day all of them reach; a kind of which no file has begun counts as not installed. A file just
+imported is seen after the next daily maintenance, so within a day. A quarter left out between two installed ones is
+warned of until the later one begins and no longer, though a document of that quarter coded after that is checked
+without its files too. The card warns of these files also while `CMS_FACTS` is off, when no round reads them. No round,
+request or page of a practice reads any of this.
 
 ## The procedure codes of a new year: the sheet of 2027 (`studio/reference/code_years/`)
 
@@ -3145,6 +3163,12 @@ months before are told it too. A new year is one more row and one more file. It 
 as long as the models in use did not learn it, and what the role texts say of it (`OF_THE_SHEET`) is read again then.
 Either way the pins of `tests/test_request_identity.py` for the codes of 2027 are measured again; no other pin moves.
 
+**The console says it in time.** From 60 days before the newest year of `YEARS` ends - November 1, 2027, when the next
+sheet is begun - and until the first daily maintenance of a release with the next year's row, the console's front page
+says that the yearly sheet ends, that a document dated later is coded without the next year's changes, and to have that
+year's sheet made: in the card of the CMS files, from the same record (the section above). It does not ask for an
+edition within the year.
+
 **The second half of 2026: a sheet of its own** (release 6.10). The models do not know the codes that began on July 1
 and October 1, 2026 either. So a round coded with ICD-10 on and dated 2026-07-01 to 2026-12-31 is told
 `code_years/cpt-2026-late.txt` in the same way: what changed during 2026, each code with its own first or last day. The
@@ -3165,7 +3189,9 @@ file and no other.
   again. What 6.8 or 6.9 coded of late 2026, before this release or after switching back, was told no sheet, and only
   its reader's stored request says so (its `system` is one text, not two blocks); such a document is told it when it is
   coded again here. Rounds of 2027 and undated ones pass between 6.9 and this release, either way, as if nothing had
-  changed.
+  changed, but for the file of HCPCS codes a round made here keeps, which 6.9 does not know: after switching back, a
+  second read still owed is sent there without CMS's entries, and the date of service a document has, sent again alone,
+  is coded there once more (both reads paid) before it is refused.
 - **What it asks of 2027's next edition.** Once that sheet holds codes that begin during 2027, its row of `YEARS` needs
   words like this one's - each code from its own first day on and up to its own last day -, for `OF_THE_SHEET` speaks of
   January 1 alone. The words are also how a paid reader is known (`named_in`): with a row's words changed, a round whose

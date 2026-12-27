@@ -632,9 +632,9 @@ CMS's entries of the codes (`hcpcs_codes.py`; HE-1 to HE-6, 2026-12-27): the sam
 Level II codes - CMS's long words and the first and last day of each, never a dental or a CPT code. Such a round keeps
 the newest file begun on its date of service, whoever pays, and its checker is told that file's entry of each code the
 first coder wrote, found by the code exactly as written, that is not in force on the date (with no date: that has a
-last day), and the codes in force that began the day after such a last day. They are chosen by their days alone: which
-of them took an ended code's place is the checker's to say, and a round whose codes are all in force is asked what it
-was asked before.
+last day), and the codes in force that began the day after such a last day (or, where they would take the part past
+`MAX_BLOCK_CHARS`, one line with how many they are). They are chosen by their days alone: which of them took an ended
+code's place is the checker's to say, and a round whose codes are all in force is asked what it was asked before.
 
 The codes of a new year (`code_year.py`, `code_years/`): the coding models learned the procedure codes before those of
 2027. So both reads of a round coded with ICD-10 on whose date of service is 2027-01-01 or later, or is not known,
@@ -707,6 +707,10 @@ earlier, and the next request makes it again. One of a round that read the note 
 folder in a practice's export, hold the files of each beside those of the note, under `addenda/`
 (`record_bundle.document_files`). A report of any other document, its state and the statements that make it are what they
 were.
+
+What a second check would report (ruling HE-5) is printed in a draft PDF, never in an approved report, and that draft's
+state marks the sentences it prints (`customer.would_report_mark`, the state's `would_report`): one stored without them
+is made again on its next request, once. Every other report's state is what it was.
 
 `exports.stored_bytes` is the one reader of a stored report, for the download, the record bundle and a practice's
 export: each gives the file as it was made, compared with the sha256 its row records, as a stored file is. One that is

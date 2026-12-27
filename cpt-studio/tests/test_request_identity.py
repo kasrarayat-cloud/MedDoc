@@ -1044,14 +1044,16 @@ RELEASE_3_BLOBS = {
     # the commit that adds them, with CODE_YEAR_2027_REQUESTS and CODE_YEAR_UNDATED_REQUESTS below)
     # (the codes of late 2026, 2026-12-27: a sheet for the dates of service from 2026-07-01 to 2026-12-31, and what the
     # role texts say of each sheet, by its row; pinned with CODE_YEAR_LATE_2026_REQUESTS; code_year.py was 0b3a5582)
-    'studio/reference/code_year.py': '3da997f36be8618c899d08a55685939dc697ba46',
+    # (ruling TW-1, 2026-12-27: its docstring alone, which names the second reader of YEARS, the console's warning that
+    # the newest year ends; no code and no pinned request moves; it was 3da997f3)
+    'studio/reference/code_year.py': '38be891382149d50c9dfd43ea772de732799c96c',
     'studio/reference/code_years/cpt-2026-late.txt': '0d76273d6408fd258cb6eef20f1beb3e37365dd7',
     'studio/reference/code_years/cpt-2027.txt': 'f594cfd9f72db481c8828916ed20bec498472717',
     # (CMS's entries of the HCPCS codes, 2026-12-27, HE-1 to HE-4: what a checker is told of each Level II code its
     # first coder wrote that is not in force on the date of service, from the file its round keeps - new, and pinned
     # from the commit that adds it. Only a round made with CMS_FACTS 'checker' keeps a file, so no pinned request moves;
     # tests/test_hcpcs_codes.py pins the words)
-    'studio/reference/hcpcs_codes.py': '493da18eb8875bf1d4aa1fb867df67660eac3965',
+    'studio/reference/hcpcs_codes.py': '7b5a29802c3b4f046afbd23870b433a13fce03dc',
 }
 
 
@@ -1278,6 +1280,12 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
             meta, path = line.split('\t', 1)
             found[path.removeprefix('cpt-studio/')] = meta.split()[2]
         self.assertEqual(found, RELEASE_3_BLOBS)
+
+    def test_a_question_of_several_lines_is_told_as_it_was_asked(self):
+        """Ruling TW-3: written on one line in prompts.py, that file's pin moved along, it would fail every round begun
+        before with such a question and its first read paid: what it builds is not the request sent (jobs._told_release)."""
+        told = prompts.practice_context({'answers': [{'question': 'One site?\nA: or two?', 'answer': 'One.'}]})
+        self.assertTrue(told.endswith('\nQ: One site?\nA: or two?\nA: One.'), told)
 
 
 # --- release 3, lane C: the requests of a round coded with ICD-10 (R3-6; D430, D-X-41, D-X-42, D-F-42, D-F-55) ---

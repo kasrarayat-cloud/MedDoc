@@ -8,21 +8,23 @@ one - or a record out of its layout, and one zip loaded once as modifiers and on
 (ImportTests). The file a round is made with, the newest begun on its day (TheFileOfTheDayTests). The words, letter for
 letter: the entry of each code written that is not in force on the day and of no other, the codes in force that began
 the day after such a code's last one, and nothing when every code is in force; a day's codes left out whole where they
-would pass the bound (TheWordsTests). The round, through the shipped job path with the fake coder: the second check
-alone is told, on every payer's claim, in its facts; a round whose codes are all in force is asked what it is asked
-without the file, byte for byte; a later pass builds the request first built; a file no longer installed as kept ends
-the round before anything is counted for its second check (TheRoundTests). And the page's sentence, the second check's
-own stored answer (WhatItWouldReportTests, WhereItIsPrintedTests).
+would pass the bound, and the line that says so (TheWordsTests). The round, through the shipped job path with the fake
+coder: the second check alone is told, on every payer's claim, in its facts, and nothing but its words moves; a round
+whose codes are all in force is asked what it is asked without the file, byte for byte; a later pass builds the request
+first built; a file no longer installed as kept ends the round before anything is counted for its second check
+(TheRoundTests). And the page's sentence, the second check's own stored answer (WhatItWouldReportTests), and the draft
+report that prints it, one stored without it made again (WhereItIsPrintedTests).
 
 The entries of J1885, J3370 and those CODES adds are CMS's own (its January 2027 file); every other code, word and day
 here is made up. Nothing is sent; nothing reaches the network.
 """
+import json
 import re
 from datetime import date
 from unittest import mock
 
 from django.core.management import call_command
-from django.db import DatabaseError
+from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase
 
 from studio import customer, jobs, models
@@ -37,6 +39,7 @@ from tests.support import rounds as r
 from tests.test_cms_facts import (CHECKER_WITH_FACTS, HCPCS_MEMBER_OCT, HCPCS_URL, ICD_FACTS, OFF_WITH_FACTS,
                                   ON_NO_FACTS, ON_WITH_FACTS, Q1_2027, Q4, CodingPathCase, SourcesMixin, _Crash,
                                   hcpcs_line, hcpcs_members, line)
+from tests.test_physician_report_r3 import listed_reports, recorded_state
 from tests.test_reference import RETRIEVED
 
 HCPCS_MEMBER_JAN = 'HCPC2027_JAN_ANWEB.txt'
@@ -97,6 +100,12 @@ def began(day, after, *codes) -> tuple:
             'that day, but the successor can also be an older code, or one that began later:', *codes)
 
 
+def left_out(day, after, count) -> str:
+    """The line that says the ``count`` codes that began on ``day`` are left out, written out here as well."""
+    return (f'Codes that began on {day}, the day after the last one of {after}: {count}, not shown here for lack of '
+            'room. The successor may be one of them.')
+
+
 VANCOMYCIN = 'J3370 [1986-01-01 to 2025-06-30] Injection, vancomycin hcl, 500 mg'
 METHYLPREDNISOLONE = 'J1040 [1982-01-01 to 2024-03-31] Injection, methylprednisolone acetate, 80 mg'
 JULY = began('2025-07-01', 'J3370', 'J0165 Injection, epinephrine, not otherwise specified, 0.1 mg',
@@ -130,6 +139,12 @@ class ImportTests(CodesMixin, TestCase):
                            'terminated': '2025-06-30'})})
         self.assertIn('no CPT code or descriptor and no dental (D) code is imported', source.license_note)
 
+    def test_three_lines_whose_trailing_blanks_are_cut_meet_with_one_space(self):
+        source = self.load_codes([entry('G9871', 'SYNTHETIC first line', trimmed=True), *(
+            entry('G9871', text, record_id='4', sequence=sequence, trimmed=True)
+            for text, sequence in (('its second', '00200'), ('and its third', '00300')))])
+        self.assertEqual(source.facts.get().facts['descriptor'], 'SYNTHETIC first line its second and its third')
+
     def test_a_file_that_is_not_as_cms_lays_it_out_is_refused_whole(self):
         first = entry('J3370', 'SYNTHETIC words')
         cases = {
@@ -141,6 +156,8 @@ class ImportTests(CodesMixin, TestCase):
             'a next line of code J3370 that does not follow its first line': [entry('J3370', 'next', record_id='4')],
             'a next line of code J1885 that does not follow its first line': [
                 first, entry('J1885', 'next', record_id='4')],
+            'line of code J3370 that does not follow its first line': [
+                first, ' ' * 296, entry('J3370', 'next', record_id='4')],  # a blank record between the two
             'a next line of code J3370 carries detail': [
                 first, entry('J3370', 'next', record_id='4')[:120] + 'DETAIL'],
             "code J3370 has no descriptor": [entry('J3370', '')],
@@ -200,9 +217,11 @@ class TheFileOfTheDayTests(CodesMixin, TestCase):
 
     def test_sources_that_cannot_be_read_leave_the_round_without_one(self):
         self.load_codes()
-        with mock.patch.object(ReferenceSource.objects, 'filter', side_effect=DatabaseError('synthetic')), \
+        with mock.patch.object(ReferenceSource.objects, 'filter',
+                               side_effect=lambda **_: connection.cursor().execute('SELECT 1/0')), \
                 self.assertLogs('studio.reference.hcpcs_codes', 'WARNING'):
             self.assertIsNone(hcpcs_codes.context_entry(DAY))
+        self.assertTrue(ReferenceSource.objects.exists())  # the transaction round it goes on
 
 
 class TheWordsTests(CodesMixin, TestCase):
@@ -250,7 +269,7 @@ class TheWordsTests(CodesMixin, TestCase):
 
     def test_each_code_and_each_last_day_stands_once_in_the_first_coder_s_order(self):
         self.assertEqual(
-            self.block(line('L1', 'J1040'), line('L2', 'J3370'), line('L3', '45385'), line('L4', 'J0171', 'LT'),
+            self.block(line('L1', 'J1040'), line('L2', 'J3370'), line('L3', 'J3373'), line('L4', 'J0171', 'LT'),
                        line('L5', 'J3370', status='not_supported')),
             told(f'L1 {METHYLPREDNISOLONE}', f'L2, L5 {VANCOMYCIN}',
                  'L4 J0171 [2011-01-01 to 2025-06-30] Injection, adrenalin, epinephrine, 0.1 mg', *APRIL_2024,
@@ -273,11 +292,15 @@ class TheWordsTests(CodesMixin, TestCase):
         lines, entries = (line('L1', 'J3370'), line('L2', 'J1040')), (f'L1 {VANCOMYCIN}', f'L2 {METHYLPREDNISOLONE}')
         long = 'L1 J3370 [1986-01-01 to 2025-06-30] ', f'L2 {METHYLPREDNISOLONE}'
         room = 60_000 - len(told(*entries, *JULY[:2], 'J3373 '))
+        spring = 60_000 - len(told(*entries, APRIL_2024[0], 'J1010 '))
         alone = 60_000 - len(told(*long))
+        july, april = left_out('2025-07-01', 'J3370', 2), left_out('2024-04-01', 'J1040', 1)
         for code, length, part in (
-                ('J3373', room, told(*entries, *JULY[:2], 'J3373 ' + 'Y' * room)),  # and no room for the other day's
-                ('J3373', room + 1, told(*entries, *APRIL_2024)),
-                ('J3370', alone, told(long[0] + 'Y' * alone, long[1])), ('J3370', alone + 1, '')):
+                ('J3373', room, told(*entries, *JULY[:2], 'J3373 ' + 'Y' * room, april)),  # no room for the other day's
+                ('J3373', room + 1, told(*entries, *APRIL_2024, july)),
+                # nor is the other day's room taken by the line that says so
+                ('J1010', spring, told(*entries, APRIL_2024[0], 'J1010 ' + 'Y' * spring, july)),
+                ('J3370', alone, told(long[0] + 'Y' * alone, long[1], july, april)), ('J3370', alone + 1, '')):
             rows = ReferenceCodeFact.objects.filter(code=code)
             rows.update(facts={**rows.get().facts, 'descriptor': 'Y' * length})
             with self.subTest(code=code, length=length), self.assertLogs('studio.reference.hcpcs_codes', 'WARNING'):
@@ -306,6 +329,11 @@ class TheWordsTests(CodesMixin, TestCase):
             ReferenceSource.objects.filter(pk=self.source.pk).update(**before)
 
     def test_rows_that_cannot_be_read_leave_the_part_out(self):
+        listed = [('J3370', ReferenceCodeFact.objects.get(code='J3370').facts)]  # the codes begun alone cannot be read
+        with mock.patch('django.db.models.query.QuerySet.values_list',
+                        side_effect=[listed, DatabaseError('synthetic')]), \
+                self.assertLogs('studio.reference.hcpcs_codes', 'WARNING'):
+            self.assertEqual(self.block(line('L1', 'J3370')), '')
         with mock.patch.object(ReferenceCodeFact.objects, 'filter', side_effect=DatabaseError('synthetic')), \
                 self.assertLogs('studio.reference.hcpcs_codes', 'WARNING'):
             self.assertEqual(self.block(line('L1', 'J3370')), '')
@@ -316,7 +344,8 @@ class TheWordsTests(CodesMixin, TestCase):
                 self.assertEqual(hcpcs_codes.checker_block(context, [line('L1', 'J3370')], DAY), '')
 
 
-READER = f.reader_result([f.pointed(f.code('45385'), 'D1'), f.pointed(f.code('J3370', modifiers=['XS']), 'D1'),
+READER = f.reader_result([f.pointed(f.code('45385'), 'D1'),
+                          f.pointed(f.code('J3370', 'not_supported', modifiers=['XS']), 'D1'),
                           f.pointed(f.code('J1885'), 'D1')], diagnoses=[f.diagnosis('K63.5', 'ready')])
 CHECKER = f.checker_result([r.review('L1', '45385'), r.review('L2', 'J3370', 'disagree', reason='Not in use then.'),
                             r.review('L3', 'J1885')], diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
@@ -364,6 +393,19 @@ class TheRoundTests(CodesMixin, CodingPathCase):
         self.assertNotIn('hcpcs_codes', without.context)
         self.assertEqual(self.texts(asked)['checker'], self.checker_text(without, ''))
 
+    def test_nothing_but_the_words_moves_where_both_coders_find_the_ended_code_ready(self):
+        reader = f.reader_result([f.pointed(f.code('J3370'), 'D1')], diagnoses=[f.diagnosis('K63.5', 'ready')])
+        checker = f.checker_result([r.review('L1', 'J3370')], diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+        with ON_WITH_FACTS:
+            without, asked = self.code(*self.document(), reader, checker)
+            self.load_codes()
+            round_, fake = self.code(*self.document(), reader, checker)
+        self.assertIn(f'L1 {VANCOMYCIN}', self.texts(fake)['checker'])
+        self.assertEqual([row['status'] for row in without.codes], ['ready'])
+        self.assertEqual((round_.codes, round_.questions, round_.problems),
+                         (without.codes, without.questions, without.problems))
+        self.assertEqual({**fake.calls[1][1].params, 'messages': None}, {**asked.calls[1][1].params, 'messages': None})
+
     def test_a_round_whose_codes_are_all_in_force_is_asked_as_without_the_file(self):
         codes = '45385', 'J1885', 'A9999'  # the last has no entry
         reader = f.reader_result([f.pointed(f.code(code), 'D1') for code in codes],
@@ -379,19 +421,31 @@ class TheRoundTests(CodesMixin, CodingPathCase):
 
     def test_with_the_facts_off_or_icd_10_off_a_round_keeps_no_file(self):
         self.load_codes()
-        enc, _ = self.document()
         for name, override, keeps in (('on', ON_WITH_FACTS, True), ('facts off', ON_NO_FACTS, False),
                                       ('icd-10 off', OFF_WITH_FACTS, False)):
             with self.subTest(name), override:
-                self.assertEqual('hcpcs_codes' in jobs.context_snapshot(enc), keeps)
+                round_, fake = self.code(*self.document(), READER, CHECKER, dx=name != 'icd-10 off')
+                self.assertEqual('hcpcs_codes' in round_.context, keeps)
+                self.assertEqual('HCPCS Level II file' in self.texts(fake)['checker'], keeps)
+
+    def test_an_anesthesia_round_keeps_the_file_too(self):
+        source = self.load_codes()
+        with ON_WITH_FACTS, mock.patch('studio.features.anesthesia_for', return_value=True):
+            context = jobs.context_snapshot(self.document()[0])
+        self.assertEqual((context['anesthesia_mode'], context['hcpcs_codes']['key']), ('anesthesia@1', source.key))
 
     def test_a_corrected_date_chooses_the_file(self):
         january, october = self.load_codes(), self.load_october()
-        enc, _ = self.document()
+        enc, rev = self.document()
         with ON_WITH_FACTS:
             self.assertEqual(jobs.context_snapshot(enc)['hcpcs_codes']['key'], january.key)
             enc.user_values = {**enc.user_values, 'service_date_corrected': '2026-12-30'}
-            self.assertEqual(jobs.context_snapshot(enc)['hcpcs_codes']['key'], october.key)
+            enc.save()
+            round_, fake = self.code(enc, rev, READER, CHECKER)
+        self.assertEqual(round_.context['hcpcs_codes']['key'], october.key)
+        self.assertEqual(self.texts(fake)['checker'], self.checker_text(round_, told(
+            f'L2 {VANCOMYCIN}', *JULY, file='October-2026 (for 2026-10-01 to 2026-12-31)',
+            day='date of service 2026-12-30')))
 
     def two_passes(self, between, *, paid=False, service_date='2027-01-12'):
         """A round whose worker dies as its second check is sent - or, ``paid``, once it has answered -, ``between``,
@@ -489,6 +543,14 @@ class WhatItWouldReportTests(SimpleTestCase):
         self.assertEqual(self.reason({'modifiers': []}, correct_code='J3373', correct_units=100, correct_modifiers=[]),
                          'Its reason. The second check would report: J3373, 100 units.')
 
+    def test_an_anesthesia_line_s_modifiers_stand_in_the_claim_s_order(self):
+        row = reviewed({**f.code('00813'), 'modifiers': ['QS', 'AA']}, {
+            **r.review('L1', '00813', 'disagree', reason='Its reason.'), 'correct_code': '00813', 'correct_units': 1,
+            'correct_modifiers': ['AA', 'QS'], 'correct_status': 'ready'})
+        self.assertEqual(customer.check_json(row)['reason'], 'Its reason.')
+        self.assertEqual(customer.check_json({**row, prompts.ANESTHESIA_BLOCK: None})['reason'],
+                         'Its reason. The second check would report: 00813, 1 unit, modifiers AA, QS.')
+
     def test_no_sentence(self):
         for said in ({}, {'correct_code': ' j3370 ', 'correct_modifiers': ['lt', 'JZ']},  # the line's own values
                      {'correct_status': 'needs_answer'},  # another status alone
@@ -517,16 +579,52 @@ class WhatItWouldReportTests(SimpleTestCase):
 
 
 class WhereItIsPrintedTests(r.CustomerCase, TestCase):
-    def test_the_page_and_the_draft_report_print_it_and_the_approved_report_does_not(self):
+    SENTENCE = 'The second check would report: J3373, 100 units.'
+
+    def document(self, **said):
+        """A document coded once, whose one line the second check disagrees with; ``said``: what it would report."""
         row = r.row('J3370', 'needs_review', units=2, agrees=False, check_reason='Its reason.')
-        row['second_check'].update(correct_code='J3373', correct_units=100, correct_status='ready')
+        row['second_check'].update(said)
         enc = self.encounter(pdf=False)
         r.write_round(enc, codes=[row])
-        sentence = 'The second check would report: J3373, 100 units.'
+        return enc
+
+    def test_the_page_and_the_draft_report_print_it_and_the_approved_report_does_not(self):
+        enc = self.document(correct_code='J3373', correct_units=100, correct_status='ready')
         page = self.client_for(self.reviewer).get(f'/api/encounters/{enc.pk}').json()
-        self.assertEqual(page['codes'][0]['second_check'], {'agrees': False, 'reason': f'Its reason. {sentence}'})
-        self.assertIn(f'Second check: disagrees. Its reason. {sentence}', self.report_text(enc, 'draft'))
+        self.assertEqual(page['codes'][0]['second_check'],
+                         {'agrees': False, 'reason': f'Its reason. {self.SENTENCE}'})
+        self.assertIn(f'Second check: disagrees. Its reason. {self.SENTENCE}', self.report_text(enc, 'draft'))
         self.assertEqual(self.decide(enc, 'L1', 'J3370', 'approve').status_code, 201)
         approved = self.report_text(enc, 'approved')
         self.assertIn('J3370', approved)
         self.assertNotIn('would report', approved)
+
+    def test_a_draft_stored_without_it_is_made_again_once(self):
+        client = self.client_for(self.reviewer)
+
+        def asked(enc, kind='draft', fmt='pdf'):
+            made = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+                {'kind': kind, 'fmt': fmt, 'round': 1}), content_type='application/json')
+            return made.status_code, made.json()['id']
+        enc = self.document(correct_code='J3373', correct_units=100, correct_status='ready')
+        with mock.patch.object(customer, 'would_report', return_value=None):  # as release 6.9 made and stored it
+            status, earlier = asked(enc)
+            self.assertEqual((status, listed_reports(client, enc)), (201, [('draft', True)]))
+        self.assertNotIn('would_report', recorded_state(earlier))
+        self.assertEqual(listed_reports(client, enc), [('draft', False)])
+        status, made = asked(enc)
+        self.assertEqual((status, listed_reports(client, enc)), (201, [('draft', True), ('draft', False)]))
+        self.assertIn(self.SENTENCE, r.pdf_words(models.ExportArtifact.objects.get(pk=made).content))
+        self.assertRegex(recorded_state(made)['would_report'], r'^would-report-[0-9a-f]{32}$')
+        self.assertEqual(asked(enc), (200, made))  # answered again: current
+        with mock.patch.object(customer, 'WOULD_REPORT', 'A later release says {answer}.'):
+            self.assertEqual(listed_reports(client, enc), [('draft', False)] * 2)
+        # every report that does not print it is as before: approved ones, and a draft with no such sentence
+        self.assertEqual(self.decide(enc, 'L1', 'J3370', 'approve').status_code, 201)
+        for document, kind, fmt in ((enc, 'approved', 'pdf'), (enc, 'approved', 'xlsx'),
+                                    (self.document(), 'draft', 'pdf')):
+            with self.subTest(kind=kind, fmt=fmt):
+                status, made = asked(document, kind, fmt)
+                self.assertEqual((status, asked(document, kind, fmt)), (201, (200, made)))
+                self.assertNotIn('would_report', recorded_state(made))
