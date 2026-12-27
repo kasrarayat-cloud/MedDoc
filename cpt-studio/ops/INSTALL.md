@@ -3074,10 +3074,10 @@ quarter lapse: a round dated on or after it keeps no source and its checker is s
 a round made with `CMS_FACTS` off is sent, with no warning in the round -, but for an anesthesia round of a Medicare
 claim, which is still told its codes' base units. A release installed before that day has to pin CMS's 2027-Q2
 practitioner MUE table and its April 2027 Alpha-Numeric HCPCS file in `CMS_FACTS_FILES` (their name, size, sha256,
-window and url, with their download receipts), and this phase imports them under its declaration. CMS posts the MUE
-table about a month before its quarter begins, the HCPCS file often only one or two weeks before it (its pages give each
-file's date), and puts a revised one in a file's place, at times after the quarter has begun: look for both from the
-beginning of March 2027, and plan the import for the last week of that month.
+window and url, with their download receipts), and this phase imports them under its declaration. CMS posts a quarter's
+files about a month before the quarter begins and puts a revised one in a file's place, at times after the quarter has
+begun (its pages give the day of the last revision): look for them from the beginning of March 2027, and plan the import
+for the last week of that month, with the files as they then stand.
 
 ## The procedure codes of a new year: the sheet of 2027 (`studio/reference/code_years/`)
 
@@ -3097,7 +3097,10 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   There is no phase, setting, switch or migration: the sheet comes with the image. The date of service chooses, never
   the day it is today, so from the install on a round dated in 2027 is told the sheet, in December too.
 - **A round that was under way.** A pass that reuses a round's paid reader (a Resume, a requeue) tells its checker what
-  that reader was told, from the reader's stored request: its sheet, or none where release 6.8 sent it.
+  that reader was told, from the reader's stored request: its sheet, or none where release 6.8 sent it. A round of 2027
+  that release 6.8 had finished stays as it is, coded without the sheet: neither a Retry nor a Resume takes it. The
+  practice codes it again by entering the document's day under "Correct the date of service"; the day already typed will
+  do, but not one that already stands as a correction (then another day goes first).
 - **What it costs.** The first read writes the sheet to the prompt cache, where it stays for five minutes from its last
   use, and the second reads it from there: about 11 cents more for a document coded alone. One that follows another
   within the five minutes costs less than a cent more, as both its reads find it there; documents begun at the same
@@ -3110,11 +3113,11 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   round that would be told it ends before anything is counted or sent: the person reads "Coding did not finish. Try
   again.", and the worker's log names the file. Other rounds do not read it.
 - **Switching back.** Release 6.8 cannot read a request whose system is two blocks: a round whose reader was paid here
-  and whose checker was not stops there before its second read and offers Retry, so none is read by one coder with the
-  sheet and one without. A round stopped with both reads paid ends there in the same way, and a Retry pays both again:
-  resume such rounds here before switching back. What 6.8 codes of 2027, or of no known date, it codes without the
-  sheet, and nothing marks it: after going forward again, look for the rounds of those days whose reader's stored
-  request has one text as its `system`, and have them coded again.
+  and that is not written yet (its second read still to come, or both paid and its worker gone) stops there before
+  anything is sent and offers Retry, which pays both reads again, so none is read by one coder with the sheet and one
+  without. What 6.8 codes of 2027, or of no known date, it codes without the sheet, and only its reader's stored request
+  tells it: its `system` is one text, not two blocks. After going forward again the practice codes such a document again
+  by its date, as above.
 
 **What it does not cover.** A round has one date. A document with services on both sides of New Year is told the sheet
 when it was entered with a day of 2027 or with none, and the coders then judge each service by its own day; entered with
