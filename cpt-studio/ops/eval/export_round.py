@@ -102,9 +102,10 @@ def _sha256_text(text: str) -> str:
 
 
 def request_parts(body) -> dict:
-    """What the judge's pin check reads of a stored request, and the document it sent: the role's system text's sha256
-    and, beside it, that of a code year's sheet standing before it (studio.reference.code_year; None: no sheet), the
-    parameters, whether it carries tools, and the document block's kind and sha256 (its text kept apart)."""
+    """What is said of a stored request, and the document it sent: the role's system text's sha256 and the parameters,
+    which the judge's pin check compares; the sha256 of a code year's sheet standing before that text
+    (studio.reference.code_year; None: no sheet), which it does not compare, as one trial may hold documents of two
+    years; whether it carries tools; and the document block's kind and sha256 (its text kept apart)."""
     body = body if isinstance(body, dict) else {}
     system, sheet = body.get('system'), None
     if isinstance(system, list) and all(isinstance(block, dict) and block.get('type') == 'text' for block in system):

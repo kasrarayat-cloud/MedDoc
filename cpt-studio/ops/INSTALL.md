@@ -3074,13 +3074,14 @@ quarter lapse: a round dated on or after it keeps no source and its checker is s
 a round made with `CMS_FACTS` off is sent, with no warning in the round -, but for an anesthesia round of a Medicare
 claim, which is still told its codes' base units. A release installed before that day has to pin CMS's 2027-Q2
 practitioner MUE table and its April 2027 Alpha-Numeric HCPCS file in `CMS_FACTS_FILES` (their name, size, sha256,
-window and url, with their download receipts), and this phase imports them under its declaration. CMS posts a quarter's
-files about a month before the quarter begins and puts a revised one in a file's place, at times after the quarter has
-begun (its pages give each file's date): look for them from the beginning of March 2027.
+window and url, with their download receipts), and this phase imports them under its declaration. CMS posts the MUE
+table about a month before its quarter begins, the HCPCS file often only one or two weeks before it (its pages give each
+file's date), and puts a revised one in a file's place, at times after the quarter has begun: look for both from the
+beginning of March 2027, and plan the import for the last week of that month.
 
 ## The procedure codes of a new year: the sheet of 2027 (`studio/reference/code_years/`)
 
-The coding models learned the procedure codes up to the middle of 2026: asked about 2027 they name codes that ended, and
+The coding models learned the procedure codes before those of 2027: asked about 2027 they name codes that ended, and
 none of the new ones. So a coding round of 2027 is given one text, the year's sheet
 (`studio/reference/code_years/cpt-2027.txt`): what is new, what ended and what changed on January 1, 2027, in CPT and in
 HCPCS Level II, in our own words and from public sources, never the CPT book's. The two coders judge by it. No code
@@ -3100,8 +3101,9 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
 - **What it costs.** The first read writes the sheet to the prompt cache, where it stays for five minutes from its last
   use, and the second reads it from there: about 11 cents more for a document coded alone. One that follows another
   within the five minutes costs less than a cent more, as both its reads find it there; documents begun at the same
-  moment, up to eight of a bulk upload (`CONCURRENT_DOCUMENTS`), each write it. The two reads share it only while they
-  are asked of one model at one effort. The sheet is some 21,000 tokens: Claude Opus 5.6 counts one for every 2.5
+  moment, up to eight of a bulk upload (`CONCURRENT_DOCUMENTS`), each write it. It is paid for each round: a question
+  answered later, a corrected date and a Retry each start one. The two reads share it only while they
+  are asked of one model at one effort. The sheet is some 22,000 tokens: Claude Opus 5.6 counts one for every 2.5
   characters of such text (measured on the two role texts on 2026-12-21). Each run's card on the console shows the
   tokens written and read.
 - **A changed file.** The sheet's sha256 is pinned in `studio/reference/code_year.py` (`YEARS`). With another file a
@@ -3109,7 +3111,10 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   again.", and the worker's log names the file. Other rounds do not read it.
 - **Switching back.** Release 6.8 cannot read a request whose system is two blocks: a round whose reader was paid here
   and whose checker was not stops there before its second read and offers Retry, so none is read by one coder with the
-  sheet and one without.
+  sheet and one without. A round stopped with both reads paid ends there in the same way, and a Retry pays both again:
+  resume such rounds here before switching back. What 6.8 codes of 2027, or of no known date, it codes without the
+  sheet, and nothing marks it: after going forward again, look for the rounds of those days whose reader's stored
+  request has one text as its `system`, and have them coded again.
 
 **What it does not cover.** A round has one date. A document with services on both sides of New Year is told the sheet
 when it was entered with a day of 2027 or with none, and the coders then judge each service by its own day; entered with

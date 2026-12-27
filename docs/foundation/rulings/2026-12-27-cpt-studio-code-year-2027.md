@@ -2,18 +2,18 @@
 
 **Recorded, the session's.** It carries out the owner's D499 ("add refrence tho cant add reffrence ?", 2026-12-01: public facts now, the AMA's own
 content after the AMA licence) and the owner's rule that a feature, a workflow or a fix is an agent's read and never a table of rules in code (D568,
-D679, 2026-12-24's standing order). The need: on January 1, 2027 the procedure codes change (111 new CPT codes and 63 that end on that day, beside
-HCPCS), both coding models learned the codes before that, and the four instruction texts said "current as of 2026". Asked without help, both models
-that code today (Claude Opus 5.6 and Claude Fable 5.2) still named codes for 2027 that end on December 31, and neither knew a new one (four free
-probes of 2026-12-27).
+D679, 2026-12-24's standing order). The need: on January 1, 2027 the procedure codes change (111 five-digit and 34 Category III codes
+begin, 35 and 27 end, beside laboratory codes and HCPCS), the models in use learned the codes before that, and the instruction texts said "current as
+of 2026". Asked without help, Claude Opus 5.6, which codes every document, and Claude Fable 5.2 still named codes for 2027 that end on December 31,
+and neither knew a new one (four free probes of 2026-12-27).
 
 **CY-1. What changed in a year's codes is told to both coding reads as one text, "the sheet", that stands before their instructions.** It is a fact to
 read. No line of code looks a code up in it, checks an answer against it, warns or holds. Which code fits a document stays the agents' to say.
 
 **CY-2. What the sheet may hold.** Our own words, from public sources: CMS's rule, code, fee schedule and unit files, and the notices of medical
-societies and payers. No CPT descriptor, copied or rebuilt; nothing from behind an agreement; no price, payment, coverage or relative value; no reason
-to choose a code by what it pays. What no source settles is said to be open, and the coder then asks the doctor's office. The AMA's own content still
-waits for the AMA licence (D469, D499, D506).
+societies and payers. No CPT descriptor, copied or rebuilt; nothing from behind an agreement; no price, payment or relative value, and of coverage
+only what a claim has to carry (a study's number and its modifier); no reason to choose a code by what it pays. What no source settles is said to be
+open, and the coder then asks the doctor's office. The AMA's own content still waits for the AMA licence (D469, D499, D506).
 
 **CY-3. The date of service decides, never the clock.** A round dated 2027-01-01 or later is told the sheet and that its codes are "current as of
 2027"; so is a round whose date nobody typed, because the document states its date, the agents read it there, and the sheet says which services it is
@@ -23,8 +23,8 @@ for. A round dated before is asked exactly what release 6.8 asked it, byte for b
 was told, or none if it was told none, so no round is read once by the codes of one year and once by those of another.
 
 **CY-5. The sheet stands first, in a block of its own, and is always marked for the five-minute cache.** So the second read, a minute later, and the
-next document of a bulk upload read it from there. This is a matter of cost alone: about 11 cents more for a document of 2027 coded alone, under a
-cent more within five minutes of another one.
+next document of a bulk upload read it from there. This is a matter of cost alone: about 11 cents more each time a document of 2027 is coded alone
+(an answered question is coded anew), under a cent more within five minutes of another one.
 
 **CY-6. The year's Medicare tables come with it** (the unit limits and the HCPCS modifiers of the first quarter of 2027), told as before (D503): to
 the second read alone, for the codes the first one wrote, by the date of service.

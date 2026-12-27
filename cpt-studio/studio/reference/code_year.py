@@ -1,6 +1,6 @@
 """What a new year changes in the procedure codes, told to both reads of a coding round (the codes of 2027).
 
-The coding models learned the codes up to the middle of 2026: asked about 2027 they name codes that ended, and none of
+The coding models learned the codes before those of 2027: asked about 2027 they name codes that ended, and none of
 the new ones. So a round of that year is given one text, the year's sheet (code_years/): what is new, what ended and
 what changed on January 1, in our own words, from public sources. The agents judge by it. Nothing here and no other
 code looks anything up in it, checks a code against it, warns or holds (the owner's D568).
@@ -39,7 +39,7 @@ class CodeYear(NamedTuple):
 
 # oldest first: for_date takes the newest that has begun
 YEARS = (CodeYear(date(2027, 1, 1), 2027, 'cpt-2027.txt',
-                  '5c07756aeb93d34e1fcb7de92ac0b88893c332fa85b0beb4b718a80566761d42'),)
+                  '787bd52a8c389567be54bb6f62078b935a05331f00afb15d922e0dbe7679bce4'),)
 # the words of studio.fable.prompts' texts that name the year of the codes: once in each, at the end of its first
 # sentence - in the reader's plain, in the checker's in brackets
 NAMED = 'current as of {}'

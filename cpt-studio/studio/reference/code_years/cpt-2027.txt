@@ -8,7 +8,7 @@ How to use it
 - NEW: reported from that day on. "Until 2026" (through December 31, 2026) says how the same work was reported before, so that an old habit is recognised.
 - CHANGED: the code stays, and what it covers or how it is reported is different.
 - MEDICARE: a rule of Medicare alone; another payer may or may not follow it.
-- A code not named here was not found changed, or only a hospital, laboratory, pharmacy or quality report uses it: use it as you know it.
+- A code not named here was not found changed on January 1, 2027, or only a hospital, laboratory, pharmacy, supplier or quality report uses it: use it as you know it. Of the supplies, braces and products that changed during 2026 only some are named: a code of these kinds you are not sure of is needs_answer.
 - A Category III code (four digits and T) that describes the service is reported instead of an unlisted code.
 - "Not confirmed": no public text settles this code or rule. List the best supported code as needs_answer and ask the office to confirm it: a CPT code in its 2027 CPT book, a G code with its Medicare contractor.
 
@@ -20,8 +20,8 @@ VISITS, MEDICINE, THERAPY
 
 OFFICE AND HOME VISITS
 - CHANGED: only the guidance on decision making. Prescription drug management is now defined: an active, reasoned decision about a prescription drug at this visit, even to keep it unchanged or not to give it. Moderate or high risk, by patient and drug; the note should give the reason. An over-the-counter drug counts alike if it takes the same judgment; several drugs together may be high risk. A controlled drug by injection is not high risk by itself.
-- ENDED G2211. MEDICARE: modifier B1 on the visit line, same test (center of all the patient's care, or one serious or complex condition over time), any specialty, telehealth too. Only 99202 to 99205, 99211 to 99215, 99341, 99342, 99344, 99345, 99347 to 99350. Not on a visit with modifier 25, unless the other service is an annual wellness visit, vaccine administration or other Part B preventive service. B1 is the rule, no question needed. B2 instead, never both, only when the document or the office says that the clinician belongs to a Medicare ACO (Shared Savings Program, LEAD, ACO Primary Care Flex) and uses B2; same test, patient assigned to the ACO or not.
-- MEDICARE telehealth, NEW modifiers beside 95 or 93, each only where it applies. BC: staff gave the service incident to the billing clinician. BB: the document shows that it ran on another company's platform under a contract or payment arrangement. Otherwise neither, and no question.
+- ENDED G2211. MEDICARE: modifier B1 on the visit line, same test (center of all the patient's care, or one serious or complex condition over time), any specialty, telehealth too. Only 99202 to 99205, 99211 to 99215, 99341, 99342, 99344, 99345, 99347 to 99350, in office or home, not in a rural health clinic, FQHC or critical access hospital. Not on a visit with modifier 25, unless the other service is an annual wellness visit, vaccine administration or other Part B preventive service. B1 is the rule, no question needed. B2 instead, never both, only when the document or the office says that the clinician belongs to a Medicare ACO (Shared Savings Program, LEAD, ACO Primary Care Flex) and uses B2; same test, patient assigned to the ACO or not.
+- MEDICARE telehealth, NEW modifiers beside 95 or 93, each only where it applies, never a question about them. BC: staff gave the service incident to the billing clinician. BB: it ran on another company's video platform that the practice pays for or has a contract for. Notes rarely say so: then leave BB off, and say once among the documentation problems that MEDICARE wants BB if that is so.
 - MEDICARE NEW G0576 (add-on) to these office and home visits: the clinician personally works up and treats a suspected harmful effect of a vaccine, beyond the visit's own work; each 15 minutes.
 - MEDICARE 94760 (one oxygen reading) is part of an office, emergency, nursing facility or home visit that day: no modifier 25 for it.
 - MEDICARE residents: under the primary care exception (GE) now also office visit levels 4 and 5.
@@ -32,17 +32,17 @@ PLANNING, GROUPS, MONTHLY CARE
 - CHANGED care management 99426, 99427, 99439, 99487, 99489, 99490: care navigators and peer coaches directed by the clinician count as clinical staff; the clinician's time may count as staff time; help with coping, social needs, daily routines counts too. Complex care (99487) short of its time: 99490, 99439. For MEDICARE patients navigators and peer support keep their own codes as before: G0023, G0024, G0140, G0146.
 - MEDICARE remote monitoring, body measurements (99445, 99453, 99454, 99457, 99458, 99470, 99091) and therapeutic (98975 to 98981, 98984 to 98986): if begun in 2027, only after a visit (telehealth too) that discussed it.
 - MEDICARE, since July 1, 2026: review of a care update from an organization of the ACCESS model, from 5 minutes, with an act of coordination: G0676 heart, kidney, metabolism; G0677 chronic muscle or joint pain; G0678 depression or anxiety. Per review, at most 3 in 12 months per track. Modifier AC once, on the first, if the practice helped the patient join.
-- MEDICARE CHANGED critical care consultation by telehealth: G0508 first 30 to 74 minutes, G0509 (add-on) each further 30.
+- MEDICARE CHANGED critical care consultation by telehealth: G0508 first 30 to 74 minutes, G0509 (add-on) each further 30 (CMS's rule; its unit table still says 1 a day).
 
 VACCINES, ALLERGY
-- NEW (since July 1, 2026) 90616 mRNA influenza vaccine, three strains (mFLUSIVA). 90639, four strains: no product licensed in 2026.
+- NEW (since July 1, 2026) 90616 mRNA influenza vaccine, three strains (mFLUSIVA).
 - MEDICARE CHANGED 95165 (allergy vials): a unit is one planned shot from a multidose vial: a 5 cc vial made for ten shots = 10 units. Until 2026: per 1 cc (5 units).
 
 SPEECH THERAPY
 - ENDED 92507. By what was treated and direct minutes with one patient, first 30 minutes, then (add-on) each further 15:
   NEW 92654, 92655 stuttering, cluttering.
   NEW 92656, 92657 speech sounds, such as articulation, phonology, apraxia, dysarthria.
-  NEW 92658, 92659 language, such as aphasia, developmental language disorder.
+  NEW 92658, 92659 language, such as aphasia, developmental language disorder, social and cognitive communication.
   NEW 92660, 92661 speech sounds AND language in one session: instead of the two pairs above, never beside them.
   NEW 92662, 92663 voice, upper airway, resonance.
 - 16 to 37 minutes: first code alone; 38 to 52 plus 1 add-on unit, 53 to 67 plus 2, 68 to 82 plus 3. Under 16: none; 22 and 52 do not help. Separate kinds of treatment and swallowing (92526) each with their own minutes: 20 voice + 40 speech sounds = 92662, 92656, 92657.
@@ -100,8 +100,9 @@ CHANGED:
 - J9033 (Oct) bendamustine: only those without their own code. NEW J9066 (Oct) Avyxa, per 1 mg.
 - A9595 (Oct): Pylarify only. NEW A9613 (Oct) Pylarify Truvu, per 1 mCi.
 - J0174 (Apr) lecanemab, J0491 anifrolumab, Q5156 Avtozma: intravenous only; a subcutaneous form injected by the practice: J3590.
-- J2183 meropenem: any maker's not equivalent to J2185, but B. Braun J2184. J3375 (Jul) vancomycin: Tyzavan only. J1569 (Jul): also Gammagard Liquid ERC.
+- J2183 meropenem: any maker's not equivalent to J2185, but B. Braun J2184. Vancomycin, 10 mg, since July 1, 2025: J3373 (J3370 ENDED), Mylan J3374, Tyzavan J3375, Hikma J3376. J1569 (Jul): also Gammagard Liquid ERC.
 NEW, per 1 mg unless said:
+- Since January 1, 2026: esketamine J0013 (S0013 ENDED); testosterone pellet J1073, 75 mg (S0189 ENDED); tranexamic acid premixed in saline J3291, 5 mg (other: J3290, 5 mg); valproate J3379, 5 mg; pentamidine injected J2516 (S0080 ENDED); liothyronine J0654, 1 mcg; nipocalimab J9256, 3 mg; telisotuzumab vedotin J9326; gemcitabine Avyxa J9184, 200 mg; copper IUD Miudella J7299.
 - Eye: J1098 (Apr) articaine 8% drops, 0.4 ml; J2374 (Jul) apraclonidine 1% drops, 0.1 ml.
 - Cancer: J9277 (Apr) Keytruda Qlex; J9062 (Jul) Rybrevant Faspro, 5 mg; J9183 (Apr) gemcitabine bladder system (Inlexzo), 225 mg; J9003 (Apr) leuprolide Camcevi ETM (Camcevi: J1952); J9278 (Apr) carboplatin Kyxata (Avyxa; other: J9045, 50 mg); J9232 (Jul) docetaxel Hospira; J9053 (Jul) belantamab, 0.1 mg; J9601 (Apr) linvoseltamab; J9279 pivekimab (Decnupaz), 0.01 mg; J1433 fosaprepitant Navitrux (Avyxa); aprepitant J8502 (Apr) Aponvie, J8503 Sandoz (other: J0185).
 - Other: J2361 (Jul) depemokimab (Exdensur); J3242 veligrotug (Lumvoa); J3404 (Apr) Papzimeos for respiratory papillomatosis, per dose; immune globulin, 100 mg: J1553 (Apr) Yimmugo, J1577 (Jul) Qivigy; J3268 (Oct) delafloxacin; J0871 (Oct) daptomycin Par; J0528 (Jul) fosfomycin, 20 mg; J2544 piperacillin/tazobactam B. Braun, 1.125 g; J0014 (Oct) Goprelto; J1757 (Oct) tividenofusp; J1818 (Oct) pegzilarginase, 0.05 mg; J0226 eplontersen (Wainua); J7293 copper histidinate, 0.01 mg.
@@ -118,7 +119,7 @@ Example: admitted for induction March 3, uneventful; arrest of labor and first c
 
 VISITS BEFORE AND AFTER THE BIRTH
 - Before labor: the E/M code by the visit's place (office, video or audio, home, hospital), its level by decision making or total time. Pregnancy itself counts as a problem of moderate complexity: one element of three, not yet a level. A flowsheet alone supports no level.
-- Beside the visit: ultrasound, non-stress test (59025), procedures such as 59000 or 59412.
+- Beside the visit: ultrasound, non-stress test (59025), urine dipstick done in the office (81000 to 81003; UnitedHealthcare and Anthem count it in), procedures such as 59000 or 59412.
 - On the date of birth: no visit after the birth and no discharge code by the delivering clinician or group; both are inside the birth code. Critical care (99291) that date: not confirmed.
 - From the next date on: hospital 99231 to 99233 per date, 99238 or 99239 for the discharge, 99291 and 99292 if critical; later visits by their place, the routine one included.
 - Modifier TH on the E/M code of these visits, before and after birth: advised, and demanded by many payers. Add it unless the payer is known not to want it. Not on a visit that only confirms the pregnancy or is for something unrelated.
@@ -132,14 +133,14 @@ One code per calendar date for a physician or group, at the highest level reache
 - In hospital for another reason first: hospital visit codes until the date labor or induction starts; that date takes 59080 or 59081 instead.
 - Attended without a break over midnight: one service, on one of the two dates. Either is right, no question: take the first (night of December 31, 2026: see below).
 - A second first-date code only after transfer to another facility, or when a clinician of another specialty or group really takes over, for example because she needs more. Mere cover is coded as if by the absent colleague. Midwives and physician assistants count as the specialty of the physicians they work with.
-- No labor code: false labor sent home (E/M code of the place); cesarean with no labor or induction before it, waters broken or not (hospital visit: see 59502, 59503). Planned home birth: 59431 or 59432; labor codes at home not confirmed.
+- No labor code: false labor sent home (E/M code of the place); cesarean with no labor or induction before it, waters broken or not (hospital visit: see 59502, 59503). Planned home birth: 59431 or 59432, no labor code (a Medicaid plan may want one, as in Minnesota).
 - A consultant who does not take over: E/M or consultation code. If only the baby's heart tracing is read, with a report: CHANGED 59051, now also other qualified professionals. ENDED 59050 (supervised it too): 59051. Never by the one who manages the labor.
 - 59200: ripening for the induction is inside 59080 to 59083; separate only when distinct from the labor care. Outpatient balloon the day before admission: 59200 (a payer may count it in).
 
 BIRTH
 CPT asks for no modifier when labor, birth and tear repair share a date; a payer may (51). All NEW codes here: (0-day).
 - NEW 59431 vaginal birth, never a cesarean before. NEW 59432 vaginal birth after any earlier cesarean (VBAC). Vacuum, forceps, episiotomy, placenta, first- or second-degree repair are inside. Modifier 22 possible for breech; for vacuum or forceps only if the work was substantially greater.
-- NEW 59502 her first cesarean, planned or not, whatever vaginal births came before. NEW 59503 any later one: planned repeat, failed trial of labor, also after a VBAC. Assistant: same code with 80.
+- NEW 59502 her first cesarean, planned or not, whatever vaginal births came before. NEW 59503 any later one: planned repeat, failed trial of labor, also after a VBAC. Assistant: same code with 80, for a PA or NP with AS.
 - Vaginal birth tried, cesarean done: only the cesarean code, plus the labor dates. The date of the arrest or tracing that led to surgery is complex; an earlier uneventful date keeps its own level, 59080 or 59082.
 - First cesarean without labor care, planned or urgent: beside 59502 a documented hospital visit of that date (99221 to 99223, 99231 to 99233) may be reported (no 2027 text names its modifier; usual rule: 25). In 59503 that visit is included (when broken waters without labor were managed first: not confirmed).
 - Twins born vaginally: 59431 or 59432 for each baby, each birth on a line of its own with 1 unit, the second with 59 (51 where the payer is known to want it). All by cesarean: 59502 or 59503 once. One of each: the vaginal and the cesarean code, 51 on the secondary one.
@@ -195,7 +196,7 @@ THROAT AND TONGUE
 - TUMOR taken out through the mouth under a microscope or telescope, by hand, laser or robot (TORS) (90-day): NEW 42985 base of the tongue; NEW 42986 side wall of the throat, tonsil included. Not with 69990. Tumor in both places: one code or both not confirmed.
 - CHANGED 42808 lesion of the throat cut out or destroyed WITHOUT microscope or telescope.
 - Back wall of the throat, or a throat lesion that is no tumor, under microscope or telescope: none of these three, so 42999. As before: soft palate (such as 42104, 42120); tonsils taken out not for a tumor (42820, 42821, 42825, 42826; lingual 42870); tumor operations on tonsil or tongue WITHOUT microscope or telescope, not 42808 (radical removal of the tonsil: 42842, 42844, 42845).
-- NEW 1038T the patient's own grown muscle cells injected into the tongue, once per session.
+- NEW 1038T the patient's own grown muscle cells injected into the tongue, once per session; not with 43197.
 
 PANCREAS, BOWEL, LIVER
 - Open irreversible electroporation (IRE, NanoKnife): NEW 48990 pancreas, once, all tumors, imaging included; until 2026: 0601T. CHANGED 0601T other organs only, one or more tumors. Through the skin stays 0600T, liver 47384, prostate 55877.
@@ -234,7 +235,9 @@ JOINT INJECTIONS, PLATELETS, MARROW
 SKIN AND WOUNDS
 - CHANGED 96920 (under 250 sq cm), 96921 (250 to 500), 96922 (over 500): laser of 308 to 312 nm, excimer or not, for any inflammatory or autoimmune skin disease, such as vitiligo, atopic eczema, alopecia areata. Until 2026: psoriasis only, others 96999.
 - NEW 97611 live fluorescence imaging of wounds for bacteria in a darkened setting: once per day for all wounds and sessions. ENDED 0598T, 0599T (per site).
-- MEDICARE, since April 1, 2026: a skin substitute that is NOT a sheet (gel, powder, liquid, flowable), any body site. Total wound surface under 100 sq cm: G0681 first 25 sq cm, G0682 (add-on) each further 25 or part. 100 sq cm or more: G0683 first 100 sq cm (infants and children 1% of body surface), G0684 (add-on) each further 100 sq cm or 1%, or part. Count wound surface, not product. Sheets stay 15271 to 15278.
+- MEDICARE, since January 1, 2026: a skin substitute that is NOT a sheet (gel, powder, liquid, flowable), any body site. Total wound surface under 100 sq cm: G0681 first 25 sq cm, G0682 (add-on) each further 25 or part. 100 sq cm or more: G0683 first 100 sq cm (infants and children 1% of body surface), G0684 (add-on) each further 100 sq cm or 1%, or part. Count wound surface, not product. Sheets stay 15271 to 15278.
+- MEDICARE, the skin substitute product itself, since January 1, 2026: only the units put on, no line for the rest, no JW, no JZ. Without a code of its own: a sheet Q4431 (PMA), Q4432 (510(k)), Q4433 (human tissue, 361); not a sheet A4100 (cleared device); Q4100 ENDED. Units of a product counted per mg or ml: not confirmed.
+  More than 50 products got a code of their own in 2026 (A2040 to A2050, Q4398 to Q4440 and others; Dermabind TL+: Q4426). A product whose code you do not know for sure: needs_answer, never the code of an older product with a like name.
 - Spray-on skin cell suspension (RECELL) from the patient's own skin: coded by site and size of the TREATED wound. Harvest, preparation (by hand or device) and application, all three needed, are one code, first dressing and spraying the donor site included.
   NEW 15006 trunk, arms, legs, first 100 sq cm; 15007 (add-on) each further 100 or part.
   NEW 15008 face, scalp, neck, ears, genitals, hands, feet, multiple digits, first 100 sq cm; 15009 (add-on) each further 100 or part.
@@ -251,6 +254,7 @@ BONES AND JOINTS
 - Cell-free scaffold in a knee defect. NEW 27417 OPEN, cartilage AND bone, all plugs, per knee (50); until 2026: 0737T. NEW 1092T OPEN, cartilage only, first scaffold; not with 27330. NEW 1093T ARTHROSCOPIC, either defect, first scaffold; not with 29877. NEW 1094T (add-on to 1092T, 1093T) further scaffold, at most once per bone. Never two of 27417, 1092T, 1093T for one knee. CHANGED 0737T: joints other than the knee only.
 - NEW 20988 marker (fiducial) set through the skin INTO BONE, often a pedicle before spine surgery, first target; 20989 (add-on) each further target, not each marker. All imaging included. Bone biopsy (20220, 20225) only if separate and distinct.
 - NEW 20994 (add-on) freezing the bone around the cavity after OPEN removal of a bone tumor, adjoining soft tissue included. Beside excision, curettage or partial excision (such as 23140, 26200, 27355, 22100, 21601), not radical resection (such as 23220).
+- Ready-made ankle brace with a joint: NEW L1972 (since October 1, 2026), also when only fitted and strapped; CHANGED L1971 only when a trained person altered it for the patient (trimmed, bent, molded, assembled).
 - NEW 1113T slipping ribs fixed with an implant, one to four, per side. Not with 29200, 64420, 64421, 64461.
 
 SPINE
@@ -268,7 +272,7 @@ NERVES
 - CHANGED since July 1, 2026: 0882T, 0883T (add-on, first and each further nerve) electrical stimulation, 10 minutes or more, of a nerve just decompressed, repaired, grafted or transferred: now also leg, face and neck.
 - MEDICARE G0571 (add-on), since January 1, 2026: the surgeon freezes nerves during another operation against pain afterwards; once, facility only.
 - NEW 1117T (add-on) the SURGEON finds and tests motor, mixed or cranial nerves with a stimulating probe: once per operation. MEDICARE still counts this as part of the operation.
-- NEW 1088T pain treatment through a microneedle pad on the skin (BioWavePENS), per day; not with 64553, 64555, 97032, 0278T.
+- NEW 1088T pain treatment through a microneedle pad on the skin (BioWavePENS), per day; not with 64553, 64555, 97032, 97813, 97814, 0278T.
 - Headache stimulator, leads above both eyes and at the back of the head: NEW 1057T implant or exchange, both sides (one side: 52), 1058T revision (50), 1059T removal (50), imaging and that day's programming included; on a later day 1060T complex, 1061T simple programming.
 - Machine cooling and compression of hands and feet in chemotherapy, not run by the patient: NEW 1069T fitting and teaching, once per course; 1070T each session; 1071T (add-on) each 30 minutes after the infusion.
 - Spinal cord stimulation from the skin of the back: NEW 1100T examination and programming, each 30 minutes; 1101T one-to-one exercises under it, each 15 minutes.
@@ -282,13 +286,13 @@ HEART, VESSELS, LYMPH VESSELS AND LUNG
 MEDICARE study claim = modifier Q0, 8-digit trial number, Z00.6 as further diagnosis after the disease.
 
 CORONARY ARTERIES
-- NEW 92922 drug-coated balloon (Agent) as the MAIN treatment of a coronary artery: no stent, no atherectomy there. Once per major artery with its branches (LAD with diagonal = one); another major artery: again. Plain ballooning there included, no 92920. Until 2026: 0913T (ENDED).
+- NEW 92922 drug-coated balloon (Agent) as the MAIN treatment of a coronary artery: no stent, no atherectomy there, nor a case for 92941, 92943 or 92945. Once per major artery with its branches (LAD with diagonal = one); another major artery: again. Plain ballooning there included, no 92920. Until 2026: 0913T (ENDED).
 - NEW 92976 (add-on) drug-coated balloon in an artery that ALSO gets a stent, atherectomy, or treatment of a bypass graft, acute infarct or chronic total occlusion. Once per major artery, beside 92924, 92928, 92930, 92933, 92937, 92941, 92943, 92945; never with 92920, nor with 92922 for the same artery. Stent and drug balloon in the LAD: 92928 with 92976. Until 2026: 0914T (ENDED), only for a separate lesion; now also for the stented one. Drug balloon alone in a bypass graft: 92922, or 92937 with 92976, not confirmed.
 - 92978, 92979 (imaging inside the artery, until 2026 part of 0913T, 0914T), 92972, 92973, 93571, 93572 are add-ons beside 92922 too when documented.
 - Flow reserve worked out by SOFTWARE from the angiogram, no pressure wire (that stays 93571, 93572). NEW 1086T (add-on to 92920, any main code of 92976, or 93454 to 93461, not to 92922) DURING the procedure, physician interprets, once per session. Until 2026: 0523T (ENDED). NEW 1087T (no add-on) from an EARLIER angiogram, automatic result, once per angiogram. Neither with the other, nor with 76376, 76377, 93571, 93572.
 
 HEART VALVES BY CATHETER
-- MEDICARE aortic valve, 33361 to 33366, since September 10, 2026: one operator may report any of them alone; modifier 62 only when two really share the operation. Severe stenosis WITH symptoms: no study claim any more (no Q0, no Z00.6). WITHOUT symptoms: only as study claim. Any other use (failed earlier valve, leakage alone): no study claim unless the patient is in a study. Other payers: no change found.
+- MEDICARE aortic valve, 33361 to 33366, since September 10, 2026: one operator may report any of them alone; modifier 62 only when two really share the operation. Severe stenosis WITH symptoms: no study claim any more (no Q0, no Z00.6). WITHOUT symptoms: only as study claim. Any other use (failed earlier valve, leakage alone): no study claim unless the patient is in a study.
 - NEW 1120T (add-on to 33361, 33362, 33363, 33364, 33365, 33366) leaflets of the old aortic valve cut or partly removed by catheter, to keep the coronary openings free.
 - Tricuspid CLIP repair, edge to edge, through a vein: NEW 33466 first clip (0-day); NEW 33467 (add-on to 33466) EACH further clip (mitral 33419: once for all). Until 2026: 0569T, 0570T (ENDED).
   As under 0569T: access, closure, guiding catheterization and pictures, 93662, 93318 included; true diagnostic catheterization or angiogram, coronary intervention, 76937 separate.
@@ -319,7 +323,7 @@ VESSELS
 - NEW 1091T lasting filter through the skin into BOTH common carotids; one side: modifier 52.
 
 LYMPHEDEMA SURGERY
-- Lymph VESSELS sewn to a vein (lymphovenous bypass, LVA), by hand or robot, also to PREVENT lymphedema when lymph nodes are removed (immediate lymphatic reconstruction, ILR): NEW 38800 first vein opening of the limb; NEW 38801 (add-on to 38800) each further one. Count the vein openings: three lymph vessels into one = 38800 alone. Second limb: 38800 again (MEDICARE: no modifier 50). Not with 38308, 38790, 38900, 69990. Until 2026: 1019T (ENDED), once per limb.
+- Lymph VESSELS sewn to a vein (lymphovenous bypass, LVA), by hand or robot, also to PREVENT lymphedema when lymph nodes are removed (immediate lymphatic reconstruction, ILR): NEW 38800 first vein opening of the limb; NEW 38801 (add-on to 38800) each further one. Count the vein openings: three lymph vessels into one = 38800 alone. Second limb: 38800 again (MEDICARE: no modifier 50). As under 1019T not with 38308, 38790, 38900, 69990. Until 2026: 1019T (ENDED), once per limb.
 - Lymph NODE sewn to a vein: NEW 1081T first join, 1082T (add-on to 1081T) each further. Not with the same codes, nor 75801, 75803, 75807.
 - Lymph vessel to lymph vessel, or lymph nodes moved with their own vessels: 38999, as in 2026.
 
@@ -327,7 +331,7 @@ OTHER HEART SERVICES
 - CHANGED 33745, 33746 (add-on to 33745, each further place) congenital heart disease, stent makes a passage between heart chambers or great vessels: now also WIDENING an existing passage. Ballooning the target area, such as a pulmonary vein, included.
 - ENDED 33710 sinus of Valsalva fistula with ventricular septal defect: 33999 (fistula alone 33702).
 - Heart failure sensor under the skin, no leads (rhythm monitor: 33285, 33286): NEW 1050T in; 1051T out; 1052T read-outs, once per 30 days, not under 10 days, not with 93290, 93297; 1053T setting, once per 30 days, read-out included. 1052T, 1053T split by 26 and TC, not with 1050T, 1051T.
-- NEW 1036T lung artery pressure from heart SOUNDS and electrical signals on the chest, clinician interprets (26, TC). NEW 1104T risk of coronary disease or raised pressures from electrical and PULSE signals, automatic report. NEW 1139T (add-on to 93000, 93005, 93010) software reads an ECG for acute infarction.
+- NEW 1036T lung artery pressure from heart SOUNDS and electrical signals on the chest, clinician interprets (26, TC). NEW 1104T risk of coronary disease or raised pressures from electrical and PULSE signals, automatic report. NEW 1139T (add-on to 93000, 93005, 93010) separate software reads an ECG already made for a suspected infarction; not the ECG machine's own printout.
 - NEW 1118T earlier CT model of the conduction system laid over the live picture, once, only beside a fixed list, such as 33208, 33249, 33340, 33361, 93653, 93656.
 - NEW 1132T enlarged left ventricle reshaped with anchors from OUTSIDE the heart.
 
@@ -346,13 +350,13 @@ ANGIOGRAPHY OF HEAD AND NECK
   NEW 70562 any other mix: such as head without and neck with contrast (time-of-flight head, gadolinium neck), or a region without and then with. Until 2026: two codes, such as 70544 with 70548 or 70546 with 70549.
 - CHANGED 70544, 70545, 70546 (head), 70547, 70548, 70549 (neck): only when that region alone was studied; for one session never a head with a neck code, nor either with 70560, 70561, 70562.
 - All nine MRA codes include working the images up into angiographic views, 3D too: do not add 76376, 76377.
-- MEDICARE, CT angiography of head and neck in one session (70471, unchanged): 70450, 70480, 70481, 70482, 76380 of the same day are now bundled into it; only a truly separate study stands beside it, with modifier 59 or XU.
+- MEDICARE, CT angiography of head and neck in one session (70471): 70450, 70480, 70481, 70482, 76380 of the same day are now bundled into it; only a truly separate study stands beside it, with modifier 59 or XU.
 
 CHEST CT
-- MEDICARE G0680 (since April 1, 2026) software measures coronary or aortic valve calcium on a chest CT, with report.
+- MEDICARE G0680 (since April 1, 2026) software measures coronary or aortic valve calcium on a chest CT, with report (calcium CT of the heart: 75571).
 
 BREAST
-- Software score of the five-year breast cancer risk from a screening mammogram: NEW 1138T (add-on to 77067) worked out in the same session; NEW 1137T from a mammogram of another session. Software that marks lesions stays within 77067.
+- Software score of the five-year breast cancer risk from the IMAGES of a screening mammogram (not a risk from answers or density, such as Gail, BCSC, Tyrer-Cuzick): NEW 1138T (add-on to 77067) worked out in the same session; NEW 1137T from a mammogram of another session. Software that marks lesions stays within 77067.
 - NEW 1079T both breasts in a water bath, ultrasound passing through them, 3D images; one breast: modifier 52. Ordinary breast ultrasound: 76641, 76642.
 - NEW 1055T (add-on to 19301, 19302) heating the cavity wall by radiofrequency, per breast; both: report it twice, not modifier 50.
 - NEW 1089T elasticity scan of the tissue during a breast operation, per breast. Not with 76098, 76998, 0354T, 0694T.
@@ -367,7 +371,7 @@ Each per eye.
 - NEW 1098T light-sensitive chip UNDER the retina, vitrectomy included (prosthesis on the retina: 0100T).
 
 EAR
-- MEDICARE G0561 (add-on to 69433), tube delivery device, awake patient: both ears = 2 units, no 50, RT or LT; not with 0583T.
+- MEDICARE G0561 (add-on to 69433), tube delivery device, awake patient: both ears = 2 units (CMS's rule; its unit table still says 1), no 50, RT or LT; not with 0583T.
 - NEW 1056T gene therapy infused into the cochlea, per ear, opening and closing of mastoid and inner ear included, drug separate.
 
 3D MODELS AND 3D PRINTING, ANY PART OF THE BODY

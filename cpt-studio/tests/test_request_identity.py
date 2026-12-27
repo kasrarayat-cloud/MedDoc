@@ -1039,8 +1039,8 @@ RELEASE_3_BLOBS = {
     # (the codes of 2027, 2026-12-27: the sheet both reads of a round are told whose date of service is in 2027 or is
     # not known - which rounds, and the words their role texts then carry -, and the sheet itself; new, and pinned from
     # the commit that adds them, with CODE_YEAR_2027_REQUESTS and CODE_YEAR_UNDATED_REQUESTS below)
-    'studio/reference/code_year.py': '35e35aaeb65bf7f79346aaebcc476bd08f2e502e',
-    'studio/reference/code_years/cpt-2027.txt': '6cf93c3a3101bbad5a557f9f8545403b0d73f85e',
+    'studio/reference/code_year.py': '0b3a558234bf4f7e3b78d4f3ceb6c4de5621d5f6',
+    'studio/reference/code_years/cpt-2027.txt': 'f594cfd9f72db481c8828916ed20bec498472717',
 }
 
 
@@ -2973,54 +2973,54 @@ LIVE_2027 = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('
 CODE_YEAR_CASES = tuple((slug, case) for slug in (f.GI, f.ANESTHESIA) for case in ('paste', 'pdf'))
 CODE_YEAR_2027_REQUESTS = {
     ('gastroenterology', 'paste'): (
-        ('reader', 'c822ef91065a50d592897b5a7d965e348e120cf1254071bdf2622eaf01aaf27a',
-         'c822ef91065a50d592897b5a7d965e348e120cf1254071bdf2622eaf01aaf27a', 2),
-        ('checker', 'd9b03c3fd41fb061ade4b46ea2c842adaff9a05ca1aec7d62c5cd4ee46da3839',
-         'd9b03c3fd41fb061ade4b46ea2c842adaff9a05ca1aec7d62c5cd4ee46da3839', 2),
+        ('reader', '718481a0f4ad6045dd8d875db4dce5ccd24c18f5cdb7a1fc3d62b85eb6d9d198',
+         '718481a0f4ad6045dd8d875db4dce5ccd24c18f5cdb7a1fc3d62b85eb6d9d198', 2),
+        ('checker', '1cb179cb6b1d55c00557e22dbe844e1774b3a77531cc365823b091800581c2b4',
+         '1cb179cb6b1d55c00557e22dbe844e1774b3a77531cc365823b091800581c2b4', 2),
     ),
     ('gastroenterology', 'pdf'): (
-        ('reader', 'dfb31360cfb6f047e6ef15bace92c6f10d09cba90e7733a40f68dc04c95c92ef',
-         'b968102dbb5ef730b95c17252f9ec2338140e281c439114dc36e7c2648df3243', 2),
-        ('checker', '8b8cf8f62544a50d47262b10ff791a3f05cc5d9a6ad6323d68f7f052f5b47246',
-         '2fd9ead6d068bade3461182df59f9203dfae794ff71f2cafaa0fb629e94b015c', 2),
+        ('reader', '0182654713b96c224e2e7f331a464170ce11fc84d422a04ccbfa6aa5b837e446',
+         '6ed837d8a774c7c330826b28f3d72f295e52bad948cb4de7b97d97b67a7a0fbb', 2),
+        ('checker', '01aec4f736c4d7d8caa014f282d65c492154cc158aa8112017c5e52e09748f9a',
+         '1e0be5ef580cf73c31d4cf1d6293257635217da73a64871644a4fce127311618', 2),
     ),
     ('anesthesia', 'paste'): (
-        ('reader', 'ee84795fad9ed0ae8badf4aa697ecfd561940e1cb29445a1be8292d042910b96',
-         'ee84795fad9ed0ae8badf4aa697ecfd561940e1cb29445a1be8292d042910b96', 2),
-        ('checker', '4f2b4d63dc7d17795e93b7517ba3f5af73d5159872d55b2f1bcc3257b372b2d5',
-         '4f2b4d63dc7d17795e93b7517ba3f5af73d5159872d55b2f1bcc3257b372b2d5', 2),
+        ('reader', '1c281cb0f0511d9bb6e977f6780c25adc7b03fd67b675c2a084eb9fee616d424',
+         '1c281cb0f0511d9bb6e977f6780c25adc7b03fd67b675c2a084eb9fee616d424', 2),
+        ('checker', 'cdf1d7f2fff004e3f096f843075991841601fbff2307fda0ac64967a6879a9c0',
+         'cdf1d7f2fff004e3f096f843075991841601fbff2307fda0ac64967a6879a9c0', 2),
     ),
     ('anesthesia', 'pdf'): (
-        ('reader', 'db565b36d53ecb82b62644c105031f67677ef22a9277528c4202523025f103b6',
-         '778be69e281cd96c40ae618ee59bc719d15ab9b0494d88dbd9e2e42de36e4dd7', 2),
-        ('checker', 'e26bcde8f9c26fb68d6870f1d150739e0015bf021e177b164c7397cf010ebecd',
-         'd6f728c2d1088eee75da3c1477b24ab509177b44bf27e91ea02fb159bdcf5438', 2),
+        ('reader', '0072af1515c05b1d8708ed8126f08b731ac2d92a3cf44d31c7bbf5444768149c',
+         '0bead90da83e78ffdbffe98972896f86de91a969111b1e0f59aac53e74d38bb7', 2),
+        ('checker', '0aff98faa55e1ac2f62adae63cbe13c274ac526a80cedb718e3796df8549e244',
+         '992e186c6806b12d231a1293422588194711785758e20ef3eb7b61c38786cc90', 2),
     ),
 }
 CODE_YEAR_UNDATED_REQUESTS = {
     ('gastroenterology', 'paste'): (
-        ('reader', '33e8819a64fb7907d0f6431970ffd8e1cafcb9a0d4006b6813e9d3c8fae891da',
-         '33e8819a64fb7907d0f6431970ffd8e1cafcb9a0d4006b6813e9d3c8fae891da', 2),
-        ('checker', '3d194d70f4d3eea5d8cd965a4a3d17612a0640077de8ea9842f1815178b3e150',
-         '3d194d70f4d3eea5d8cd965a4a3d17612a0640077de8ea9842f1815178b3e150', 2),
+        ('reader', '35d6dba408e08757d2e066feb7007a5007061fafea05c3e79bde3541b9585ff3',
+         '35d6dba408e08757d2e066feb7007a5007061fafea05c3e79bde3541b9585ff3', 2),
+        ('checker', 'c12d5b1570a300110bc13efc6f02fd91b5ce41a0449264e4eed563dc07d50df7',
+         'c12d5b1570a300110bc13efc6f02fd91b5ce41a0449264e4eed563dc07d50df7', 2),
     ),
     ('gastroenterology', 'pdf'): (
-        ('reader', 'b82edeb04052c47ef49608348316a81f29953e37f59dfe76a455b50dd2e8ef51',
-         '94d3457c552f9a33d36caf05cec2c5b1ec30bf346991de0e5551fe5c97942b9a', 2),
-        ('checker', 'b5ec9fe082357f58efd9e5cab95f518044b66190daaccb2e26109b5319b8172c',
-         'e8cb0fefc3aa2faaaaed1012def3d870e990c5cad06210bfeb07806987cafd2a', 2),
+        ('reader', '6a4ade09b33e911a3b4d4f0c8646796cec5e7d19edfe944ffa92dcea3333872a',
+         '24a6ac6590665f72a95b15cd2d9264cd5e5aa7bc534c85519628b74a4a24a818', 2),
+        ('checker', 'c09be70cbf376e7913c1f4de12f7194cff6ecbb04f346bca941788974c4adc03',
+         'bdc8cbb4ad056dfcaa12b8e8218c36c8d5be824f63c9dea605cb08668f9229bc', 2),
     ),
     ('anesthesia', 'paste'): (
-        ('reader', '4aa608e7851caf2768dbfbd0dc8464b224328d6c3baf1bf110d3b0e633aa715b',
-         '4aa608e7851caf2768dbfbd0dc8464b224328d6c3baf1bf110d3b0e633aa715b', 2),
-        ('checker', 'f53937473f51fd3f063985b86dfc4550c6c2ee6b8c7e54c4be5fe22193337ebb',
-         'f53937473f51fd3f063985b86dfc4550c6c2ee6b8c7e54c4be5fe22193337ebb', 2),
+        ('reader', 'fa3509be51a2b0fce96cd7433acda6223701cf8415960793c6519a0943ea647f',
+         'fa3509be51a2b0fce96cd7433acda6223701cf8415960793c6519a0943ea647f', 2),
+        ('checker', '7abb62a7e4371a183b9ffcaf2aef1a8ebf46d3ad3f396b5bdd3c8e02036a5ecc',
+         '7abb62a7e4371a183b9ffcaf2aef1a8ebf46d3ad3f396b5bdd3c8e02036a5ecc', 2),
     ),
     ('anesthesia', 'pdf'): (
-        ('reader', '8b1bd5ad5d9d5e49110d3a297586b975349c110c98cad64ac98a1736a15bbb86',
-         '6f0573ffd18d795eb7bdcaad3bd880003e188ee454b7a71247f911437ea048fc', 2),
-        ('checker', 'f95a1587a863ee65f90c55f720d34bc57057b5bcf71d80afad4e69a3a452d488',
-         '8f4ac5785855e5a4d7084b82f04bd62dc4043827c504258eacf08dbdd373b913', 2),
+        ('reader', 'bf66cddfe00bfd76e173fa501f6bf196a2c9f97c229fe085c6962164ee638001',
+         '5980e4c2972ef772f91cfc99f8d6183a0cdfff6f8574325e76181d715e492e9f', 2),
+        ('checker', '3b894c7d3ddf9b04176311dd67bd036affc6b5aab2e7b6a27de0eb786b634199',
+         'f5a3a5d65ccccbd5407bd2e816204978f2d2a6f3ff12de656d8ef6652bc8349d', 2),
     ),
 }
 

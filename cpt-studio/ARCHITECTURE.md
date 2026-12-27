@@ -615,8 +615,8 @@ sentence of ours, never AMA content. The reader is
 never told them and nothing else reads them: the combination stays the only decision logic. The PTP files sit behind
 CMS's AMA click-through agreement, so none is installed until the owner decides.
 
-The codes of a new year (`code_year.py`, `code_years/`): the coding models learned the procedure codes up to the middle
-of 2026. So both reads of a round coded with ICD-10 on whose date of service is 2027-01-01 or later, or is not known,
+The codes of a new year (`code_year.py`, `code_years/`): the coding models learned the procedure codes before those of
+2027. So both reads of a round coded with ICD-10 on whose date of service is 2027-01-01 or later, or is not known,
 are told one text, the year's sheet - what is new, what ended and what changed on January 1, in our own words and from
 public sources - before role texts that name the year (`jobs._code_year`, `jobs._pair`). A pass that reuses a paid
 reader tells its checker what that reader was told, from the reader's stored request. The coders judge by the sheet:
