@@ -324,7 +324,7 @@ class AgreedTests(BulkCase):
                                           'event': 'the knee surgery', 'this_encounter': False}])
 
     def test_a_date_older_than_the_window_never_settles_and_is_prefilled_for_a_person(self):
-        old = (dates.today_utc() - timedelta(days=800))
+        old = dates.plausible_window()[0] - timedelta(days=30)  # a month before the window, however far back it reaches
         written = old.strftime('%m/%d/%Y')
         enc = self.uploaded(b.note('OFFICE VISIT (synthetic)', f'DOS: {written}'))
         coder = self.use(b.DateCoder(b.answered({'date': old.isoformat(), 'quote': f'DOS: {written}'}),

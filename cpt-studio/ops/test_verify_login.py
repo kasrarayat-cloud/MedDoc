@@ -21,8 +21,10 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from email.utils import formatdate
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -735,7 +737,8 @@ class PureCheckTests(unittest.TestCase):
 
     def test_cookies_are_set_replaced_and_deleted_as_django_writes_them(self):
         jar = {}
-        vl.apply_cookies(jar, ['cptstudio_csrf=abc; expires=Thu, 28 Oct 2027 10:00:00 GMT; Max-Age=31449600; Path=/; SameSite=Strict',
+        a_year_on = formatdate(time.time() + 31449600, usegmt=True)  # by the clock, as Django writes it: a day set here would pass
+        vl.apply_cookies(jar, [f'cptstudio_csrf=abc; expires={a_year_on}; Max-Age=31449600; Path=/; SameSite=Strict',
                                'cptstudio_session=s1; HttpOnly; Path=/; SameSite=Strict'])
         self.assertEqual(jar, {'cptstudio_csrf': 'abc', 'cptstudio_session': 's1'})
         deleted = vl.apply_cookies(jar, ['cptstudio_session=""; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; SameSite=Strict'])
