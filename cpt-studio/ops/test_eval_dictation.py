@@ -85,8 +85,8 @@ class Folder(unittest.TestCase):
 
 class TheSetTests(unittest.TestCase):
     def test_every_file_has_its_form(self):
-        self.assertEqual(items.problems(), ({}, 68))
-        self.assertEqual(len(list(items.SET.glob('*.json'))), 59)
+        self.assertEqual(items.problems(), ({}, 75))
+        self.assertEqual(len(list(items.SET.glob('*.json'))), 64)
 
     def test_what_is_wrong_with_an_item_is_named(self):
         def wrong(change, words, name='urology'):
@@ -268,7 +268,7 @@ class ADryRunTests(Folder):
         self.assertEqual(status, 0, said)
         self.assertRegex(
             said, r'letter-01 +passed +\| heard \S+ \| key .+ \| facts (\d+) of \1 \| [\d.]+ s \| \$0\.\d{4}')
-        self.assertIn('2 of 59 documents: 2 passed', said)  # and says so of the 57 nobody made
+        self.assertIn('2 of 64 documents: 2 passed', said)  # and says so of the 62 nobody made
         rows = rows_of(folder / 'ledger.jsonl')
         self.assertEqual([row['event'] for row in rows], ['reserve', 'settle'] * 12)
         self.assertEqual([row['step'] for row in rows[:12:2]],
@@ -279,7 +279,7 @@ class ADryRunTests(Folder):
         report = (folder / 'report.txt').read_text()
         for words in ('answers: scripted: nothing was sent', 'kind of document: heard', 'tree: ',
                       'image: none: on this host', 'write_note: claude-opus-5-6, effort high',
-                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 59 documents: 2 passed'):
+                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 64 documents: 2 passed'):
             self.assertIn(words, report)
         self.assertEqual([row['unit'] for row in items.read(folder / 'report.json')['documents']],
                          ['death-01', 'letter-01'])
@@ -321,7 +321,7 @@ class ADryRunTests(Folder):
         """No kind is heard, and its judge reads the signed document first."""
         folder, item = self.at / 'run', item_of('addendum-side-01')
         status, said = self.main('run', folder, '--dry', '--items', 'addendum-side-01,letter-01')
-        self.assertEqual((status, '2 of 59 documents: 2 passed' in said), (0, True), said)
+        self.assertEqual((status, '2 of 64 documents: 2 passed' in said), (0, True), said)
         steps = [row['step'] for row in rows_of(folder / 'ledger.jsonl') if row['event'] == 'reserve']
         self.assertEqual(steps, ['write_note', 'check_note', 'fix_note', 'check_note', 'judge'] + [
             'pick_type', 'write_note', 'check_note', 'fix_note', 'check_note', 'judge'])
@@ -346,7 +346,7 @@ class ADryRunTests(Folder):
         (self.at / 'answers').write_text(json.dumps(dict.fromkeys(names, answer_of(item))))
         status, said = self.main('count', folder, '--answers', self.at / 'answers')
         self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said), (1, True), said)
-        self.assertIn('2 of 23 documents: 1 not passed, 1 passed', said)
+        self.assertIn('2 of 28 documents: 1 not passed, 1 passed', said)
         status, said = self.main('run', self.at / 'added', '--dry', '--planted', '--items', 'addendum-side.A')
         self.assertEqual((status, 'planted mistakes caught: 4 of 4' in said), (0, True), said)
         self.assertTrue((self.at / 'added' / 'addendum-side.A.judge.txt').read_text().startswith(
@@ -382,6 +382,8 @@ class ADryRunTests(Folder):
 class ARunThatSendsTests(Folder):
     """What a run that sends does around its container, seen through a stand-in for docker."""
 
+    begun_all_the_same = mock.patch.object(run, 'LARGEST', (Decimal(0), Decimal(0)))
+
     def setUp(self):
         super().setUp()
         self.bin, self.kept, self.ledger = self.at / 'bin', self.at / 'kept', self.at / 'LEDGER.jsonl'
@@ -412,18 +414,42 @@ class ARunThatSendsTests(Folder):
     def test_an_answer_to_an_earlier_attempt_is_no_answer_to_this_one(self):
         (self.at / 'run').mkdir()
         run.keep(self.at / 'run' / 'letter-01.judge.json', answer_of(item_of()))
+        run.keep(self.at / 'run' / 'letter-01.ear.txt', 'What the ear was asked then.')
         self.assertIn('letter-01                            to be judged', self.go('--judge-by-hand')[1])
+        self.assertFalse((self.at / 'run' / 'letter-01.ear.txt').exists())
         meta = items.read(self.at / 'run' / 'run.json')
         run.keep(self.at / 'run' / 'run.json', {**meta, 'about': {**meta['about'], 'versions': ['another']}})
         with self.assertRaisesRegex(SystemExit, 'documents of other agents or instructions'):
             self.go('--judge-by-hand', name='eyes-01')
 
+    def test_nothing_is_begun_without_room_for_its_agents_and_beside_them_its_judge(self):
+        for first, second, words, room in (
+                ('letter-01', 'death-01', (), '2.70'), ('letter-01', 'death-01', ('--judge-by-hand',), '1.35'),
+                ('visit-traps-01', 'visit-procedure-01', (), '6.80'),
+                ('visit-traps-01', 'visit-procedure-01', ('--judge-by-hand',), '3.40'),
+                ('visit-traps.A', 'visit-traps.B', ('--planted',), '3.40')):
+            with self.subTest(first, words=words):
+                short, names = str(Decimal(room) - Decimal('0.001')), f'{first},{second}'
+                status, said = self.go('--go-on', *words, cap=short, name=names)
+                self.assertEqual((status, self.kept.exists(), self.ledger.read_text()), (1, False, ''))
+                self.assertTrue(said.startswith(
+                    f'{first}: not begun, and nothing was sent for it. The cap is $0.01 too low.'), said)
+                self.assertNotIn(second, said)
+                said = self.go('--go-on', *words, cap=room, name=names)[1]  # the first is made, and costs $0.10
+                self.assertIn(f'{second}: not begun, and nothing was sent for it. The cap is $0.10 too low.', said)
+                self.assertEqual([word for _argv, word, _held in rows_of(self.kept)], ['go\n'])
+            for path in self.kept, self.ledger, self.at / 'run':
+                if path.exists():
+                    path.rename(self.at / f'{path.name} of {first} {room}')
+
+    @begun_all_the_same
     def test_a_send_that_dies_counts_at_its_worst_and_ends_the_run(self):
         status, said = self.go('--go-on', cap='0.99', name='echo-01,letter-01')
         self.assertEqual((status, 'stopped: inside.py died' in said, 'letter-01' in said), (1, True, False), said)
         self.assertIn('the ledger holds $0.5000 of a cap of $0.99', said)
         self.assertIn('stopped: write_note cap', self.go(cap='0.99')[1])  # 0.50 again would pass it
 
+    @begun_all_the_same
     def test_a_send_past_the_cap_is_told_no_and_ends_the_run(self):
         status, said = self.go('--go-on', cap='0.49', name='letter-01,eyes-01')
         self.assertEqual((status, 'stopped: write_note cap' in said, 'The run stops here.' in said), (1, True, True))
