@@ -5910,6 +5910,9 @@ COUNTS_NOT_READ = ('report them to the owner as not counted; the install was tri
 #   DICTATION_EXPIRIES          the deletions the sweeps make between P['start'] and P['end'] (ISO times): the audio of
 #                               notes signed DICTATION_AUDIO_KEEP_DAYS before, and the unsigned dictations their window
 #                               ends, which the declaration lists and the post-check matches against the sweep's events.
+# The first and the last leave out what stands in for a discarded dictation (state 'held', dictation.sweeps.keep_runs): it
+# holds no recording, and goes once no send of it is out and no hold stands, whatever its date (the sweep's event of it says
+# only_its_sends). The state is the plain word in them, since the image that answers may be an older one.
 # A later install that must take a pre-app dump names it in its declaration as a copy holding dictation rows, with its
 # reap (V1-D-22; D409: none is taken today).
 DICTATION_SWITCH_BACK_READ = '''
@@ -5926,8 +5929,8 @@ for row in dm.PrintName.objects.values('membership__workspace_id').annotate(n=Co
     practices.setdefault(str(row['membership__workspace_id']), {'dictations': 0})['print_names'] = row['n']
 audio = dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
                                     signed_at__lte=until - timedelta(days=settings.DICTATION_AUDIO_KEEP_DAYS))
-unsigned = dm.Dictation.objects.filter(signed_at__isnull=True,
-                                       last_change_at__lte=until - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS))
+unsigned = dm.Dictation.objects.exclude(state='held').filter(
+    signed_at__isnull=True, last_change_at__lte=until - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS))
 unknown = dm.DictationRun.objects.filter(state=dm.DictationRun.UNKNOWN, reconciled_at__isnull=True)
 print(ANSWER + json.dumps({'practices': practices, 'pass_their_date': {'audio': audio.count(),
                                                                          'unsigned': unsigned.count()},
@@ -5950,11 +5953,11 @@ audio_days, unsigned_days = timedelta(days=settings.DICTATION_AUDIO_KEEP_DAYS), 
     days=settings.DICTATION_UNSIGNED_KEEP_DAYS)
 audio = dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
                                     signed_at__lte=end - audio_days, signed_at__gt=start - audio_days)
-unsigned = dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=end - unsigned_days,
-                                       last_change_at__gt=start - unsigned_days)
+not_signed = dm.Dictation.objects.exclude(state='held').filter(signed_at__isnull=True)
+unsigned = not_signed.filter(last_change_at__lte=end - unsigned_days, last_change_at__gt=start - unsigned_days)
 overdue = (dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
                                        signed_at__lte=start - audio_days).count()
-           + dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=start - unsigned_days).count())
+           + not_signed.filter(last_change_at__lte=start - unsigned_days).count())
 print(ANSWER + json.dumps({'audio': sorted(str(pk) for pk in audio.values_list('pk', flat=True)),
                            'unsigned': sorted(str(pk) for pk in unsigned.values_list('pk', flat=True)),
                            'overdue': overdue}))
