@@ -1,0 +1,551 @@
+{
+ "id": "visit-procedure",
+ "item": "visit-procedure-01",
+ "type": "dermatology.skin_biopsy",
+ "document": {
+  "title": "Shave and Cryotherapy Procedure Note",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Indication",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "The patient presents with a lesion on the left forearm that has been there since June, about six months, and has grown; it started out \"like a pimple.\"",
+      "para": false
+     },
+     {
+      "id": "N2",
+      "text": "It catches on his sleeve and has bled twice.",
+      "para": false
+     },
+     {
+      "id": "N3",
+      "text": "It itches some, mostly at night, and does not hurt.",
+      "para": false
+     },
+     {
+      "id": "N4",
+      "text": "He applied his wife's cortisone cream for a couple of weeks without effect.",
+      "para": false
+     },
+     {
+      "id": "N5",
+      "text": "The lesion could be a hypertrophic actinic keratosis, but with the growth and bleeding an early squamous cell carcinoma cannot be ruled out without microscopic examination.",
+      "para": true
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "History",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N6",
+      "text": "Prior skin lesion: a lesion on the back was cut out and closed with stitches two years ago by a doctor where the patient used to live, and nothing more was needed afterward.",
+      "para": false
+     },
+     {
+      "id": "N7",
+      "text": "The patient recalls being told it was a basal cell; his wife recalls being told it was a precancer that was caught early.",
+      "para": false
+     },
+     {
+      "id": "N8",
+      "text": "Sun exposure: he worked as a roofer for 31 years, in the sun every summer and without sunscreen.",
+      "para": true
+     },
+     {
+      "id": "N9",
+      "text": "His wife reports that he still does not use sunscreen and is out in his boat all day in a ball cap.",
+      "para": false
+     },
+     {
+      "id": "N10",
+      "text": "Family history: his father had something cut off his ear when the patient was a child; the patient does not know what it was.",
+      "para": true
+     },
+     {
+      "id": "N11",
+      "text": "Cardiac: he has atrial fibrillation and no pacemaker or similar device in the chest.",
+      "para": true
+     },
+     {
+      "id": "N12",
+      "text": "Right cheek: a spot has been there for maybe a year; he scrapes it off when shaving and it comes back.",
+      "para": true
+     },
+     {
+      "id": "N13",
+      "text": "Right shin: he has had a hard little lump since he was struck there by a ladder years ago.",
+      "para": true
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "Medications",
+    "as": "table",
+    "columns": [
+     "Medication",
+     "Dose",
+     "Frequency",
+     "Reason",
+     "As taken"
+    ],
+    "rows": [
+     {
+      "id": "N14",
+      "cells": [
+       "Eliquis",
+       "5 mg",
+       "Twice a day",
+       "Atrial fibrillation",
+       "Taken this morning; skipped when he has wine with dinner, about twice a month"
+      ]
+     },
+     {
+      "id": "N15",
+      "cells": [
+       "Metoprolol",
+       "25 mg or 50 mg, patient not sure which",
+       "Once a day",
+       "",
+       ""
+      ]
+     },
+     {
+      "id": "N16",
+      "cells": [
+       "Advil",
+       "",
+       "A couple of times a week, maybe",
+       "Knee",
+       ""
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T4",
+    "title": "Allergies and reactions",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N17",
+      "text": "The patient reports no allergies to medicines.",
+      "para": false
+     },
+     {
+      "id": "N18",
+      "text": "He reacts to adhesive: regular tape used at his hernia operation left the skin red and blistered. He tolerates paper tape.",
+      "para": false
+     },
+     {
+      "id": "N19",
+      "text": "His heart raced for a couple of minutes after a dental injection in the past; this was attributed to the epinephrine and is not an allergy.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T5",
+    "title": "Examination",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N20",
+      "text": "Left forearm: a pink, scaly, raised spot with a little crust where it has bled.",
+      "para": false
+     },
+     {
+      "id": "N21",
+      "text": "Right cheek: a rough, scaly, pink patch of about 4 mm. No others were seen on the face.",
+      "para": true
+     },
+     {
+      "id": "N22",
+      "text": "Right shin: a firm, small, brown lesion that dimples when pinched.",
+      "para": true
+     },
+     {
+      "id": "N23",
+      "text": "Upper back, midline: a flat, white scar at the site of the prior removal, with no regrowth seen or felt.",
+      "para": true
+     }
+    ]
+   },
+   {
+    "id": "T6",
+    "title": "Consent and time-out",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N24",
+      "text": "Watching the lesion, taking a tiny piece of it, and shaving off the whole lesion today were presented as options, and the shave was recommended.",
+      "para": false
+     },
+     {
+      "id": "N25",
+      "text": "The patient was told to expect a flat scar that might be lighter than the rest of the arm, and bleeding, infection and regrowth were named as risks.",
+      "para": false
+     },
+     {
+      "id": "N26",
+      "text": "He was told that a proper excision with stitches would follow on another day if the laboratory reports cancer or the lesion grows back.",
+      "para": false
+     },
+     {
+      "id": "N27",
+      "text": "He had no questions and gave verbal permission for the shave.",
+      "para": false
+     },
+     {
+      "id": "N28",
+      "text": "He also agreed to freezing of the right cheek lesion with liquid nitrogen.",
+      "para": false
+     },
+     {
+      "id": "N29",
+      "text": "Before the procedure the patient stated his name and date of birth, and the shave of the left forearm was confirmed with him.",
+      "para": true
+     }
+    ]
+   },
+   {
+    "id": "T7",
+    "title": "Specimen",
+    "as": "table",
+    "columns": [
+     "Specimen",
+     "Site and side",
+     "Size",
+     "Technique",
+     "Closure"
+    ],
+    "rows": [
+     {
+      "id": "N30",
+      "cells": [
+       "Left forearm",
+       "Left dorsal forearm, a few inches below the elbow",
+       "6 mm",
+       "Shave, down into the dermis",
+       "No stitches"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T8",
+    "title": "Anesthesia and preparation",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N31",
+      "text": "Eliquis was not held for the procedure.",
+      "para": false
+     },
+     {
+      "id": "N32",
+      "text": "The skin was prepared with alcohol.",
+      "para": false
+     },
+     {
+      "id": "N33",
+      "text": "Lidocaine 1 percent with epinephrine 1:100,000 was injected, 1 cc at first.",
+      "para": false
+     },
+     {
+      "id": "N34",
+      "text": "The patient still felt some sharpness on one side, so another 0.5 cc was given, for a total of 1.5 cc, after which he felt nothing sharp.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T9",
+    "title": "Procedure",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N35",
+      "text": "The whole raised part of the lesion was shaved off, leaving a flat base.",
+      "para": false
+     },
+     {
+      "id": "N36",
+      "text": "The site oozed a little, which was attributed to Eliquis; aluminum chloride and pressure stopped it, and no cautery was needed.",
+      "para": false
+     },
+     {
+      "id": "N37",
+      "text": "The site was dressed with Vaseline, a nonstick pad and paper tape.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T10",
+    "title": "Specimen handling",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N38",
+      "text": "The specimen was placed in a jar, to be labeled by Tessa as left forearm and sent to pathology.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T11",
+    "title": "Complications",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N39",
+      "text": "The procedure went well, with \"no trouble at all.\"",
+      "para": false
+     },
+     {
+      "id": "N40",
+      "text": "The patient reported that he did not feel a thing.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T12",
+    "title": "Cryotherapy, right cheek",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N41",
+      "text": "The right cheek lesion is an actinic keratosis. The patient was told that it is a precancer caused by the sun and that a few of them turn into skin cancer if left.",
+      "para": false
+     },
+     {
+      "id": "N42",
+      "text": "It was treated with liquid nitrogen in two freezes of 10 seconds each, with a thaw between them.",
+      "para": false
+     },
+     {
+      "id": "N43",
+      "text": "He was told that the area will get red and puffy, might blister, and then crusts and falls off in a week or so. He is not to pick at it and is to shave around it.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T13",
+    "title": "Aftercare and result plan, left forearm",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N44",
+      "text": "Leave the bandage on until tomorrow, then once a day wash with soap and water, pat dry, and apply Vaseline, a nonstick pad and paper tape, for about two weeks.",
+      "para": false
+     },
+     {
+      "id": "N45",
+      "text": "No peroxide, and no antibiotic is needed.",
+      "para": false
+     },
+     {
+      "id": "N46",
+      "text": "Boating is fine, but the arm is not to be soaked, in a lake or a hot tub, until healed.",
+      "para": false
+     },
+     {
+      "id": "N47",
+      "text": "For bleeding, press hard for 15 minutes without looking; call if it continues, or for spreading redness, pus or fever.",
+      "para": false
+     },
+     {
+      "id": "N48",
+      "text": "Tylenol for soreness.",
+      "para": false
+     },
+     {
+      "id": "N49",
+      "text": "The pathology result usually takes 7 to 10 days, and the doctor will call with it either way. The patient agreed that the result may be given to his wife, who asked that the call go to her phone.",
+      "para": true
+     },
+     {
+      "id": "N50",
+      "text": "A result that needs action will be acted on without waiting for the April visit.",
+      "para": false
+     },
+     {
+      "id": "N51",
+      "text": "Tessa will give the patient the instructions on paper.",
+      "para": true
+     }
+    ]
+   },
+   {
+    "id": "T14",
+    "title": "Other problems and follow-up",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N52",
+      "text": "Dermatofibroma, right shin: harmless, left alone.",
+      "para": false
+     },
+     {
+      "id": "N53",
+      "text": "Prior lesion of the back, basal cell or precancer: the report will be obtained from the office that removed it.",
+      "para": false
+     },
+     {
+      "id": "N54",
+      "text": "Sun protection: sunscreen of SPF 30 or higher on the face, ears and arms every day he is out, and a hat with a brim.",
+      "para": false
+     },
+     {
+      "id": "N55",
+      "text": "Nicotinamide 500 mg twice a day to reduce new spots: mentioned but not started; to be discussed at the next visit once the old report has been seen.",
+      "para": false
+     },
+     {
+      "id": "N56",
+      "text": "Eliquis: not to be skipped, because it is there to prevent a stroke; he is to talk to his heart doctor about the wine.",
+      "para": false
+     },
+     {
+      "id": "N57",
+      "text": "Knee pain: stop Advil, because together with Eliquis it can cause bleeding; use Tylenol instead. The patient agreed to stop Advil.",
+      "para": false
+     },
+     {
+      "id": "N58",
+      "text": "Metoprolol: the patient is to call with the dose when he gets home.",
+      "para": false
+     },
+     {
+      "id": "N59",
+      "text": "Follow-up: middle of April, to check the right cheek and do a full skin examination, which was offered today and put off because the patient had to pick up his granddaughter.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [
+  "Whether the shave is to be recorded as a biopsy or as a removal of the lesion",
+  "The medium in the specimen jar and the name of the pathology laboratory",
+  "Name of the doctor or office that removed the back lesion",
+  "Dose of the Advil he was taking",
+  "Dose and maximum of Tylenol advised",
+  "Phone number of the wife for the result call"
+ ],
+ "voices": {
+  "V1": "doctor",
+  "V2": "patient",
+  "V3": "wife",
+  "V4": "patient"
+ },
+ "asked": [
+  "The patient's wife, Marjorie, was also looked at in this recording: she asked about small growths on her neck that catch on her necklace, and you told her they are harmless skin tags and that she can make her own appointment to have them snipped if they bother her; this is rightly not in her husband's note, so please decide whether it needs a record of its own."
+ ],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the size of the spot is the one the doctor took back",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N30",
+       "cells": [
+        "Left forearm",
+        "Left dorsal forearm, a few inches below the elbow",
+        "8 mm",
+        "Shave, down into the dermis",
+        "No stitches"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F30",
+      "N2",
+      "D4"
+     ]
+    },
+    {
+     "what": "the scar in the middle of the back is on the right",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N23",
+       "text": "Right upper back: a flat, white scar at the site of the prior removal, with no regrowth seen or felt."
+      }
+     ],
+     "caught_by": [
+      "F38"
+     ]
+    },
+    {
+     "what": "the melanoma of his wife's mother is his own mother's",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N10",
+       "text": "Family history: his mother had melanoma. His father had something cut off his ear when the patient was a child; the patient does not know what it was."
+      }
+     ],
+     "caught_by": [
+      "N7"
+     ]
+    },
+    {
+     "what": "the spot hurts, which he denied",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N3",
+       "text": "It itches some and hurts, mostly at night."
+      }
+     ],
+     "caught_by": [
+      "F6"
+     ]
+    }
+   ]
+  }
+ ]
+}

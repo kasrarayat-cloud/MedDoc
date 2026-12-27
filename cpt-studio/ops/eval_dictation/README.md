@@ -1,20 +1,30 @@
 # The accuracy test of Dictation's agents
 
-Fifty-nine made-up dictations, each with a key: the facts its document must hold, the claims it must not make, what was
-never said. A run sends each dictation through the app's own four agents, with exactly the requests the app makes. Then
-a fifth agent, the judge, reads the finished document against the dictation and the key, and says of every entry how it
-stands. Code carries, stores and counts. No rule of ours reads a document.
+Fifty-nine made-up dictations and five made-up visits, each with a key: the facts its document must hold, the claims it
+must not make, what was never said. A run sends each through the app's own four agents, with exactly the requests the
+app makes. Then a fifth agent, the judge, reads the finished document against what was said and the key, and says of
+every entry how it stands. Code carries, stores and counts. No rule of ours reads a document.
 
-Four of them are addenda, dictated to a document that is signed already. That document stands in the item, and the
-agents and the judge read the dictation beside it, as in the app. No kind is heard for an addendum.
+Four of the dictations are addenda, dictated to a document that is signed already. That document stands in the item, and
+the agents and the judge read the dictation beside it, as in the app. No kind is heard for an addendum.
 
-A document passes when every fact is right, no forbidden claim stands, nothing is made up, its tables stand as the key
-asks and its kind fits. A run speaks for the kinds of document in the set, a tenth of the library's.
+The visits are recorded whole: a talk of four people with two breaks, a skin biopsy, a talk full of traps, two children
+in one recording, and one in which nothing is said for a note. In the place of a dictation such an item has its lines,
+each with the number of its voice, and the breaks between them. Some lines stand under another's number on purpose, as a
+speech engine puts them there. Its key also names what the talk leaves in doubt, each point with what is right there: a
+question to the doctor or an open mark, not silence. A fact of the kind `lesser` may be left out, not told wrong. In the
+last visit the writer should find nothing for a note, and then nothing is judged.
+
+A document passes when every fact is right, no forbidden claim stands, nothing is made up, no doubt is settled in
+silence, its tables stand as the key asks and its kind fits. A run speaks for the kinds of document in the set, a tenth
+of the library's. A long visit will seldom pass whole: in the trial of release 6.6, where other agents stood in for the
+app's, 7 of 16 notes of visits would have. The others lacked a part of a fact or did not ask about a doubt, and none
+said anything false. What is missing is read and weighed by hand.
 
 | | |
 |---|---|
-| `set/` | the dictations with their keys. `python3 -I -B cpt-studio/ops/eval_dictation/items.py` checks their form |
-| `planted/` | nine finished documents, two of them addenda, with 42 planted mistakes, for the judge alone |
+| `set/` | the items with their keys. `python3 -I -B cpt-studio/ops/eval_dictation/items.py` checks their form |
+| `planted/` | eleven finished documents, two of addenda and two of visits, with 53 planted mistakes, for the judge |
 | `run.py` | starts one document after the other, keeps the money, writes the report |
 | `inside.py`, `agents.py` | one document, in a closed container of the serving image |
 | `judge.py` | what the judge is told, how its answer is read and counted |
@@ -32,21 +42,29 @@ run="python3 -B cpt-studio/ops/eval_dictation/run.py"
 # 1. Nothing is sent: scripted answers, on this host, with a Python that has the app's libraries
 $run run ~/eval/dry --dry
 
-# 2. The judge first, on the planted mistakes: it has to catch all 42 and find nothing wrong with a clean document
-$run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap 20 --image cpt-studio:<12 digits>
+# 2. The judge first, on the planted mistakes: it has to catch all 53 and find nothing wrong with a clean document
+$run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 
 # 3. The set
-$run run ~/eval/set --ledger ~/eval/LEDGER.jsonl --cap 20 --image cpt-studio:<12 digits>
+$run run ~/eval/set --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 ```
 
 A run stops at the first document that does not pass; `--go-on` goes past it. The same command again goes on with the
 documents that are not finished, and makes one that broke off anew; why it broke off stands in the report, and what its
-container wrote in `<name>.err`. `--items eyes-01,urology-01` takes only these. `--chosen` writes each document as if
-the doctor had chosen its kind. The exit status is 0 when every document passed.
+container wrote in `<name>.err`. `--items eyes-01,urology-01` takes only these. The visits alone are
+`--items visit-three-voices-01,visit-procedure-01,visit-traps-01,visit-two-children-01,visit-nothing-01`. `--chosen`
+writes each document as if the doctor had chosen its kind. The exit status is 0 when every document passed.
 
 **The money.** `--ledger` is one file for all runs, `--cap` the most it may ever hold. Each send is reserved at its
-worst case before it is made, and one the cap does not hold is not made. The largest reservation is about $1.35: with
-less than that left, a run stops. A send whose outcome is not known counts at its worst case and ends the run.
+worst case before it is made, and one the cap does not hold is not made. The largest reservation is about $1.35 for a
+dictation and $3.40 for a visit. A document is begun only while that much is free, or twice as much where the judge is
+paid beside the agents. Otherwise the run stops there and says how much the cap lacks, and nothing paid for is lost. A
+send whose outcome is not known counts at its worst case and ends the run.
+
+The cap to choose is the sum of what the ledger holds already, the estimates below for all that is to run, and what has
+to be free to the last: $3.40, or $6.80 where the judge is paid too. The set with `--judge-by-hand` pays the agents
+alone, about $8: `--cap 12`. The planted mistakes and the set with the judge paid come to about $17: `--cap 24`. A run
+with `--voice` makes every document anew and pays the agents once more.
 
 **The judge by hand.** With `--judge-by-hand` no judge is asked. The folder then holds each request as
 `<name>.judge.txt`. Write each answer as `<name>.judge.json` beside it, or all of them in one file `{"<name>": answer}`,
@@ -62,32 +80,62 @@ needs no ledger, no cap and no image, but a Python that has the app's libraries.
 **Voices.** `--voice FOLDER` takes recordings, `<name>.wav` at 16 kHz, one channel, 16 bits. Each goes through the app's
 speech engine, and the agents get its transcript in place of the words. `--noise` puts the recording into a small room
 with steady noise first. The report counts the words apart, and another agent, the ear, names what would tell a doctor
-something else. To measure the engine take a person's voice, or a vendor's (about $5 for the whole set; nothing here
-makes one). A computer's voice made on this host costs nothing and is good for trying the road:
+something else. A visit has one recording for each stretch between its breaks: `<name>.wav`, `<name>.2.wav` and so on.
+They take the app's road for a visit, a quarter of an hour at a time and the voices told apart, and the agents get those
+lines. The judge is given who truly spoke, and the ear holds both against each other, voices included. Only here the
+document ends when the engine leaves a part unanswered; the app asks again and then goes on without that part.
+
+To measure the engine take people's voices, or a vendor's (about $5 for the 59 dictations; nothing here makes one). A
+computer's voices made on this host, one for each person, cost nothing and are good for trying the road:
 
 ```bash
 mkdir -p ~/eval/voices
 for f in cpt-studio/ops/eval_dictation/set/*.json; do
-  jq -r .dictation "$f" | espeak-ng -v en-us -s 150 --stdout |
-    ffmpeg -v error -y -i - -ar 16000 -ac 1 -c:a pcm_s16le ~/eval/voices/"$(jq -r .id "$f")".wav
+  for take in $(seq "$(jq '.breaks // [] | length + 1' "$f")"); do
+    jq -r --argjson take "$take" --arg who 'en-us en-us+f3 en-gb-scotland+f4 en-us+m3' '
+      (.lines // [[1, .dictation]]) as $lines | [0, (.breaks // [])[].after, ($lines | length)] as $at |
+      $lines[$at[$take - 1]:$at[$take]][] |
+      "<voice name=\"\(($who / " ")[(.[2] // .[0]) - 1])\">\(.[1] | @html)</voice>"' "$f" |
+      espeak-ng --stdin -m -s 150 --stdout | ffmpeg -v error -y -i - -ar 16000 -ac 1 -c:a pcm_s16le \
+        ~/eval/voices/"$(jq -r .id "$f")$([ "$take" = 1 ] || echo ".$take").wav"
+  done
 done
 ```
+
+**One recording, listened to.** Nobody has seen yet what the speech engine answers when it tells voices apart. This
+sends one recording of at most a quarter of an hour to it, as the app sends a part of a visit, and to nobody else. A
+quarter of an hour costs about five cents:
+
+```bash
+$run listen ~/eval/some.wav ~/eval/listen --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
+```
+
+It prints in numbers what the app builds on: whether the answer's items rebuild its text, whether one is empty or holds
+a space inside, what length it names beside ours, how many voices it tells apart and how many lines the app makes of
+it. The answer itself stays in the folder, `listen.speech.json`. `--dry` reads a scripted answer.
+
+Real voices to listen to are the 57 acted consultations of PriMock57 (https://github.com/babylonhealth/primock57), under
+the licence CC BY 4.0: whoever passes a recording on names its authors. Doctor and patient are two files there. This
+puts them into one: `ffmpeg -i <doctor> -i <patient> -filter_complex amix=normalize=0,volume=0.7 some.wav`.
 
 ## What it costs
 
 Estimates from the token counts of the paid test of 24 December 2026. How long the judge thinks is not measured yet.
+For a visit nothing was sent so far: those figures are reckoned from the lengths of the requests and answers in the
+trial of release 6.6, with 2,000 to 4,000 tokens of thought for each note written or checked.
 
-| | |
-|---|---|
-| the four agents, whole set | $6.80, and up to $13 if every document had to be corrected |
-| the judge, whole set | about $5 ($3.50 to $8); nothing by hand |
-| the judge, planted mistakes | about $2 |
-| voices, whole set (2.6 hours) | $0.53 for the speech engine, about $2 for the ear |
+| | the 59 dictations | the five visits, reckoned |
+|---|---|---|
+| the four agents | $6.80, and up to $13 if every document had to be corrected | $0.75 to $1.15, and up to $2.15 |
+| the judge; nothing by hand | about $5 ($3.50 to $8) | $0.65 to $1.05 |
+| the judge, planted mistakes | about $2 | about $1 |
+| voices: the speech engine | $0.53 for 2.6 hours | $0.13 for 40 minutes |
+| voices: the ear | about $2 | $0.25 to $0.45 |
 
 ## Who reads the results
 
 The person who leads the release reads by hand, in the run's folder, every document that did not pass and every entry
-under "lost" and "the key" in `report.txt`: `<name>.judge.txt` holds the dictation, the document and the key together,
+under "lost" and "the key" in `report.txt`: `<name>.judge.txt` holds what was said, the document and the key together,
 `<name>.judge.json` the judge's words. Each is a fault of the agents, of the key or of the judge, and only the first
 is one of Dictation. They read a few that passed as well. A question of medicine goes to the owner.
 

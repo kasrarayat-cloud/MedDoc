@@ -1,5 +1,5 @@
-"""The voice half of a run: recordings of the dictations made elsewhere (README.md says how), the small room they may be
-heard in, and how many words the engine wrote otherwise. Standard library only; nothing is made or sent here."""
+"""The voice half of a run: recordings made elsewhere (README.md says how), the small room they may be heard in, and how
+many words the engine wrote otherwise. Standard library only; nothing is made or sent here."""
 from __future__ import annotations
 
 import math

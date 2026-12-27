@@ -378,13 +378,16 @@ def _remove(workspace_id, dictation_id, suffixes, *, whole) -> int:
     removed = 0
     try:
         for entry in sorted(os.listdir(folder)):
-            info = os.stat(entry, dir_fd=folder, follow_symlinks=False)
-            if stat.S_ISDIR(info.st_mode):
-                raise StoreRefused('folder')
-            ours = bool(NAME_RE.fullmatch(entry)) and entry.endswith(tuple(suffixes))
-            if ours or whole:
-                os.unlink(entry, dir_fd=folder)
-                removed += 1
+            try:
+                info = os.stat(entry, dir_fd=folder, follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    raise StoreRefused('folder')
+                ours = bool(NAME_RE.fullmatch(entry)) and entry.endswith(tuple(suffixes))
+                if ours or whole:
+                    os.unlink(entry, dir_fd=folder)
+                    removed += 1
+            except FileNotFoundError:  # the worker took it away meanwhile, a piece whose sound it has joined
+                continue
     finally:
         os.close(folder)
     if whole:
@@ -444,33 +447,33 @@ def _kind(mode) -> str:
     return 'other'
 
 
+def _listed(folder, names=None):
+    """(name, path, its own stat, a link never followed) of every entry of ``folder``, or of ``names`` in it, in order.
+    What another process takes away meanwhile is passed over, the folder itself too."""
+    try:
+        names = names or sorted(os.listdir(folder))
+    except FileNotFoundError:
+        return
+    for name in names:
+        try:
+            info = os.stat(folder / name, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        yield name, folder / name, info
+
+
 def stored_entries(workspace_id=None):
     """Every entry under the root (or under one practice's folder), never following a link: a practice folder's and a
     dictation folder's own entries, and each file in a dictation's folder. An entry that is not a folder where a folder
     belongs (a file or a link at the practice or dictation level) is reported with its kind, never entered."""
-    root = root_path()
-    if workspace_id is not None:
-        practices = [_uuid_text(workspace_id, 'practice')]
-    else:
-        try:
-            practices = sorted(os.listdir(root))
-        except FileNotFoundError:
-            return
-    for practice in practices:
-        path = root / practice
-        try:
-            info = os.stat(path, follow_symlinks=False)
-        except FileNotFoundError:
-            continue
+    only = None if workspace_id is None else [_uuid_text(workspace_id, 'practice')]
+    for practice, path, info in _listed(root_path(), only):
         if not stat.S_ISDIR(info.st_mode):
             yield Entry(None, None, practice, _kind(info.st_mode), info.st_size, info.st_mtime, path)
             continue
-        for dictation in sorted(os.listdir(path)):
-            folder = path / dictation
-            info = os.stat(folder, follow_symlinks=False)
+        for dictation, folder, info in _listed(path):
             if not stat.S_ISDIR(info.st_mode):
                 yield Entry(practice, None, dictation, _kind(info.st_mode), info.st_size, info.st_mtime, folder)
                 continue
-            for name in sorted(os.listdir(folder)):
-                info = os.stat(folder / name, follow_symlinks=False)
-                yield Entry(practice, dictation, name, _kind(info.st_mode), info.st_size, info.st_mtime, folder / name)
+            for name, file, info in _listed(folder):
+                yield Entry(practice, dictation, name, _kind(info.st_mode), info.st_size, info.st_mtime, file)

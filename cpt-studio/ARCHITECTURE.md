@@ -1348,8 +1348,7 @@ until `dictation/owed.py` is empty.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once, whatever step of it is under way: a send that
   is out, or just going out, goes on without it, its answer is not kept, and nothing more is sent. Only the bare record of
-  its sends stays: until the last has ended and no hold stands on it, and where one stood at the press for 30 days at least
-  (`sweeps.keep_runs`). A practice under a legal hold
+  its sends stays, until the last has ended and no hold stands on it (`sweeps.keep_runs`). A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
   row names, not by a disposal or by its replay after a restore, not the speech vendor's copy; its doctors read that
   their records are kept, and no Discard is offered. Whatever deletes takes one lock first, shared with every other

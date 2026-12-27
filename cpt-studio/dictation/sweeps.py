@@ -16,20 +16,20 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
   studio.jobs._locked does; the dictation's row alone, never its practice's) and refuses, writing nothing
   (DiscardRefused, which dictation.views answers 409), for a signed dictation (it became a document) and for anyone but
   its author; else it deletes the dictation at once, which cancels a queued send (its job row goes with it) and one
-  reserved. A send that is out (its run is marked `sending`; its words may leave a moment after the press) cannot be
-  called back: its run stays (keep_runs), its answer is not kept
-  (dictation.jobs.settle), and nothing more of the dictation is sent. The act's one dictation.discarded audit row is
-  lane A's (the contract; ACC-4 of the review repair).
+  reserved. A send that is out (its run is marked `sending`) cannot be called back, and what is on its way goes on
+  leaving for some seconds after the press: its run stays (keep_runs), its answer is not kept (dictation.jobs.settle),
+  and nothing more of the dictation is sent. The act's one dictation.discarded audit row is lane A's (the contract;
+  ACC-4 of the review repair).
 - keep_runs (the review repair, FAIL-4 and ACC-1; a Discard under a send, 2026-12-26): a dictation is deleted at once
   by Discard, by the unsigned sweep at its window, and never kept past it. Where a hold that one of its runs set at a
   vendor still stands, or a send of it is out, its runs first move, scrubbed to ids, states, counts and hashes, to an
   anchor of its practice (a Dictation of no author, no typed field, no audio and no text, state HELD_ANCHOR, which no
   route answers): so the account's hold stands until an operator releases it (DS-D-11), and what the send costs and the
-  id of the copy it leaves at the vendor are recorded when it ends. The anchor goes at the unsigned sweep once nothing
-  of it is out and none of its holds stands: at its own window where it was made for a hold, else at the next pass; the
-  row it leaves names the dictation that it stood in for. An Auto dictation (lane B's B2) stores template '' / 0 / ''
-  until its type is read or chosen, as an anchor does: its mode (choose_mode auto; an anchor is made in the doctor's)
-  and its state (never HELD_ANCHOR) tell them apart - it is discarded and swept like any other.
+  id of the copy it leaves at the vendor are recorded when it ends. The anchor goes at the first unsigned sweep that
+  finds nothing of it out and none of its holds standing, and with it what an operator wrote about them; the row it
+  leaves names the dictation that it stood in for. An Auto dictation (lane B's B2) stores template '' / 0 / '' until its
+  type is read or chosen, as an anchor does: its mode (choose_mode auto; an anchor is made in the doctor's) and its state
+  (never HELD_ANCHOR) tell them apart - it is discarded and swept like any other.
 
 Every deletion writes, in the deleting transaction, one VendorCopyDeletion row per speech run that holds a
 transcription_id (V1-D-22; queue_vendor_copies) and none for a run without one - the worker alone writes the no_id rows.
@@ -171,7 +171,7 @@ def keep_runs(locked, now, *, out=False) -> int:
         attested_at=now, attested_by=None, template_id='', template_version=0, template_sha256='', typed={},
         state=HELD_ANCHOR, choose_mode=dm.Dictation.DOCTOR,  # never an Auto dictation waiting for its type
         recorded_as=locked.recorded_as,  # what its runs cost is a visit's or a dictation's (studio.console)
-        mic_settings={}, last_change_at=now if held else now - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS))
+        mic_settings={}, last_change_at=now - timedelta(days=36500))  # due from the start, whatever window is set
     dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.RUNNING).update(
         dictation=anchor, params={}, requested_by=None)
     # a hold that was released holds nothing back, and its release has an operator's words
@@ -363,9 +363,11 @@ def _folders(root) -> list:
         return found
     for practice in practices:
         found.append((practice.name, None))
-        for dictation in sorted(practice.iterdir()):
-            if dictation.is_dir() and not dictation.is_symlink():
-                found.append((practice.name, dictation.name))
+        try:
+            found += [(practice.name, dictation.name) for dictation in sorted(practice.iterdir())
+                      if dictation.is_dir() and not dictation.is_symlink()]
+        except FileNotFoundError:
+            continue  # it went meanwhile, with its last dictation
     return found
 
 

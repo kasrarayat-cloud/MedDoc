@@ -21,10 +21,10 @@ import django  # noqa: E402
 
 django.setup()
 
-from dictation.agents import note, steps  # noqa: E402
+from dictation.agents import note, steps, visit_words  # noqa: E402
 from dictation.jobs import UNITS_PER_USD  # noqa: E402
 from dictation.models import DictationJob as Job  # noqa: E402
-from dictation.speech import audio, fake, transport  # noqa: E402
+from dictation.speech import audio, elevenlabs, fake, transport  # noqa: E402
 from ops.eval_dictation import agents, judge  # noqa: E402
 from studio.fable import client as fable_client  # noqa: E402
 
@@ -51,8 +51,8 @@ class Scripted:
 
     def __init__(self, item, mistakes):
         self.item, self.planted, self.checks = item, {one['caught_by'][0] for one in mistakes}, 0
-        self.step_of = {agent.system + more: step for step, agent in {**steps.AGENTS, **agents.OWN}.items()
-                        for more in ('', agent.addendum)}
+        self.step_of = {told: step for step, agent in {**steps.AGENTS, **agents.OWN}.items()
+                        for told in (agent.system, agent.system + agent.addendum, agent.visit)}
 
     def count_input_tokens(self, request) -> int:
         return len(fable_client.canonical(request.params)) * 4 // 15
@@ -68,8 +68,9 @@ class Scripted:
         return {'type': self.item['type'], 'name': 'A document of the script', 'kind': 'report', 'sure': True}
 
     def write_note(self) -> dict:
-        return {'title': '', 'not_said': self.item['left_out'], 'sections': [{
-            'title': 'What was said', 'as': 'list', 'lines': [{'text': one['fact']} for one in self.item['facts']]}]}
+        said = [{'text': one['fact']} for one in self.item['facts']]
+        return {'title': '', 'not_said': self.item['left_out'], 'sections': [
+            {'title': 'What was said', 'as': 'list', 'lines': said}] if said else []}
 
     fix_note = write_note
 
@@ -85,42 +86,84 @@ class Scripted:
                 'must_not': [{'id': one, 'stands': one in wrong, 'words': words} for one in claims],
                 'left_out': [{'id': one, 'answer': 'made_up' if one in wrong else 'named', 'words': words}
                              for one in unsaid],
-                'unsupported': [{'words': words, 'why': 'planted'}] if judge.UNSUPPORTED in wrong else []}
+                'unsupported': [{'words': words, 'why': 'planted'}] if judge.UNSUPPORTED in wrong else [],
+                **({'doubts': [{'id': one['id'], 'answer': 'wrong' if one['id'] in wrong else 'right', 'words': words}
+                               for one in self.item['doubts']]} if 'doubts' in self.item else {})}
 
     def ear(self) -> dict:
         return {'differences': []}
 
 
+class Take(fake.FakeTransport):
+    """The engine of a dry run for one take of a visit: it hears all its words, ``said``, in the first part sent."""
+
+    def __init__(self, said):
+        super().__init__(script=fake.script_of_lines([(voice and voice - 1, words) for voice, words in said]))
+
+    def answer(self, request):
+        answer, self.behaviour = super().answer(request), 'empty'
+        return answer
+
+
+def engine(job, scripted):
+    """The app's own speech engine, or in a dry run the one that ``scripted`` makes."""
+    return scripted() if job['dry'] else transport.LiveTransport(credentials_file=job['speech'])
+
+
+def document(job) -> None:
+    item, planted, spoken = job['item'], job['planted'], job['recording']
+    whole = 'lines' in item
+    asker = agents.Asker(Scripted(item, planted['mistakes'] if planted else []) if job['dry']
+                         else steps.Sender(credentials_file=job['coder']), Money(), item.get('first'), whole)
+    said = given = agents.talk(item, bool(spoken)) if whole else item['dictation']
+    if spoken and whole:
+        given = asker.talk_heard([(engine(job, lambda: Take(take)), base64.b64decode(one)) for take, one in zip(
+            agents.takes(item, True), spoken, strict=True)], item['breaks'])
+        emit('transcript', text=[[one['voice'], one['text']] for one in given if 'text' in one])
+    elif spoken:
+        given = asker.transcript(engine(job, lambda: fake.FakeTransport(script=fake.script_from_text(said))),
+                                 audio.wav_of_pcm(base64.b64decode(spoken)))
+        emit('transcript', text=given)
+    if planted:
+        made = {'kind': agents.kind_of(planted['type']), 'note': planted['document'], 'heard': {},
+                'found': [{'note': one} for one in planted.get('asked', ())], 'voices': planted.get('voices'),
+                'not_said': planted['not_said'], 'corrected': False}
+        for number, act in enumerate((act for one in planted['mistakes'] for act in one['edits']), 1):
+            made['note'] = note.edited(made['note'], act, number)
+    else:
+        made = agents.write(asker, item['own'], given if whole else agents.sentences(given),
+                            item['type'] if job['chosen'] else '')
+    asked = {}
+    if made['note'] is None:
+        emit('document', kind=made['kind'].id, name=made['kind'].name, nothing=True)
+    else:
+        emit('document', kind=made['kind'].id, name=made['kind'].name, corrected=made['corrected'],
+             lines=agents.printed(made['note']), beside=agents.beside(
+                 made['not_said'], made['found'], made['heard'], made.get('voices')), waiting=len(made['found']))
+        asked[agents.JUDGE] = agents.judge_text(item, made, bool(spoken)), lambda answer: judge.read(answer, item)
+    if spoken:
+        both = map(visit_words.talk, (said, given)) if whole else (said, given)
+        asked[agents.EAR] = judge.ear_text(*both), judge.read_ear
+    for who, (content, read) in asked.items():
+        emit('request', who=who, text=f'{asker.told(who)}\n\n{content}\n')
+        if not job['by_hand']:
+            emit('answer', who=who, answer=asker.ask(who, content, read))
+
+
+def listen(job) -> None:
+    """One recording to the speech service, as a part of a visit, and what its answer is like (run.py listen)."""
+    recording = elevenlabs.audio_of(audio.wav_of_pcm(base64.b64decode(job['recording'])))
+    body = agents.Asker(None, Money(), whole=True).sent(
+        engine(job, lambda: fake.FakeTransport(script=fake.load_script('visit_short'))), recording)
+    emit('answer', who=agents.SPEECH, answer=body.decode('utf-8', 'backslashreplace'))  # kept before it is read
+    emit('document', **agents.listened(body, recording))
+
+
 def main() -> None:
     job = json.loads(sys.stdin.readline())
-    item, planted, spoken = job['item'], job['planted'], job['recording']
-    asker = agents.Asker(Scripted(item, planted['mistakes'] if planted else []) if job['dry']
-                         else steps.Sender(credentials_file=job['coder']), Money(), item.get('first'))
     emit('about', **agents.about())
     try:
-        text = item['dictation']
-        if spoken:
-            engine = fake.FakeTransport(script=fake.script_from_text(text)) if job['dry'] \
-                else transport.LiveTransport(credentials_file=job['speech'])
-            text = asker.transcript(engine, audio.wav_of_pcm(base64.b64decode(spoken)))
-            emit('transcript', text=text)
-        if planted:
-            made = {'kind': agents.kind_of(planted['type']), 'note': planted['document'], 'found': [], 'heard': {},
-                    'not_said': planted['not_said'], 'corrected': False}
-            for number, act in enumerate((act for one in planted['mistakes'] for act in one['edits']), 1):
-                made['note'] = note.edited(made['note'], act, number)
-        else:
-            made = agents.write(asker, item['own'], agents.sentences(text), item['type'] if job['chosen'] else '')
-        emit('document', kind=made['kind'].id, name=made['kind'].name, corrected=made['corrected'],
-             lines=agents.printed(made['note']),
-             beside=agents.beside(made['not_said'], made['found'], made['heard']), waiting=len(made['found']))
-        asked = {agents.JUDGE: (agents.judge_text(item, made), lambda answer: judge.read(answer, item))}
-        if spoken:
-            asked[agents.EAR] = judge.ear_text(item['dictation'], text), judge.read_ear
-        for who, (content, read) in asked.items():
-            emit('request', who=who, text=f'{asker.told(who)}\n\n{content}\n')
-            if not job['by_hand']:
-                emit('answer', who=who, answer=asker.ask(who, content, read))
+        (document if job['item'] else listen)(job)
         emit('end')
     except agents.Stopped as stopped:
         emit('stopped', step=stopped.step, kind=stopped.kind, said=stopped.said)

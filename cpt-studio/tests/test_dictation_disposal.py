@@ -17,7 +17,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -27,6 +27,7 @@ from dictation import models as dm
 from studio import disposal, models
 from tests import dictation_support as ds
 from tests.support import coding as f
+from tests.test_dictation_discard import before_statement
 
 LAYERS = 'docs/foundation/mutations/synthetic-dictation-disposal.md@0000000'
 REASON = 'Synthetic: the practice ended its contract and chose destruction in writing.'
@@ -334,6 +335,24 @@ class AddendumTests(DisposalCase):
         self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
         self.assertEqual(plan.counts['rows'][dm.Dictation._meta.db_table], 3)
         self.assertEqual(self.kept(mine), [(False, False)] * 3)
+
+    @override_settings(DICTATION='on')
+    def test_a_page_read_while_its_document_is_destroyed_says_that_there_is_none(self):
+        """Its own, and that of an addendum signed or only begun: between any two statements of the answer."""
+        first, encounter = self.signed(document=True)
+        read = (first, self.added(first), self.added(first, signed=False))
+        client = ds.doctor_client(self.doctor)
+        for made in read:
+            number, met, came = 0, [''], []
+            while len(met) > number:
+                number, before = number + 1, transaction.savepoint()
+                with self.subTest(made.state, first=made is first, number=number), before_statement(
+                        number, lambda: disposal._delete_dictation_rows(disposal.document_scope(encounter.pk),
+                                                                        [one.pk for one in read])) as met:
+                    came.append(client.get(f'/api/dictations/{made.pk}').status_code)
+                transaction.savepoint_rollback(before)
+            self.assertGreater(number, 20, 'the control: that many points there are')
+            self.assertEqual((came[-1], set(came)), (200, {200, 404}))
 
     def test_work_still_under_way_on_an_addendum_refuses_it_with_nothing_destroyed(self):
         first, encounter = self.signed(document=True)

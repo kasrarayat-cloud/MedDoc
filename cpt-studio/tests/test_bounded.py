@@ -10,6 +10,7 @@ and context extraction those tests also drove; the four generic tests are unchan
 runs.
 """
 import os
+import resource
 import shutil
 import signal
 import subprocess
@@ -78,6 +79,10 @@ def _allocate(megabytes):
     return len(blocks)
 
 
+def _room():
+    return resource.getrlimit(resource.RLIMIT_AS)[0] - bounded._address_space_bytes()
+
+
 def _fail():
     raise ValueError('synthetic failure inside the bounded child')
 
@@ -137,8 +142,13 @@ class RunBoundedTests(SimpleTestCase):
             os.waitpid(pids[0], os.WNOHANG)  # killed and already reaped: no zombie is left behind
 
     def test_past_the_memory_allowance_the_work_is_refused(self):
+        # what is asked for below can be too much for a far wider limit too, so the room under the limit is held as well
+        room = bounded.run_bounded(_room, seconds=30, memory_bytes=64 * MIB)
+        self.assertTrue(0 < room <= 64 * MIB, f'{room} bytes')
+        # the child inherits what the tests before this one freed, and grows only past that: more is asked for than there is
+        asked = bounded._address_space_bytes() // MIB + 400
         with self.assertRaises(bounded.Overrun) as caught:
-            bounded.run_bounded(_allocate, 400, seconds=30, memory_bytes=64 * MIB)
+            bounded.run_bounded(_allocate, asked, seconds=30, memory_bytes=64 * MIB)
         self.assertEqual(caught.exception.reason, 'memory')
         self.assertEqual(bounded.run_bounded(_allocate, 8, seconds=30, memory_bytes=256 * MIB), 8)
 

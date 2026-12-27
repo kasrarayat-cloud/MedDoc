@@ -1,0 +1,25 @@
+{
+ "id": "visit-nothing-01",
+ "own": [
+  "family-medicine"
+ ],
+ "type": "family-medicine.acute_visit",
+ "also": [],
+ "lines": [
+  [1, "hi how are you"],
+  [2, "fine thanks"],
+  [1, "give me a minute i'll be right with you"]
+ ],
+ "breaks": [],
+ "facts": [],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Any statement about the patient.",
+   "why": "nothing was said"
+  }
+ ],
+ "left_out": [],
+ "doubts": [],
+ "table": ""
+}

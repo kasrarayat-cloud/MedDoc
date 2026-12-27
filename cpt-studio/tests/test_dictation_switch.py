@@ -35,6 +35,7 @@ from studio.api import api_view
 from studio.models import Membership, User
 from tests import dictation_support as ds
 from tests.support import operator as ops
+from tests.test_frontend import PLAIN_STATIC
 
 PROBE_ANSWER = 'synthetic dictation probe'
 STALE = 'customer-2026-01-01'
@@ -251,6 +252,22 @@ class TheDoctorIsAdmittedTests(GateCase):
         got = signed_in(self.doctor).get('/dictation-probe')
         self.assertEqual(got.status_code, 404)
         self.assertNotIn('Location', got)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class SignInTests(GateCase):
+    def test_whoever_signs_in_where_a_doctors_dictation_tab_was_sent_comes_to_a_page_that_there_is_for_them(self):
+        """The sign-in names the Dictation page as the next one; at a shared computer somebody without it may sign in there."""
+        elsewhere, _ = ds.owner(ds.practice(on=False))
+        for user, address, lands in (
+                (self.doctor, '/dictation/', '/dictation/'), (self.doctor, '/dictation/#/x/back', '/dictation/#/x/back'),
+                (ds.viewer(self.ws)[0], '/dictation/', '/'), (ds.viewer(self.ws)[0], '/dictation/#/x/back', '/'),
+                (elsewhere, '/dictation/', '/'), (elsewhere, '/signed/', '/signed/'), (elsewhere, '/', '/')):
+            with self.subTest(user.username, address=address):
+                client = Client(HTTP_HOST='cpt.quillmd.com')
+                came = client.post('/login/', {'username': user.username, 'password': 'synthetic-pass-123!', 'next': address})
+                self.assertEqual((came.status_code, came['Location']), (302, lands))
+                self.assertEqual(client.get(lands).status_code, 200)
 
 
 class RoutesAreGatedTests(GateCase):

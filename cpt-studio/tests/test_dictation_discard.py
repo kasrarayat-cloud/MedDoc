@@ -187,6 +187,21 @@ class SpeechTests(DiscardCase):
         self.stands_in(made, held={'DictationHold'})
         self.assertEqual(jobs.standing_holds(Run.ELEVENLABS).count(), 1, 'the first does not stand again')
 
+    def test_what_an_operator_writes_after_the_press_goes_as_soon_as_the_hold_is_released(self):
+        """However long an unsigned dictation is kept meanwhile: what stands in for this one waits for nothing else."""
+        made = self.visit()
+        self.work(speech.InTurn('timeout_after_send', bills=True))
+        lost = Run.objects.get()
+        self.again(made, speech.InTurn('hold_auth'))
+        self.discard(made)
+        self.taken(made)
+        jobs.reconcile(lost.pk, by=ds.OPERATOR, note=f'{WORD}: the history shows no such request.')
+        self.assertEqual(SWEEPS(timezone.now())['skipped_held'], 1)
+        jobs.release_holds(Run.ELEVENLABS, by=ds.OPERATOR, note=f'{WORD}: the key was replaced.')
+        self.assertEqual(holding(), {'DictationRun', 'DictationHoldRelease'}, 'the control')
+        with self.settings(DICTATION_UNSIGNED_KEEP_DAYS=45):
+            self.gone_after(made)
+
     def test_what_an_operator_wrote_about_the_hold_of_another_stays(self):
         other = self.visit()
         self.work(speech.InTurn('hold_auth', bills=True))

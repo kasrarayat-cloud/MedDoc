@@ -684,6 +684,9 @@ def detail(request, dictation_id):
         answer = _detail_payload(request, dictation)
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
+    except (Dictation.DoesNotExist, NoteSignature.DoesNotExist):  # its document destroyed meanwhile (studio.disposal)
+        reads.scoped(request, dictation_id, kind=reads.DETAIL)  # then this is a 404
+        raise
     if not reads.detail_seen_recently(request, dictation.pk):
         _recorded(request, reads.DETAIL, dictation.workspace_id, reads.dictation_filters(dictation.pk))
     return JsonResponse(answer)

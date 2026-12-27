@@ -13,6 +13,7 @@ tempfile.TemporaryDirectory() under TMPDIR, removed by the test; the bytes are s
 import base64
 import hashlib
 import os
+import shutil
 import stat
 import tempfile
 from pathlib import Path
@@ -316,6 +317,46 @@ class RemovalTests(StoreCase):
         (self.folder(self.dictation) / ('b' * 48 + '.wav')).symlink_to(target)
         self.assertEqual(store.remove_audio(self.ws.pk, self.dictation.pk), 2)
         self.assertEqual(target.read_bytes(), b'synthetic, outside the store')
+
+    def goes_as_it_is_read(self, gone, at):
+        """Another process takes ``gone`` away as the folder ``at`` is read: after it, or before it where they are one."""
+        listdir = os.listdir
+
+        def listed(folder):
+            names = [] if folder == gone else listdir(folder)
+            if folder == at or (isinstance(folder, int) and os.path.samestat(os.fstat(folder), at.stat())):
+                shutil.rmtree(gone) if gone.is_dir() else gone.unlink()
+            return names or listdir(folder)
+        return mock.patch.object(store.os, 'listdir', listed)
+
+    def test_a_file_that_the_worker_takes_away_meanwhile_keeps_no_other_one_there(self):
+        """A dictation is discarded as the worker, its sound joined, takes the pieces away one by one."""
+        folder = self.folder(self.dictation)
+        for remove, left in ((store.remove_audio, 1), (store.remove_dictation, 0)):
+            for _ in range(3):
+                store.store_segment(self.dictation, PCM)
+            store.store_wav(self.dictation, WAV)
+            if left:
+                store.store_note_file(self.dictation, 'pdf', PDF_BYTES)
+            first = min(path for path in folder.iterdir() if path.suffix != '.pdf')
+            with self.subTest(remove.__name__):
+                with self.goes_as_it_is_read(first, folder):
+                    removed = remove(self.ws.pk, self.dictation.pk)
+                stays = [path.suffix for path in folder.iterdir()] if folder.exists() else []
+                self.assertEqual((removed, stays), (3, ['.pdf']) if left else (4, []))
+
+    def test_what_goes_while_the_store_is_listed_is_passed_over(self):
+        theirs, folder = store.store_segment(self.other, PCM), self.folder(self.dictation)
+        practice, root = folder.parent, folder.parent.parent
+        for gone, at in ((practice, root), (practice, practice), (folder, practice), (folder, folder), (None, folder)):
+            stored = store.store_segment(self.dictation, PCM)
+            gone = gone or self.path(self.dictation, stored)
+            with self.subTest(gone=gone.name, at=at.name), self.goes_as_it_is_read(gone, at):
+                self.assertEqual([(entry.dictation, entry.name) for entry in store.stored_entries()],
+                                 [(str(self.other.pk), theirs.name)])
+                self.assertFalse(gone.exists())
+        with self.assertRaises(store.StoreRefused):
+            list(store.stored_entries(''))  # no practice is not every practice
 
     def test_a_sub_folder_refuses_the_removal(self):
         store.store_segment(self.dictation, PCM)
