@@ -195,11 +195,14 @@ class WebTests(KeyAwayCase):
         whole = bytes(rows.get().wrapped_key)
         self.kek(None)
         self.assertEqual([begun(visit_body()), begun(start_body())], [503, 201])
+        self.turn('off')  # nothing is sealed then, and no key is asked for
+        self.assertEqual(begun(visit_body()), 201)
+        self.turn('on')
         self.kek(self.right)
         QuerySet.update(rows, wrapped_key=whole[:-1] + bytes([whole[-1] ^ 1]))
         self.assertEqual(begun(visit_body()), 503)
         QuerySet.update(rows, wrapped_key=whole)
-        self.assertEqual(dm.Dictation.objects.count(), there + 1)
+        self.assertEqual(dm.Dictation.objects.count(), there + 2)
         self.assertEqual(begun(visit_body()), 201)
 
     def test_practices_whose_keys_are_gone_from_the_database_store_nothing_until_they_are_back(self):
