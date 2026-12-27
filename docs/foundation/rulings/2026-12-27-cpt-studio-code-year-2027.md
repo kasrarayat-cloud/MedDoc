@@ -38,3 +38,11 @@ notices are out.
 that only the book prints can be missing. A round has one date: a document whose services lie on both sides of New Year is told the sheet when it was
 entered with a day of 2027 or with none, and the sheet says that an older service keeps the codes of its own day; entered with a day of 2026 it is
 asked as before, until its date is corrected.
+
+**Added 2026-12-27, the session's (release 6.10): the codes that began during 2026.** The models know those of July 1 and October 1, 2026 as little
+as those of 2027, and in January and February most documents are still of late 2026. So a round coded with ICD-10 on and dated 2026-07-01 to
+2026-12-31 is told a sheet too, by the same road (CY-1, CY-2, CY-4, CY-5): what changed during 2026, each code with its own first or last day. Its
+instructions stay "current as of 2026" and say what the sheet is for. What CY-3 says of a round dated before 2027 holds from then on for one dated
+before July 1, 2026; a round dated in 2027 or later, or with no typed date, is asked what release 6.9 asks, byte for byte. A document over New Year
+entered with a day of December (CY-8) is told this sheet, not 2027's. It costs under 4 cents more for a document coded alone, and under half a cent
+within five minutes of another one.

@@ -106,8 +106,9 @@ ALL_OFF = override_settings(ICD10='off', AUTO_ANSWER='off', FEATURE_SPECIALTIES=
 GI_ONLY_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
 ALL_AUTO = override_settings(ICD10='on', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('all',))
 ALL_SHOW = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
-ANES = [prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES]
-DX = [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX]
+# what the reader and the checker of a round dated 2026-10-05, as the documents below are, are told as their system
+ANES = [f.year_system(text, '2026-10-05') for text in (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES)]
+DX = [f.year_system(text, '2026-10-05') for text in (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX)]
 RELEASE_2 = [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM]
 RELEASE_2_KEYS = {'service_date', 'insurance', 'answers'}
 
@@ -189,7 +190,7 @@ class ModeCase(TestCase):
         with mock.patch.object(fable_client, 'coder', return_value=fake):
             jobs.run_job(jobs.claim_next())
         round_.refresh_from_db()
-        self.assertEqual((round_.state, systems(fake)), (Round.CANCELLED, [prompts.READER_SYSTEM_ANES]))
+        self.assertEqual((round_.state, systems(fake)), (Round.CANCELLED, ANES[:1]))
         return enc, round_
 
     def coded(self, ws=None):
@@ -806,9 +807,9 @@ class EveryPathSendsThePairTests(ModeCase):
         fake = self.fake_for(round_)
         self.assertIsNotNone(jobs.resume(models.Encounter.objects.get(pk=enc.pk), self.user))
         round_, fake = self.code_job(round_, fake)
-        self.assertEqual((fake.roles(), systems(fake)), (['checker'], [prompts.CHECKER_SYSTEM_ANES]))
+        self.assertEqual((fake.roles(), systems(fake)), (['checker'], ANES[1:]))
         reader_run = Run.objects.get(scope__round=str(round_.pk), purpose=jobs.READER)
-        self.assertEqual(reader_run.request_body['system'], prompts.READER_SYSTEM_ANES)
+        self.assertEqual(reader_run.request_body['system'], ANES[0])
         self.assertEqual(round_.reader_run_id, reader_run.pk)
 
     @ALL_AUTO

@@ -183,15 +183,17 @@ class RequestCase(TestCase):
 
 
 class MovedRequestsTests(RequestCase):
-    def assert_moved(self, measured, pinned):
+    def assert_moved(self, measured, pinned, told=True):
+        """``told``: whether these rounds of late 2026 are told that time's sheet, as those coded with ICD-10 on are."""
         self.assertTrue(measured)
         for case, calls in measured.items():
             with self.subTest(case=case):
                 self.assertEqual(models_of(calls), [('reader', OPUS), ('checker', OPUS)])
+                calls = identity.but_for_the_sheet(calls) if told else calls
                 self.assertEqual(tuple(put_back(role, request) for role, request in calls), pinned[case])
 
     def test_with_icd10_off(self):
-        self.assert_moved(self.coded(identity.coded, f.GI, {}, identity.CASES), identity.RELEASE_1_REQUESTS)
+        self.assert_moved(self.coded(identity.coded, f.GI, {}, identity.CASES), identity.RELEASE_1_REQUESTS, told=False)
 
     def test_with_icd10_on(self):
         self.assert_moved(self.coded(identity.coded_dx, f.GI, identity.R3_ON, identity.CASES),
@@ -255,7 +257,7 @@ class MovedRequestsTests(RequestCase):
         today, installed = self.two_rounds({}), self.two_rounds(INSTALLED)
         for told, was, sent in zip(('no answer', 'the answer'), today, installed):
             with self.subTest(told=told):
-                self.assert_moved({told: sent}, {told: identity.r3_identities(was)})
+                self.assert_moved({told: sent}, {told: identity.r3_identities(identity.but_for_the_sheet(was))})
 
     def test_a_round_told_a_corrected_date(self):
         ws = f.workspace('A practice that corrects a date', slug=f.GI)

@@ -135,9 +135,10 @@ class EveryCategoryTests(TestCase):
                          else ['reader', 'checker', 'answer_finder', 'answer_checker'])
         # the ICD-10 parts: the DX texts sent - an anesthesia practice's, the anesthesia texts in their place (ruling
         # R1, the anesthesia build's S2) -, the round's own mode, its diagnoses each with the lists' fact beside it
+        pair = ([prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES] if anesthesia
+                else [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
         self.assertEqual([request.params['system'] for _role, request in fake.calls[:2]],
-                         [prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES] if anesthesia
-                         else [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
+                         [f.year_system(text, '2026-10-05') for text in pair])
         # the one thing 'checker' changes, in every category (studio/jobs.py): the official lists' facts reach the
         # checker's request, never the reader's
         texts = [request.params['messages'][0]['content'][1]['text'] for _role, request in fake.calls[:2]]

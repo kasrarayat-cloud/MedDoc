@@ -619,7 +619,9 @@ The codes of a new year (`code_year.py`, `code_years/`): the coding models learn
 2027. So both reads of a round coded with ICD-10 on whose date of service is 2027-01-01 or later, or is not known,
 are told one text, the year's sheet - what is new, what ended and what changed on January 1, in our own words and from
 public sources - before role texts that name the year (`jobs._code_year`, `jobs._pair`). A pass that reuses a paid
-reader tells its checker what that reader was told, from the reader's stored request. The coders judge by the sheet:
+reader tells its checker what that reader was told, from the reader's stored request. A round dated 2026-07-01 to
+2026-12-31 is told a sheet of its own in the same way, of what changed during 2026, each code with its own first or last
+day, and its role texts keep their year. The coders judge by the sheet:
 nothing looks a code up in it, checks one against it, warns or holds (D568). Its sha256 is pinned, and a round that
 would be told another file ends before anything is counted or sent. Every other round is asked what it was asked before,
 byte for byte. `ops/INSTALL.md` says what the sheet costs and what its next edition has to bring.

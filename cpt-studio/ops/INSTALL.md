@@ -3128,6 +3128,33 @@ months before are told it too. A new year is one more row and one more file. It 
 as long as the models in use did not learn it, and what the role texts say of it (`OF_THE_SHEET`) is read again then.
 Either way the pins of `tests/test_request_identity.py` for the codes of 2027 are measured again; no other pin moves.
 
+**The second half of 2026: a sheet of its own** (release 6.10). The models do not know the codes that began on July 1
+and October 1, 2026 either. So a round coded with ICD-10 on and dated 2026-07-01 to 2026-12-31 is told
+`code_years/cpt-2026-late.txt` in the same way: what changed during 2026, each code with its own first or last day. The
+sheet stands first and is marked for the cache; the role's text keeps its year and says after its first sentence what
+the sheet is for (`OF_LATE_2026`). The date chooses here too, and a changed file ends the rounds that would be told that
+file and no other.
+
+- **What stays as it was.** From this release on that is a round dated before 2026-07-01. One dated in 2027 or later, or
+  with no known date, is asked what release 6.9 asks, byte for byte. A document with services on both sides of New Year,
+  entered with a day of December, is told this sheet and not 2027's, until its date is corrected.
+- **What it costs.** The sheet is some 7,000 tokens, reckoned at the rate at which the provider counted 2027's (one for
+  every 2.4 characters): under 4 cents more for a round coded alone, under half a cent within five minutes of another
+  one of late 2026.
+- **A round that another release began** (tried on 2026-12-27: each release's own code on the rows another one left,
+  ordinary and anesthesia rounds). Begun by release 6.8 or 6.9, its reader paid, a round of late 2026 was told no sheet,
+  and this release finishes it without one; the document's next round is told it. After switching back, a round of late
+  2026 whose reader was paid here ends on 6.9 as on 6.8 before anything more is sent, also when both its reads are paid:
+  the person reads "Coding did not finish. Try again.", and a Retry codes it there without the sheet and pays both reads
+  again. So resume such rounds here before switching back. What 6.8 or 6.9 coded of late 2026, before this release or
+  after switching back, was told no sheet, and only its reader's stored request says so (its `system` is one text, not
+  two blocks); such a document is told it when it is coded again here. Rounds of 2027 and undated ones pass between 6.9
+  and this release, either way, as if nothing had changed.
+- **What it asks of 2027's next edition.** Once that sheet holds codes that begin during 2027, its row of `YEARS` needs
+  words like this one's - each code from its own first day on and up to its own last day -, for `OF_THE_SHEET` speaks of
+  January 1 alone. The words are also how a paid reader is known (`named_in`): with a row's words changed, a round whose
+  reader was paid with the old ones ends before its second read and offers Retry.
+
 ## Release 4.1's official ICD-10-CM text: the `icd10cm-tables` phase (the lead's D569)
 
 A round coded with `ICD10` `checker` gives its checker, after the list's facts and the CMS reference facts, the official

@@ -68,7 +68,8 @@ fi
 # answer checker's requests, the coder's carrying a found block, with and without a corrected date, and F1's
 # practices outside the features' scope never searched), and the lead's D-X-123 pins (lane DX fix: the requests
 # told the codes the release in force added, with ICD10=on and with ICD10=checker, and on the wire).
-# The codes of 2027: the requests of a round told a code year's sheet, dated in 2027 and undated, and on the wire.
+# The codes of 2027 and of late 2026: the requests of a round told a code year's sheet, dated in late 2026, in 2027 and
+# undated, and on the wire; and of one dated before the first sheet, told none.
 require_request_identity() {  # <log>
   local pinned
   for pinned in TheCoderIsSentWhatRelease1SentTests.test_the_settings_are_those_the_pins_were_measured_at \
@@ -99,6 +100,8 @@ require_request_identity() {  # <log>
       TheCoderIsToldTheReleaseInForceTests.test_with_icd10_on_each_request_goes_on_the_wire_as_pinned \
       TheCoderIsToldTheReleaseInForceTests.test_with_icd10_checker_each_request_is_told_the_release_in_force_and_is_pinned \
       TheCoderIsToldTheReleaseInForceTests.test_with_icd10_checker_each_request_goes_on_the_wire_as_pinned \
+      TheCoderIsToldTheCodesOf2027Tests.test_a_round_dated_before_the_first_sheet_is_asked_as_if_there_were_none \
+      TheCoderIsToldTheCodesOf2027Tests.test_a_round_dated_in_late_2026_is_told_its_sheet_and_is_pinned \
       TheCoderIsToldTheCodesOf2027Tests.test_a_round_dated_in_2027_is_told_the_sheet_and_is_pinned \
       TheCoderIsToldTheCodesOf2027Tests.test_a_round_with_no_date_is_told_the_sheet_and_is_pinned \
       TheCoderIsToldTheCodesOf2027Tests.test_each_goes_on_the_wire_with_the_count_and_the_send_every_request_has; do
@@ -719,8 +722,8 @@ release3_pins=(
   tests.test_coding_models.QuoteCheckTests.test_an_install_between_two_rounds_buys_no_second_one
   tests.test_coding_models.QuoteCheckTests.test_one_that_may_have_been_billed_is_not_sent_again_on_the_new_model
   tests.test_coding_models.FinishedOnTheModelItBeganWithTests.test_an_install_between_two_passes_moves_neither_way
-  # the codes of 2027: which rounds are told the year's sheet, both reads always the same one, in every round and pass
-  # of a document; the sheet the pinned file; and every other round asked as before
+  # the codes of 2027 and of late 2026: which rounds are told which sheet, both reads always the same one, in every
+  # round and pass of a document; each sheet the pinned file; and every other round asked as before
   tests.test_code_year.TheYearTests.test_a_year_begins_on_its_first_day_and_there_is_none_before_the_first
   tests.test_code_year.TheYearTests.test_the_next_year_is_one_more_row_and_one_more_file
   tests.test_code_year.TheSheetTests.test_each_year_s_sheet_is_the_real_one_in_plain_text
@@ -729,7 +732,7 @@ release3_pins=(
   tests.test_code_year.TheRoleTextsTests.test_a_text_that_names_its_year_elsewhere_or_not_at_all_is_not_changed_by_halves
   tests.test_code_year.TheRequestTests.test_the_sheet_stands_first_in_a_block_of_its_own_that_is_always_marked
   tests.test_code_year.TheRequestTests.test_with_none_the_request_is_what_it_was
-  tests.test_code_year.TheDateChoosesTests.test_from_new_year_on_both_reads_are_told_the_sheet_and_a_day_before_it_neither
+  tests.test_code_year.TheDateChoosesTests.test_both_reads_are_told_each_sheet_from_its_first_day_on_and_none_a_day_before_the_first
   tests.test_code_year.TheDateChoosesTests.test_with_no_date_or_one_that_is_none_the_document_s_own_is_read_with_the_sheet
   tests.test_code_year.TheDateChoosesTests.test_a_corrected_date_stands_before_the_typed_one
   tests.test_code_year.TheDateChoosesTests.test_with_icd10_off_a_round_stays_release_2_s

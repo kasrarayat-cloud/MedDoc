@@ -97,12 +97,13 @@ read past the gaps - a marker naming a line a named gap took away is the gap's, 
 combination, the corrections and the citations all take that one reading (studio.fable.result.round_reads, gap_lines);
 every other round's reading is as before. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
 
-The codes of a new year (the sheet of 2027; studio.reference.code_year). A round coded with ICD-10 on whose date of
-service lies in a year whose codes the models did not learn, or is not known, has both its reads told that year's sheet,
-before role texts that name the year and say what the sheet is for (_code_year, _pair). The date alone chooses, so the
-context keeps nothing of it and an anesthesia round keeps its mode; a round of 2026 is sent what it was sent before. A
-pass that reuses the round's paid reader tells its checker the sheet and the year that reader was told, from the
-reader's own stored request. Nothing here reads the sheet: the agents judge by it (the owner's D568).
+The codes of a new year (the sheet of 2027, and the one of late 2026; studio.reference.code_year). A round coded with
+ICD-10 on whose date of service lies in a time whose codes the models did not learn, or is not known, has both its reads
+told that time's sheet, before role texts that name its year and say what the sheet is for (_code_year, _pair). The date
+alone chooses, so the context keeps nothing of it and an anesthesia round keeps its mode; a round dated before
+2026-07-01 is sent what it was sent before. A pass that reuses the round's paid reader tells its checker the sheet and
+the year that reader was told, from the reader's own stored request. Nothing here reads the sheet: the agents judge by it
+(the owner's D568).
 """
 from __future__ import annotations
 
@@ -544,7 +545,7 @@ def _system_text(body):
 def _code_year(round_, kept_reader) -> tuple:
     """(the code year's sheet, the year its role texts name) both reads of ``round_`` are told
     (studio.reference.code_year), or ('', None): with ICD-10 off, as every request is release 2's then; for a date of
-    service (_lists_date) before the first such year; and in a later pass of a round whose paid reader ``kept_reader``
+    service (_lists_date) before the first sheet's; and in a later pass of a round whose paid reader ``kept_reader``
     was told none. A pass that reuses that reader tells its checker the very sheet and year its reader was told, read
     from the reader's own stored request, whatever sheet the installed release has by then (as _told_release does), so
     no round is ever read by one with the sheet and one without, or with another."""

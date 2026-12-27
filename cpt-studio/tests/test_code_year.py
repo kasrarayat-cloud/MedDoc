@@ -1,13 +1,14 @@
-"""The sheet of a new code year (studio.reference.code_year): which coding rounds are told it, by their date of service
-alone; that both reads of a round are told the very same one, the checker of a later pass what its paid reader was told;
-that a round of 2026 is asked what it was asked before there was a sheet; that the sheet stands first, marked for the
-cache, and is paid for as it is billed; and that a file that is not the pinned one ends a round before anything is
-counted or sent. What each request holds byte for byte is tests/test_request_identity.py's. Synthetic data only; a fake
-coder answers in memory."""
+"""The sheets of the codes the models did not learn (studio.reference.code_year), of late 2026 and of 2027: which coding
+rounds are told which, by their date of service alone; that both reads of a round are told the very same one, the
+checker of a later pass what its paid reader was told; that a round dated before the first is asked what it was asked
+before there was a sheet; that the sheet stands first, marked for the cache, and is paid for as it is billed; and that a
+file that is not the pinned one ends a round before anything is counted or sent. What each request holds byte for byte
+is tests/test_request_identity.py's. Synthetic data only; a fake coder answers in memory."""
 from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import tempfile
 from datetime import date
 from decimal import Decimal
@@ -31,27 +32,40 @@ DX = [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX]
 ANES = [prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES]
 RELEASE_2 = [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM]
 PAIRS = ((f.GI, DX), (f.ANESTHESIA, ANES))
-YEAR = code_year.YEARS[0]
+LATE, YEAR = code_year.YEARS[:2]  # the second half of 2026, and 2027
 MARK = {'cache_control': {'type': 'ephemeral'}}
-# what both role texts of 2027 say of the sheet, written out here
-SENTENCE = (' The reference text above says what changed in the procedure codes on January 1, 2027, and holds codes '
-            'newer than you know. For a service from that day on, code by it wherever your memory differs; for an '
-            'earlier service, use the codes in force on its date. A code it names, like any code, is used only when '
-            'the documentation supports it.')
+# what both role texts of a year say of its sheet, written out here
+SENTENCES = {
+    2026: (' The reference text above says what changed in the procedure codes during 2026, and holds codes newer than '
+           'you know. Code by it wherever your memory differs, each code from its own first day on and up to its own '
+           'last day. A code it names, like any code, is used only when the documentation supports it.'),
+    2027: (' The reference text above says what changed in the procedure codes on January 1, 2027, and holds codes '
+           'newer than you know. For a service from that day on, code by it wherever your memory differs; for an '
+           'earlier service, use the codes in force on its date. A code it names, like any code, is used only when '
+           'the documentation supports it.')}
 
 
-def of_2027(text: str) -> str:
-    """A role text of today as a round of 2027 is sent it, written out: the year, and SENTENCE after that sentence."""
+def of(year: int, text: str) -> str:
+    """A role text of today as a round of ``year`` is sent it, written out: the year, and its words on the sheet after
+    that sentence."""
     first, end, rest = text.partition('current as of 2026')
     stop = ').' if rest.startswith(').') else '.'
-    return f'{first}current as of 2027{stop}{SENTENCE}{rest[len(stop):]}'
+    return f'{first}current as of {year}{stop}{SENTENCES[year]}{rest[len(stop):]}'
 
 
-def told(pair, sheet=None) -> list:
-    """What the reader and the checker of a round of 2027 are sent as their system: the sheet (this release's, or
-    ``sheet``) in a marked block of its own, then the role's text."""
-    sheet = code_year.sheet(YEAR) if sheet is None else sheet
-    return [[{'type': 'text', 'text': sheet, **MARK}, {'type': 'text', 'text': of_2027(text)}] for text in pair]
+def told(pair, sheet=None, row=YEAR) -> list:
+    """What the reader and the checker of a round of ``row``'s time are sent as their system: its sheet (this release's,
+    or ``sheet``) in a marked block of its own, then the role's text."""
+    sheet = code_year.sheet(row) if sheet is None else sheet
+    return [[{'type': 'text', 'text': sheet, **MARK}, {'type': 'text', 'text': of(row.year, text)}] for text in pair]
+
+
+def told_on(service_date, pair) -> list:
+    """What the reader and the checker of a round dated ``service_date`` are sent as their system, the borders written
+    out here: today's texts up to June 30, 2026, then a sheet's; with no date (None) 2027's."""
+    if service_date and service_date < '2026-07-01':
+        return pair
+    return told(pair, row=LATE if service_date and service_date < '2027-01-01' else YEAR)
 
 
 def short(value):
@@ -66,21 +80,25 @@ def short(value):
 
 class TheYearTests(SimpleTestCase):
     def test_a_year_begins_on_its_first_day_and_there_is_none_before_the_first(self):
+        self.assertEqual((LATE.first_day, LATE.year), (date(2026, 7, 1), 2026))
         self.assertEqual((YEAR.first_day, YEAR.year), (date(2027, 1, 1), 2027))
-        for day in (date(2025, 12, 31), date(2026, 10, 1), date(2026, 12, 31)):
+        for day in (date(2025, 12, 31), date(2026, 1, 1), date(2026, 6, 30)):
             self.assertIsNone(code_year.for_date(day), day)
+        for day in (date(2026, 7, 1), date(2026, 10, 1), date(2026, 12, 31)):
+            self.assertEqual(code_year.for_date(day), LATE, day)
         for day in (date(2027, 1, 1), date(2027, 10, 1), date(2027, 12, 31)):
             self.assertEqual(code_year.for_date(day), YEAR, day)
         self.assertEqual(code_year.for_date(None), YEAR)  # the document states its date: the newest year's sheet
 
     def test_the_next_year_is_one_more_row_and_one_more_file(self):
-        later = code_year.CodeYear(date(2028, 1, 1), 2028, 'cpt-2028.txt', '0' * 64)
-        with mock.patch.object(code_year, 'YEARS', (YEAR, later)):
-            for day, year in ((date(2026, 12, 31), None), (date(2027, 1, 1), YEAR), (date(2027, 12, 31), YEAR),
+        later = code_year.CodeYear(date(2028, 1, 1), 2028, 'cpt-2028.txt', '0' * 64,
+                                   code_year.OF_THE_SHEET.format(2028))
+        with mock.patch.object(code_year, 'YEARS', (LATE, YEAR, later)):
+            for day, year in ((date(2026, 12, 31), LATE), (date(2027, 1, 1), YEAR), (date(2027, 12, 31), YEAR),
                               (date(2028, 1, 1), later), (date(2029, 5, 1), later), (None, later)):
                 self.assertEqual(code_year.for_date(day), year, day)
             for role, text in zip(DX, code_year.role_texts(2028, DX)):
-                self.assertEqual(text, of_2027(role).replace('2027', '2028'))
+                self.assertEqual(text, of(2027, role).replace('2027', '2028'))
                 self.assertEqual(code_year.named_in(text), 2028)
 
 
@@ -96,42 +114,46 @@ class TheSheetTests(SimpleTestCase):
                 self.assertFalse('STAND-IN' in text, 'the text this was built with, not the real sheet')
                 self.assertTrue(text.isascii())
                 self.assertIn(str(year.year), text.split('\n')[0])
-                self.assertTrue(20_000 < len(text) < 60_000, len(text))  # every round of the year pays for it
+                self.assertTrue(10_000 < len(text) < 60_000, len(text))  # every round of the year pays for it
                 self.assertEqual([number for number, line in enumerate(text.split('\n'), start=1)
                                   if line != line.rstrip() or '\t' in line or '\r' in line], [])
 
     def test_a_file_that_is_not_the_pinned_one_is_refused(self):
-        right = (code_year.FOLDER / YEAR.file).read_bytes()
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(code_year, 'FOLDER', Path(folder)):
-            for name, data in (('one letter', right.replace(b'2027', b'2028', 1)), ('a line end more', right + b'\n'),
-                               ('cut short', right[:-1]), ('empty', b'')):
-                with self.subTest(name):
-                    self.assertNotEqual(data, right)
-                    (Path(folder) / YEAR.file).write_bytes(data)
-                    self.assertRaisesRegex(code_year.SheetChanged, YEAR.file, code_year.sheet, YEAR)
-            (Path(folder) / YEAR.file).write_bytes(right)  # the control, and a refusal is never kept
-            self.assertEqual(code_year.sheet(YEAR).encode(), right)
+        for year in code_year.YEARS:
+            right = (code_year.FOLDER / year.file).read_bytes()
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(code_year, 'FOLDER', Path(folder)):
+                for name, data in (('one letter', right.replace(b'2026', b'2028', 1)), ('cut short', right[:-1]),
+                                   ('a line end more', right + b'\n'), ('empty', b'')):
+                    with self.subTest(name, year=year.year):
+                        self.assertNotEqual(data, right)
+                        (Path(folder) / year.file).write_bytes(data)
+                        self.assertRaisesRegex(code_year.SheetChanged, year.file, code_year.sheet, year)
+                (Path(folder) / year.file).write_bytes(right)  # the control, and a refusal is never kept
+                self.assertEqual(code_year.sheet(year).encode(), right)
 
 
 class TheRoleTextsTests(SimpleTestCase):
     def test_each_is_today_s_text_with_the_year_and_one_sentence_more(self):
-        for pair in (DX, ANES):
-            texts = code_year.role_texts(2027, pair)
-            self.assertEqual(short(list(texts)), short([of_2027(text) for text in pair]))
+        for year, pair in ((year, pair) for year in SENTENCES for pair in (DX, ANES)):
+            texts = code_year.role_texts(year, pair)
+            self.assertEqual(short(list(texts)), short([of(year, text) for text in pair]))
             for today, text in zip(pair, texts):
-                with self.subTest(today[:60]):
-                    self.assertEqual((today.count('2026'), text.count('2026')), (1, 0))
+                with self.subTest(today[:60], year=year):
+                    self.assertEqual((today.count('2026'), today.count('2027')), (1, 0))
                     # the first sentence, the year's sentence, and then today's words to the last: the task, the rules
                     # and the form of the answer are the same
-                    first, rest = text.split(SENTENCE)
-                    self.assertTrue(first.endswith(('current as of 2027.', 'current as of 2027).')))
-                    self.assertEqual(first.replace('2027', '2026') + rest, today)
-                    self.assertEqual(code_year.named_in(text), 2027)
-                    self.assertRaises(ValueError, code_year.named_in, today)
+                    first, rest = text.split(SENTENCES[year])
+                    self.assertTrue(first.endswith((f'current as of {year}.', f'current as of {year}).')))
+                    self.assertEqual(first.replace(str(year), '2026') + rest, today)
+                    self.assertEqual(code_year.named_in(text), year)
+                    self.assertRaises(ValueError, code_year.named_in, today)  # which speaks of no sheet
+                    (other,) = set(SENTENCES) - {year}  # nor is a year known by the words on the other's sheet
+                    self.assertRaises(ValueError, code_year.named_in, SENTENCES[other].join((first, rest)))
 
     def test_a_text_that_names_its_year_elsewhere_or_not_at_all_is_not_changed_by_halves(self):
         for reader in (DX[0].replace('current as of 2026', 'current'), DX[0] + ' It is current as of 2026.'):
-            self.assertRaises(AssertionError, code_year.role_texts, 2027, (reader, DX[1]))
+            for year in SENTENCES:
+                self.assertRaises(AssertionError, code_year.role_texts, year, (reader, DX[1]))
 
 
 class TheRequestTests(SimpleTestCase):
@@ -217,13 +239,15 @@ class RoundCase(TestCase):
 
 
 class TheDateChoosesTests(RoundCase):
-    def test_from_new_year_on_both_reads_are_told_the_sheet_and_a_day_before_it_neither(self):
+    def test_both_reads_are_told_each_sheet_from_its_first_day_on_and_none_a_day_before_the_first(self):
         # a rule that read the clock instead would tell every one of these rounds the same
-        for service_date, year in (('2025-12-31', False), ('2026-12-31', False), ('2027-01-01', True),
-                                   ('2027-10-01', True)):
+        for service_date, row in (('2025-12-31', None), ('2026-06-30', None), ('2026-07-01', LATE),
+                                  ('2026-10-01', LATE), ('2026-12-31', LATE), ('2027-01-01', YEAR),
+                                  ('2027-10-01', YEAR)):
             for slug, pair in PAIRS:
                 with self.subTest(service_date=service_date, practice=slug):
-                    self.assert_told(self.code(self.made(service_date, slug=slug)), told(pair) if year else pair)
+                    self.assert_told(self.code(self.made(service_date, slug=slug)),
+                                     pair if row is None else told(pair, row=row))
 
     def test_with_no_date_or_one_that_is_none_the_document_s_own_is_read_with_the_sheet(self):
         for service_date in (None, 'not known', '2026-13-01', '2027-02-30', '12/31/2026'):
@@ -232,29 +256,31 @@ class TheDateChoosesTests(RoundCase):
                     self.assert_told(self.code(self.made(service_date, slug=slug)), told(pair))
 
     def test_a_corrected_date_stands_before_the_typed_one(self):
-        for typed, corrected, systems in (('2026-12-31', '2027-01-01', told(DX)), ('2027-01-01', '2026-12-31', DX),
-                                          (None, '2026-12-31', DX), (None, '2027-01-01', told(DX))):
+        for typed, corrected in (('2026-12-31', '2027-01-01'), ('2027-01-01', '2026-12-31'),
+                                 ('2026-06-30', '2026-07-01'), ('2026-07-01', '2026-06-30'),
+                                 (None, '2026-06-30'), (None, '2026-12-31'), (None, '2027-01-01')):
             with self.subTest(typed=typed, corrected=corrected):
-                self.assert_told(self.code(self.made(typed, service_date_corrected=corrected)), systems)
+                self.assert_told(self.code(self.made(typed, service_date_corrected=corrected)), told_on(corrected, DX))
 
     def test_with_icd10_off_a_round_stays_release_2_s(self):
-        for service_date in ('2027-01-01', None):
+        for service_date in ('2026-07-01', '2027-01-01', None):
             for slug in (f.GI, f.ANESTHESIA):
                 with self.subTest(service_date=service_date, practice=slug), override_settings(ICD10='off'):
                     self.assert_told(self.code(self.made(service_date, slug=slug)), RELEASE_2)
 
     def test_the_year_leaves_nothing_in_the_round_s_context(self):
         for slug, _pair in PAIRS:
-            before, after = (self.made(day, slug=slug) for day in ('2026-12-31', '2027-01-01'))
-            self.assertEqual({**before.context, 'service_date': '2027-01-01'}, after.context)
-            self.code(before)
-            self.code(after)
-            self.assertEqual({**before.context, 'service_date': '2027-01-01'}, after.context)
+            for day, next_day in (('2026-06-30', '2026-07-01'), ('2026-12-31', '2027-01-01')):
+                before, after = (self.made(day, slug=slug) for day in (day, next_day))
+                self.assertEqual({**before.context, 'service_date': next_day}, after.context)
+                self.code(before)
+                self.code(after)
+                self.assertEqual({**before.context, 'service_date': next_day}, after.context)
 
 
 class EveryRoundOfADocumentTests(RoundCase):
     def test_each_is_told_by_the_date_it_is_made_with(self):
-        """The first, one after the office answered, one after each correction across New Year, and a Retry."""
+        """The first, one after the office answered, one after each correction across a sheet's border, and a Retry."""
         round_ = self.made('2027-01-04')
         document, client = round_.encounter, Client()
         client.force_login(document.created_by)
@@ -267,23 +293,24 @@ class EveryRoundOfADocumentTests(RoundCase):
         self.assert_told(self.code(round_), told(DX))
         question = client.get(f'/api/encounters/{document.pk}').json()['questions'][0]['id']
         self.assert_told(self.code(act('answers', {'answers': [{'question_id': question, 'text': 'No.'}]})), told(DX))
-        self.assert_told(self.code(act('answers', {'service_date': '2026-12-31'})), DX)
-        self.assert_told(self.code(act('answers', {'service_date': '2027-01-01'})), told(DX))
-        Round.objects.filter(encounter=document, number=4).update(state=Round.FAILED, failure_kind=jobs.FAILED)
+        for corrected in ('2026-12-31', '2026-06-30', '2026-07-01', '2027-01-01'):
+            self.assert_told(self.code(act('answers', {'service_date': corrected})), told_on(corrected, DX))
+        Round.objects.filter(encounter=document, number=6).update(state=Round.FAILED, failure_kind=jobs.FAILED)
         retried = act('retry')
-        self.assertEqual((retried.number, retried.trigger), (5, Round.RETRY))
+        self.assertEqual((retried.number, retried.trigger), (7, Round.RETRY))
         self.assert_told(self.code(retried), told(DX))
 
 
 class CodedAgainWithTheAddendumTests(again.CodedAgainCase):
     def test_that_round_is_told_by_the_document_s_date_too(self):
-        for service_date, systems in (('2026-12-31', DX), ('2027-01-01', told(DX)), (None, told(DX))):
+        for service_date in ('2026-06-30', '2026-12-31', '2027-01-01', None):
             with self.subTest(service_date=service_date), override_settings(**LIVE):
                 document, _note, addenda = again.coded(self.membership, again.FIRST)
                 document.user_values = {'service_date': service_date} if service_date else {}
                 document.save(update_fields=['user_values'])
                 round_ = self.pressed(document, addenda)
-                RoundCase.assert_told(self, RoundCase.code(self, round_, RoundCase.coder(round_)), systems)
+                RoundCase.assert_told(self, RoundCase.code(self, round_, RoundCase.coder(round_)),
+                                      told_on(service_date, DX))
 
 
 class ALaterPassTests(RoundCase):
@@ -324,38 +351,45 @@ class ALaterPassTests(RoundCase):
 
     def test_a_reader_paid_here_and_its_checker_are_told_the_very_same_sheet(self):
         for way in ('resume', 'requeue'):
-            for service_date in ('2027-01-04', None):
+            for service_date in ('2026-10-15', '2027-01-04', None):
                 for slug, pair in PAIRS:
                     with self.subTest(way=way, service_date=service_date, practice=slug):
                         round_, reader = self.paid(way, service_date, slug)
                         (checker,) = self.code(round_)
-                        self.assert_told([reader, checker], told(pair))
+                        self.assert_told([reader, checker], told_on(service_date, pair))
                         self.assertEqual(short(reader[0]), short(checker[0]))
 
     def test_a_reader_release_6_8_paid_was_told_no_sheet_and_neither_is_its_checker(self):
-        for way in ('resume', 'requeue'):
+        """Nor the checker of a round of late 2026 whose reader release 6.9 paid, which had 2027's sheet alone."""
+        for way, service_date in ((way, day) for way in ('resume', 'requeue') for day in ('2026-10-15', '2027-01-04')):
             for slug, pair in PAIRS:
                 for system in (pair[0], [{'type': 'text', 'text': pair[0], **MARK}]):  # its prompt cache off, and on
-                    with self.subTest(way=way, practice=slug, marked=system is not pair[0]):
-                        round_, _reader = self.paid(way, slug=slug)
+                    with self.subTest(way=way, service_date=service_date, practice=slug, marked=system is not pair[0]):
+                        round_, _reader = self.paid(way, service_date, slug)
                         self.as_sent(round_, system)
                         self.assert_told(self.code(round_), [pair[1]])
 
     def test_a_reader_told_another_release_s_sheet_gives_its_checker_that_one(self):
-        other = 'WHAT CHANGED IN 2027\nThe sheet of another release, which the installed one does not hold.\n'
-        for way in ('resume', 'requeue'):
+        other = 'WHAT CHANGED\nThe sheet of another release, which the installed one does not hold.\n'
+        for way, row in ((way, row) for way in ('resume', 'requeue') for row in code_year.YEARS):
             for slug, pair in PAIRS:
-                with self.subTest(way=way, practice=slug):
-                    round_, _reader = self.paid(way, slug=slug)
-                    self.as_sent(round_, told(pair, other)[0])
+                with self.subTest(way=way, year=row.year, practice=slug):
+                    round_, _reader = self.paid(way, row.first_day.isoformat(), slug)
+                    self.as_sent(round_, told(pair, other, row)[0])
                     coder = self.coder(round_, sheets=(other,))
-                    self.assert_told(self.code(round_, coder), [told(pair, other)[1]])
+                    self.assert_told(self.code(round_, coder), [told(pair, other, row)[1]])
 
     def test_a_reader_of_another_mode_or_an_unknown_year_ends_the_round_with_no_checker(self):
         unknown = json.loads(json.dumps(told(DX)[0]).replace('current as of 2027', 'current as of 2031'))
         for name, slug, system in (("the year's anesthesia reader in an ordinary round", f.GI, told(ANES)[0]),
                                    ("the year's ordinary reader in an anesthesia round", f.ANESTHESIA, told(DX)[0]),
+                                   ("late 2026's anesthesia reader in an ordinary round", f.GI,
+                                    told(ANES, row=LATE)[0]),
+                                   ("late 2026's ordinary reader in an anesthesia round", f.ANESTHESIA,
+                                    told(DX, row=LATE)[0]),
                                    ("an anesthesia reader of 2026 in an ordinary round", f.GI, ANES[0]),
+                                   ('a sheet before a text that speaks of none', f.GI,
+                                    [told(DX, row=LATE)[0][0], {'type': 'text', 'text': DX[0]}]),
                                    ('a year this release does not have', f.GI, unknown)):
             with self.subTest(name):
                 round_, _reader = self.paid('resume', slug=slug)
@@ -368,17 +402,27 @@ class ALaterPassTests(RoundCase):
 class AChangedSheetTests(RoundCase):
     @override_settings(SPECIALTY_CHECK='on')  # whose reads come before the reader's, as on live
     def test_it_ends_a_round_of_the_year_before_anything_is_counted_or_sent_and_no_other(self):
+        for row, others in ((LATE, ('2026-06-30', '2027-01-01', None)), (YEAR, ('2026-06-30', '2026-12-31'))):
+            with self.subTest(year=row.year):
+                self.ends_with_another_file(row, others)
+
+    def ends_with_another_file(self, row, others):
+        day = row.first_day.isoformat()
+        systems = {other: told_on(other, DX) for other in (day, *others)}
         code_year.sheet.cache_clear()
         self.addCleanup(code_year.sheet.cache_clear)
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(code_year, 'FOLDER', Path(folder)):
-            (Path(folder) / YEAR.file).write_text('WHAT CHANGED IN 2027: not the pinned file.\n')
-            round_ = self.made('2027-01-04')
-            coder = self.coder(round_)
-            with self.assertLogs('studio.jobs', level='ERROR') as logged:
-                self.assert_told(self.code(round_, coder, ends=Round.FAILED), [])
-            self.assertIn(f'{YEAR.file} is ', '\n'.join(logged.output))
-            with override_settings(SPECIALTY_CHECK='off'):
-                self.assert_told(self.code(self.made('2026-12-31')), DX)
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(code_year.FOLDER, folder, dirs_exist_ok=True)
+            (Path(folder) / row.file).write_text('WHAT CHANGED: not the pinned file.\n')
+            with mock.patch.object(code_year, 'FOLDER', Path(folder)):
+                round_ = self.made(day)
+                coder = self.coder(round_)
+                with self.assertLogs('studio.jobs', level='ERROR') as logged:
+                    self.assert_told(self.code(round_, coder, ends=Round.FAILED), [])
+                self.assertIn(f'{row.file} is ', '\n'.join(logged.output))
+                with override_settings(SPECIALTY_CHECK='off'):
+                    for other in others:
+                        self.assert_told(self.code(self.made(other)), systems[other])
         document = round_.encounter
         self.assertEqual((coder.counts, Run.objects.filter(encounter=document).count()), ([], 0))
         self.assertFalse(models.AuditEvent.objects.filter(encounter=document, event__startswith='provider.').exists())
@@ -390,7 +434,7 @@ class AChangedSheetTests(RoundCase):
         self.assertIn('Coding did not finish. Try again.', json.dumps(shown))
         self.assertEqual(client.post(f'/api/encounters/{document.pk}/retry').status_code, 201)
         with override_settings(SPECIALTY_CHECK='off'):  # the right file again
-            self.assert_told(self.code(Round.objects.get(encounter=document, number=2)), told(DX))
+            self.assert_told(self.code(Round.objects.get(encounter=document, number=2)), systems[day])
 
 
 @override_settings(MODEL_READER='claude-opus-5-6', MODEL_CHECKER='claude-opus-5-6')  # live's
