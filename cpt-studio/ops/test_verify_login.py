@@ -781,7 +781,12 @@ class ContractTests(unittest.TestCase):
         views = self.read('studio', 'views.py')
         for fragment in ("    next_url = request.POST.get('next') or request.GET.get('next') or '/'",
                          '            if user is not None and user.memberships.filter(active=True).exists():\n'
-                         '                login(request, user)\n                return redirect(next_url)',
+                         '                login(request, user)\n'
+                         # an address of Dictation's alone may lead to '/' instead: this tool names none, and is led to '/'
+                         "                if next_url.startswith('/dictation/'):  # a doctor's tab came from there; without Dictation it is no page\n"
+                         '                    from dictation.access import gate_membership\n'
+                         "                    next_url = next_url if gate_membership(request) else '/'\n"
+                         '                return redirect(next_url)',
                          "    if request.method != 'POST':\n        return HttpResponseNotAllowed(['POST'])\n"
                          "    logout(request)\n    return redirect('/login/')"):
             self.assertIn(fragment, views)
