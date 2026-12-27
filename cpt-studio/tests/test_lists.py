@@ -29,7 +29,7 @@ MIB = 1024 * 1024
 LIST = '/api/encounters'
 
 
-# --- the oracle: release 1's GET /api/encounters (studio/customer.py at 9ee0c85be), verbatim --------------------------
+# --- the oracle: release 1's GET /api/encounters (studio/customer.py at 9ee0c85be), verbatim but for corrected dates --
 
 def _with_rounds(queryset):
     return queryset.annotate(has_round=Exists(Round.objects.filter(encounter_id=OuterRef('pk'))))
@@ -42,8 +42,10 @@ def release_1_list_rows(membership) -> list:
     out = []
     for encounter in rows:
         value = c.stored_state(encounter, encounter.has_round)
+        given = encounter.user_values if isinstance(encounter.user_values, dict) else {}
         out.append({'id': str(encounter.pk), 'title': encounter.title, 'state': value,
-                    'state_label': c.STATE_LABELS.get(value, value), 'service_date': c.service_date(encounter),
+                    'state_label': c.STATE_LABELS.get(value, value),
+                    'service_date': given.get('service_date_corrected') or c.service_date(encounter),
                     'insurance': c.insurance(encounter), 'created_at': c.iso(encounter.created_at),
                     'kind': c.document_kind(encounter)})
     return out
@@ -105,11 +107,14 @@ SHAPES = (
     ('addendum', [], 'reviewed', {'insurance': 'unknown'}, False),  # and without one
     (None, [], None, {}, False),  # no revision, no file, no round
     (None, [(PDF, 2 * MIB)], 'no_codes', {'service_date': '2024-02-29'}, False),  # a PDF over 1 MiB
-    ('upload', [(PDF, MIB)], 'reviewed', {'service_date': '2026-11-06', 'insurance': 'medicare'}, False),  # exactly 1 MiB
+    ('upload', [(PDF, MIB)], 'reviewed', {'service_date': '2026-11-06', 'service_date_corrected': '2026-10-30',
+                                          'insurance': 'medicare'}, False),  # exactly 1 MiB; its date corrected since
     ('upload', [(PDF, MIB + 1)], 'ready', {}, False),
-    ('upload', [(DOCX, 2484)], 'needs_review', {'service_date': '2026-11-09', 'insurance': 'commercial'}, False),
+    ('upload', [(DOCX, 2484)], 'needs_review', {'service_date': '2026-11-09', 'service_date_corrected': '',
+                                                'insurance': 'commercial'}, False),  # an empty correction is none
     ('upload', [(TEXT, 300), (PDF, 1200)], 'processing', {}, False),  # the first file is the text
-    ('upload', [(PDF, 1200), (TEXT, 300)], 'stopped', {'insurance': 'medicaid'}, False),
+    ('upload', [(PDF, 1200), (TEXT, 300)], 'stopped', {'service_date_corrected': '2026-11-12', 'insurance': 'medicaid'},
+     False),  # a date its first coding did not have
     ('paste', [], 'failed', ['service_date', '2026-11-02'], False),  # user_values that are not an object
     ('paste', [], 'ready', 'a string', False),
     ('upload', [(PDF, 1673)], 'awaiting_answer', {'service_date': 20261106, 'insurance': 5}, False),
@@ -234,7 +239,7 @@ class PagedListTests(ListCase):
         self.assertEqual({row['state'] for row in oracle} - {'earlier'}, set(customer.state.LABELS))
         self.assertIn('earlier', {row['state'] for row in oracle})
         self.assertEqual({row['service_date'] for row in oracle}, {None, '2026-11-02', '2026-02-29', '2024-02-29',
-                                                                    '2026-11-06', '2026-11-09'})
+                                                                    '2026-10-30', '2026-11-09', '2026-11-12'})
         joined, _pages = self.walk()
         self.assertEqual({row['opens_pdf'] for row in joined}, {True, False})
 
@@ -681,6 +686,10 @@ def awkward_practice(ws, by, count, seed=20261126):
             values['insurance'] = chance.choice(AWKWARD_INSURANCE)
         if chance.random() < .04:
             values = chance.choice([[], 'text', 5, ['service_date']])
+        elif index % 4 == 0:  # every one of them as a corrected date too: once beside a first date that shows, then
+            values['service_date_corrected'] = AWKWARD_DATES[index // 4 % len(AWKWARD_DATES)]  # beside whatever it is
+            if index // 4 < len(AWKWARD_DATES):
+                values['service_date'] = '2026-11-09'
         title = (chance.choice(AWKWARD_TITLES) + chance.choice(['', '', f' {index}', ' up', ' P']))[:160]
         enc = models.Encounter.objects.create(workspace=ws, title=title, created_by=by, user_values=values)
         kind = chance.choice(['upload', 'paste', 'addendum', None])

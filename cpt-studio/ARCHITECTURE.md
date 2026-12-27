@@ -644,7 +644,8 @@ reader tells its checker what that reader was told, from the reader's stored req
 2026-12-31 is told a sheet of its own in the same way, of what changed during 2026, each code with its own first or last
 day, and its role texts keep their year. The coders judge by the sheet:
 nothing looks a code up in it, checks one against it, warns or holds (D568). Its sha256 is pinned, and a round that
-would be told another file ends before anything is counted or sent. Every other round is asked what it was asked before,
+would be told another file ends before anything is counted or sent - or, where the specialty check read its date (5.3a),
+after the check's two reads, which a Retry uses again. Every other round is asked what it was asked before,
 byte for byte. `ops/INSTALL.md` says what the sheet costs and what its next edition has to bring.
 
 ### 5.6 Encounter state (`studio/state.py`)
@@ -1224,7 +1225,8 @@ only when it is the newest one asked, and writes words only in places whose room
 page uploads, shows each file's progress and offers Stop, nothing else (the lead's D630). A date the readings could not
 settle is given on the document's own page: `GET /api/encounters/<id>` carries `date_read` for a batch's document
 (`bulk.date_read_json`: where a settled date came from, or why it waits and what the readings offer; a single upload's
-that its specialty check read, 5.3a; null for any other document), `bulk.js` draws its "Needs your date" card into the
+that its specialty check read, 5.3a, but not while a review of it runs: its line would come in above the running card
+under a press; null for any other document), `bulk.js` draws its "Needs your date" card into the
 review column through the registry's part, and the card's
 acts are `POST /api/bulk/dates`'s confirm, leave out and read again - and, on a left-out document's own page, Bring it
 back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch serves no document: how many of the

@@ -180,6 +180,8 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   or as many whole days as reach back to the member's newest sign-in at least seven days old. The one with the newest
   addendum first, one page of at most 50 rows, its total always given. So each addendum is told of for seven days from the
   member's first sign-in after it was signed. The Overview asks for it where the practice has signed documents.
+- A row's `service_date` is the date a member corrected, where there is one (whatever the ICD-10 setting is since), else
+  the document's first; the list is sorted, and its search finds the document, by the date the row shows.
 - `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
   whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it -
   or `needs_date` (the lead's D630): only a batch's documents waiting for a person's date, its total theirs.
@@ -421,7 +423,8 @@ reads' own dates with their words (`found`: `read` `a`, `b`, or `ab` for a date 
 R8-READS-4). A batch id that is not one UUID, or a `workspace` without one, answers `400`. Recorded as `member.list`
 naming the documents shown (none without `batch`), filters `{"list": "bulk"}` (and `batch`). A document's own page
 (`GET /api/encounters/<id>`) carries the same `date` as `date_read` for a batch's document, and for a single upload's
-whose specialty check read the date nobody typed (`source` `agreed`; `null` for any other): a batch's document's
+whose specialty check read the date nobody typed (`source` `agreed`; `null` while a review of it runs, unless its date
+was corrected, and for any other document): a batch's document's
 "Needs your date" card (D630) gives a waiting one its date through `POST /api/bulk/dates`, one document at a time. A document left reading with no read queued or running (a
 Stop, an expired queue) is first moved to `needs_date`.
 

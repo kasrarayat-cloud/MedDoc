@@ -564,6 +564,10 @@ def encounter_detail(request, encounter_id):
     if not (request_meta.is_poll(request) and read_audit.detail_seen_recently(request, encounter.pk)):
         _recorded(request, read_audit.MEMBER_DETAIL, workspace_id=encounter.workspace_id, encounter_ids=[encounter.pk])
     shown = customer.encounter_json(encounter, membership, user=request.user)
+    # a single upload's date settles in the middle of a review: where it came from is told with the result, so that no
+    # line comes in above the running card while its Stop is being pressed (a corrected date's own line needs it always)
+    if shown['progress']['busy'] and not shown['service_date_corrected'] and not bulk.is_bulk(encounter):
+        shown['date_read'] = None
     document = shown['document']
     if shown['questions'] and (document['kind'], document['name']) == (models.SourceRevision.PASTE, customer.DICTATED):
         note = customer.signed_note(encounter).dictation

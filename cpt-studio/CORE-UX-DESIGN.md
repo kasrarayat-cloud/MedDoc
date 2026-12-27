@@ -379,7 +379,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   corrected date reads "Date of service corrected by {who} on
   {date}: {corrected} ({how}: {typed})." - {how} "entered at upload", "read from the note" or, on a
   batch file's card, "entered by a person" (`date_read.source`), as the reports and the operator console say it
-  (REFUTE-12's R12-MERGE-3, REFUTE-13's R13-MERGE-2).
+  (REFUTE-12's R12-MERGE-3, REFUTE-13's R13-MERGE-2). The lists show the document with its corrected date, sort it by
+  that and find it by that.
 - Decisions: Approve opens the review dialog with the attestation; Reject asks for an optional note; Undo revokes. A
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose

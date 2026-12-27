@@ -438,6 +438,16 @@ def service_date(encounter) -> Optional[str]:
     return value if isinstance(value, str) and value else None
 
 
+# the date a list shows of a document, sorts it by and finds it by: the one a member corrected, else its first - the
+# first of these keys of user_values that holds text (listed_date, with_sort_key, search_from_sql)
+LISTED_DATE_KEYS = (jobs.CORRECTED_DATE_KEY, 'service_date')
+
+
+def listed_date(encounter) -> Optional[str]:
+    values = _values(encounter)
+    return next((values[key] for key in LISTED_DATE_KEYS if isinstance(values.get(key), str) and values[key]), None)
+
+
 def insurance(encounter) -> str:
     value = _values(encounter).get('insurance')
     return value if value in jobs.INSURANCE else 'unknown'
@@ -569,7 +579,7 @@ def list_rows_of(found) -> list:
         first = files.get(row['pk'])
         value = stored_state(encounter, row['pk'] in rounds)
         out.append({'id': str(row['pk']), 'title': row['title'], 'state': value,
-                    'state_label': ROW_STATE_LABELS.get(value, value), 'service_date': service_date(encounter),
+                    'state_label': ROW_STATE_LABELS.get(value, value), 'service_date': listed_date(encounter),
                     'insurance': insurance(encounter), 'created_at': iso(row['created_at']),
                     'kind': (DICTATED_KIND if row['pk'] in dictated
                              else document_kind(encounter, has_file=first is not None)),
@@ -695,13 +705,16 @@ def with_sort_key(queryset, sort, *, selected=False):
         queryset = keyed(queryset.alias(sort_round=_round_probe()), _state_place(descending))
         order = F('sort_key').asc()
     elif name == 'service_date':
-        # the date the row shows (service_date): a JSON string, not empty; any other value is no date
-        queryset = queryset.alias(sort_date_kind=Func(KeyTransform('service_date', 'user_values'),
-                                                      function='jsonb_typeof', output_field=CharField()),
-                                  sort_date=KeyTextTransform('service_date', 'user_values'))
-        queryset = keyed(queryset, Case(When(Q(sort_date_kind='string') & ~Q(sort_date=''),
-                                             then=Collate(F('sort_date'), SORT_COLLATION)),
-                                        default=Value(None), output_field=CharField()))
+        # the date the row shows (listed_date): a JSON string, not empty; any other value is no date
+        shown = []
+        for key in LISTED_DATE_KEYS:
+            queryset = queryset.alias(**{
+                f'sort_{key}_kind': Func(KeyTransform(key, 'user_values'), function='jsonb_typeof',
+                                         output_field=CharField()),
+                f'sort_{key}': KeyTextTransform(key, 'user_values')})
+            shown.append(When(Q(**{f'sort_{key}_kind': 'string'}) & ~Q(**{f'sort_{key}': ''}),
+                              then=Collate(F(f'sort_{key}'), SORT_COLLATION)))
+        queryset = keyed(queryset, Case(*shown, default=Value(None), output_field=CharField()))
         order = F('sort_key').desc(nulls_last=True) if descending else F('sort_key').asc(nulls_last=True)
     else:
         raise ValueError(f'Not a sort: {sort!r}.')
@@ -943,12 +956,12 @@ def search_row_text_sql() -> str:
 def search_from_sql() -> str:
     """What the row text is read over: studio_encounter e, with d.kind - its current revision's kind, looked up per
     document by its primary key (a join let PostgreSQL hash every practice's revisions instead of walking
-    studio_enc_ws_time) - and d.sd, the service date when it is a JSON string (service_date's rule), else NULL."""
+    studio_enc_ws_time) - and d.sd, the service date by listed_date's rule, else NULL."""
     encounters, revisions = models.Encounter._meta.db_table, Revision._meta.db_table
-    service_date = ("CASE WHEN jsonb_typeof(e.user_values -> 'service_date') = 'string' THEN "
-                    "e.user_values ->> 'service_date' END")
+    held = ' '.join(f"WHEN jsonb_typeof(e.user_values -> '{key}') = 'string' AND e.user_values ->> '{key}' <> '' "
+                    f"THEN e.user_values ->> '{key}'" for key in LISTED_DATE_KEYS)
     kind = f'(SELECT v.kind FROM {revisions} v WHERE v.id = e.current_revision_id)'
-    return f'{encounters} e CROSS JOIN LATERAL (SELECT {kind} AS kind, {service_date} AS sd) d'
+    return f'{encounters} e CROSS JOIN LATERAL (SELECT {kind} AS kind, CASE {held} END AS sd) d'
 
 
 def _search_sql(fold, later) -> str:
@@ -2311,8 +2324,8 @@ def context_corrected_date(context) -> Optional[str]:
 
 def round_service_date(round_) -> Optional[dt_date]:
     """The date of service a round was coded for (R3-5): the date a member corrected, when the round's context holds one
-    (ICD-10 on, D-X-65), else the date typed at upload; None for neither, or for a value that is not a calendar date in
-    YYYY-MM-DD form (a corrected date that cannot be read is never replaced by the typed one)."""
+    (ICD-10 on, D-X-65), else the document's first; None for neither, or for a value that is not a calendar date in
+    YYYY-MM-DD form (a corrected date that cannot be read is never replaced by the first one)."""
     context = round_.context if isinstance(round_.context, dict) else {}
     value = context_corrected_date(context) or context.get('service_date')
     if not isinstance(value, str) or not DATE_SHAPE.fullmatch(value):
@@ -2996,7 +3009,7 @@ def service_date_corrected_json(encounter, read, shown_: bool) -> Optional[dict]
     """The date of service a member corrected (R3-14, D-F-31) - {date, by, at} - or None; nothing reads it unless
     ``shown_``: ICD-10 on for the workspace now, or the round the page shows coded with ICD-10 on (encounter_json:
     a round coded with it on was coded with the corrected date, and keeps showing it, U-Q1). The date is
-    user_values.service_date_corrected (lane A's answers endpoint writes it; the date entered at upload is never
+    user_values.service_date_corrected (lane A's answers endpoint writes it; the document's first date is never
     overwritten); who and when are those of its audit row, encounter.service_date_corrected (ids only, never the date),
     the newest among the activity's rows."""
     if not shown_:

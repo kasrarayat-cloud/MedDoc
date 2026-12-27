@@ -222,8 +222,8 @@ def release_3_snapshot(encounter, round_, current, kind, items, written) -> dict
                     chosen between passages affects it
         found       the draft: the answers found in the document as the page shows them, and who acted on which
         used        the approved report: the answers the round was coded with - found, typed and chosen
-        corrected   the corrected date of service the round was coded with ({date, typed, by, at}, and a batch file's
-                    how: where its first date came from), or None
+        corrected   the corrected date of service the round was coded with ({date, typed, by, at}, and a batch file's,
+                    or a single upload's whose first date was read, how: where that one came from), or None
         shown       whether any of it is printed: false, and the report is release 2's (U-Q4), with release 3.1's line
                     and marks alone besides (R4-7)
         pages       release 4.5 (customer.page_report): what it prints of the round's page check - the sentences,

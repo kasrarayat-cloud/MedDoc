@@ -402,8 +402,8 @@ def context_snapshot(encounter) -> dict:
     setting. With that mode, and only when a member corrected the date of service (user_values.service_date_corrected,
     the answers endpoint's: studio.decisions.record_changes), the correction under CORRECTED_DATE_KEY (D-X-65, R3-14,
     D-F-31; refutation round 1, A-r1-idempotent-1): the round's coder is told it (prompts.practice_context) and the
-    official lists are read for it (_lists_date), as its page reads it (studio.customer.round_service_date); the date
-    entered at upload stays under service_date. Release 3 (R3-12; D-X-65, D-F-33): under FOUND_KEY, every found
+    official lists are read for it (_lists_date), as its page reads it (studio.customer.round_service_date); the
+    document's first date stays under service_date. Release 3 (R3-12; D-X-65, D-F-33): under FOUND_KEY, every found
     answer in force on the encounter (found_answers_in_force: accepted, its latest act a use - not changed, rejected or
     withdrawn), oldest first, each {'found_answer': its id, 'question': as asked, 'reading': the finder's sentence,
     'quotes': [{'text', 'page'}] - the API's located passages} - only when at least one is in force: its coder is shown
@@ -1208,7 +1208,8 @@ def _code(job, round_):
     _keep_view(round_, document, encounter)
     _page_check(round_, document)  # release 4.5: the pages' facts, before the specialty check and the coder
     # the codes of 2027: what both reads are told of the round's code year, known before anything is counted or sent - a
-    # sheet that is not the pinned file ends the round here
+    # sheet that is not the pinned file ends the round here, or below, where the specialty check read the round's date,
+    # after the check's two reads, which a Retry uses again
     kept_reader = _reused(round_, READER)
     sheet, year = _code_year(round_, kept_reader)
     from . import specialty  # here: studio.specialty imports this module
@@ -1299,7 +1300,7 @@ def _code(job, round_):
     # prompts.practice_context reads it - such a round is coded as main codes it, never failed here
     answered = bool((context if isinstance(context, dict) else {}).get('answers'))
     # the anesthesia build's S5, item 1 (the plan's section 6): an anesthesia round's blocks are checked against the
-    # round's own date of service - the date a member corrected, else the one typed at upload (_lists_date, as its
+    # round's own date of service - the date a member corrected, else the document's first (_lists_date, as its
     # page reads it) -, read by combine only with ``anesthesia``, so every other round is combined as before. S8's
     # repair (L1-CLIN-1, L4-2; the lead's D1176, the rulings' Clarification 11): an answered anesthesia round is given
     # its previous round as read from the database (_prior_round), so its floor releases only what the office's answers

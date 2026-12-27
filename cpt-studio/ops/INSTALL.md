@@ -3098,14 +3098,15 @@ none of the new ones. So a coding round of 2027 is given one text, the year's sh
 HCPCS Level II, in our own words and from public sources, never the CPT book's. The two coders judge by it. No code
 reads it, looks a code up in it, warns or holds (the owner's D568).
 
-- **Which rounds.** Those coded with ICD-10 on whose date of service - the corrected one, else the typed one - is
-  2027-01-01 or later, or is not known: a document entered with no date states its own, and the sheet says which
-  services it is for. Both reads are sent the same sheet, first, in a block of its own that is always marked for the
+- **Which rounds.** Those coded with ICD-10 on whose date of service - the corrected one, else the document's first - is
+  2027-01-01 or later, or is not known: a document entered with no date, where the specialty check's reads did not
+  agree on one, states its own, and the sheet says which services it is for. Both reads are sent the same sheet, first,
+  in a block of its own that is always marked for the
   prompt cache (no word of a document stands in what is marked), then the role's text, which names 2027 where it named
   2026 and says what the sheet is for.
 - **What stays as it was.** A round dated before 2026-07-01 (one of July to December 2026 is told a sheet of its own,
-  below), a round with ICD-10 off and every other request (the specialty check, the quote check, the date reads, the
-  document search) is sent what release 6.8 sends, byte for byte.
+  below), a round with ICD-10 off and every other request (the specialty check, but of a single upload whose date
+  nobody typed; the quote check, the date reads, the document search) is sent what release 6.8 sends, byte for byte.
   There is no phase, setting, switch or migration: the sheet comes with the image. The date of service chooses, never
   the day it is today, so from the install on a round dated in 2027 is told the sheet, in December too.
 - **A round that was under way.** A pass that reuses a round's paid reader (a Resume, a requeue) tells its checker what
@@ -3121,7 +3122,8 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   are asked of one model at one effort. The sheet is 23,411 tokens (the provider's own count for Claude Opus 5.6 on
   2026-12-27). Each run's card on the console shows the tokens written and read.
 - **A changed file.** The sheet's sha256 is pinned in `studio/reference/code_year.py` (`YEARS`). With another file a
-  round that would be told it ends before anything is counted or sent: the person reads "Coding did not finish. Try
+  round that would be told it ends before anything is counted or sent - or, where the specialty check read its date,
+  after the check's two reads, which a Retry uses again: the person reads "Coding did not finish. Try
   again.", and the worker's log names the file. Other rounds do not read it.
 - **Switching back.** Release 6.8 cannot read a request whose system is two blocks: a round whose reader was paid here
   and that is not written yet (its second read still to come, or both paid and its worker gone) stops there before
@@ -3131,9 +3133,9 @@ reads it, looks a code up in it, warns or holds (the owner's D568).
   by its date, as above.
 
 **What it does not cover.** A round has one date. A document with services on both sides of New Year is told the sheet
-when it was entered with a day of 2027 or with none, and the coders then judge each service by its own day; entered with
-a day from July to December 2026 it is told the sheet of that half-year instead (below), with an earlier one none, until
-its date is corrected.
+when it was entered with a day of 2027, or with none, where the specialty check's reads did not agree on one, and the
+coders then judge each service by its own day; with a day from July to December 2026, entered or read by the check, it
+is told the sheet of that half-year instead (below), with an earlier one none, until its date is corrected.
 
 **The next edition.** The sheet holds the changes known when it was made. Category III and HCPCS Level II codes change
 again within the year (April 1, July 1 and October 1, 2027), the whole book on January 1, 2028: published in September,

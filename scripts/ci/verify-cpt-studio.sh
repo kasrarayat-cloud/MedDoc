@@ -795,9 +795,12 @@ release3_pins=(
   tests.test_first_reading.LeftOpenTests.test_a_date_never_reaches_a_round_whose_first_coder_was_paid_without_it
   tests.test_first_reading.OnceTests.test_a_stop_during_either_read_asks_each_once_and_settles_once
   tests.test_first_reading.OnceTests.test_a_worker_lost_between_the_date_and_the_record_asks_nothing_again
+  tests.test_first_reading.OnceTests.test_a_pass_that_finds_the_date_given_by_another_of_its_round_goes_on_with_it
   tests.test_first_reading.OnceTests.test_a_retry_asks_only_what_was_not_paid
   tests.test_first_reading.OnceTests.test_a_read_of_unknown_end_is_no_answer_and_is_never_sent_again
   tests.test_first_reading.ShownTests.test_every_kind_of_upload_settles_and_says_where_its_date_came_from
+  tests.test_first_reading.ShownTests.test_the_words_kept_hold_no_hidden_mark_and_say_that_they_were_cut
+  tests.test_first_reading.ShownTests.test_where_the_date_came_from_is_told_once_no_review_runs
   tests.test_first_reading.ShownTests.test_a_corrected_date_is_shown_beside_where_the_first_came_from
   # the suite in parts (CPT_STUDIO_CI_PART): the workflow runs every part once, and every test that discovery finds is
   # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it

@@ -35,7 +35,7 @@ ENCOUNTER_KEYS = {'id', 'title', 'created_at', 'updated_at', 'state', 'state_lab
                   'context', 'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports',
                   'activity',
                   'diagnoses', 'service_date_corrected', 'can_correct_date',  # release 3 (R3-15): always present
-                  'date_read'}  # the bulk upload (the lead's D630): a batch's document's date, null for any other
+                  'date_read'}  # where the date of a batch's document (D630), or one read, came from; else null
 # BUILD-SPEC 6's document keys, the two the fix pass added (view_media_type, converted), and release 2's
 # view_conversion (integrated refutation rounds 1 and 2, viewer-0 and viewer-1: the stored conversion a Word document's
 # view serves)

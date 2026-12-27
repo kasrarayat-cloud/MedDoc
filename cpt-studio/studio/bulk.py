@@ -1985,9 +1985,10 @@ def _item(value, keys) -> dict:
 
 
 def date_read_json(encounter, waiting=None, closed=None) -> dict:
-    """What the practice is told of a bulk document's date: once settled, where it came from (the reads that agreed,
-    a referee siding with one of them, or a person) with the words that state it; while it waits, why, and what is
-    offered - the referee's pick, or the date both reads gave, to confirm with one click (``suggested``), and the reads'
+    """What the practice is told of a bulk document's date, or of a single upload's that its specialty check read
+    (first_words): once settled, where it came from (the reads that agreed, a referee siding with one of them, or a
+    person) with the words that state it; while it waits, why, and what is offered -
+    the referee's pick, or the date both reads gave, to confirm with one click (``suggested``), and the reads'
     own dates with their words (``found``: 'a' the note's text, 'b' the pages as printed); whether the person may have
     its reads made again (``again``), and whether a read of it sent with no outcome known waits for an operator's check
     first, never sent again before (``checking``: REFUTE-4's DATE4-2). ``waiting``: awaiting_check's set for a list. A

@@ -411,24 +411,28 @@ def _keep_date(job, round_, document, a, b) -> str:
             return 'none'
         said, seen = (jobs.stored_message(run) for run in runs)
         source, day = document.stored_block['source'], dates.today_utc(job.encounter.created_at)
-        # a text's own words stand for its one page; a PDF's are proven by the API's citations of them
-        own = {'ok': True, 'pages': 1, 'plain': [source['data']], 'layout': []} if source['type'] == 'text' else {}
         first = dates.read_answer(first_reading.date_block(said, fable_specialty.TEXT))
-        first = dates.verify(first, said, own, today=day)
         second = dates.read_view(first_reading.date_block(seen, fable_specialty.PAGES))
-        second = dates.check_view(second, own, today=day)
+        named = {dates.real_date(answer.get('date')) for answer in (first, second)}  # whatever a guard then says
+        quote = fable_specialty.shown_quote(first.get('quote'))
+        # a text's own words stand for its one page; a PDF's are proven by the API's citations of them, and it has the
+        # pages its round's page check counted
+        own = {'ok': True, 'pages': 1, 'plain': [source['data']], 'layout': []} if source['type'] == 'text' else {}
+        first = dates.verify(first, said, own, today=day)
+        second = dates.check_view(second, own or round_.page_facts or {}, today=day)
         value = dates.agreed(first, second, today=day, uploaded=day)
         if value is None:
-            named = {first['answered'], second['answered']}
             return 'none' if None in named else 'apart' if len(named) == 2 else 'refused'
         with transaction.atomic():
             locked = jobs._locked(job.encounter)
             values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
             if (locked.destroyed_at is not None or values.get('service_date') or values.get(jobs.CORRECTED_DATE_KEY)
                     or jobs._reused(round_, jobs.READER) is not None):
+                round_.refresh_from_db(fields=['context'])  # the date may be this round's, by another pass of it
                 return 'stands'
             values.update({'service_date': value, bulk.DATE_READ_KEY: {
-                'source': bulk.AGREED, 'reads': ['a', 'b'], 'quote': first['quote'],
+                'source': bulk.AGREED, 'reads': ['a', 'b'],
+                'quote': quote if len(quote) <= dates.QUOTE_CHARS else f'{quote[:dates.QUOTE_CHARS]}…',
                 **({} if own else {'page': first['page']}), 'runs': {'a': a.run, 'b': b.run},
                 'at': timezone.now().isoformat(timespec='seconds')}})
             models.Encounter.objects.filter(pk=locked.pk).update(user_values=values, updated_at=timezone.now())
