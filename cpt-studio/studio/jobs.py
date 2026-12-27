@@ -393,8 +393,10 @@ def latest_round(encounter):
 
 
 def context_snapshot(encounter) -> dict:
-    """A round's context (BUILD-SPEC 2): the service date and insurance a member entered (Encounter.user_values),
-    and every answer so far, oldest first. Release 3 (D-X-54): and, under ICD10_KEY, the ICD-10 mode in force for the
+    """A round's context (BUILD-SPEC 2): the date of service and the insurance the document carries
+    (Encounter.user_values: a member typed them, or the date was read from the note), and every answer so far, oldest
+    first; all that the date chooses is _date_chosen's, so a date read later chooses it again (dated_context).
+    Release 3 (D-X-54): and, under ICD10_KEY, the ICD-10 mode in force for the
     encounter's workspace (icd10_mode_for) only when it is 'on' or 'checker' - so a round made with ICD-10 off keeps
     release 2's context exactly, and a round is coded by the mode it was made with (round_icd10), never the live
     setting. With that mode, and only when a member corrected the date of service (user_values.service_date_corrected,
@@ -430,11 +432,7 @@ def context_snapshot(encounter) -> dict:
         if isinstance(corrected, str) and corrected.strip():
             context[CORRECTED_DATE_KEY] = corrected
         if cms_facts == CMS_FACTS_CHECKER:  # release 3.2 (D503): only with ICD-10 on, so release 2's context holds
-            context[CMS_FACTS_KEY] = _cms_facts_entry(context, anesthesia)  # S4: the mark set just below
-            from .reference import hcpcs_codes
-            file = hcpcs_codes.context_entry(_lists_date(SimpleNamespace(context=context)))
-            if file is not None:  # ruling HE-1: whoever pays the claim
-                context[HCPCS_CODES_KEY] = file
+            context.update(_date_chosen(context, anesthesia))  # S4: the mark set just below
         if anesthesia:  # ruling R1 (D960): only with ICD-10 on, as the CMS facts, so every other round's context holds
             context[ANESTHESIA_KEY] = ANESTHESIA_MODE
     found = found_answers_in_force(encounter.pk)
@@ -443,6 +441,17 @@ def context_snapshot(encounter) -> dict:
                                'quotes': [{'text': quote['text'], 'page': quote.get('page')} for quote in row.quotes
                                           if isinstance(quote, dict) and isinstance(quote.get('text'), str)]}
                               for row in found]
+    return context
+
+
+def dated_context(round_, value: str) -> dict:
+    """The context of ``round_``, made with no date of service, with the date ``value`` its specialty check's two reads
+    agreed on (studio.specialty): what context_snapshot makes of the document with that date typed, all that a date
+    chooses chosen again, by the round's own modes and never the live settings."""
+    context = {**round_.context, 'service_date': value}
+    if CMS_FACTS_KEY in context:
+        context.pop(HCPCS_CODES_KEY, None)  # the newest file's, which may not have begun on that day
+        context.update(_date_chosen(context, round_anesthesia(round_) is not None))
     return context
 
 
@@ -949,7 +958,7 @@ def answer_hold_stands() -> bool:
 
 # A withdrawal and the rounds already made (the lead's decisions A-Q4 of 2026-11-28 and, widening it to the rounds a
 # member's own "Use" started, A-Q1 of decisions-4). A round's context names the found answers it is coded with - its
-# "found" entries (context_snapshot, phase A2) - and nothing changes a round's context, so a round made before a
+# "found" entries (context_snapshot, phase A2) - and nothing changes them, so a round made before a
 # withdrawal still carries the answer withdrawn. Every such round is settled here, whoever started it: an automatic one
 # (automatic_from: no person chose to code it), one a member's own "Use" of the answer started, and any other round
 # started while the answer was in force, whose context carries it the same way. The withdrawal cancels a QUEUED one with
@@ -1204,6 +1213,7 @@ def _code(job, round_):
     sheet, year = _code_year(round_, kept_reader)
     from . import specialty  # here: studio.specialty imports this module
     specialty.gate(job, round_, document, coder)  # D572: the specialty check, before the coder's first request
+    sheet, year = _code_year(round_, kept_reader)  # once more: the check may have read the date nobody typed
     context = round_.context or {}
     icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
     # ruling R1 (the anesthesia build's S2): the round's own anesthesia mark, never the live workspace; its two texts in
@@ -1884,11 +1894,11 @@ def _prior_round(round_) -> fable_result.PriorRound:
 
 def _lists_date(round_) -> Optional[date]:
     """The round's date of service for the official lists (R3-5, D-F-31): the date a member corrected - its context's
-    service_date_corrected (lane A, R3-14) - when there is one, else the date typed at upload; None when the date chosen
-    is not a calendar date written YYYY-MM-DD, a corrected one included (the lists then answer for every installed
-    release; the typed date never stands in for a corrected one). The page reads the same date
-    (studio.customer.round_service_date, lane U), so what a round stores and what its page checks again are facts of
-    one date."""
+    service_date_corrected (lane A, R3-14) - when there is one, else its first date, typed at upload or read from the
+    note; None when the date chosen is not a calendar date written YYYY-MM-DD, a corrected one included (the lists then
+    answer for every installed release; the first date never stands in for a corrected one). The page reads the same
+    date (studio.customer.round_service_date, lane U), so what a round stores and what its page checks again are facts
+    of one date."""
     context = round_.context if isinstance(round_.context, dict) else {}
     chosen = context.get('service_date_corrected') or context.get('service_date')
     if not isinstance(chosen, str) or not _DX_DATE_SHAPE.fullmatch(chosen):
@@ -1899,13 +1909,27 @@ def _lists_date(round_) -> Optional[date]:
         return None
 
 
+def _date_chosen(context: dict, anesthesia=False) -> dict:
+    """What the date of service of a round's ``context`` chooses, its CMS facts' mode 'checker': Medicare's sources
+    (_cms_facts_entry) and, whoever pays the claim, CMS's file of drug and supply codes (ruling HE-1) - no key where
+    none has begun by that day. Any such key added later belongs here: a date read after the round was made chooses
+    them all again (dated_context)."""
+    from .reference import hcpcs_codes
+    chosen = {CMS_FACTS_KEY: _cms_facts_entry(context, anesthesia)}
+    file = hcpcs_codes.context_entry(_lists_date(SimpleNamespace(context=context)))
+    if file is not None:
+        chosen[HCPCS_CODES_KEY] = file
+    return chosen
+
+
 def _cms_facts_entry(context: dict, anesthesia=False) -> dict:
     """Release 3.2 (D503): what a round made with the CMS facts' mode 'checker' keeps under CMS_FACTS_KEY -
     studio.reference.cms_facts.context_entry for the date of service its ``context`` gives as _lists_date reads it (the
     corrected date first) and the insurance it keeps (Medicare's NCCI tables only for a Medicare claim: refutation
-    round 1, F-r1-0-0 and F-r1-0-2), so the sources it reads are chosen once, when it is made. The anesthesia build's
-    S4: and ``anesthesia``, whether the round is marked an anesthesia round (context_snapshot gives the mark exactly
-    when this is true), so CMS's anesthesia base units are kept for an anesthesia round of a Medicare claim alone."""
+    round 1, F-r1-0-0 and F-r1-0-2), so the sources it reads are chosen when it is made - and once more where its date
+    is read after that, before its coder is asked anything (dated_context). The anesthesia build's S4: and
+    ``anesthesia``, whether the round is marked an anesthesia round (context_snapshot gives the mark exactly when this
+    is true), so CMS's anesthesia base units are kept for an anesthesia round of a Medicare claim alone."""
     from .reference import cms_facts
     return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)), context.get('insurance'),
                                    anesthesia=bool(anesthesia))

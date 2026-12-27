@@ -420,7 +420,8 @@ reads' own dates with their words (`found`: `read` `a`, `b`, or `ab` for a date 
 `this_encounter`, what `b` said of its date's event); a held document of a closed practice waits `closed` (REFUTE-8's
 R8-READS-4). A batch id that is not one UUID, or a `workspace` without one, answers `400`. Recorded as `member.list`
 naming the documents shown (none without `batch`), filters `{"list": "bulk"}` (and `batch`). A document's own page
-(`GET /api/encounters/<id>`) carries the same `date` as `date_read` for a batch's document (`null` for any other): its
+(`GET /api/encounters/<id>`) carries the same `date` as `date_read` for a batch's document, and for a single upload's
+whose specialty check read the date nobody typed (`source` `agreed`; `null` for any other): a batch's document's
 "Needs your date" card (D630) gives a waiting one its date through `POST /api/bulk/dates`, one document at a time. A document left reading with no read queued or running (a
 Stop, an expired queue) is first moved to `needs_date`.
 
@@ -805,7 +806,7 @@ round).
   `id` is the answer's own (a found answer's id for a found one); `can_change` is true for a found answer, in force or
   withdrawn, while no job of the document runs.
 - `service_date_corrected`: the date of service a member corrected with ICD-10 on (`context.service_date` stays the
-  document's first date: entered at upload, or a batch file's read from the note or entered by a person on its card -
+  document's first date: entered at upload, read from the note, or entered by a person on a batch file's card -
   `date_read.source`; REFUTE-13's R13-MERGE-2), who and when - shown while ICD-10 is on, or while the round shown was
   coded with it on;
   `can_correct_date`: an owner or reviewer, ICD-10 on now, a coding round to code again (never an earlier review: the

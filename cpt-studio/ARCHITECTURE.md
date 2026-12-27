@@ -123,7 +123,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `studio/file_crypto.py`, `studio/sealing.py` | stored files sealed, off today (5.1): the keys and the sealed format; the act that seals what is stored already |
 | `studio/jobs.py`, `studio/management/commands/run_worker.py` | the job runner, the worker and the coding stage (5.2) |
 | `studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js` | the bulk upload: a batch's files, each one's date of service read before its round 1, the person's dates (5.13) |
-| `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the Word package and its conversion, `docx_package.py` (5.12) |
+| `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the specialty check's texts and, before them, the date's question (5.3a); the Word package and its conversion, `docx_package.py` (5.12) |
 | `studio/pagecheck.py` | release 4.5's page check: the rules, the words, and the bounded parse the coding stage runs (5.3b) |
 | `studio/converter_server.py` | the Word converter service, and the worker's side of it (5.12) |
 | `studio/state.py` | the encounter's derived state (5.6) |
@@ -400,6 +400,19 @@ chose, nor on a round begun before the switch. `CPT_STUDIO_SPECIALTY_CHECK`: `of
 `record` (checked, never stopped; once the switch reads `on`, a decision it recorded for a document not yet coded is
 applied from the reads already paid for) or `on` (the installer's). A dictated note signed on one of the practice's own
 note types is recorded as that specialty (`specialty.from_template`, the hand-off's call) and not checked.
+
+The date of service nobody typed (2026-12-27; `docs/foundation/rulings/2026-12-27-cpt-studio-date-by-agents.md`,
+`studio/fable/first_reading.py`): reads A and B of a single upload with no typed date, its round coded with ICD-10 on,
+are asked for it first and for the specialty after, in the same request, each question with its own JSON block; the
+referee never is. A read is asked by what was typed, not by what stands there now, so every pass finds the reads paid.
+Where both give one date and the bulk upload's own guards let it stand (`studio/dates.py`, 5.13: by the document's own
+words for a text, by the API's citations for a PDF), `specialty._keep_date` writes it before the check's record and in
+one transaction: `user_values.service_date` with the `date_read` of 5.13, and the round's context, in which everything a
+date chooses is chosen again (`jobs.dated_context`: Medicare's tables and CMS's file of codes; the year's sheet after
+it, by `jobs._code_year`). From there on the document is coded byte for byte as with that date typed. Anything else - no
+date, two, one a guard refused, an error - leaves the document undated and codes it at once, as before; nothing is
+written over a date that stands there or once the round's first coder is paid. `specialty.checked` says which it was
+(`date`: `settled`, `stands`, `none`, `apart`, `refused` or `error`), of such a document alone, and never the date.
 
 ### 5.3b The page check (release 4.5, D956 row 2 and D967; `studio/pagecheck.py`)
 
@@ -1210,8 +1223,9 @@ sign-in, under one key a person (a batch of another practice kept for when it is
 only when it is the newest one asked, and writes words only in places whose room was set when they were drawn; the
 page uploads, shows each file's progress and offers Stop, nothing else (the lead's D630). A date the readings could not
 settle is given on the document's own page: `GET /api/encounters/<id>` carries `date_read` for a batch's document
-(`bulk.date_read_json`: where a settled date came from, or why it waits and what the readings offer; null for any other
-document), `bulk.js` draws its "Needs your date" card into the review column through the registry's part, and the card's
+(`bulk.date_read_json`: where a settled date came from, or why it waits and what the readings offer; a single upload's
+that its specialty check read, 5.3a; null for any other document), `bulk.js` draws its "Needs your date" card into the
+review column through the registry's part, and the card's
 acts are `POST /api/bulk/dates`'s confirm, leave out and read again - and, on a left-out document's own page, Bring it
 back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch serves no document: how many of the
 practice's wait for a person's date, and the person's batches going; the documents list's status filter takes

@@ -773,6 +773,32 @@ release3_pins=(
   tests.test_answers_api.CorrectedDateTests.test_the_correction_in_force_is_refused_though_a_file_of_cms_s_codes_was_installed_since
   tests.test_hcpcs_codes.WhatItWouldReportTests.test_the_sentence
   tests.test_hcpcs_codes.WhatItWouldReportTests.test_no_sentence
+  # the date of service nobody typed, read by the specialty check's first two reads (DA-1 to DA-6 of the ruling
+  # 2026-12-27-cpt-studio-date-by-agents.md): both questions the pinned ones, and neither answer ever read as the other;
+  # a typed date, a bulk file and ICD-10 off asked and kept as before, and the referee told of no date; a settled
+  # document coded byte for byte like the same one with that date typed, and in every later round; no date where a
+  # guard refuses it, where one stands, once the first coder is paid, or after an error, and the document coded all the
+  # same; no read paid for twice; and where the date came from said by the page, the report and the console
+  tests.test_first_reading.TextTests.test_both_long_texts_are_pinned_and_end_with_todays
+  tests.test_first_reading.TextTests.test_the_question_of_the_date_is_the_bulk_uploads_but_for_one_sentence
+  tests.test_first_reading.RequestTests.test_everything_but_the_question_is_todays
+  tests.test_first_reading.RequestTests.test_the_referee_is_told_of_no_date
+  tests.test_first_reading.ReplyTests.test_the_date_is_read_or_there_is_none_and_the_verdict_stands_or_its_read_is_missing
+  tests.test_first_reading.AskedTests.test_a_typed_date_a_bulk_file_and_icd_10_off_are_asked_and_kept_as_today
+  tests.test_first_reading.AskedTests.test_an_undated_document_is_asked_both_questions_and_its_referee_what_it_is_asked_today
+  tests.test_first_reading.SettledTests.test_a_settled_document_is_coded_byte_for_byte_like_the_same_with_that_date_typed
+  tests.test_first_reading.SettledTests.test_a_round_given_its_date_keeps_what_one_made_with_it_keeps
+  tests.test_first_reading.SettledTests.test_every_later_round_of_the_document_is_made_with_the_date
+  tests.test_first_reading.LeftOpenTests.test_whichever_guard_refuses_the_date_the_document_is_coded_as_one_with_none
+  tests.test_first_reading.LeftOpenTests.test_an_error_at_any_step_codes_the_document_as_one_with_none
+  tests.test_first_reading.LeftOpenTests.test_nothing_is_written_over_a_date_or_into_a_document_that_is_gone
+  tests.test_first_reading.LeftOpenTests.test_a_date_never_reaches_a_round_whose_first_coder_was_paid_without_it
+  tests.test_first_reading.OnceTests.test_a_stop_during_either_read_asks_each_once_and_settles_once
+  tests.test_first_reading.OnceTests.test_a_worker_lost_between_the_date_and_the_record_asks_nothing_again
+  tests.test_first_reading.OnceTests.test_a_retry_asks_only_what_was_not_paid
+  tests.test_first_reading.OnceTests.test_a_read_of_unknown_end_is_no_answer_and_is_never_sent_again
+  tests.test_first_reading.ShownTests.test_every_kind_of_upload_settles_and_says_where_its_date_came_from
+  tests.test_first_reading.ShownTests.test_a_corrected_date_is_shown_beside_where_the_first_came_from
   # the suite in parts (CPT_STUDIO_CI_PART): the workflow runs every part once, and every test that discovery finds is
   # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it
   tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped

@@ -3244,8 +3244,9 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),
         # the bulk upload's date (the lead's D630, the owner's D566): where a settled one came from - the reads that
         # agreed, with the note's words - or, while it waits for a person, why and what the readings offer: its own
-        # page's "Needs your date" card (bulk.js) reads it; none for a document of a single upload
-        'date_read': bulk.date_read_json(encounter) if bulk.is_bulk(encounter) else None,
+        # page's "Needs your date" card (bulk.js) reads it; and a single upload's whose specialty check read the date
+        # nobody typed; none for any other document
+        'date_read': bulk.date_read_json(encounter) if bulk.first_words(encounter) else None,
         # the correction goes into the next round, which codes the latest round's revision (D-X-64): an earlier review
         # has none, and lane A's endpoint refuses it there (decisions.record_changes; refutation round 1, truth-1)
         'can_correct_date': restarts and icd10_on,

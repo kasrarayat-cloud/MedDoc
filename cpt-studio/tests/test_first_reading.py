@@ -1,26 +1,50 @@
-"""The day of service from the first two reads (the design of 2026-12-27; its tests 2 and 7): the two questions the
-specialty check's reads A and B are asked of a document whose date of service nobody typed, and the reading of the
-date's own answer (studio.fable.first_reading). Both long texts are pinned, by pins made from the design's words and not
-from the module, and end with today's text of the read; the rest of each request is today's, and the referee's request
-is today's whole. A reply that loses its form never mixes its two answers up: its date is read or there is none, its
-verdict stands or its read is missing. Synthetic data only; no real AI call."""
+"""The day of service from the first two reads (docs/foundation/rulings/2026-12-27-cpt-studio-date-by-agents.md): the
+two questions the specialty check's reads A and B are asked of a document whose date of service nobody typed, and the
+reading of the date's own answer (studio.fable.first_reading). Both long texts are pinned, by pins made from the
+design's words and not from the module, and end with today's text of the read; the rest of each request is today's, and
+the referee's request is today's whole. A reply that loses its form never mixes its two answers up: its date is read or
+there is none, its verdict stands or its read is missing.
+
+Then the round, through the shipped job path with the fake coder: who is asked and who is not (AskedTests); that a
+document whose date settled is coded byte for byte like the same document with that date typed (SettledTests); that one
+whose date did not settle is coded as a document with no date is, whichever guard refused it and whatever broke
+(LeftOpenTests); that no read is paid for twice and the date is written once (OnceTests); and that the page, the reports
+and the console say where the date came from (ShownTests). Synthetic data only; no real AI call."""
 import copy
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
+import uuid
+from pathlib import Path
+from unittest import mock
 
-from django.test import SimpleTestCase
+from django.conf import settings
+from django.db import transaction
+from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
 
-from studio import dates
+from studio import audit, bulk, dates, jobs, models, operator, specialty, state
+from studio.fable import BUSY
 from studio.fable import client as fable_client
+from studio.fable import document as fable_document
 from studio.fable import first_reading as fr
 from studio.fable import result as fable_result
 from studio.fable import specialty as fs
+from tests import test_cms_facts as cms
+from tests import test_hcpcs_codes as drugs
+from tests import test_request_identity as identity
 from tests.support import coding as f
+from tests.support import rounds as r
+from tests.test_code_year import short
+from tests.test_specialty_check import CheckCase, failed, other, ours, raising
 from tests.test_specialty_requests import ANESTHESIA_PRACTICE, GI_PRACTICE, ROOT, documents, git_blob_id, sha
+
+Round, Encounter, AuditEvent = models.CodingRound, models.Encounter, models.AuditEvent
 
 PRACTICES = {'gi': GI_PRACTICE, 'anesthesia': ANESTHESIA_PRACTICE}
 READS = (fs.TEXT, fs.PAGES)
@@ -203,3 +227,370 @@ class ReplyTests(SimpleTestCase):
             return dates.agreed(first, second, today=day, uploaded=day), first['reason']
         self.assertEqual(settled([f.specialty_citation(f'{WORDS} Provider: A. Synthetic, MD')]), ('2026-12-14', None))
         self.assertEqual(settled(None), (None, 'quote_not_found'))  # the model's own words prove nothing
+
+
+# --- the round: who is asked, what settles, and what the coders are then told -----------------------------------------
+
+ASKED, CODERS = ['specialty_text', 'specialty_pages'], ['reader', 'checker']
+DAY = '2026-12-14'
+UPLOADED = dt.datetime(2027, 1, 5, 12, tzinfo=dt.timezone.utc)  # when every document below was uploaded
+# a day of each time a round is told other things: before the first installed list of diagnosis codes, before the first
+# sheet, the late sheet with the third and with the fourth quarter's files, and the sheet of 2027
+DAYS = ('2025-06-15', '2026-06-15', '2026-08-10', DAY, '2027-01-04')
+NOTE = f'SYNTHETIC OFFICE NOTE\n{WORDS}\nProcedure: colonoscopy to the cecum.\n'
+FILES = {'pdf': {}, 'txt': {'data': NOTE.encode(), 'filename': 'synthetic-note.txt', 'media_type': 'text/plain'},
+         'docx': {'data': b'PK synthetic', 'filename': 'synthetic-note.docx', 'media_type': fable_document.DOCX}}
+
+
+def says(purpose, day=DAY, *, cited=WORDS, text=None, verdict=VERDICT, **changes):
+    """A read's reply: the ``day`` it found - with the same words whatever the day, as no code reads them for a date -,
+    read A's words cited (in ``text``, the document's own, or on page 1 of a PDF), then its verdict. ``changes``: to the
+    date's own answer."""
+    cites = [f.specialty_citation(cited, text=text)] if cited and purpose == fs.TEXT else None
+    return f.succeeded(f.message([
+        f.text_block('It says: '), f.text_block(WORDS, cites),
+        f.text_block(f'.\n{fence({**DATES[purpose], "date": day, **changes})}{fence(verdict)}')]))
+
+
+@override_settings(ICD10='checker', AUTO_ANSWER='off', CMS_FACTS='checker', FEATURE_SPECIALTIES=('all',))
+class DateCase(drugs.CodesMixin, cms.BaseUnitsMixin, CheckCase):
+    """Documents coded through the shipped job path, with the files installed that a date of service chooses among:
+    Medicare's tables of two quarters and its base units, CMS's code files of two, and two releases of the diagnosis
+    codes."""
+
+    def setUp(self):
+        super().setUp()
+        self.load_all()
+        self.load_base_units()
+        self.load_codes()
+        self.load_october()
+        identity.install_pinned_releases_with_a_delta()
+        patcher = mock.patch.object(fable_document, 'convert_docx', return_value=f.PDF_BYTES)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def made(self, kind='pdf', *, ws=None, insurance='medicare', **values):
+        """A document uploaded on UPLOADED, ``values`` among what is kept of its upload, its round 1 queued."""
+        ws, by = (self.ws, self.reviewer) if ws is None else (ws, f.member(ws))
+        enc = f.encounter(ws, by, insurance=insurance)
+        Encounter.objects.filter(pk=enc.pk).update(created_at=UPLOADED, user_values={**enc.user_values, **values})
+        enc.refresh_from_db()
+        revision = f.paste(enc, by, text=NOTE) if kind == 'paste' else f.upload(enc, by, **FILES[kind])
+        jobs.start_round(enc, revision, Round.UPLOAD, by)
+        return enc
+
+    def coded(self, enc, a=None, b=None, c=None, **others):
+        """The queued round of ``enc`` run, its reads answered ``a``, ``b`` and ``c``: (the round, the fake coder)."""
+        reader, checker = ((cms.READER_ANES_BU, cms.CHECKER_ANES_BU) if enc.workspace.category.slug == f.ANESTHESIA
+                           else (drugs.READER, drugs.CHECKER))
+        fake = self.use(f.FakeCoder(**{'reader': f.succeeded(r.dx_reader_message(reader)),
+                                       'checker': f.succeeded(r.dx_checker_message(checker)),
+                                       'specialty_text': a, 'specialty_pages': b, 'specialty_ref': c, **others}))
+        self.run_next()
+        return self.round_of(enc), fake
+
+    def sent(self, fake):
+        """What each of the two coders was sent."""
+        return {role: short(request.params) for role, request in fake.calls if role in CODERS}
+
+    def typed(self, day=DAY, kind='pdf', **kwargs):
+        """(the round, what its coders were sent) of a document with the date ``day`` typed at its upload, or none."""
+        with override_settings(SPECIALTY_CHECK='off'):
+            round_, fake = self.coded(self.made(kind, **({'service_date': day} if day else {}), **kwargs))
+        self.assertEqual(round_.state, Round.DONE)
+        return round_, self.sent(fake)
+
+    def kept(self, enc) -> tuple:
+        """(what ``enc`` keeps of its upload, the words of its date on the trail, the rows that a date was read)."""
+        rows = AuditEvent.objects.filter(encounter=enc).order_by('created_at', 'pk')
+        return (Encounter.objects.get(pk=enc.pk).user_values,
+                [row.data.get('date') for row in rows.filter(event='specialty.checked')],
+                [row.data for row in rows.filter(event=bulk.READ_EVENT)])
+
+    def assert_settled(self, enc, day=DAY, word='settled', **read):
+        """``enc`` keeps ``day`` and where it was read, once; the trail names no day and no word of the document."""
+        values, words, rows = self.kept(enc)
+        record = values.pop(bulk.DATE_READ_KEY)
+        self.assertEqual((values, words), ({'insurance': 'medicare', 'service_date': day}, [word]))
+        runs = {key: str(models.ProviderRun.objects.get(encounter=enc, purpose=purpose, state='succeeded').pk)
+                for key, purpose in (('a', fs.TEXT), ('b', fs.PAGES))}
+        self.assertTrue(dt.datetime.fromisoformat(record.pop('at')).tzinfo)
+        self.assertEqual(record, {'source': bulk.AGREED, 'reads': ['a', 'b'], 'quote': WORDS, 'page': 1, 'runs': runs,
+                                  **read})
+        self.assertEqual(rows, [{'source': bulk.AGREED, 'reads': ['a', 'b'], 'runs': sorted(runs.values())}])
+
+    def assert_left_open(self, enc, round_, word, values=None):
+        """``enc`` keeps what its upload gave (``values``) and its round what it was made with; the trail says why."""
+        self.assertEqual(self.kept(enc), (values or {'insurance': 'medicare'}, [word], []))
+        self.assertIsNone(round_.context['service_date'])
+
+
+class AskedTests(DateCase):
+    def test_a_typed_date_a_bulk_file_and_icd_10_off_are_asked_and_kept_as_today(self):
+        batch = {jobs.BATCH_KEY: str(uuid.uuid4()), bulk.DATE_READ_KEY: {'source': bulk.AGREED, 'quote': WORDS}}
+        cases = [(kind, {'service_date': DAY}, 'checker') for kind in (*FILES, 'paste')]
+        cases += [('pdf', {'service_date': DAY, **batch}, 'checker'), ('pdf', {}, 'off')]
+        for kind, values, icd10 in cases:
+            with (self.subTest(kind, icd10=icd10, values=sorted(values)), override_settings(ICD10=icd10),
+                  mock.patch.object(specialty, 'first_reading', None)):  # whatever would read it fails the round
+                enc = self.made(kind, **values)
+                before = self.round_of(enc).context
+                round_, fake = self.coded(enc, ours(), ours())
+                self.assertEqual((round_.state, fake.roles()), (Round.DONE, [*ASKED, *CODERS]))
+                document = fable_document.prepare(round_.revision)
+                self.assertEqual([request.sha256 for _, request in fake.calls[:2]], [fs.request(
+                    document, purpose=purpose, practice=GI_PRACTICE, effort=settings.SPECIALTY_CHECK_EFFORT,
+                    model=settings.MODEL_SPECIALTY).sha256 for purpose in READS])
+                self.assertEqual((round_.context, self.kept(enc)), (before, (enc.user_values, [None], [])))
+                row = AuditEvent.objects.get(encounter=enc, event='specialty.checked')
+                self.assertNotIn('date', row.data)
+                self.assertEqual(self.page(enc)['date_read'] is None, jobs.BATCH_KEY not in values)
+
+    def test_an_undated_document_is_asked_both_questions_and_its_referee_what_it_is_asked_today(self):
+        enc = self.made()
+        round_, fake = self.coded(enc, says(fs.TEXT), says(fs.PAGES, verdict=f.specialty_result('unsure')),
+                                  ours(sure=True))
+        self.assertEqual(fake.roles(), [*ASKED, 'specialty_ref', *CODERS])
+        document = fable_document.prepare(round_.revision)
+        told = {'practice': GI_PRACTICE, 'effort': settings.SPECIALTY_CHECK_EFFORT, 'model': settings.MODEL_SPECIALTY}
+        self.assertEqual([request.sha256 for _, request in fake.calls[:3]], [
+            *(fr.request(document, purpose=purpose, **told).sha256 for purpose in READS),
+            fs.request(document, purpose=fs.REFEREE, a=fs.Read(verdict='ours', practice_slug=f.GI),
+                       b=fs.Read(verdict='unsure'), **told).sha256])
+        self.assert_settled(enc)
+
+
+class SettledTests(DateCase):
+    def test_a_settled_document_is_coded_byte_for_byte_like_the_same_with_that_date_typed(self):
+        anesthesia = f.workspace('Synthetic anesthesia group', slug=f.ANESTHESIA)
+        with (tempfile.TemporaryDirectory() as folder, override_settings(STATE_DIR=Path(folder)),
+              identity.installed_archive()):
+            for ws, day in (*((self.ws, day) for day in DAYS), (anesthesia, DAY)):
+                verdict = f.specialty_result('ours', practice=ws.category.slug)
+                with self.subTest(practice=ws.category.slug, day=day):
+                    enc = self.made(ws=ws)
+                    round_, fake = self.coded(enc, *(says(purpose, day, verdict=verdict) for purpose in READS))
+                    self.assertEqual((round_.state, fake.roles()), (Round.DONE, [*ASKED, *CODERS]))
+                    self.assert_settled(enc, day)
+                    typed, sent = self.typed(day, ws=ws)
+                    self.assertEqual(self.sent(fake), sent)
+                    self.assertEqual([(done.context, done.codes, done.diagnoses, done.questions) for done in (round_,)],
+                                     [(typed.context, typed.codes, typed.diagnoses, typed.questions)])
+                    # whatever a round keeps by its date, a key added later included
+                    self.assertEqual(round_.context, jobs.context_snapshot(Encounter.objects.get(pk=enc.pk)))
+
+    def test_a_round_given_its_date_keeps_what_one_made_with_it_keeps(self):
+        for slug in (f.GI, f.ANESTHESIA):
+            ws = f.workspace(f'Synthetic {slug} practice', slug=slug)
+            for insurance in ('medicare', 'commercial', None):
+                enc = f.encounter(ws, f.member(ws), insurance=insurance)
+                for facts in ('checker', 'off'):
+                    with self.subTest(practice=slug, insurance=insurance, facts=facts), override_settings(
+                            CMS_FACTS=facts):
+                        round_ = Round(encounter=enc, context=jobs.context_snapshot(enc))
+                        for day in DAYS:
+                            enc.user_values['service_date'] = day
+                            with override_settings(CMS_FACTS='off', ICD10='off'):  # its own modes, never the live ones
+                                given = jobs.dated_context(round_, day)
+                            self.assertEqual(given, jobs.context_snapshot(enc), day)
+                        del enc.user_values['service_date']
+                        self.assertEqual(round_.context, jobs.context_snapshot(enc), 'the round itself is not touched')
+
+    def test_every_later_round_of_the_document_is_made_with_the_date(self):
+        knee = f.specialty_result('other', other=f.ORTHOPEDICS, quote=WORDS, page=1)
+        typed, sent = self.typed()
+        enc = self.made()
+        round_, fake = self.coded(enc, *(says(purpose, verdict=knee) for purpose in READS))
+        self.assertEqual((fake.roles(), round_.failure_kind), (ASKED, state.SPECIALTY_STOP))
+        self.assert_settled(enc)
+        for step, answers in (('Code it', {'reader': failed(BUSY, 529, 'overloaded_error')}), ('Retry', {})):
+            with self.subTest(step):
+                self.assertEqual(self.post(enc, 'retry').status_code, 201)
+                round_, fake = self.coded(enc, **answers)  # no read of the check is answered: none is sent
+                self.assertEqual((round_.context, self.sent(fake)), (
+                    typed.context, {role: sent[role] for role in fake.roles()}))
+        self.assertEqual((round_.number, round_.state), (3, Round.DONE))
+        with transaction.atomic():
+            automatic = jobs._queue_automatic_round(models.Job.objects.filter(encounter=enc).latest('created_at'),
+                                                    round_, jobs._locked(enc))
+        self.assertEqual(automatic.context, typed.context)
+        self.assert_settled(enc)
+
+
+class LeftOpenTests(DateCase):
+    def test_whichever_guard_refuses_the_date_the_document_is_coded_as_one_with_none(self):
+        a, b = functools.partial(says, fs.TEXT), functools.partial(says, fs.PAGES)
+        nothing = [says(purpose, **dict.fromkeys(fr.KEYS[purpose])) for purpose in READS]
+        _, undated = self.typed(None)
+        for name, first, second, word in (
+                ('read A found none', nothing[0], b(), 'none'),
+                ('read B found none', a(), nothing[1], 'none'),
+                ('read A gave no date block', ours(), b(), 'none'),
+                ('read B gave no date block', a(), ours(), 'none'),
+                ('no real day', a(day='2026-02-30'), b(day='2026-02-30'), 'none'),
+                ('two days after the upload', a(day='2027-01-07'), b(day='2027-01-07'), 'none'),
+                ('two days', a(), b(day='2026-12-10'), 'apart'),
+                ('words the document does not hold', a(cited=None), b(), 'refused'),
+                ('words cut short', a(quote=WORDS[:-2]), b(), 'refused'),
+                ('no words of read A', a(quote=None), b(), 'refused'),
+                ('no words of read B', a(), b(words=None), 'refused'),
+                ('no page', a(), b(page=None), 'refused'),
+                ('no place on it', a(), b(where=None), 'refused'),
+                ("another encounter's day", a(), b(this_encounter=False), 'refused'),
+                ('not said to be this one', a(), b(this_encounter=None), 'refused'),
+                ('a day of 2003', a(day='2003-05-01'), b(day='2003-05-01'), 'refused')):
+            with self.subTest(name):
+                enc = self.made()
+                round_, fake = self.coded(enc, first, second)
+                self.assertEqual((round_.state, fake.roles()), (Round.DONE, [*ASKED, *CODERS]))
+                self.assert_left_open(enc, round_, word)
+                self.assertEqual(self.sent(fake), undated)
+
+    def test_an_error_at_any_step_codes_the_document_as_one_with_none(self):
+        def lost(function, after):
+            """``function``, but a call from _keep_date itself fails: before it does its work, or ``after``."""
+            def called(*args, **kwargs):
+                ends = '_keep_date' in sys._getframe(1).f_code.co_qualname
+                if ends and not after:
+                    raise RuntimeError(WORDS)
+                value = function(*args, **kwargs)
+                if ends:
+                    raise RuntimeError(WORDS)
+                return value
+            return called
+        _, undated = self.typed(None)
+        for module, name in ((jobs, 'stored_message'), (dates, 'today_utc'), (fr, 'date_block'), (dates, 'read_answer'),
+                             (dates, 'verify'), (dates, 'read_view'), (dates, 'check_view'), (dates, 'agreed'),
+                             (jobs, '_locked'), (jobs, '_reused'), (audit, 'record'), (jobs, 'dated_context'),
+                             (jobs, '_update_round')):
+            for after in (False, True):
+                with self.subTest(name, after=after):
+                    enc = self.made()
+                    with (mock.patch.object(module, name, lost(getattr(module, name), after)),
+                          self.assertLogs('studio.specialty', 'ERROR') as logged):
+                        round_, fake = self.coded(enc, says(fs.TEXT), says(fs.PAGES))
+                    self.assertEqual((round_.state, fake.roles()), (Round.DONE, [*ASKED, *CODERS]))
+                    self.assert_left_open(enc, round_, 'error')
+                    self.assertEqual(self.sent(fake), undated)  # the round in memory is the one in the database
+                    self.assertEqual([record.getMessage() for record in logged.records], [
+                        f'round {round_.pk}: its date of service was not kept (RuntimeError)'])
+
+    def test_nothing_is_written_over_a_date_or_into_a_document_that_is_gone(self):
+        given = {'insurance': 'medicare', 'service_date': '2026-12-10'}
+        corrected = {'insurance': 'medicare', jobs.CORRECTED_DATE_KEY: '2026-12-10'}
+        for name, change in (('a date given', {'user_values': given}), ('a correction', {'user_values': corrected}),
+                             ('destroyed', {'destroyed_at': timezone.now()})):
+            with self.subTest(name):
+                enc = self.made()
+
+                def meanwhile(request):
+                    Encounter.objects.filter(pk=enc.pk).update(**change)  # while read B is out
+                    return says(fs.PAGES)
+                round_, _fake = self.coded(enc, says(fs.TEXT), meanwhile)
+                self.assert_left_open(enc, round_, 'stands', change.get('user_values'))
+
+    def test_a_date_never_reaches_a_round_whose_first_coder_was_paid_without_it(self):
+        enc = self.made()
+
+        def reader_then_stop(request):
+            jobs.stop_encounter(enc, self.reviewer)
+            return f.succeeded(r.dx_reader_message(drugs.READER))
+        # an earlier release's pass under the switch's record: it asked for no date, and its coder was paid
+        with override_settings(SPECIALTY_CHECK='record'), mock.patch.object(specialty, '_asks_date',
+                                                                            return_value=False):
+            _, first = self.coded(enc, other(), other(cited=False), reader=reader_then_stop)
+        self.assertEqual(first.roles(), [*ASKED, 'reader'])
+        self.assertEqual(self.post(enc, 'resume').status_code, 201)
+        round_, fake = self.coded(enc, says(fs.TEXT), says(fs.PAGES))
+        self.assertEqual((round_.state, fake.roles()), (Round.DONE, [*ASKED, 'checker']))
+        self.assertEqual(self.kept(enc), ({'insurance': 'medicare'}, [None, 'stands'], []))
+        self.assertEqual(self.sent(fake)['checker'], self.typed(None)[1]['checker'])
+
+
+class OnceTests(DateCase):
+    def test_a_stop_during_either_read_asks_each_once_and_settles_once(self):
+        for stopped in READS:
+            with self.subTest(stopped=stopped):
+                enc = self.made()
+
+                def reply(purpose):
+                    def answer(request):
+                        if purpose == stopped:
+                            jobs.stop_encounter(enc, self.reviewer)
+                        return says(purpose)
+                    return answer
+                round_, fake = self.coded(enc, reply(fs.TEXT), reply(fs.PAGES))
+                self.assertEqual(round_.state, Round.CANCELLED)
+                self.assertEqual(self.post(enc, 'resume').status_code, 201)
+                round_, again = self.coded(enc, says(fs.TEXT), says(fs.PAGES))
+                self.assertEqual((round_.state, fake.roles() + again.roles()), (Round.DONE, [*ASKED, *CODERS]))
+                self.assert_settled(enc)
+                self.assertEqual(self.sent(again), self.typed()[1])
+
+    def test_a_worker_lost_between_the_date_and_the_record_asks_nothing_again(self):
+        enc, real = self.made(), jobs._update_round
+
+        def lost(round_, **fields):
+            if 'specialty_check' in fields:
+                raise cms._Crash()
+            real(round_, **fields)
+        with mock.patch.object(jobs, '_update_round', lost), self.assertRaises(cms._Crash):
+            self.coded(enc, says(fs.TEXT), says(fs.PAGES))
+        self.assertEqual((self.round_of(enc).context['service_date'], self.kept(enc)[1]), (DAY, []))
+        jobs.mark_stale(startup=True)
+        self.assertEqual(self.post(enc, 'resume').status_code, 201)
+        round_, fake = self.coded(enc)  # no read is answered: both are found again, by the question they were asked
+        self.assertEqual((round_.state, fake.roles()), (Round.DONE, CODERS))
+        self.assert_settled(enc, word='stands')
+        self.assertEqual(self.sent(fake), self.typed()[1])
+
+    def test_a_retry_asks_only_what_was_not_paid(self):
+        enc = self.made()
+        round_, fake = self.coded(enc, says(fs.TEXT), failed(BUSY, 529, 'overloaded_error'))
+        self.assertEqual((round_.failure_kind, self.kept(enc)), (BUSY, ({'insurance': 'medicare'}, [], [])))
+        self.assertEqual(self.post(enc, 'retry').status_code, 201)
+        round_, again = self.coded(enc, None, says(fs.PAGES), reader=failed(BUSY, 529, 'overloaded_error'))
+        self.assertEqual((round_.failure_kind, again.roles()), (BUSY, [fs.PAGES, 'reader']))
+        self.assertEqual(self.post(enc, 'retry').status_code, 201)
+        round_, last = self.coded(enc)  # the check passed and is not made again; the date it read is this round's too
+        self.assertEqual((round_.number, round_.state, last.roles()), (3, Round.DONE, CODERS))
+        self.assert_settled(enc)
+        self.assertEqual(self.sent(last), self.typed()[1])
+
+    def test_a_read_of_unknown_end_is_no_answer_and_is_never_sent_again(self):
+        enc = self.made()
+        round_, fake = self.coded(enc, raising(), says(fs.PAGES), ours(sure=True),
+                                  reader=failed(BUSY, 529, 'overloaded_error'))
+        self.assertEqual(fake.roles(), [*ASKED, 'specialty_ref', 'reader'])
+        self.assertEqual(self.post(enc, 'retry').status_code, 201)
+        round_, again = self.coded(enc)
+        self.assertEqual((round_.state, again.roles()), (Round.DONE, CODERS))
+        self.assert_left_open(enc, round_, 'none')
+        self.assertEqual(self.sent(again), self.typed(None)[1])
+
+
+class ShownTests(DateCase):
+    def test_every_kind_of_upload_settles_and_says_where_its_date_came_from(self):
+        for kind in (*FILES, 'paste'):
+            text = NOTE if kind in ('txt', 'paste') else None
+            page = None if text else 1  # a text has no pages; and its own words are proof enough, cited or not
+            with self.subTest(kind):
+                enc = self.made(kind)
+                self.coded(enc, says(fs.TEXT, text=text, cited=None if kind == 'txt' else WORDS), says(fs.PAGES))
+                shown = self.page(enc)
+                self.assertEqual((shown['context']['service_date'], shown['date_read']), (DAY, {
+                    'source': 'agreed', 'turns': 0, 'copy': None, 'quote': WORDS, 'page': page, 'reads': ['a', 'b'],
+                    'reason': None, 'again': False, 'checking': False, 'found': [], 'suggested': None}))
+                self.assertEqual(self.kept(enc)[0][bulk.DATE_READ_KEY].get('page'), page)
+
+    def test_a_corrected_date_is_shown_beside_where_the_first_came_from(self):
+        for name, values, first in (('read', {}, 'read from the note'), ('typed', {'service_date': DAY},
+                                                                         'entered at upload')):
+            with self.subTest(name):
+                enc = self.made(**values)
+                self.coded(enc, *((says(fs.TEXT), says(fs.PAGES)) if not values else (ours(), ours())))
+                self.assertEqual(self.post(enc, 'answers', service_date='2026-12-10').status_code, 201)
+                round_, _fake = self.coded(enc)
+                self.assertEqual(self.page(enc)['service_date_corrected']['date'], '2026-12-10')
+                self.assertIn(f'10 Dec 2026 ({first}: 14 Dec 2026)', self.report_text(enc, 'draft'))
+                self.assertEqual(operator.round_view(round_, content=True)['first_how'], first)
