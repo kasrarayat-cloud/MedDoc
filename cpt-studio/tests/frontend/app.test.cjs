@@ -1409,7 +1409,8 @@ const readsOf = (calls, doc) => calls.filter(({ url, method = 'GET' }) => method
 
 test('Undo, Stop, Resume, Retry and "Don\'t code it" belong to the document they were pressed on: only that one is read after them, also where it is being opened again', async () => {
   const other = Object.assign(dictatedDoc([], [LATER[0]], { number: 1 }), { id: ADDED[2] });
-  for (const [act, [doc, address, press]] of Object.entries(ACTS_AT_ONCE)) {
+  for (const [act, [one, address, press]] of Object.entries(ACTS_AT_ONCE)) {
+    const [doc, since] = [1, 2].map(count => ({ ...one, document: { ...one.document, addenda: LATER.slice(0, count) } }));
     for (const [where, shown, id, reads] of [['it stands', doc, doc.id, 1], ['it is opened again', null, doc.id, 1], ['another one stands', other, other.id, 0],
       ['another one is still read', null, other.id, 0]]) {
       await withPage({}, async ({ element, calls }) => {
@@ -1421,6 +1422,10 @@ test('Undo, Stop, Resume, Retry and "Don\'t code it" belong to the document they
         await settle(() => !app.state.pending.size);
         assert.ok(element('#toast').textContent, `${act}, ${where}: that it was taken is said wherever the person is`);
         assert.deepEqual([readsOf(calls, doc), readsOf(calls, other)], [reads, 0], `${act}, ${where}`);
+        if (!reads) return;
+        give(`GET ${doc.id}`, { body: since });
+        await settle(() => !app.state.pending.size);
+        assert.deepEqual(DAYS.map(day => element('#toast').textContent.includes(day)), [false, true, false], `${act}, ${where}: the addendum signed since alone`);
       });
     }
   }
