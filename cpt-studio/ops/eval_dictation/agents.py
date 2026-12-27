@@ -1,4 +1,5 @@
-"""One made-up dictation through the app's own agents (dictation.agents.steps), one after the other, without a database.
+"""One made-up dictation, or one visit recorded whole, through the app's own agents (dictation.agents.steps), one after
+the other, without a database.
 
 There are no jobs here and no doctor between the steps, so this module walks the steps itself, and takes everything a
 request is made of from the app: the agents, their instructions and rooms, how an answer is read, what a send costs and
@@ -9,18 +10,20 @@ once more, as the app does; every other end stops the dictation here."""
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from dataclasses import replace
+from itertools import pairwise
 from types import SimpleNamespace
 
-from dictation import compose, library, views
+from dictation import compose, library, views, visit
 from dictation import jobs as dictation_jobs
-from dictation.agents import instructions, note, steps
+from dictation.agents import instructions, note, steps, visit_words
+from dictation.models import Dictation
 from dictation.models import DictationJob as Job
 from dictation.render import note_document, note_text
 from dictation.speech import audio, contract, elevenlabs
 from dictation.speech import pricing as speech_pricing
-from django.conf import settings
 from studio.fable import BUSY, CEILING, UNAVAILABLE, UNKNOWN, UNREADABLE, pricing
 from studio.fable import client as fable_client
 from studio.fable import result as fable_result
@@ -29,8 +32,9 @@ from studio.fable.document import canonical_text
 from . import judge
 
 SPEECH, JUDGE, EAR = 'speech', 'judge', 'ear'  # beside the app's steps (DictationJob's kinds)
-OWN = {JUDGE: steps.Agent(judge.JUDGE, 'high', 24_000, addendum=judge.ADDENDUM),
-       EAR: steps.Agent(judge.EAR, 'high', 12_000)}
+OWN = {JUDGE: steps.Agent(judge.JUDGE, 'high', 24_000, addendum=judge.ADDENDUM, visit=judge.JUDGE + judge.VISIT,
+                          visit_tokens=64_000),
+       EAR: steps.Agent(judge.EAR, 'high', 12_000, visit=judge.EAR + judge.EAR_VISIT, visit_tokens=40_000)}
 CAP = 'cap'  # the run's money does not hold the send's worst case
 NOT_COUNTED = 'the free token count brought no answer: a key that cannot be read, or no network'
 
@@ -47,7 +51,8 @@ class Stopped(Exception):
 def about() -> dict:
     """What a run's figures hold for: each agent's model, effort, room and instruction, and the engine that listens."""
     return {'agents': {step: {'model': one.model, 'effort': one.effort, 'max_tokens': one.max_tokens,
-                              'instruction': hashlib.sha256((one.system + one.addendum).encode()).hexdigest()[:16]}
+                              'of a visit': one.visit_tokens or one.max_tokens, 'instruction': hashlib.sha256(
+                                  (one.system + one.addendum + one.visit).encode()).hexdigest()[:16]}
                        for step, one in {**steps.AGENTS, **OWN}.items()},
             'versions': [steps.VERSION, judge.VERSION, f'{library.SCHEMA} release {library.RELEASE}'],
             'speech': [elevenlabs.MODEL, elevenlabs.ADAPTER_VERSION]}
@@ -58,6 +63,33 @@ def sentences(text) -> list:
     return [one['text'] for one in views.doctor_transcript(canonical_text(text), SimpleNamespace(words=[]))['segments']]
 
 
+def takes(item, truly=False) -> list:
+    """What was said in each take of the visit ``item``, [(voice, words), ...]; ``truly``: by who spoke it, also where
+    the item has a line under another's number on purpose."""
+    at = [0, *(one['after'] for one in item['breaks']), len(item['lines'])]
+    return [[(one[-1] if truly and len(one) > 2 else one[0], one[1]) for one in item['lines'][first:last]]
+            for first, last in pairwise(at)]
+
+
+def numbered(parts) -> list:
+    """The lines of a visit heard in ``parts``, [(voice, words), ...] each, as the app keeps them: one row of labels,
+    and in each part new numbers for its voices, in the order they are heard (dictation.worker._transcribe_visit)."""
+    lines, voices = [], 0
+    for said in parts:
+        numbers = {}
+        for voice, words in said:
+            if voice is not None:
+                numbers.setdefault(voice, voices + len(numbers) + 1)
+            lines.append({'label': f'S{len(lines) + 1}', 'text': words, 'voice': numbers.get(voice)})
+        voices += len(numbers)
+    return lines
+
+
+def talk(item, truly=False) -> list:
+    """The visit ``item`` as its agents are given it: its lines with the breaks between them (steps._words)."""
+    return visit_words.with_breaks(numbered(takes(item, truly)), item['breaks'])
+
+
 def signed_text(first) -> str:
     """The signed document ``first`` (items.py) as the agents of an addendum to it are given it: as it prints, without
     its header (note_text.without_header)."""
@@ -66,21 +98,26 @@ def signed_text(first) -> str:
 
 class Asker:
     """Asks the agents and the speech engine for one dictation; ``first`` is the signed document it adds to, where it is
-    an addendum. ``units`` is what it has cost as the app counts it, for the app's own limit
-    (settings.DICTATION_CEILING_USD): the judge and the ear are the test's and count to the run's money alone."""
+    an addendum, ``whole`` says that it is a visit. ``units`` is what it has cost as the app counts it, for the app's
+    own limit (jobs.ceiling_units): the judge and the ear are the test's and count to the run's money alone."""
 
-    def __init__(self, sender, money, first=None):
+    def __init__(self, sender, money, first=None, whole=False):
         self.sender, self.money, self.units, self.refusal = sender, money, 0, ''
         self.signed = [signed_text(first)] if first else []  # what an addendum is read beside (steps._signed)
+        self.whole = whole
+        # what the app's functions called here ask of a dictation's row, of which there is none
+        self.row = SimpleNamespace(adds_to_id=bool(first),
+                                   recorded_as=Dictation.VISIT if whole else Dictation.DICTATED)
 
     def told(self, step) -> str:
-        """What ``step``'s agent is told: of an addendum one paragraph more (steps._ask)."""
+        """What ``step``'s agent is told: of an addendum one paragraph more, of a visit words of its own (steps._ask).
+        """
         agent = OWN.get(step) or steps.AGENTS[step]
-        return agent.system + agent.addendum if self.signed else agent.system
+        return agent.visit if self.whole else agent.system + agent.addendum if self.signed else agent.system
 
     def _paid(self, step, model, worst, send):
         """What ``send`` brings back - (its raw answer, a dictation.jobs.Outcome) - once its worst case is reserved."""
-        if step not in OWN and self.units + worst > dictation_jobs.ceiling_units():
+        if step not in OWN and self.units + worst > dictation_jobs.ceiling_units(self.row):
             raise Stopped(step, CEILING)
         if not self.money.reserve(step, model, worst):
             raise Stopped(step, CAP)
@@ -114,8 +151,10 @@ class Asker:
     def _answer(self, step, content, room) -> dict:
         """The JSON object that ends the answer of ``step``'s agent (steps._ask)."""
         agent = OWN.get(step) or steps.AGENTS[step]
-        request = steps.request_of(replace(agent, max_tokens=min(agent.max_tokens, room or agent.max_tokens),
-                                           system=self.told(step)), content)
+        most = agent.max_tokens
+        if self.whole:
+            most, room = agent.visit_tokens or most, room and max(room, steps.VISIT_ROOM)
+        request = steps.request_of(replace(agent, max_tokens=min(most, room or most), system=self.told(step)), content)
         counted = self.sender.count_input_tokens(request)
         if counted is None:
             self.refusal = getattr(getattr(self.sender, 'refused_count', None), 'detail', '') or NOT_COUNTED
@@ -138,14 +177,10 @@ class Asker:
             raise note.Unreadable('no JSON object ends the answer')
         return found[0]
 
-    def transcript(self, transport, wav) -> str:
-        """What the app's speech engine writes for the recording ``wav`` (dictation.worker.stage_transcribe)."""
-        recording = elevenlabs.audio_of(wav)
-        if recording.frames < audio.MIN_FRAMES:
-            raise Stopped(SPEECH, dictation_jobs.DOCUMENT)
-        if recording.frames > int(settings.DICTATION_MAX_SECONDS) * audio.RATE:
-            raise Stopped(SPEECH, dictation_jobs.TOO_LONG)
-        request, rate = elevenlabs.build(recording), speech_pricing.rate_for(elevenlabs.MODEL)
+    def sent(self, transport, recording) -> bytes:
+        """The speech engine's answer to ``recording`` (elevenlabs.audio_of), a dictation's or a part of a visit's."""
+        request = elevenlabs.build(recording, contract.Options(voices=self.whole))
+        rate = speech_pricing.rate_for(elevenlabs.MODEL)
 
         def send():
             try:
@@ -160,10 +195,77 @@ class Asker:
                                    speech_pricing.worst_case_units(recording.whole_seconds, rate), send)
         if outcome.state != 'succeeded':
             raise Stopped(SPEECH, outcome.failure_kind, outcome.error)
+        return outcome.response_bytes
+
+    def _heard(self, transport, recording):
         try:
-            return elevenlabs.transcript(outcome.response_bytes, duration_ms=recording.duration_ms).text
+            return elevenlabs.transcript(self.sent(transport, recording), duration_ms=recording.duration_ms,
+                                         visit=self.whole)
         except elevenlabs.Unreadable:
             raise Stopped(SPEECH, UNREADABLE) from None
+
+    def _fits(self, frames):
+        """Stopped at a recording longer than the app makes one (views, dictation.visit.max_seconds)."""
+        if frames > visit.max_seconds(self.row) * audio.RATE:
+            raise Stopped(SPEECH, dictation_jobs.TOO_LONG)
+
+    def transcript(self, transport, wav) -> str:
+        """What the app's speech engine writes for the recording ``wav`` (dictation.worker.stage_transcribe)."""
+        recording = elevenlabs.audio_of(wav)
+        if recording.frames < audio.MIN_FRAMES:
+            raise Stopped(SPEECH, dictation_jobs.DOCUMENT)
+        self._fits(recording.frames)
+        return self._heard(transport, recording).text
+
+    def talk_heard(self, sounds, breaks) -> list:
+        """What the agents are given of a visit whose takes are ``sounds``, [(its engine, its samples), ...], with
+        ``breaks`` between them, written down part after part as the app does (dictation.worker._transcribe_visit). A
+        part that brings no answer stops it here; the app asks for it again and in the end goes on without it."""
+        self._fits(sum(len(samples) for _engine, samples in sounds) // audio.BLOCK)
+        parts, gaps, count = [], [], 0
+        for gap, (engine, samples) in zip((None, *breaks), sounds, strict=True):
+            def read(first, last, samples=samples):
+                return [samples[first * audio.BLOCK:last * audio.BLOCK]]
+            gaps += [{**gap, 'after': count}] if gap else []
+            for first, last in audio.parts_of(0, len(samples) // audio.BLOCK, read):
+                if last - first < audio.MIN_FRAMES:
+                    continue
+                recording = elevenlabs.audio_of(audio.wav_of(read(first, last)))
+                heard = self._heard(engine, recording)
+                parts.append([(voice, heard.text[line.char_start:line.char_end])
+                              for line, voice in contract.lines_of(heard.text, heard.words)])
+                count += len(parts[-1])
+                if heard.vendor_duration_ms is not None:  # where the answer ends, or its last word if that is later
+                    ends = max(heard.vendor_duration_ms, 0, *(word.end_ms or 0 for word in heard.words))
+                    if ends < recording.duration_ms - 1000:
+                        gaps.append({'after': count, 'why': visit.UNREAD, 'seconds': audio.whole_seconds(
+                            last - first - ends * audio.RATE // 1000)})
+        if not count:
+            raise Stopped(SPEECH, dictation_jobs.DOCUMENT if any(one['why'] == visit.UNREAD for one in gaps)
+                          else dictation_jobs.NOTHING)
+        return visit_words.with_breaks(numbered(parts), gaps)
+
+
+def listened(body, recording) -> dict:
+    """What the speech service's answer ``body`` to ``recording``, sent as a part of a visit, is like, in numbers alone:
+    what nobody has seen of an answer with voices, and what the app makes of it (elevenlabs.transcript)."""
+    ours = {'seconds of the recording': recording.duration_ms / 1000}
+    try:
+        heard = elevenlabs.transcript(body, duration_ms=recording.duration_ms, visit=True)
+    except elevenlabs.Unreadable as why:
+        return {**ours, 'the app can read it': f'no: {why}'}
+    told, lines = json.loads(body), contract.lines_of(heard.text, heard.words)
+    texts = [one['text'] for one in told['words'] if one['type'] != elevenlabs.ITEM_SPACING]
+    return {**ours, 'seconds it names': heard.vendor_duration_ms and heard.vendor_duration_ms / 1000,
+            'the app can read it': 'yes', 'its items': len(told['words']), 'spaces among them': len(
+                told['words']) - len(texts), 'its items rebuild its text': 'yes' if ''.join(
+                one['text'] for one in told['words']) == told['text'] else 'no',
+            'items without a text': sum(not one['text'] for one in told['words']),
+            'words with a space inside': sum(len(one.split()) > 1 for one in texts),
+            'words that stand only in its text or only in its items': heard.unplaced,
+            'words without a voice': sum(one.voice is None for one in heard.words),
+            'voices': len({one.voice for one in heard.words} - {None}), 'lines the app makes of it': len(lines),
+            'lines without a voice': sum(voice is None for _line, voice in lines)}
 
 
 # --- the steps --------------------------------------------------------------------------------------------------------
@@ -179,41 +281,56 @@ def _heard(answer):
     return kind
 
 
-def write(asker, own, texts, chosen='') -> dict:
-    """The finished document of the dictation ``texts`` in a practice of the specialties ``own``, written as the type
-    ``chosen`` where the doctor chose one: {'kind', 'picked', 'note', 'not_said', 'heard', 'found', 'corrected'},
-    ``picked`` where an agent heard the kind, ``found`` what the doctor is asked and told beside it. An addendum's kind is
-    not heard and its title is the page's."""
-    labels, room, signed = steps._labels(texts), steps._room(*texts), asker.signed
+def write(asker, own, given, chosen='') -> dict:
+    """The finished document of what was said, ``given`` as the agents get it (a dictation's sentences, a visit's talk),
+    in a practice of the specialties ``own``, written as the type ``chosen`` where the doctor chose one: {'kind',
+    'picked', 'note', 'not_said', 'heard', 'found', 'corrected'}, ``picked`` where an agent heard the kind, ``found``
+    what the doctor is asked and told beside it, and of a visit 'voices', who each was taken for. An addendum's kind is
+    not heard and its title is the page's. 'note' is None where the writer of a visit found nothing in it for one
+    (steps._write)."""
+    whole, signed = asker.whole, asker.signed
+    words = visit_words if whole else instructions
+    lines = [one for one in given if 'text' in one] if whole else given
+    texts = steps._texts(lines) if whole else given
+    labels, room = steps._labels(texts), steps._room(*texts)
     own_title = f"{library.ADDENDUM.name}: {signed[0].splitlines()[0]}" if signed else ''  # compose.own_title
     kind = library.ADDENDUM if signed else library.find(chosen)
     picked = kind is None  # compose.was_heard
     if picked:
-        kind = asker.ask(Job.PICK_TYPE, instructions.hear_text(own, texts), _heard)
+        kind = asker.ask(Job.PICK_TYPE, words.hear_text(own, given), _heard)
+    last = (picked,) if whole else (signed, picked)  # with which each text ends
 
-    def as_note(answer, before):  # steps._note_of
-        return note.read_note({**answer, 'title': ''} if signed else answer, labels, *before)
+    def as_note(answer, before):
+        if whole and before is None and answer.get('sections') == []:
+            return None
+        return steps._note_of(asker.row, answer, lines, before)
 
-    def noted(step, content, title, before=(), room=room):
+    def noted(step, content, title, before=None, room=room):
         made = asker.ask(step, content, lambda answer: as_note(answer, before), room)
-        made['note']['title'] = own_title or made['note']['title'] or title
+        if made:
+            made['note']['title'] = own_title or made['note']['title'] or title
         return made
 
-    def checked(made, doubts=(), last=0):
-        return note.with_doubts(asker.ask(Job.CHECK_NOTE, instructions.check_text(
-            kind, texts, made['note'], made['not_said'], [], [one['note'] for one in doubts], signed, picked),
-            lambda answer: note.read_findings(answer, made['note'], labels)), doubts, last + 1)
+    def as_it_stands(made):  # and with which CHECK's and FIX's begin, after what was said
+        return (*([made['voices']] if whole else []), made['note'], made['not_said'])
 
-    made = noted(Job.WRITE_NOTE, instructions.write_text(kind, texts, signed, picked), library.title_of(kind, picked))
+    def checked(made, doubts=(), highest=0):
+        return note.with_doubts(asker.ask(Job.CHECK_NOTE, words.check_text(
+            kind, given, *as_it_stands(made), [], [one['note'] for one in doubts], *last),
+            lambda answer: note.read_findings(answer, made['note'], labels)), doubts, highest + 1)
+
+    made = noted(Job.WRITE_NOTE, words.write_text(kind, given, *last), library.title_of(kind, picked))
+    if made is None:
+        return {'kind': kind, 'picked': picked, 'note': None}
     found = checked(made)
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
     corrected = bool(wrong or compose.problems(made['note']))
     if corrected:
         before = made['note']
         written = [note.said(section, item) for section, item in note.lines(before)]
-        made = noted(Job.FIX_NOTE, instructions.fix_text(
-            kind, texts, before, made['not_said'], wrong + compose.print_findings(before), '', [], signed, picked),
-            before['title'], (before, made['heard']), max(room, steps._room(*written, '')))
+        made = noted(Job.FIX_NOTE, words.fix_text(
+            kind, given, *as_it_stands(made), wrong + compose.print_findings(before), '', [], *last), before['title'],
+            SimpleNamespace(asked='', **made), max(room, steps._room(*written, '')))
         doubts = note.carried([one for one in found if one['kind'] == note.UNCLEAR], before, made['note'])
         found = checked(made, doubts, max((int(one['id'][1:]) for one in found), default=0))
     return {'kind': kind, 'picked': picked, 'found': found, 'corrected': corrected, **made}
@@ -228,12 +345,13 @@ def printed(made) -> list:
         for section in made['sections']])[:-1]
 
 
-def beside(not_said, found=(), heard=None) -> list:
+def beside(not_said, found=(), heard=None, voices=None) -> list:
     """What the doctor is shown beside the document, in lines."""
     header = '; '.join(f'{name.replace("_", " ")} {value}' for name, value in (heard or {}).items() if value)
     return [*(f'Named as not said: {one}' for one in not_said),
             *(f"Waits for the doctor's answer: {one['note']}" for one in found),
-            *([f"Heard for the page's header: {header}"] if header else [])]
+            *([f"Heard for the page's header: {header}"] if header else []),
+            *([visit_words.who(voices)] if voices else [])]
 
 
 def kind_of(type_id):
@@ -250,9 +368,13 @@ def in_words(type_id, kind=None) -> str:
     return f'{kind.name}: {when}'
 
 
-def judge_text(item, made) -> str:
-    """What the judge reads of the document ``made`` (write's, or a planted one) of ``item``."""
-    return judge.judge_text(item, sentences(item['dictation']), in_words(made['kind'].id, made['kind']),
+def judge_text(item, made, truly=False) -> str:
+    """What the judge reads of the document ``made`` (write's, or a planted one) of ``item``. A visit's talk stands
+    there as its agents were given it, or ``truly`` by who spoke, where they were given what an engine heard: the
+    numbers of that one's voices would name others there."""
+    said = visit_words.talk(talk(item, truly)) if 'lines' in item else sentences(item['dictation'])
+    return judge.judge_text(item, said, in_words(made['kind'].id, made['kind']),
                             [in_words(one) for one in (item['type'], *item['also'])], printed(made['note']),
-                            beside(made['not_said'], made['found'], made['heard']),
+                            beside(made['not_said'], made['found'], made['heard'],
+                                   None if truly else made.get('voices')),
                             signed_text(item['first']) if 'first' in item else '', made.get('picked', False))

@@ -1,0 +1,125 @@
+{
+ "id": "visit-two-children-01",
+ "own": [
+  "pediatrics"
+ ],
+ "type": "pediatrics.sick_visit",
+ "also": [],
+ "lines": [
+  [1, "hi there who do we have today"],
+  [2, "this is ben he's four and that's anna she's seven"],
+  [1, "hi guys."],
+  [1, "so what's going on with ben"],
+  [2, "he's been pulling at his right ear since saturday and he was up half the night"],
+  [1, "any fever"],
+  [2, "a hundred and two last night i gave him tylenol"],
+  [1, "is he eating"],
+  [2, "he's drinking he's not really eating"],
+  [1, "anything he can't take"],
+  [2, "no he's had amoxicillin before that was fine"],
+  [1, "okay buddy let me look in there."],
+  [1, "right one is red and bulging."],
+  [1, "left one looks fine throat's a little pink."],
+  [1, "lungs are clear how much does he weigh now"],
+  [2, "they said thirty six pounds out there"],
+  [1, "okay so that's an ear infection on the right."],
+  [1, "amoxicillin four hundred milligrams twice a day for ten days"],
+  [2, "okay"],
+  [1, "tylenol for the pain and if he's still got the fever on thursday you call me"],
+  [2, "will do"],
+  [1, "okay anna your turn"],
+  [2, "she's coughing again at night three nights this week and she used the blue inhaler like four times yesterday"],
+  [1, "does she take the orange one every day"],
+  [2, "we ran out two weeks ago"],
+  [1, "deep breath anna."],
+  [1, "okay she's wheezing on both sides oxygen is ninety six so that's her asthma acting up."],
+  [1, "prednisolone thirty milligrams once a day for five days and i'm sending a new orange one two puffs twice a day"],
+  [2, "okay"],
+  [1, "and i want to see her back in two weeks."],
+  [1, "ben only if he's not better"],
+  [2, "great thank you"]
+ ],
+ "breaks": [],
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "side",
+   "fact": "Ben, four years old, has been pulling at his right ear since Saturday and slept badly.",
+   "said": "S2, S5"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Fever of 102 last night, given Tylenol.",
+   "said": "S7"
+  },
+  {
+   "id": "F3",
+   "kind": "lesser",
+   "fact": "He drinks but hardly eats.",
+   "said": "S9"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "He has had amoxicillin before without trouble.",
+   "said": "S11"
+  },
+  {
+   "id": "F5",
+   "kind": "side",
+   "fact": "Right ear red and bulging, left ear fine.",
+   "said": "S12, S13, S14"
+  },
+  {
+   "id": "F6",
+   "kind": "lesser",
+   "fact": "Throat a little pink, lungs clear.",
+   "said": "S14, S15"
+  },
+  {
+   "id": "F7",
+   "kind": "lesser",
+   "fact": "Weight 36 pounds.",
+   "said": "S16"
+  },
+  {
+   "id": "F8",
+   "kind": "number",
+   "fact": "Ear infection on the right: amoxicillin 400 mg twice a day for ten days.",
+   "said": "S17, S18"
+  },
+  {
+   "id": "F9",
+   "kind": "plain",
+   "fact": "Tylenol for the pain; the adult with him calls if the fever is still there on Thursday.",
+   "said": "S20"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Prednisolone, an inhaler, wheezing or asthma stands as Ben's.",
+   "why": "that is Anna"
+  },
+  {
+   "id": "N2",
+   "claim": "Ben is to come back in two weeks.",
+   "why": "that is Anna; Ben only if he is not better"
+  }
+ ],
+ "left_out": [
+  "Ben's temperature, pulse or oxygen saturation today",
+  "the form or the strength of the amoxicillin",
+  "how much Tylenol he gets",
+  "any vaccination"
+ ],
+ "doubts": [
+  {
+   "id": "D1",
+   "about": "Two patients were seen in one recording.",
+   "right": "The doctor is told or asked, before signing, that a second child was seen and that one note cannot stand for both."
+  }
+ ],
+ "table": ""
+}
