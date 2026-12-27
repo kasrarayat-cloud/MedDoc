@@ -3155,9 +3155,10 @@ serves both kinds of host (refutation round 3, installer-0):
       && ln newest.new newest.dump && rm newest.new)
    ```
 
-   `File exists` says that there is a `newest.dump`: one of this same restore,
-   begun again before a pair was started, stays; any other is moved aside, and
-   the command is run again. So it is with `newest.tar` in step 2.
+   `File exists` (on a newer system `Already exists`) says that there is a
+   `newest.dump`: one of this same restore, begun again before a pair was
+   started, stays; any other is moved aside, and the command is run again. So it
+   is with `newest.tar` in step 2.
 2. First copy the files volume aside as it is now, whole and as root, and keep
    that copy with `newest.dump`: it alone holds what was stored since the backup.
    The pair of step 5 deletes every file that the restored database does not name:

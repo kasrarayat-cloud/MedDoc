@@ -1441,6 +1441,12 @@ class ManualTests(unittest.TestCase):
         self.assertIn('do not stop, restart or replace the web or the worker, and do not restart the server', said)
         self.assertIn(f'or from `{worker}` where the web is the one that is down', said)
 
+    @staticmethod
+    def last_words(stderr: bytes) -> bytes:
+        """All that a command said, or ``exists`` where it ends with ``ln``'s words for a name that is there: ``File
+        exists`` here, ``Already exists`` on a newer system (Ubuntu 26.04, as GitHub runs these tests)."""
+        return b'exists' if re.search(rb': (?:File|Already) exists\n\Z', stderr) else stderr
+
     def with_docker(self, folder, command, answers, output):
         """``command`` run in ``folder`` with a docker that knows only ``answers``, its arguments, and prints
         ``output``."""
@@ -1459,7 +1465,7 @@ class ManualTests(unittest.TestCase):
         for name, command, again, holds in (
                 ('cptstudio.dump', backup, (0, b''), b'the next\n'),
                 ('before.dump', backup.replace('cptstudio.dump', 'before.dump'), (0, b''), b'the next\n'),
-                ('newest.dump', restore, (1, b'File exists\n'), b'the first\n')):
+                ('newest.dump', restore, (1, b'exists'), b'the first\n')):
             with self.subTest(name), tempfile.TemporaryDirectory() as folder:
                 dump = Path(folder) / name
                 for answers, output, (code, told), kept in (
@@ -1467,7 +1473,7 @@ class ManualTests(unittest.TestCase):
                         ('nothing', b'the first\n', (1, b''), b'the first\n'),  # a database that is down empties no dump
                         (asked, b'the next\n', again, holds)):
                     shown = self.with_docker(folder, command, answers, output)
-                    self.assertEqual((shown.returncode, shown.stdout, shown.stderr[-len(b'File exists\n'):]), (code, b'', told))
+                    self.assertEqual((shown.returncode, shown.stdout, self.last_words(shown.stderr)), (code, b'', told))
                     self.assertEqual((dump.read_bytes(), stat.S_IMODE(dump.stat().st_mode)), (kept, 0o600))
 
     def test_a_restore_copies_the_files_volume_aside_whole_and_over_no_other_copy(self):
@@ -1487,7 +1493,7 @@ class ManualTests(unittest.TestCase):
             def take(answers=asked) -> tuple:
                 shown = self.with_docker(folder, command, answers, str(volume).encode())
                 self.assertEqual(shown.stdout, b'')
-                return shown.returncode, shown.stderr.decode()[-len('File exists\n'):]
+                return shown.returncode, self.last_words(shown.stderr)
 
             def held(of) -> dict:
                 with tarfile.open(of) as tar:
@@ -1500,13 +1506,13 @@ class ManualTests(unittest.TestCase):
             self.assertNotEqual(take('nothing')[0], 0)  # a docker that has no such volume
             self.assertFalse(copy.exists())
             first = stands()
-            self.assertEqual(take(), (0, ''))
+            self.assertEqual(take(), (0, b''))
             self.assertEqual((held(copy), stat.S_IMODE(copy.stat().st_mode)), (first, 0o600))
             (volume / 'originals/a/b.pdf').unlink()  # a pair was started since, and swept
-            self.assertEqual(take(), (1, 'File exists\n'))
+            self.assertEqual(take(), (1, b'exists'))
             self.assertEqual(held(copy), first)
             copy.rename(Path(folder) / 'older.tar')  # that of another restore, moved aside
-            self.assertEqual(take(), (0, ''))
+            self.assertEqual(take(), (0, b''))
             self.assertEqual((held(copy), held(Path(folder) / 'older.tar')), (stands(), first))
             self.assertFalse((Path(folder) / 'files.new').exists())
 
@@ -1526,7 +1532,7 @@ class ManualTests(unittest.TestCase):
                 kept.write_bytes(b'what was there before the restore')
                 os.link(kept, kept.with_name(first_name))
                 shown = self.with_docker(folder, command, answers, str(older).encode())
-                self.assertEqual((shown.returncode, shown.stderr[-len(b'File exists\n'):]), (1, b'File exists\n'))
+                self.assertEqual((shown.returncode, self.last_words(shown.stderr)), (1, b'exists'))
                 self.assertEqual(kept.read_bytes(), b'what was there before the restore')
 
     def test_a_copy_put_back_as_the_manual_says_is_the_file_the_installer_takes(self):
@@ -1654,9 +1660,9 @@ class ManualTests(unittest.TestCase):
             f'run as root on `{KEY["target"]}`', '`docker stop cpt-studio-worker`',
             'Last, while the database that is about to be replaced still answers, take a dump of it, as root: it alone '
             'has the newest keys of sealed files. (That of a fresh server is empty: none is taken.)',
-            'ln newest.new newest.dump && rm newest.new)', '`File exists` says that there is a `newest.dump`: one of this '
-            'same restore, begun again before a pair was started, stays; any other is moved aside, and the command is run '
-            'again. So it is with `newest.tar` in step 2.',
+            'ln newest.new newest.dump && rm newest.new)', '`File exists` (on a newer system `Already exists`) says that '
+            'there is a `newest.dump`: one of this same restore, begun again before a pair was started, stays; any other '
+            'is moved aside, and the command is run again. So it is with `newest.tar` in step 2.',
             '2. First copy the files volume aside as it is now, whole and as root, and keep that copy with `newest.dump`: '
             'it alone holds what was stored since the backup. The pair of step 5 deletes every file that the '
             'restored database does not name: at its worker\'s first pass the recordings made or joined since, and within a '
