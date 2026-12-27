@@ -674,6 +674,15 @@ class AsBeforeTests(ScanCase):
                 self.assertEqual({surface for surface in now if now[surface] == before[surface]},
                                  {'the state of a xlsx', *same})
 
+    def stored_before(self, round_):
+        """The draft PDF of ``round_`` as release 4.9 stored it. The merge base's exports is today's file over 4.9's
+        customer, whose report_state took no kind of report yet (ruling HE-5): it is left away, as 4.9 knew none."""
+        base = main.module('customer')
+        state_of = base.report_state
+        with mock.patch.object(base, 'report_state', lambda *args: state_of(*args[:3])):
+            return main.module('exports').create(self.enc, self.user, exports.DRAFT, exports.PDF,
+                                                 round_number=round_.number)
+
     def test_a_pdf_stored_before_is_made_again_only_where_a_citation_was_left_out(self):
         # the merge base's own exports.create stores the PDF, as release 4.9 did; a request now answers it as stored, or
         # - when it printed a citation R51-1 leaves out (customer.LEFT_OUT_MARK) - makes it again, once
@@ -689,8 +698,7 @@ class AsBeforeTests(ScanCase):
                  'a fax line under no line': (SCANNED, {'_document': [cite(FAX, 2)]}, [(Q1, 1)], True)}
         for name, (facts, citations, own, current) in cases.items():
             round_ = self.written([row(own), row([(Q2, 1)], name='L2', code='45380')], facts=facts, citations=citations)
-            stored = main.module('exports').create(self.enc, self.user, exports.DRAFT, exports.PDF,
-                                                   round_number=round_.number)
+            stored = self.stored_before(round_)
             asked = exports.create(self.enc, self.user, exports.DRAFT, exports.PDF, round_number=round_.number)
             with self.subTest(case=name):
                 self.assertEqual((asked.pk == stored.pk, asked.reused), (current, current))
@@ -701,7 +709,7 @@ class AsBeforeTests(ScanCase):
         # and a diagnosis's citation left out, where no code's is
         found = [r.diagnosis_row('D1', 'K63.5', 'ready', evidence=[quote(Q2, 1)])]
         round_ = self.written([row([(Q1, 1)])], facts=SCANNED, citations={'D1': [cite(FAX, 2)]}, diagnoses=found)
-        stored = main.module('exports').create(self.enc, self.user, exports.DRAFT, exports.PDF, round_number=round_.number)
+        stored = self.stored_before(round_)
         self.assertIn('Made-up Surgical Center', pdf_text(exports.stored_bytes(self.enc.workspace_id, stored)))
         asked = exports.create(self.enc, self.user, exports.DRAFT, exports.PDF, round_number=round_.number)
         self.assertEqual((asked.pk == stored.pk, asked.reused), (False, False))

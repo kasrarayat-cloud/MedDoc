@@ -33,6 +33,8 @@ CHECKER = override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALT
 OFF = override_settings(ICD10='off', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
 FACTS = 'SYNTHETIC OFFICIAL FACTS FOR THIS TEST'
 DAY = date(2026, 10, 5)  # the date of service of the documents below (DiagnosisJobCase.document)
+# what the reader and the checker of a round of that day are told as their system with ICD-10 on
+TOLD = tuple(f.year_system(text, DAY.isoformat()) for text in (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX))
 
 
 def lists_with(states=None, default='valid'):
@@ -161,7 +163,7 @@ class IcdOnTests(DiagnosisJobCase):
             round_, fake = self.code(enc, rev)
         self.assertEqual(round_.context['icd10'], 'on')
         (_, reader_system, reader_text), (_, checker_system, checker_text) = self.texts(fake)
-        self.assertEqual((reader_system, checker_system), (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX))
+        self.assertEqual((reader_system, checker_system), TOLD)
         self.assertEqual(reader_text, prompts.reader_instruction(round_.context))  # the reader's user text: release 2's
         self.assertEqual(checker_text, prompts.checker_instruction_dx(
             round_.context, fable_result.listing(r.READER_DX, diagnoses=True)))  # no facts with 'on' (C-9)
@@ -274,7 +276,7 @@ class FactsTests(DiagnosisJobCase):
             round_, fake = self.code(enc, rev)
         self.assertEqual(round_.context['icd10'], 'checker')
         (_, _, reader_text), (_, checker_system, checker_text) = self.texts(fake)
-        self.assertEqual(checker_system, prompts.CHECKER_SYSTEM_DX)
+        self.assertEqual(checker_system, TOLD[1])
         expected_facts = facts_text([('D1', fact('Z12.11')), ('D2', fact('K63.5'))])
         self.assertEqual(checker_text, prompts.checker_instruction_dx(
             round_.context, fable_result.listing(r.READER_DX, diagnoses=True), expected_facts))
@@ -450,7 +452,7 @@ class RoundModeTests(DiagnosisJobCase):
         # release 2's checker (decisions-3 C-Q1)
         for made, live, reader_msg, checker_msg, systems in (
                 (ON, OFF, r.dx_reader_message(r.READER_DX), r.dx_checker_message(r.CHECKER_DX),
-                 [('reader', prompts.READER_SYSTEM_DX), ('checker', prompts.CHECKER_SYSTEM_DX)]),
+                 [('reader', TOLD[0]), ('checker', TOLD[1])]),
                 (OFF, ON, r.reader_message(r.READER), r.checker_message(r.CHECKER),
                  [('reader', prompts.READER_SYSTEM), ('checker', prompts.CHECKER_SYSTEM)])):
             with self.subTest(made=made.options['ICD10'], live=live.options['ICD10']):
@@ -477,7 +479,7 @@ class RoundModeTests(DiagnosisJobCase):
                 round_.refresh_from_db()
                 self.assertEqual(round_.state, Round.DONE)
                 (role, system, text), = self.texts(fake)
-                self.assertEqual((role, system), ('checker', prompts.CHECKER_SYSTEM_DX))
+                self.assertEqual((role, system), ('checker', TOLD[1]))
                 self.assertIs(FACTS in text, told)
                 self.assertEqual(fake.calls[0][1].sha256, first_built)
 
@@ -490,7 +492,7 @@ class RoundModeTests(DiagnosisJobCase):
             fake = self.resume(enc, r.dx_checker_message(r.CHECKER_DX))
         round_.refresh_from_db()
         self.assertEqual([(role, request.params['system']) for role, request in fake.calls],
-                         [('checker', prompts.CHECKER_SYSTEM_DX)])  # the reader's paid read reused; the round's mode
+                         [('checker', TOLD[1])])  # the reader's paid read reused; the round's mode
         self.assertEqual(round_.state, Round.DONE)
         self.assertEqual(len(round_.diagnoses), 3)
         # the first lookup was stored and reused: one more call only, the second lookup's
@@ -568,7 +570,7 @@ class RoundModeTests(DiagnosisJobCase):
             fake = self.resume(enc, r.dx_checker_message(r.CHECKER_DX))
         round_.refresh_from_db()
         self.assertEqual(round_.state, Round.DONE)
-        self.assertEqual(self.texts(fake), [('checker', prompts.CHECKER_SYSTEM_DX, prompts.checker_instruction_dx(
+        self.assertEqual(self.texts(fake), [('checker', TOLD[1], prompts.checker_instruction_dx(
             round_.context, fable_result.listing(r.READER_DX, diagnoses=True)))])
         self.facts.assert_not_called()
         self.installed.assert_called_once_with()

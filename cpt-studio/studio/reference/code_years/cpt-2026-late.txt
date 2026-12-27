@@ -1,0 +1,106 @@
+WHAT CHANGED IN THE PROCEDURE CODES DURING 2026, for services from July 1 to December 31, 2026
+
+CPT Studio's own words from public sources (CMS's rules and code files, notices of medical societies and payers), not the CPT book's descriptions; the book holds more than this text.
+
+How to use it
+- The date of the service decides, not that of the note, the signature or the claim.
+- Days without a year are days of 2026. "From Oct 1": for a service on October 1, 2026 or later, never for one of July, August or September. "Through Sep 30": up to and on that day. From or since Jan 1, Apr 1 or Jul 1: for every service this text is for.
+- NEW: does not exist before the day beside it; an earlier service takes the older code that fits it, otherwise an unlisted code. ENDED: not reported after the day beside it. CHANGED: the code stays; from the day beside it, what it covers or how it is reported is different.
+- MEDICARE: a rule of Medicare alone; another payer may not follow it.
+- A code not named here was not found changed after January 1, 2026, or only a hospital, laboratory, pharmacy, supplier or quality report uses it: use it as you know it. Of the supplies, braces and products that changed during 2026 only some are named: one you are not sure of is needs_answer.
+- What changed on January 1, 2026 or earlier is told only in part; for the rest the 2026 CPT book and CMS's code files hold. Such as: opening leg arteries by catheter is 37254 to 37299 (37220 to 37235 ENDED December 31, 2025); G6001 to G6017, radiation treatment, ENDED December 31, 2025; epinephrine, 0.1 mg, is J0165, that of some makers J0162 to J0164, J0166 to J0169 (J0171 ENDED June 30, 2025); naloxone, 0.01 mg, is J2312 (J2310 ENDED June 30, 2025).
+- A Category III code (four digits and T) that describes the service is reported instead of an unlisted code. NEW ones: 1026T up to 1053T from July 1, 2026; 1054T up to 1111T from October 1, 2026. They are not in the 2026 CPT book, only in the AMA's internet list.
+- "Not confirmed": no public text settles this code or rule. List the best supported code as needs_answer and ask the office to confirm it: a CPT code in the CPT book or the AMA's list, a G code with the Medicare contractor.
+
+DRUGS
+Brand or maker beside a code: that product only.
+ENDED September 30, 2026. Before the arrow the code through Sep 30, after it the codes from Oct 1, per 1 mg unless said:
+- Leucovorin J0640 (50 mg) -> J0643, Vykoura (Avyxa) J0644.
+- Fluorouracil J9190 (500 mg) -> per 10 mg: J9192, Favlyxa (Avyxa) J9191.
+- Etoposide J9181 (10 mg) -> J9187, Avopef (Avyxa) J9186.
+- Trabectedin J9352 (0.1 mg) -> per 0.01 mg: J9362, but not for Evdi (Apotex): from Oct 1 an office has no code of its own for it, so J9999.
+- Levetiracetam J1953 (10 mg) -> per 5 mg: J1957, premixed in saline J1958.
+- Furoscix J1941 (20 mg) -> J1947. NEW from Oct 1: Lasix Onyu J1946. Others: J1938.
+- Mycophenolate, injection J7519 (10 mg), oral J7517 (250 mg), suspension J7528 (100 mg), Myhibbin J7514 (100 mg) -> per 5 mg: injection J7526, oral J7524, suspension J7529, Myhibbin J7530.
+CHANGED:
+- J3300 triamcinolone acetonide: from Oct 1 Triesence only; others without their own code J3301 (10 mg).
+- J2787 riboflavin: since Jul 1 Photrexa only. NEW since Jul 1: J2789 Epioxa, up to 2 ml.
+- J9033 bendamustine: from Oct 1 only those without their own code. NEW from Oct 1: J9066 Avyxa.
+- A9595: from Oct 1 Pylarify only. NEW from Oct 1: A9613 Pylarify Truvu, per 1 mCi.
+- J0174 lecanemab: since Apr 1 intravenous only; a subcutaneous form injected by the practice: J3590.
+- J1569: since Jul 1 also Gammagard Liquid ERC.
+- Vancomycin, 10 mg, since July 1, 2025: J3373 (J3370 ENDED June 30, 2025), Mylan J3374, Tyzavan J3375; since Jan 1 Hikma J3376.
+NEW, per 1 mg unless said:
+- Since Jan 1: esketamine J0013, testosterone pellet J1073, 75 mg, pentamidine injected J2516 (S0013, S0189, S0080 ENDED December 31, 2025); tranexamic acid premixed in saline J3291, 5 mg (other: J3290, 5 mg); valproate J3379, 5 mg; liothyronine J0654, 1 mcg; nipocalimab J9256, 3 mg; telisotuzumab vedotin J9326; gemcitabine Avyxa J9184, 200 mg; Zusduri, mitomycin for the bladder, J9282 (generic mitomycin stays J9280, 5 mg); bevacizumab Jobevne Q5160, 10 mg; copper IUD Miudella J7299.
+- Since Apr 1: articaine 8% eye drops J1098, 0.4 ml; Keytruda Qlex J9277; gemcitabine bladder system (Inlexzo) J9183, 225 mg; leuprolide Camcevi ETM J9003 (Camcevi: J1952); carboplatin Kyxata (Avyxa) J9278 (other: J9045, 50 mg); linvoseltamab J9601; aprepitant injected, Aponvie J8502 (other: J0185); Papzimeos J3404, per dose; immune globulin Yimmugo J1553, 100 mg; denosumab Q5161 Aukelso/Bosaya, Q5162 Bildyos/Bilprevda.
+- Since Jul 1: apraclonidine 1% eye drops J2374, 0.1 ml; Rybrevant Faspro J9062, 5 mg; docetaxel Hospira J9232; belantamab J9053, 0.1 mg; depemokimab (Exdensur) J2361; immune globulin Qivigy J1577, 100 mg; fosfomycin injected J0528, 20 mg; ferumoxytol as MRI contrast (Ferabright) A9574 (for anemia Q0138, Q0139).
+- Biosimilars since Jul 1: denosumab Q5165 Oziltus, Q5166 Osvyrti/Jubereq, Q5167 Enoby/Xtrenbo, Q5171 Boncresa; ranibizumab Q5168 Nufymco, 0.1 mg; aflibercept Q5170 Eydenzelt; pegfilgrastim Q5169 Armlupeg, 0.5 mg; ustekinumab Q5164 Starjemza.
+- From Oct 1: delafloxacin J3268; daptomycin Endo (Par) J0871; Goprelto J0014; tividenofusp J1757; pegzilarginase J1818, 0.05 mg; filgrastim Filkri Q5172, 1 mcg; denosumab Ponlimsi Q5173.
+
+VISITS, VACCINE
+- NEW since Jul 1: 90616 mRNA influenza vaccine, three strains (mFLUSIVA).
+- MEDICARE, since Jul 1: review of a care update from an organization of the ACCESS model, from 5 minutes, with some coordination: G0676 heart, kidney, metabolism; G0677 chronic muscle or joint pain; G0678 depression or anxiety. Per review, at most 3 in 12 months per track. Modifier AC once, on the first, if the practice helped the patient join.
+- MEDICARE, telehealth visit by a rural health clinic or FQHC: through Sep 30 G2025; from Oct 1 the service's own code with 95 (video) or 93 (sound only). Mental health: its own code already before.
+- MEDICARE G0685, from Oct 1: computer assessment for autism (eye tracking or other).
+- Only for members of MEDICARE's models: G0660 to G0675, G0574, G0575.
+
+GYNECOLOGY
+- NEW from Jul 1: 1026T light treatment (photobiomodulation) by a laser probe in the vagina; not a laser that ablates or resurfaces.
+- NEW from Oct 1: 1062T insemination into the FALLOPIAN TUBE through the cervix, one or both tubes, imaging included; not with 76942. 1103T (add-on to 38573, 58575, 58943, 58950 to 58954, 58956, 58958) camera with computer aid shows fluorescent tumor in surgery for cancer of ovary, tube or peritoneum; once.
+
+DIGESTIVE TRACT, UROLOGY
+- MEDICARE G0105, G0121 screening colonoscopy: since June 8 modifier KX also after a positive ColoSense stool test, as after other stool and blood tests.
+- NEW from Jul 1, once per session: 1037T histotripsy (focused sound waves, no heat) of a pancreas cancer, imaging included (liver 0686T, kidney 0888T); 1038T the patient's own grown muscle cells injected into the tongue, not with 43197; 1043T bedside magnetic resonance measurement of the liver WITHOUT pictures, not with a liver MR (such as 74181 to 74183).
+- Donor liver on a perfusion machine. Warm, from Oct 1: CHANGED 0894T tubes in, 0895T joining, 0896T first 2 hours, NEW 1072T (add-on) each further hour, 1073T tubes out. Through Sep 30: 0894T tubes in and out, 0895T joining and first 4 hours, 0896T (add-on) each further hour. Cold, NEW from Oct 1, the same five steps: 1074T, 1075T, 1076T, 1077T (add-on), 1078T.
+- NEW from Jul 1: 1042T (add-on to 55840, 55842, 55845, 55866) dissolving scaffold where bladder neck and urethra are joined.
+- NEW from Oct 1. Bladder lesions frozen with carbon dioxide spray through the scope, bladder filled with gas; one code per session by the diameters of ALL lesions added up: 1065T under 0.5 cm; 1066T 0.5 to under 2 cm; 1067T 2 to under 5 cm; 1068T 5 cm or more. Not with 52000. 1054T stone fragments of 5 mm or less, left after the stone was broken, pushed out of the kidney by focused ultrasound from outside; per side, ultrasound of that side included.
+
+SKIN, BONES, NERVES, BRAIN
+- MEDICARE, since Jan 1: a skin substitute that is NOT a sheet (gel, powder, liquid, flowable), any body site. Total wound surface under 100 sq cm: G0681 first 25 sq cm, G0682 (add-on) each further 25 or part. 100 sq cm or more: G0683 first 100 sq cm (infants and children 1% of body surface), G0684 (add-on) each further 100 sq cm or 1%, or part. Count wound surface, not product. Sheets stay 15271 to 15278.
+- MEDICARE, the product itself, since Jan 1: only the units put on, no line for the rest, no JW, no JZ. Without a code of its own: a sheet Q4431 (PMA), Q4432 (510(k)), Q4433 (human tissue, 361); not a sheet A4100 (cleared device); Q4100 and Q4106 (Dermagraft) ENDED December 31, 2025. Units of a product counted per mg or ml: not confirmed.
+  More than 50 products got their own code on Jan 1, Apr 1 or Oct 1 (such as A2040 to A2050, Q4398 to Q4429, Q4435 to Q4440): never take that of an older product with a like name.
+- NEW from Jul 1: construct a laboratory grows from the patient's own full-thickness skin. 1044T harvest, first 5 sq cm, 1045T (add-on) each further 5. Application, first 50 sq cm: 1046T trunk, arms, legs, 1048T face, scalp, neck, ears, genitals, hands, feet, multiple digits; each further 50: 1047T, 1049T (add-on).
+- Ready-made ankle brace with a joint: through Sep 30 L1971. From Oct 1 NEW L1972, also when only fitted and strapped; CHANGED L1971 only when a trained person altered it for the patient (such as bent, molded).
+- CHANGED since Jul 1: 0882T, 0883T (add-on, first and each further nerve) electrical stimulation, 10 minutes or more, of a nerve just decompressed, repaired, grafted or transferred: also leg, face, neck.
+- MEDICARE G0571 (add-on), since Jan 1: the surgeon freezes nerves in another operation against pain afterwards; once, facility only.
+- NEW from Jul 1: 1039T network map computed from an EARLIER brain MR; 1041T software search for the seizure source in an EEG already recorded.
+- NEW from Oct 1:
+  1095T the patient's bone marrow drawn, concentrated (BMAC) and injected or put on a scaffold for any musculoskeletal treatment outside the spine, imaging included. Not with 20939, 38220, 38222, 38230, 38232.
+  1096T knee pain: temperature-controlled suspension injected around the knee's nerves (ReneuRx); once per knee. Not with 64454, 64624, 76942, 77002.
+  Cell-free scaffold in a knee defect: 1092T OPEN, cartilage only, not with 27330; 1093T ARTHROSCOPIC, cartilage with or without bone, not with 29877; 1094T (add-on to 1092T, 1093T) further scaffold, at most once per bone. OPEN, cartilage AND bone: 0737T as before. Never two of 0737T, 1092T, 1093T for one knee.
+  1088T pain treatment through a microneedle pad on the skin (BioWavePENS), per day; not with 64553, 64555, 97032, 97813, 97814, 0278T.
+  Headache stimulator, leads above both eyes and at the back of the head: 1057T implant or exchange, both sides (one side: 52), 1058T revision, 1059T removal (both sides: 50), imaging and that day's programming included; on a later day 1060T complex, 1061T simple programming.
+  Machine cooling and compression of hands and feet in chemotherapy, not run by the patient: 1069T fitting and teaching, once per course; 1070T each session; 1071T (add-on) each 30 minutes after the infusion.
+  Spinal cord stimulation from the skin of the back: 1100T examination and programming, each 30 minutes; 1101T one-to-one exercises under it, each 15 minutes.
+  Stereotactic treatment into brain tissue, per side (both: 50), skull opening and imaging included: 1108T INJECTION along one path, 1109T along several; 1110T slow INFUSION along one path, 1111T along several. 1083T placing catheters only, once.
+  1105T EEG and one ECG lead analyzed for magnetic stimulation (MeRT).
+
+HEART, VESSELS, LUNG
+- MEDICARE aortic valve by catheter, 33361 to 33366, from September 10: one operator may report any of them alone; modifier 62 only when two really share the operation. Severe stenosis WITH symptoms: no study claim any more. WITHOUT symptoms: only as study claim. Any other use (failed earlier valve, leakage alone): no study claim unless the patient is in a study. Through September 9: as a rule study claim and modifier 62.
+  Study claim = modifier Q0, 8-digit trial number, Z00.6 after the disease.
+- CHANGED since Jul 1: 0805T (femoral vein punctured), 0806T (femoral vein laid open) valve in the UPPER OR LOWER vena cava or both, once per session. Guiding right heart catheterization, 93662, 33210, 33211 included.
+- MEDICARE G0577, since Jul 1, instead of 37243, embolization of a tumor or organ, only in the OFFICE and when the catheter alters the pressure in the artery (one-way valve). Hospital, surgery center or ordinary catheter: 37243.
+- NEW from Jul 1:
+  Heart failure sensor under the skin, no leads (rhythm monitor: 33285, 33286): 1050T in; 1051T out; 1052T read-outs, once per 30 days, not under 10 days, not with 93290, 93297; 1053T setting, once per 30 days, read-out included. 1052T, 1053T split by 26 and TC, not with 1050T, 1051T.
+  1036T lung artery pressure from heart SOUNDS and electrical signals on the chest, clinician interprets (26, TC).
+  1040T bronchoscopy, airway lining of one lung treated by freezing, windpipe included, per lung (tumor: 31641).
+  Diaphragm pacing by a catheter through a left neck or chest vein, patient on a ventilator: 1027T insertion or exchange with first treatment; each later session 1028T catheter moved, 1029T not moved.
+- NEW from Oct 1:
+  Flow reserve worked out by SOFTWARE from the coronary angiogram, no pressure wire: 1086T (add-on to 92920, 92924, 92928, 92930, 92933, 92937, 92941, 92943, 92945, 93454 to 93461) DURING the procedure, physician interprets, once per session; 1087T from an EARLIER angiogram, automatic result. Not both, nor with 76376, 76377, 93571, 93572. Through Sep 30 0523T instead of 1086T; from Oct 1 both are in force: one of them, which one not confirmed.
+  Lymph NODE sewn to a vein: 1081T first join, 1082T (add-on) each further; not with 38308, 38790, 38900, 69990, 75801, 75803, 75807. Lymph VESSELS sewn to a vein: 1019T, since Jan 1, once per limb; not with 38308, 38790, 38900, 69990.
+  1099T leaking limb veins, one or several, closed by focused ultrasound from OUTSIDE the skin, imaging included. Not with another vein closure in the same field (such as 36475, 36478, 36482), nor compression of that limb (29580, 29581).
+  1091T lasting filter through the skin into BOTH common carotids; one side: 52.
+  1102T (add-on to 32096, 32097, 32480, 32482, 32484, 32486, 32505, 32507, 32650, 32663, 32666, 32669, 32670) camera with dye and computer aid shows lung tumor in the body, once.
+  1104T risk of coronary disease or raised pressures from electrical and PULSE signals, automatic report.
+
+IMAGING, BREAST, EYE, EAR
+- MEDICARE G0680, since Apr 1: software measures coronary or aortic valve calcium on a chest CT, with report (calcium CT of the heart: 75571).
+- NEW from Jul 1: digital model of the patient's anatomy for one planned procedure, NOT printed. One of three, then (add-on) each further 30 minutes: 1030T, 1031T model only, first 30 minutes; 1032T, 1033T with simulated procedure (trying implants, designing a guide), first 60; 1034T, 1035T with calculation too (blood flow, wall strain), first 90. Only the time of the physician or QHP, added up over 30 days. Once per planned procedure. Not with 31627, 75580, 76376, 76377, 0559T to 0562T, 0944T.
+- NEW from Oct 1:
+  1079T both breasts in a water bath, ultrasound passing through them; one breast: 52.
+  1055T (add-on to 19301, 19302) heating the cavity wall by radiofrequency, per breast; both: report it twice, not modifier 50.
+  1089T elasticity scan of the tissue during a breast operation, per breast. Not with 76098, 76998, 0354T, 0694T.
+  Eye, per eye: 1084T glaucoma, donor tissue placed in the suprachoroidal space to hold it open (through Sep 30: 66740 with 67255); 1090T (add-on to 66982 to 66989, 66991) drug-releasing implant fastened to the artificial lens and put in with it; 1080T magnifier fastened to an artificial lens ALREADY in the eye; 1098T light-sensitive chip UNDER the retina, vitrectomy included.
+  1056T gene therapy infused into the cochlea, per ear, drug separate.
+  1085T software compares two or more EARLIER PET or PET/CT studies in advanced metastatic cancer; not when a new PET is read (78811 to 78816).
+  Software reading of cancer slides, only the laboratory's or pathologist's codes: 1063T, 1064T, 1097T, 1106T, 1107T.

@@ -324,10 +324,12 @@ FEATURE_SPECIALTIES = ('all',)
 # release 3's four settings, as FEATURE_SETTINGS_ENV's fifth key, into every container it writes them into (the web
 # and the worker, the incoming web, a switch-back's earlier pair - whose revision, if it reads the setting, runs the
 # facts too, as it runs ICD10 'checker' - and every one-shot), and each app receipt records it among 'features'; the
-# cms-facts phase imports the nine pinned files (CMS_FACTS_FILES) before app, so the first round the new pair makes
-# keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent today). The
-# anesthesia build's S4: the ninth, CMS's anesthesia base units, is told only in an anesthesia round of a Medicare
-# claim.
+# cms-facts phase imports the eleven pinned files (CMS_FACTS_FILES: sixteen imports) before app, so the first round the
+# new pair makes keeps its sources (a round made with no source covering its date keeps none and is sent what it is sent
+# today, but for the HCPCS codes: of those files it keeps the newest one begun on its date). The anesthesia build's S4:
+# the ninth, CMS's anesthesia base units, is told only in an anesthesia round of a Medicare claim. Ruling HE-1
+# (2026-12-27): whoever pays the claim, the checker is also told what CMS's file says of each HCPCS Level II code the
+# first coder wrote that is not in force on the date of service.
 # Turned off again, like the four, only by a reviewed change of this constant and an app phase under its own small
 # declaration; ops/test_install_cms_facts.py and ops/test_install_release3.py pin it.
 CMS_FACTS = 'checker'
@@ -488,7 +490,7 @@ REFERENCE_FILES = {
 # Release 3.2 (D503; the owner's D499): the CMS files the second check's reference facts read
 # (studio.reference.cms_facts), every 2026 quarter of each, pinned by size and sha256 as REFERENCE_FILES are: the
 # practitioner MUE tables (the 2026-Q4 one is REFERENCE_FILES' own file, the same pins) and the Alpha-Numeric HCPCS
-# files, whose Level II modifiers alone are imported. Each URL is the file's own link on CMS's public page (the MUE page
+# files, read here for their Level II modifiers. Each URL is the file's own link on CMS's public page (the MUE page
 # and its archive; the HCPCS quarterly update page), no agreement in front of it; each was fetched on 2026-12-01 at
 # 06:02Z (the reference facts' BUILD record keeps the receipts). The windows are the quarters the files are effective
 # for. Release 4.1 (D-R41-5): the cms-facts phase imports them, before app, and CMS_FACTS is 'checker' (below); until
@@ -505,6 +507,11 @@ REFERENCE_FILES = {
 # states for it, 2022-01-01 to 2027-12-31, the window its importer holds a declared one to
 # (studio.reference.importers.BASE_UNITS_WINDOW): one file for every date of service through 2027, read by the
 # checker of an anesthesia round of a Medicare claim alone.
+# The tenth and the eleventh are the first quarter of 2027: CMS's 2027-Q1 practitioner MUE table and its January 2027
+# Alpha-Numeric HCPCS file, each the file's own link on the same two public pages, no agreement in front of it, fetched
+# on 2026-12-27 at 04:42:41Z (their receipts, lines in RECEIPTS.jsonl's shape, which the act's folder carries for them).
+# What lapses after 2027-03-31, and what has to be pinned before then: ops/INSTALL.md, "What covers dates of service
+# from 2027-01-01".
 CMS_FACTS_FILES = (
     {'kind': 'cms-mue-practitioner', 'release': '2026-Q1', 'effective_start': '2026-01-01',
      'effective_end': '2026-03-31', 'name': 'medicare-ncci-2026-q1-practitioner-services-mue-table.zip', 'size': 403260,
@@ -542,7 +549,19 @@ CMS_FACTS_FILES = (
      'effective_end': '2027-12-31', 'name': '2022-anesthesia-base-units-cpt-code.zip', 'size': 17156,
      'sha256': '3fbb43abb6ef2f4ba7680995c94572d7cc69f503a1c123264565223b2e2502d1',
      'url': 'https://www.cms.gov/files/zip/2022-anesthesia-base-units-cpt-code.zip'},
+    {'kind': 'cms-mue-practitioner', 'release': '2027-Q1', 'effective_start': '2027-01-01',
+     'effective_end': '2027-03-31', 'name': 'medicare-ncci-q1-2027-practitioner-services-mue-table.zip', 'size': 409866,
+     'sha256': 'dae4b7a1c31c9932bfb49f60fffdd8f823f65735b8b92f4561aad5e68476fcc9',
+     'url': 'https://www.cms.gov/files/zip/medicare-ncci-q1-2027-practitioner-services-mue-table.zip'},
+    {'kind': 'cms-hcpcs-modifiers', 'release': 'January-2027', 'effective_start': '2027-01-01',
+     'effective_end': '2027-03-31', 'name': 'january-2027-alpha-numeric-hcpcs-file.zip', 'size': 2579021,
+     'sha256': '3431c598c98c8a0821c15e1eb558f4db5dc6adbb9a4382e7a5d1e389bf2106dd',
+     'url': 'https://www.cms.gov/files/zip/january-2027-alpha-numeric-hcpcs-file.zip'},
 )
+# Ruling HE-1 (2026-12-27): each HCPCS file a second time, for its codes (studio.reference.hcpcs_codes) - made from its
+# entry above, so a quarter's file is pinned once and its two imports are of one file, with one receipt
+CMS_FACTS_FILES += tuple({**pinned, 'kind': 'cms-hcpcs-codes'} for pinned in CMS_FACTS_FILES
+                         if pinned['kind'] == 'cms-hcpcs-modifiers')
 
 
 def cms_facts_command(pinned, path, retrieved_at) -> list:
@@ -950,7 +969,7 @@ PHASE_ARGUMENTS = {
     'pfs_retrieved_at': {'reference'}, 'mue_retrieved_at': {'reference'},
     # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
     **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
-    # release 4.1 (D-R41-5): the folder of the nine pinned CMS facts files and their download receipts
+    # release 4.1 (D-R41-5): the folder of the eleven pinned CMS facts files and their download receipts
     'cms_facts_dir': {'cms-facts'},
     # release 4.1 (the lead's D569): the folder of the three pinned ICD-10-CM Table-and-Index archives
     'icd10cm_tables_dir': {'icd10cm-tables'},
@@ -1003,8 +1022,8 @@ def parse_args(argv=None):
                              'ICD-10-CM Table-and-Index archives (ICD10CM_TABLES_FILES), each in it or in one folder of '
                              'its own inside it, found by its pinned size and sha256 whatever its file name')
     parser.add_argument('--cms-facts-dir',
-                        help='cms-facts (release 4.1): an absolute path to the folder holding the nine pinned CMS facts '
-                             'files (CMS_FACTS_FILES), each in it or in one folder of its own inside it, and '
+                        help='cms-facts (release 4.1): an absolute path to the folder holding the eleven pinned CMS '
+                             'facts files (CMS_FACTS_FILES), each in it or in one folder of its own inside it, and '
                              f'{CMS_FACTS_RECEIPTS}, their download receipts')
     for version in ICD10CM_FILES:  # release 3 (D-X-49): each pinned archive, and when it was downloaded (9.1 step 4)
         parser.add_argument(f'--icd10cm-{version.lower()}-zip',
@@ -10029,9 +10048,9 @@ def phase_reference(ctx) -> dict:
 
 
 
-# Release 4.1 (D-R41-5; the owner's D529): the cms-facts phase. The folder it is given holds the nine files and the
-# download receipts the reference facts' build wrote when it fetched them (one JSON line per file: its name, url,
-# final_url, size, sha256 and retrieved_at - /home/claude/cpt-r32-20261201/ref/downloads keeps them so).
+# Release 4.1 (D-R41-5; the owner's D529): the cms-facts phase. The folder it is given holds the eleven files and the
+# download receipt written when each was fetched (one JSON line per file: its name, url, final_url, size, sha256 and
+# retrieved_at - /home/claude/cpt-r32-20261201/ref/downloads keeps the 2026 quarters' so).
 CMS_FACTS_RECEIPTS = 'RECEIPTS.jsonl'
 # the importer's two answer lines (studio/management/commands/import_reference.py): a fresh load, or a file the store
 # already holds under the same key and sha256
@@ -10135,20 +10154,23 @@ def cms_facts_database_problem(output) -> str:
 
 
 def phase_cms_facts(ctx) -> dict:
-    """Release 4.1 (D-R41-5; the owner's D529): the nine pinned CMS facts files (CMS_FACTS_FILES) imported, each with
-    the importer's own command (cms_facts_command) in a one-shot of this revision's image, run in the act before app on
-    a served site so the first round the new pair makes - CMS_FACTS 'checker' - keeps its sources (on a fresh host,
-    whose database app first migrates, after app: the phase refuses before then, naming that order - INST-6). Every file
+    """Release 4.1 (D-R41-5; the owner's D529): the eleven pinned CMS facts files imported, each under every kind
+    CMS_FACTS_FILES gives it (sixteen imports), with the importer's own command (cms_facts_command) in a one-shot of
+    this revision's image, run in the act before app on a served site so the first round the new pair makes - CMS_FACTS
+    'checker' - keeps its sources (on a fresh host, whose database app first migrates, after app: the phase refuses
+    before then, naming that order - INST-6). Every file
     is held to its pins and its download receipt first (cms_facts_files), then the database to holding the reference
     tables (cms_facts_database_problem), so a refusal copies and runs nothing; then each file is copied into the files
-    volume as reference/<sha256>.zip (as the reference phase copies its two) and imported, in the pinned order, its
+    volume as reference/<sha256>.zip (as the reference phase copies its two; a HCPCS file's second import finds its copy
+    there) and imported, in the pinned order, its
     answer held to the pin (cms_facts_answer_problem). Each import is one transaction: every stop from the first copy on
     - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names the files imported
-    before it and the file it stopped at, which may have committed if the stop came after its import began (a rerun
-    answers it 'already loaded' if so): in its details always ('imported', 'stopped_at'; the phase's own stops also
-    'failed'), and in its message too but for an interrupt, whose message main writes (INST-5, R2-INST-3); a rerun finds
-    the imported ones already loaded and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE
-    table, if the reference phase imported it) is answered 'already loaded'."""
+    before it and the file it stopped at, each after its kind (a HCPCS file is imported for two); the one it stopped at
+    may have committed if the stop came after its import began (a rerun answers it 'already loaded' if so). It names
+    them in its details always ('imported', 'stopped_at'; the phase's own stops also 'failed'), and in its message too
+    but for an interrupt, whose message main writes (INST-5, R2-INST-3); a rerun finds the imported ones already loaded
+    and goes on. Nothing else changes; a file the store holds already (the 2026-Q4 MUE table, if the reference phase
+    imported it) is answered 'already loaded'."""
     image_id = installed_image(ctx)
     require_db()
     files = cms_facts_files(ctx.args.cms_facts_dir)
@@ -10161,29 +10183,27 @@ def phase_cms_facts(ctx) -> dict:
     results, step = [], None
 
     def imported_before():
-        return [result['name'] for result in results]
+        return [f'{result["kind"]} {result["name"]}' for result in results]
     try:
         for pinned, path, retrieved_at in files:
-            label = f'{pinned["kind"]}-{pinned["release"]}'
-            step = f'{pinned["name"]}\'s copy into the files volume'
+            label, what = f'{pinned["kind"]}-{pinned["release"]}', f'{pinned["kind"]} {pinned["name"]}'
+            step = f'{what}\'s copy into the files volume'
             copy = files_volume_helper({'sha256': pinned['sha256']},
                                        [f'type=bind,src={path},dst=/in/source.zip,readonly'])
             in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
-            step = f'import_reference {pinned["name"]}'
+            step = f'import_reference {what}'
             imported = oneshot(image_id, cms_facts_command(pinned, in_volume, retrieved_at), env,
                                mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
             log = ctx.log(f'import-{label}', imported.stdout + imported.stderr)
             done = ', '.join(imported_before()) or 'none'
             if imported.returncode:
-                raise CmsFactsStop(f'import_reference {pinned["name"]} failed (exit {imported.returncode}); see {log}. '
+                raise CmsFactsStop(f'{step} failed (exit {imported.returncode}); see {log}. '
                                    f'Imported before it: {done}; a rerun finds them already loaded.',
-                                   details={'imported': imported_before(), 'stopped_at': step,
-                                            'failed': pinned['name']})
+                                   details={'imported': imported_before(), 'stopped_at': step, 'failed': what})
             problem = cms_facts_answer_problem(pinned, imported.stdout)
             if problem:
-                raise CmsFactsStop(f'import_reference {pinned["name"]}: {problem}; see {log}. Imported before it: '
-                                   f'{done}.', details={'imported': imported_before(), 'stopped_at': step,
-                                                        'failed': pinned['name']})
+                raise CmsFactsStop(f'{step}: {problem}; see {log}. Imported before it: {done}.',
+                                   details={'imported': imported_before(), 'stopped_at': step, 'failed': what})
             results.append({'name': pinned['name'], 'kind': pinned['kind'], 'release': pinned['release'],
                             'sha256': pinned['sha256'], 'effective_start': pinned['effective_start'],
                             'effective_end': pinned['effective_end'], 'retrieved_at': retrieved_at,
@@ -10208,7 +10228,7 @@ def phase_cms_facts(ctx) -> dict:
         error.details = {'imported': imported_before(), 'stopped_at': step}
         raise
     return {'files': results, 'cms_facts': CMS_FACTS,
-            'summary': f'{len(results)} CMS facts files imported or already loaded'}
+            'summary': f'{len(results)} imports of CMS facts files made or already loaded'}
 
 
 

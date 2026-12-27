@@ -34,6 +34,10 @@ The anesthesia build's S5 (the lead's D1119): a base unit of 0 - 01999's in CMS'
 no national base unit - is told on no claim, as an MUE of 0 is not, once its row reads as the importer writes it; every
 other base-units line is as S4 pinned it (AnesthesiaBaseUnitsFactsTests: S4's test that a 0 is told amended on purpose).
 
+2027's first quarter installed beside 2026's last (TheFirstQuarterOf2027Tests): each date of service keeps its own
+quarter's MUE table and modifiers, and a date after the newest window keeps no source, is told nothing and logs no
+warning.
+
 Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
 value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
 """
@@ -61,7 +65,7 @@ from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result as fable_result
 from studio.models import ReferenceCodeFact, ReferenceSource
-from studio.reference import cms_facts, importers
+from studio.reference import cms_facts, hcpcs_codes, importers
 from studio.reference.importers import ANESTHESIA_BASE_UNITS, HCPCS_MODIFIERS, PTP, ReferenceImportError
 from studio.reference.store import MUE
 from tests.support import coding as f
@@ -72,6 +76,7 @@ ROOT = Path(settings.BASE_DIR)
 STUDIO = ROOT / 'studio'
 Q3 = {'effective_start': date(2026, 7, 1), 'effective_end': date(2026, 9, 30)}
 Q4 = {'effective_start': date(2026, 10, 1), 'effective_end': date(2026, 12, 31)}
+Q1_2027 = {'effective_start': date(2027, 1, 1), 'effective_end': date(2027, 3, 31)}
 DAY = date(2026, 10, 5)  # a date of service inside Q4
 HCPCS_URL = 'https://www.cms.gov/files/zip/october-2026-alpha-numeric-hcpcs-file.zip'
 PTP_URL = ('https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/'
@@ -1357,6 +1362,79 @@ def _pattern(label):
     return re.compile(out)
 
 
+# --- 2027's first quarter beside 2026's last -------------------------------------------------------------------------
+
+class TheFirstQuarterOf2027Tests(BaseUnitsMixin, TestCase):
+    """The MUE table and the HCPCS file of 2027's first quarter, named as CMS names them, installed beside those of
+    2026's last: a round keeps the sources of its own date's quarter, and one dated after the newest window none."""
+
+    def setUp(self):
+        super().setUp()
+        self.mue4, self.hcpcs4, self.units = self.load_mue_q4(), self.load_hcpcs(), self.load_base_units()
+
+    def load_2027_q1(self):
+        """The quarter's two sources; 45380's value is 3 there, and XS has another descriptor."""
+        text = edited(MUE_MEMBER, '45380,1,2 Date of Service Edit: Policy', '45380,3,2 Date of Service Edit: Policy')
+        path, sha = self.archive({'MCR_MUE_PractitionerServices_Eff_01-01-2027_R1.csv': text}, 'mue-2027-q1.zip')
+        mue = importers.import_cms_mue_practitioner(
+            path, expected_sha256=sha, release='2027-Q1', retrieved_at=RETRIEVED, **Q1_2027,
+            url='https://www.cms.gov/files/zip/medicare-ncci-q1-2027-practitioner-services-mue-table.zip')
+        lines = [hcpcs_line('XS', '7', 'SYNTHETIC separate structure descriptor of 2027')]
+        hcpcs = self.load_hcpcs(hcpcs_members(lines, member='HCPC2027_JAN_ANWEB.txt'), name='hcpcs-2027.zip',
+                                release='January-2027', window=Q1_2027)
+        return mue, hcpcs
+
+    def kept_keys(self, day, insurance=cms_facts.MEDICARE, anesthesia=False):
+        return [item['key'] for item in cms_facts.context_entry(day, insurance, anesthesia=anesthesia)['sources']]
+
+    def test_each_date_keeps_the_sources_of_its_own_quarter(self):
+        last_of_2026 = (date(2026, 10, 1), date(2026, 12, 30), date(2026, 12, 31))
+        before = [cms_facts.context_entry(day, cms_facts.MEDICARE) for day in last_of_2026]
+        self.assertEqual(self.kept_keys(date(2027, 1, 5)), [])  # until the quarter is installed
+        mue, hcpcs = self.load_2027_q1()
+        self.assertEqual((mue.key, hcpcs.key), ('cms-mue-practitioner-2027q1', 'cms-hcpcs-modifiers-january2027'))
+        self.assertEqual([cms_facts.context_entry(day, cms_facts.MEDICARE) for day in last_of_2026], before)
+        self.assertEqual(self.kept_keys(date(2026, 12, 30)), [self.mue4.key, self.hcpcs4.key])
+        for day in (date(2027, 1, 1), date(2027, 1, 5), date(2027, 3, 31)):
+            with self.subTest(day=day):
+                self.assertEqual(self.kept_keys(day), [mue.key, hcpcs.key])
+                self.assertEqual(self.kept_keys(day, 'commercial'), [hcpcs.key])
+                self.assertEqual(self.kept_keys(day, anesthesia=True), [mue.key, hcpcs.key, self.units.key])
+
+    def test_the_block_tells_the_quarter_s_own_values_and_names_its_files(self):
+        self.load_2027_q1()
+        lines = [line('L1', '45380', 'XS')]
+        december, january = (
+            cms_facts.checker_block(kept(cms_facts.context_entry(day, cms_facts.MEDICARE)), lines, day)
+            for day in (date(2026, 12, 31), date(2027, 1, 5)))
+        self.assertEqual(january, (
+            "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of "
+            "service 2027-01-05 (CMS's own values and words; facts, not advice):\n"
+            'Sources: CMS Medicare NCCI practitioner MUE table 2027-Q1, 2027-01-01 to 2027-03-31; CMS HCPCS Level II '
+            'modifiers (Alpha-Numeric HCPCS file) January-2027, 2027-01-01 to 2027-03-31\n'
+            'MUE 45380 (L1): Practitioner Services MUE Values 3; MUE Adjudication Indicator 2 Date of Service Edit: '
+            'Policy; MUE Rationale Anatomic Consideration\n'
+            'HCPCS Level II modifier XS (L1): SYNTHETIC separate structure descriptor of 2027'))
+        for words in ('MUE table 2026-Q4, 2026-10-01 to 2026-12-31', 'October-2026, 2026-10-01 to 2026-12-31',
+                      'MUE Values 1;', 'XS (L1): SYNTHETIC separate structure descriptor'):
+            self.assertIn(words, december)
+        self.assertNotIn('2027', december)
+
+    def test_a_date_after_the_newest_window_keeps_no_source_and_is_told_nothing_without_a_warning(self):
+        self.load_2027_q1()
+        day = date(2027, 4, 1)
+        with self.assertNoLogs('studio', 'WARNING'):
+            for insurance in (cms_facts.MEDICARE, 'commercial'):
+                with self.subTest(insurance=insurance):
+                    entry = cms_facts.context_entry(day, insurance)
+                    self.assertEqual(entry, {'mode': 'checker', 'sources': []})
+                    self.assertEqual(cms_facts.checker_block(kept(entry, insurance), THREE_LINES, day), '')
+        # an anesthesia round of a Medicare claim keeps the base units alone, to the end of their window
+        self.assertEqual(self.kept_keys(day, anesthesia=True), [self.units.key])
+        self.assertEqual(self.kept_keys(date(2027, 12, 31), anesthesia=True), [self.units.key])
+        self.assertEqual(self.kept_keys(date(2028, 1, 1), anesthesia=True), [])
+
+
 # --- the setting and the round's context -----------------------------------------------------------------------------
 
 class CmsFactsSettingTests(TestCase):
@@ -1688,7 +1766,7 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
             shas[name] = self.shas(fake)
         self.assertEqual(shas['off'], shas['checker'])
 
-    def test_the_snapshot_costs_one_statement_with_the_facts_on_and_none_more_without(self):
+    def test_the_snapshot_costs_two_statements_with_the_facts_on_and_none_more_without(self):
         self.load_all()
         enc, _ = self.document()
         statements = {}
@@ -1698,7 +1776,7 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
                 jobs.context_snapshot(enc)
             statements[name] = [query['sql'] for query in queries if 'SAVEPOINT' not in query['sql']]
         sources = [sql for sql in statements['on'] if '"studio_referencesource"' in sql]
-        self.assertEqual(len(sources), 1)  # the one read of the sources, and nothing else more
+        self.assertEqual(len(sources), 2)  # the reads of these sources and of CMS's code files, and nothing else more
         self.assertEqual([sql for sql in statements['on'] if sql not in sources], statements['off'])
         self.assertEqual(statements['icd off'], statements['icd off, facts off'])
 
@@ -1970,10 +2048,13 @@ class TheAnesthesiaCheckerIsToldTheBaseUnitsTests(BaseUnitsMixin, CodingPathCase
 
 
 class NothingButTheCheckerReadsTheFactsTests(SimpleTestCase):
+    """Held for this module and for CMS's entries of the codes (studio.reference.hcpcs_codes, ruling HE-2)."""
+    MODULES = ('cms_facts', 'hcpcs_codes')
+
     def test_only_studio_jobs_imports_the_module_and_no_decision_reads_the_facts(self):
-        importers_of = []
+        importers_of = {module: set() for module in self.MODULES}
         for path in sorted(STUDIO.rglob('*.py')):
-            if 'migrations' in path.parts or path.name == 'cms_facts.py':
+            if 'migrations' in path.parts:
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 names = []
@@ -1981,21 +2062,27 @@ class NothingButTheCheckerReadsTheFactsTests(SimpleTestCase):
                     names = [f'{node.module}.{alias.name}' for alias in node.names] + [str(node.module)]
                 elif isinstance(node, ast.Import):
                     names = [alias.name for alias in node.names]
-                if any(name.endswith('cms_facts') for name in names):
-                    importers_of.append(path.relative_to(STUDIO).as_posix())
-        self.assertEqual(sorted(set(importers_of)), ['jobs.py'])
+                for module in self.MODULES:
+                    if any(name.endswith(module) for name in names):
+                        importers_of[module].add(path.relative_to(STUDIO).as_posix())
+        self.assertEqual(importers_of, {module: {'jobs.py'} for module in self.MODULES})
         for name in ('fable/result.py', 'fable/prompts.py', 'decisions.py', 'customer.py', 'exports.py',
                      'physician_report.py', 'record_bundle.py', 'state.py', 'api.py', 'operator.py'):
-            with self.subTest(module=name):
-                self.assertNotIn('cms_facts', (STUDIO / name).read_text(encoding='utf-8'))
+            for module in self.MODULES:
+                with self.subTest(reader=name, module=module):
+                    self.assertNotIn(module, (STUDIO / name).read_text(encoding='utf-8'))
 
     def test_the_module_holds_no_code_no_modifier_and_no_list_of_either(self):
-        tree = ast.parse((STUDIO / 'reference' / 'cms_facts.py').read_text(encoding='utf-8'))
         code_shape = re.compile(r'[0-9]{4}[0-9FTU]|[A-Z][0-9]{4}')
         modifier_shape = re.compile(r'[0-9A-Z]{2}')
-        found = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
-                 and (code_shape.search(node.value) or modifier_shape.fullmatch(node.value))]
-        self.assertEqual(found, [])
+        for module in self.MODULES:
+            tree = ast.parse((STUDIO / 'reference' / f'{module}.py').read_text(encoding='utf-8'))
+            found = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)
+                     and isinstance(node.value, str)
+                     and (code_shape.search(node.value) or modifier_shape.fullmatch(node.value))]
+            with self.subTest(module=module):
+                self.assertEqual(found, [])
 
     def test_the_job_s_constants_are_the_module_s(self):
         self.assertEqual((jobs.CMS_FACTS_KEY, jobs.CMS_FACTS_CHECKER), (cms_facts.CONTEXT_KEY, cms_facts.CHECKER))
+        self.assertEqual(jobs.HCPCS_CODES_KEY, hcpcs_codes.CONTEXT_KEY)

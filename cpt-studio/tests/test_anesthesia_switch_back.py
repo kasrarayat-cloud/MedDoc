@@ -95,9 +95,9 @@ class AnesthesiaCloseCase(TestCase):
             jobs.run_job(jobs.claim_next())
         round_.refresh_from_db()
         (run,) = Run.objects.filter(encounter=enc)
+        reader = prompts.READER_SYSTEM_ANES if anesthesia else prompts.READER_SYSTEM_DX
         self.assertEqual((round_.state, jobs.round_anesthesia(round_), run.request_body['system']),
-                         (Round.CANCELLED, MODE if anesthesia else None,
-                          prompts.READER_SYSTEM_ANES if anesthesia else prompts.READER_SYSTEM_DX))
+                         (Round.CANCELLED, MODE if anesthesia else None, f.year_system(reader, '2026-10-05')))
         return enc, round_
 
     def died(self):

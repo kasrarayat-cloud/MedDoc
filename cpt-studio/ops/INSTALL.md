@@ -87,7 +87,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory set to 512m with no swap in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
-| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the nine pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
+| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eleven files the sixteen entries of `CMS_FACTS_FILES` pin, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction an entry; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
 | 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
 | 4d | `files-key` | — | the key of the stored files (F1), made once: `/etc/cpt-studio/files-kek.env`; the receipt holds its fingerprint, never the key. After `db`; the next `app` gives it to the web and the worker, and refuses while there is none (**The key of the stored files**, below) |
 | 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given) and `--speech-mode` and `--note-mode` (each `disabled` or `live`; release 4.2: always explicit too, refused when not given; `live` each under its own `--speech-authorization-ref` / `--note-authorization-ref`, the speech key's installed copy mounted read-only into the worker alone): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
@@ -1813,11 +1813,11 @@ files. Only then is the host's file judged, its owner and mode as by `app`:
 whatever stands there, a pair that is given no key starts without it.
 
 **Sealed files after a switch-back to a release that reads them and seals none**
-(F1; releases 6.2 to 6.8). With the host's key, which it is given, the earlier
+(F1; releases 6.2 to 6.10). With the host's key, which it is given, the earlier
 pair opens, converts, codes, downloads, exports and deletes what lies sealed as
 it does a plain file. What comes in while it serves it stores plain: an upload
 and its converted PDF, a report, a signed file, a recording. Under releases 6.6
-to 6.8 a visit that is being recorded at the switch goes on: the pieces it has
+to 6.10 a visit that is being recorded at the switch goes on: the pieces it has
 lie sealed, the later ones plain, and it is written down whole. No file is lost
 by it. Once a release that seals is back, step 6 of **The key of the stored
 files** seals what came in meanwhile. (Tried with the images of releases 6.7 and
@@ -3258,23 +3258,36 @@ modifiers the first coder wrote, each HCPCS Level II modifier's CMS definition a
 code's practitioner MUE; no NCCI PTP edit file is installed (CMS serves them only under the AMA's agreement, D506).
 The anesthesia build's S4 (rulings R3 (c) and (d)): in an anesthesia round of a Medicare claim alone, the checker is
 also told each listed code's CMS anesthesia base units, as CMS's file states them (`2022 BASE UNIT`); every other
-round keeps and is told exactly what it was before.
+round keeps and is told exactly what it was before. The rulings HE-1 to HE-4 (2026-12-27,
+`studio.reference.hcpcs_codes`): whoever pays the claim, the checker is also told, of each HCPCS Level II code the first
+coder wrote that is not in force on the round's date of service, CMS's own entry - its words, its first and its last
+day - and the codes that began the day after its last one, from the newest of the HCPCS files that had begun on that
+date. A code that file does not hold is not told, such as most of those that begin after its quarter; nor is any code of
+a service before 2026-01-01, when the first file begins. This costs nothing for a claim whose codes are in force on its
+date; for a code whose last day is over it costs up to 6.5 US cents, by how many codes began the day after: 0.7 for one
+that ended on 2025-06-30, about 3 for one that ended on 2025-12-31 (the provider's count of 2026-12-27, at Claude Opus
+5.6's price).
 
-The `cms-facts` phase imports the nine files of `CMS_FACTS_FILES` - the practitioner MUE table and the Alpha-Numeric
-HCPCS file of every 2026 quarter, and CMS's anesthesia base units by CPT code (the 2022 file, which CMS states
-unchanged for CY 2023 to 2027: its window 2022-01-01 to 2027-12-31) - **before `app`** on a served site, so the first
-round the new pair makes keeps its sources (a round made with no source covering its date keeps none and is sent what
-it is sent today). **On a fresh host
+The `cms-facts` phase makes sixteen imports of eleven files, the entries of `CMS_FACTS_FILES` - the practitioner MUE
+table and the Alpha-Numeric HCPCS file of every 2026 quarter and of 2027's first, the HCPCS file once for its modifiers
+(`cms-hcpcs-modifiers`) and once for its codes (`cms-hcpcs-codes`), and CMS's anesthesia base units by CPT code (the
+2022 file, which CMS states unchanged for CY 2023 to 2027: its window 2022-01-01 to 2027-12-31) - **before `app`** on a
+served site, so the first round the new pair makes keeps its sources (a round made with no source covering its date
+keeps none and is sent what it is sent today, but for the HCPCS codes: of those files it keeps the newest one begun on
+its date). **On a fresh host
 (D425's empty new server) it runs after `app`**, which migrates the empty database, and before `provision`, so still
 before any practice exists: before the reference tables exist the importer cannot run, and the phase refuses at once,
 copying and importing nothing, with "the database has not applied 0001_initial ... run --phase app first" (it reads
 `manage showmigrations studio`, never `migrate --check`, which a revision adding a migration would fail before app on a
 served site). It is given one folder,
-`--cms-facts-dir <abs>`, holding the nine files under their pinned names, each in it or in one folder of its own
+`--cms-facts-dir <abs>`, holding the eleven files under their pinned names, each in it or in one folder of its own
 inside it, and `RECEIPTS.jsonl`, the download receipts the reference facts' build wrote when it fetched them (one JSON
 line per file: `name`, `url`, `final_url`, `size`, `sha256`, `retrieved_at`) - the ninth file's line the anesthesia
 build's S4 receipt's, written in that shape when it fetched the file on 2026-12-18 (its `DOWNLOADS.txt`, beside the
-file under `/home/claude/cpt-anesthesia-20261216/build/s4/files-in/`), so the act's folder holds both. Before
+file under `/home/claude/cpt-anesthesia-20261216/build/s4/files-in/`), and the last two files' lines written when they
+were fetched on 2026-12-27 (`RECEIPTS.jsonl`, beside them under `/home/claude/cpt-year-2027-20261227/files/`), so the
+act's folder is made for it and holds the lines of all three (release 4.8's,
+`/home/claude/cpt-r48-act-20261220/release/cms-facts`, holds the first nine so). Before
 anything is copied or run, each file must be found by its name exactly once, a regular file and no link, of the
 pinned size and sha256, with exactly one receipt line naming it with the pinned size, sha256 and url, its
 `final_url` the url and a `retrieved_at` with an offset and not in the future; the first problem refuses the phase
@@ -3284,37 +3297,132 @@ every pin by argument (`cms_facts_command`), its answer held to the pin: "Loaded
 sha256, or "<key> is already loaded from this file (sha256 ...)". Each import is one transaction: every stop from the
 first copy on - the phase's own, a helper's or a one-shot's error, an unexpected one, an interrupt - names in its
 receipt's details the files imported before it (`imported`) and the step it stopped at (`stopped_at`; the phase's own
-stops also name the file in `failed`), and every one but an interrupt names them in its message too (an interrupt's
-message is the installer's own "interrupted by SIGTERM before the phase finished"); the file it stopped at may be
-imported too if the stop came after its import began; a rerun answers those "already loaded" and goes on.
+stops also name the file in `failed`), each file after its kind, since a HCPCS file is imported for two, and every one
+but an interrupt names them in its message too (an interrupt's message is the installer's own "interrupted by SIGTERM
+before the phase finished"); the file it stopped at may be imported too if the stop came after its import began; a rerun
+answers those "already loaded" and goes on.
 A copy stopped before its link leaves a `reference/<sha256>.zip.new`, never read; the next copy removes it and goes on
 (the helper's answer says `removed_leftover`). The 2026-Q4 MUE table is `REFERENCE_FILES`' own file: where the
 `reference` phase imported it, it is answered already loaded.
 
 ```bash
 python3 -B cpt-studio/ops/install.py --phase cms-facts --revision "$REV" --receipts "$RECEIPTS" \
-  --cms-facts-dir /home/claude/cpt-r32-20261201/ref/downloads
+  --cms-facts-dir <abs>
 ```
 
-The release's declaration names what the act holds after it: the nine sources installed (keys
-`cms-mue-practitioner-2026q1` to `-2026q4`, `cms-hcpcs-modifiers-january2026` to `-october2026` and
-`cms-anesthesia-base-units-2022`, as the importer's `source_key` writes them: the release's letters and digits
-alone), and the web and
+The release's declaration names what the act holds after it: the sixteen sources installed (keys
+`cms-mue-practitioner-2026q1` to `-2027q1`, `cms-hcpcs-modifiers-january2026` to `-january2027`,
+`cms-hcpcs-codes-january2026` to `-january2027` and `cms-anesthesia-base-units-2022`, as the importer's `source_key`
+writes them: the release's letters and digits alone), and the web and
 the worker each given `CPT_STUDIO_CMS_FACTS=checker` beside the four settings - where release 4's post-check read no
 `CPT_STUDIO_CMS_FACTS` at all. A `switch-back` starts the earlier pair with the same six, so a revision that reads the
 setting (release 3.2 on) runs the facts too, as it runs `ICD10` `checker`; `CMS_FACTS` is turned off again only by a
 reviewed change of its constant and an `app` under its own small declaration (FEATURES-SPEC 9.9), and the imported
 sources stay, read by nothing while it is off.
 
-**What covers dates of service from 2027-01-01.** Of the nine pinned files, CMS's anesthesia base units alone (their
-window ends 2027-12-31), told only in an anesthesia round of a Medicare claim; the eight others cover the 2026 quarters
-alone (their windows end 2026-12-31), so any other round dated on or after 2027-01-01 keeps no source and its checker
-is sent no CMS facts - exactly the request a round made with `CMS_FACTS` off is sent, with no warning in the round -,
-and an anesthesia round of a Medicare claim so dated is told its codes' base units alone. The next quarter's
-files - CMS's 2027-Q1 practitioner MUE table and its January 2027 Alpha-Numeric HCPCS file - are pinned in
-`CMS_FACTS_FILES` by a later release (their name, size, sha256, window and url, with their download receipts) and
-imported by this phase under that release's declaration; until then the facts lapse for 2027 dates of service. On
-2026-12-01 CMS's HCPCS page already listed the January 2027 file; the 2027-Q1 MUE table was not yet posted.
+**What covers dates of service from 2027-01-01.** Through 2027-03-31, CMS's 2027-Q1 practitioner MUE table and its
+January 2027 Alpha-Numeric HCPCS file; through 2027-12-31, CMS's anesthesia base units, told only in an anesthesia round
+of a Medicare claim. The 2026 quarters' files cover no date after 2026-12-31. On 2027-04-01 the two of 2027's first
+quarter lapse: the checker of a round dated on or after it is told no MUE and no modifier's definition, with no warning
+in the round (an anesthesia round of a Medicare claim is still told its codes' base units). It is still told CMS's entry
+of a listed HCPCS code whose last day has passed and the codes that began the day after, from the newest file, January
+2027's, the round's day written as one "for which no newer file is installed here, so later changes are missing". A
+release installed before that day has to pin CMS's 2027-Q2 practitioner MUE table and its April 2027 Alpha-Numeric HCPCS
+file in `CMS_FACTS_FILES` (their name, size, sha256, window and url, with their download receipts), the HCPCS file once,
+for its modifiers - its entry for the codes is made from that one -, and this phase makes the quarter's three imports
+under its declaration. CMS posts a quarter's files about a month before the quarter begins and puts a revised one in a
+file's place, at times after the quarter has begun (its pages give the day of the last revision): look for them from the
+beginning of March 2027, and plan the import for the last week of that month, with the files as they then stand. A file
+CMS has put in another's place within its quarter cannot be installed beside the first or over it (two sources of one
+kind may not cover the same date): it needs a change of the importer first.
+
+## The procedure codes of a new year: the sheet of 2027 (`studio/reference/code_years/`)
+
+The coding models learned the procedure codes before those of 2027: asked about 2027 they name codes that ended, and
+none of the new ones. So a coding round of 2027 is given one text, the year's sheet
+(`studio/reference/code_years/cpt-2027.txt`): what is new, what ended and what changed on January 1, 2027, in CPT and in
+HCPCS Level II, in our own words and from public sources, never the CPT book's. The two coders judge by it. No code
+reads it, looks a code up in it, warns or holds (the owner's D568).
+
+- **Which rounds.** Those coded with ICD-10 on whose date of service - the corrected one, else the typed one - is
+  2027-01-01 or later, or is not known: a document entered with no date states its own, and the sheet says which
+  services it is for. Both reads are sent the same sheet, first, in a block of its own that is always marked for the
+  prompt cache (no word of a document stands in what is marked), then the role's text, which names 2027 where it named
+  2026 and says what the sheet is for.
+- **What stays as it was.** A round dated before 2026-07-01 (one of July to December 2026 is told a sheet of its own,
+  below), a round with ICD-10 off and every other request (the specialty check, the quote check, the date reads, the
+  document search) is sent what release 6.8 sends, byte for byte.
+  There is no phase, setting, switch or migration: the sheet comes with the image. The date of service chooses, never
+  the day it is today, so from the install on a round dated in 2027 is told the sheet, in December too.
+- **A round that was under way.** A pass that reuses a round's paid reader (a Resume, a requeue) tells its checker what
+  that reader was told, from the reader's stored request: its sheet, or none where release 6.8 sent it. A round of 2027
+  that release 6.8 had finished stays as it is, coded without the sheet: neither a Retry nor a Resume takes it. The
+  practice codes it again by entering the document's day under "Correct the date of service"; the day already typed will
+  do, but not one that already stands as a correction (then another day goes first).
+- **What it costs.** The first read writes the sheet to the prompt cache, where it stays for five minutes from its last
+  use, and the second reads it from there: about 12 cents more for a document coded alone. One that follows another
+  within the five minutes costs less than a cent more, as both its reads find it there; documents begun at the same
+  moment, up to eight of a bulk upload (`CONCURRENT_DOCUMENTS`), each write it. It is paid for each round: a question
+  answered later, a corrected date and a Retry each start one. The two reads share it only while they
+  are asked of one model at one effort. The sheet is 23,411 tokens (the provider's own count for Claude Opus 5.6 on
+  2026-12-27). Each run's card on the console shows the tokens written and read.
+- **A changed file.** The sheet's sha256 is pinned in `studio/reference/code_year.py` (`YEARS`). With another file a
+  round that would be told it ends before anything is counted or sent: the person reads "Coding did not finish. Try
+  again.", and the worker's log names the file. Other rounds do not read it.
+- **Switching back.** Release 6.8 cannot read a request whose system is two blocks: a round whose reader was paid here
+  and that is not written yet (its second read still to come, or both paid and its worker gone) stops there before
+  anything is sent and offers Retry, which pays both reads again, so none is read by one coder with the sheet and one
+  without. What 6.8 codes of 2027, or of no known date, it codes without the sheet, and only its reader's stored request
+  tells it: its `system` is one text, not two blocks. After going forward again the practice codes such a document again
+  by its date, as above.
+
+**What it does not cover.** A round has one date. A document with services on both sides of New Year is told the sheet
+when it was entered with a day of 2027 or with none, and the coders then judge each service by its own day; entered with
+a day from July to December 2026 it is told the sheet of that half-year instead (below), with an earlier one none, until
+its date is corrected.
+
+**The next edition.** The sheet holds the changes known when it was made. Category III and HCPCS Level II codes change
+again within the year (April 1, July 1 and October 1, 2027), the whole book on January 1, 2028: published in September,
+explained by the societies by December, so that sheet is begun in November. An edition within the year is a changed file
+with its new sha256 in its row of `YEARS`, and it says of each code from which day it holds, since the rounds of the
+months before are told it too. A new year is one more row and one more file. It also has to hold what 2027 changed, for
+as long as the models in use did not learn it, and what the role texts say of it (`OF_THE_SHEET`) is read again then.
+Either way the pins of `tests/test_request_identity.py` for the codes of 2027 are measured again; no other pin moves.
+
+**The second half of 2026: a sheet of its own** (release 6.10). The models do not know the codes that began on July 1
+and October 1, 2026 either. So a round coded with ICD-10 on and dated 2026-07-01 to 2026-12-31 is told
+`code_years/cpt-2026-late.txt` in the same way: what changed during 2026, each code with its own first or last day. The
+sheet stands first and is marked for the cache; the role's text keeps its year and says after its first sentence what
+the sheet is for (`OF_LATE_2026`). The date chooses here too, and a changed file ends the rounds that would be told that
+file and no other.
+
+- **What stays as it was.** From this release on that is a round dated before 2026-07-01. One dated in 2027 or later, or
+  with no known date, is asked what release 6.9 asks, byte for byte. A document with services on both sides of New Year,
+  entered with a day of December, is told this sheet and not 2027's, until its date is corrected.
+- **What it costs.** The sheet is 7,367 tokens (the provider's own count for Claude Opus 5.6 on 2026-12-27): under 4
+  cents more for a round coded alone, under half a cent within five minutes of another one of late 2026.
+- **A round that another release began** (tried on 2026-12-27: each release's own code on the rows another one left,
+  ordinary and anesthesia rounds). Begun by release 6.8 or 6.9, its reader paid, a round of late 2026 was told no sheet,
+  and this release finishes it without one; the document's next round is told it. After switching back, a round of late
+  2026 whose reader was paid here ends on 6.9 as on 6.8 before anything more is sent, also when both its reads are paid:
+  the person reads "Coding did not finish. Try again.", and a Retry codes it there without the sheet and pays both reads
+  again. What 6.8 or 6.9 coded of late 2026, before this release or after switching back, was told no sheet, and only
+  its reader's stored request says so (its `system` is one text, not two blocks); such a document is told it when it is
+  coded again here. Rounds of 2027 and undated ones pass between 6.9 and this release, either way, as if nothing had
+  changed, but for the file of HCPCS codes a round made here keeps, which 6.9 does not know: after switching back, a
+  second read still owed is sent there without CMS's entries, and the date of service a document has, sent again alone,
+  is coded there once more (both reads paid) before it is refused.
+- **What it asks of 2027's next edition.** Once that sheet holds codes that begin during 2027, its row of `YEARS` needs
+  words like this one's - each code from its own first day on and up to its own last day -, for `OF_THE_SHEET` speaks of
+  January 1 alone. The words are also how a paid reader is known (`named_in`): with a row's words changed, a round whose
+  reader was paid with the old ones ends before its second read and offers Retry.
+- **What a read reserves.** A send whose worst case would pass its document's ceiling (25 dollars) fails its round,
+  never sent, and a request with anything marked for the cache has its whole input reckoned at the cache's write rate.
+  So each read told this sheet reserves more than the sheet costs: some 22 cents more for a short document, a dollar at
+  some 350,000 tokens (2027's sheet, since release 6.9: 40 cents, and a dollar at some 270,000). A very long document,
+  or one with several sends of unknown outcome, can so reach its ceiling sooner than without a sheet, and a round that
+  failed there is not offered again (tried on 2026-12-27: one of 480,000 tokens, a question answered after each round,
+  stops in its fourth, which release 6.9 finishes).
 
 ## Release 4.1's official ICD-10-CM text: the `icd10cm-tables` phase (the lead's D569)
 
