@@ -259,7 +259,7 @@ on live.
 - **The date of service, read by the agents:** the owner said "test it" at 01:58:31Z. The live try passed at 02:03Z (twenty made-up documents, no wrong date, 11 of 11 clear dates right, $1.47), so it is installed with 7.1 too. A scan still needs its date entered by hand.
 - **The full test of Dictation with the live AI**, on the same word: 59 dictations and five visits, all made up, at least one in each of the 49 specialties, were written by the live agents between 02:04Z and 02:48Z for $7.07 and judged by readers who
   did not know what else was said of them: 1,521 of 1,525 facts right, the other four left out and none told wrong, no statement that nobody made; 60 of 64 documents passed whole. One acted consultation of 458 seconds from a public collection went to the speech
-  service, which told its three voices apart ($0.03). Two rules that the agents are told are repaired in release 7.1: a dose said without its unit gets the one it always comes in, and a doubt that was only named is asked before the signature.
+  service, which told doctor and patient apart (946 and 492 words) and gave one single word to a third voice ($0.03). Two rules that the agents are told are repaired in release 7.1: a dose said without its unit gets the one it always comes in, and a doubt that was only named is asked before the signature.
 
 ## The receipts, logs and consoles of record, by path and sha256 (first 16)
 
