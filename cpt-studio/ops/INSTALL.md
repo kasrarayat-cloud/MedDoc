@@ -289,9 +289,14 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   pair's write. So the previous pair keeps
   inserting valid rows between `migrate` and the swap, and a restored or older
   pair runs on the migrated schema. The phase then builds, and requires the
-  revision label, user 10150, the baked release, `manage check`, and that the
-  WSGI application loads as the image's own user on a read-only root (this is
-  what catches unreadable static files, which `manage check` does not). The
+  revision label, user 10150, the baked release, `manage check --deploy`, and
+  that the WSGI application loads as the image's own user on a read-only root
+  (this is what catches unreadable static files, which `manage check` does
+  not). `--deploy` adds the question whether the image can load every time zone
+  a practice can choose, and the site's (`studio.E102`, ruling DA-27): one that
+  cannot is never installed. No start and no other command asks it, so a site
+  that runs without one goes on, and only what would print a time in it refuses.
+  Django's own warnings on deployment refuse nothing (`--fail-level ERROR`). The
   same way (as the image's own user, read-only root, no network), two checks
   replace the earlier OCR and PDF-reader gates - the image reads no PDF and
   runs no OCR now, the coder sends the original file:

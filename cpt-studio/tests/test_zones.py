@@ -1,11 +1,14 @@
 """A practice's time zone (DA-27): the zones on offer, the one a practice has, its one writer and the two columns."""
 import importlib.util
+import io
 import uuid
 import zoneinfo
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
+from django.core.management import call_command
+from django.core.management.base import SystemCheckError
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone as clock
@@ -32,7 +35,7 @@ class TheZonesOnOfferTests(SimpleTestCase):
             'America/Anchorage': ('14 Jan 2027, 8:30 PM AKST', '14 Jul 2027, 9:30 PM AKDT'),
             'Pacific/Honolulu': ('14 Jan 2027, 7:30 PM HST', '14 Jul 2027, 7:30 PM HST'),
             'America/Puerto_Rico': ('15 Jan 2027, 1:30 AM AST', '15 Jul 2027, 1:30 AM AST')})
-        self.assertEqual(printzone.stamp(WINTER), printed['America/Los_Angeles'][0])  # no name: the site's
+        self.assertEqual(printzone.stamp(WINTER, ''), printed['America/Los_Angeles'][0])  # the site's
 
     def test_a_practice_that_chose_none_has_the_sites(self):
         workspace = models.Workspace(name='Synthetic Practice')
@@ -41,6 +44,27 @@ class TheZonesOnOfferTests(SimpleTestCase):
             self.assertEqual(zones.name_of(workspace), 'America/Denver')
             workspace.time_zone = 'America/New_York'
             self.assertEqual(zones.name_of(workspace), 'America/New_York')
+
+
+class AnImageToBeInstalledTests(SimpleTestCase):
+    def checked(self, **asked):
+        call_command('check', fail_level='ERROR', stdout=io.StringIO(), stderr=io.StringIO(), **asked)
+
+    def test_it_is_refused_without_the_data_of_a_zone_and_nothing_else_is(self):
+        """`manage.py check --deploy` is the installer's question (ops/install.py: phase_image); without --deploy the checks
+        are those of every command and of the worker's start, which go on: what prints a time refuses by itself."""
+        self.checked(deploy=True)
+        whole = zoneinfo.ZoneInfo
+        for missing, site in (('Pacific/Honolulu', 'America/Los_Angeles'), ('America/Boise', 'America/Boise')):
+            def without(name, missing=missing):
+                if name == missing:
+                    raise zoneinfo.ZoneInfoNotFoundError(name)
+                return whole(name)
+            with self.subTest(missing), override_settings(DICTATION_PRINT_TIME_ZONE=site), \
+                    mock.patch('studio.zones.zoneinfo.ZoneInfo', side_effect=without):
+                with self.assertRaisesRegex(SystemCheckError, rf'\(studio\.E102\) .*cannot be loaded: {missing}\.'):
+                    self.checked(deploy=True)
+                self.checked()
 
 
 class TheTwoColumnsTests(TestCase):

@@ -4,7 +4,8 @@ Workspace.time_zone.
 Every time that is shown or printed for a practice names its zone. A practice that has chosen none has the site's
 (settings.DICTATION_PRINT_TIME_ZONE). On offer are the zones of the United States, each with letters of its own for a
 moment (EST, HST) in Python and in a browser alike; UTC is not among them, for no office counts in it. Whether this
-image can load a zone's data is asked where a time is made (dictation.printzone), and here before a choice is stored.
+image can load a zone's data is asked where a time is made (dictation.printzone), and here before a choice is stored and
+before a release is installed (check_zones).
 
 A dictation keeps the zone it was started in (Dictation.time_zone), so nothing that was signed, and nothing that is open,
 moves with a later choice.
@@ -12,6 +13,7 @@ moves with a later choice.
 import zoneinfo
 
 from django.conf import settings
+from django.core import checks
 
 ZONES = (('America/New_York', 'Eastern time'), ('America/Chicago', 'Central time'),
          ('America/Denver', 'Mountain time'), ('America/Phoenix', 'Arizona time'),
@@ -32,6 +34,14 @@ def loads(name: str) -> bool:
     except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError, TypeError):
         return False
     return True
+
+
+def check_zones(app_configs=None, **kwargs):
+    """The system check of an image about to be installed: it can load every zone on offer and the site's (studio.E102)."""
+    missing = [name for name in dict.fromkeys([*LABELS, settings.DICTATION_PRINT_TIME_ZONE]) if not loads(name)]
+    return [checks.Error(f'The data of these time zones cannot be loaded: {", ".join(missing)}.',
+                         hint="An image has them from its base's Debian package tzdata.", id='studio.E102')
+            ] if missing else []
 
 
 CHOOSE = 'Choose one of the time zones in the list.'

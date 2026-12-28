@@ -574,7 +574,7 @@ class ImageCheckTests(TemporaryDirectoryTest):
             [check] = checks
             self.assertEqual(flags(check, '-e'), ['CPT_STUDIO_SECRET_KEY=image-smoke-check-only',
                                                   *([NOT_GIVEN] if sealing else [])])
-            self.assertEqual(check[check.index(IMAGE):], [IMAGE, 'manage', 'check', '--fail-level', 'ERROR'])
+            self.assertEqual(check[check.index(IMAGE):], [IMAGE, 'manage', 'check', '--deploy', '--fail-level', 'ERROR'])
 
 
 class SealsFilesTests(unittest.TestCase):
