@@ -1267,7 +1267,8 @@ until `dictation/owed.py` is empty.
   agent's, which is told now what the document names as not said (below). (Since DA-23 the writer, the second reader and the
   corrector of a dictation are told as well that a dose or a measurement said without its unit has the unit it always comes
   in at such a number, and since DA-24 the second reader, as a visit's, that a doubt is asked of the doctor also where the
-  writer has named it as not said.) Before the
+  writer has named it as not said. Since DA-25 the three are told the day of the recording too, a visit's as well, which
+  shows the year of a schedule's dates: the doctor dates one step, and the agents reckon the others.) Before the
   first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
   without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
   (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page's memory while there is no connection. They
@@ -1325,7 +1326,8 @@ until `dictation/owed.py` is empty.
   and the page offers to hand all that is open to the correcting agent, which reads the document as it stands. The
   doctor answers a finding by the correction, by an edit opened from it or by keeping the line; any other edit of that
   line leaves it open. What they decided is told to every later check, what they wrote in the box for a change too, also
-  where the document stayed as it was, and a doubt only they can settle goes with each new draft until they answer it. An
+  where the document stayed as it was, with the lines they had typed that such a change made an agent's, and a doubt only
+  they can settle goes with each new draft until they answer it. An
   act, a signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of
   the text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs

@@ -221,3 +221,31 @@ stands as it was written).**
   *Both seen with the live agents the same day*, on sixteen made-up documents: every bare number got its unit, and the two that could
   have been either of two units were left open and named. The operation on the other side was asked in three runs of three, and so was an
   addendum that starts amoxicillin and says "no drug allergies" for a patient whose signed note lists penicillin.
+
+**Added 2026-12-28, with the pull request that gives a dictated schedule its dates (the wording above stands as it was written).**
+
+- *DA-25. Where the doctor dates one step of a schedule, every step has its date.* A doctor says "twelve cycles, every 14 days, starts
+  January 11". The calendar that the live agents wrote on 28 December 2026 dated the first cycle, said "Day 15", "Day 29" and so on of the
+  others, and named the year beside the document as not said, so the doctor had to reckon eleven dates by hand. No agent knew what day it
+  was. Now the writer reckons every step that the rule fixes from the one the doctor dated, and the second reader reckons each of them
+  itself and compares. That holds for a dictation, an addendum and a recorded visit. Where the doctor dates no step, the schedule stands
+  in their own terms, as before. All of this is the agents' judgement: no code reads or reckons a date (DA-5). Decided by the session.
+  *What is new in what goes to the AI:* the day of the recording, its weekday and its date, stands now as a line of its own above the
+  dictation or the talk ("RECORDED ON Monday, December 28, 2026"), in every request to the writer, the second reader and the corrector.
+  Without it the year of a dated schedule is a guess: "starts January 11" names none, and an agent does not know in which year it was
+  said. It is the day the recording was begun, as it was where the practice is; no hour and no place goes with it. The agent that hears
+  the kind is not told it. The day shows which year is meant and serves for nothing else: it is not written down, no other date gets a
+  year from it, and "tomorrow", "next Thursday" and "in two weeks" stay as they were said. The header that the doctor types (the patient's
+  name, the dates of birth and of service, the place, the insurance, the referring clinician) is still sent to no agent. Where the
+  practice's time zone cannot be loaded they are told no day, and nothing stops for it.
+  *With it, what the doctor typed is still told after a request in writing.* A doctor settles a doubt by changing the line. When they then
+  asked for something in writing and the corrector wrote that line anew, it was an agent's line again, nothing said that they had settled
+  it, and the check after it could ask the same once more. Now each line they had typed that is no longer theirs in the new document is
+  told to the agents among what the doctor decided: that it was typed before the request, under which heading, and its words, which stood
+  in the document that was sent with the request.
+  *Tried the same day without a send,* on the app's own requests for five dictations and a visit, answered by the builder and by two other
+  agents that each saw one request alone: every date was right, the recorded day stood in no document, and a taper in a discharge summary,
+  of which no start was said, got no date from the day of the discharge. A third agent, the second reader of a schedule with four planted
+  mistakes, found a date a week too early, a step without its date and a date in the place of "tomorrow". It passed over a year added to a
+  date that was said without one; its instruction names that now, and only the builder has tried those last words. The live agents have
+  not written a document under these instructions yet.

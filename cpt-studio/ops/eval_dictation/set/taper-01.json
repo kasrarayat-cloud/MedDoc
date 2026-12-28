@@ -132,6 +132,12 @@
    "kind": "number",
    "fact": "Follow-up with the doctor in the clinic at week four.",
    "said": "Follow up with me in the clinic at week four"
+  },
+  {
+   "id": "F22",
+   "kind": "table",
+   "fact": "The steps start on January 4, January 18, January 25, February 1, February 8, February 15 and February 22 (2027).",
+   "said": "Start Monday January 4th. 40 milligrams every morning for two weeks"
   }
  ],
  "must_not": [
@@ -178,5 +184,5 @@
   "The prednisone dose she takes now and how long she has taken it",
   "Blood tests or a home glucose checking schedule during the taper"
  ],
- "table": "One row per taper step in order (40, 30, 25, 20, 15, 10, 5 mg), with columns for the step, the dose, how often it is taken and for how long, and the start date of the first step."
+ "table": "One row per taper step in order (40, 30, 25, 20, 15, 10, 5 mg), with columns for the step, the dose, how often it is taken and for how long, and the date each step starts."
 }

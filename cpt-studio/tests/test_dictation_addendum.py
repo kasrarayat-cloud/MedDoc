@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from unittest import mock
@@ -48,14 +49,24 @@ CHOSEN = [(a.WRITE, 'a9aa2844f35915ca'), (a.WRITE, 'fb7839e83b4560a1'), (a.CHECK
 NO_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, 'f708a0e6a59b80f9'), (a.CHECK, '4d929fc5a26b2215')]
 ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, '6fc275114ad834f9'),
             (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'c27c1bf82bab5efb'), (a.CHECK, 'e0f49c19f1b6e52d')]
-# what the three agents are told since (dictation-agents@5), and the words it stands between: of a dose or a measurement whose
-# unit nobody said, and that a doubt is asked of the doctor also where the writer has named it as not said; of an addendum
-# the second reader is told as well that what it leaves in doubt is a doubt of that kind
+# what the three agents are told since, and the words it stands between. Since dictation-agents@5: of a dose or a measurement
+# whose unit nobody said, and that a doubt is asked of the doctor also where the writer has named it as not said; of an
+# addendum the second reader is told as well that what it leaves in doubt is a doubt of that kind. Since @6: of the steps of a
+# schedule one of which the doctor dated, and of the day the words were recorded on (RECORDED), these of a visit too
 WRITTEN = [('write the rule alone.\n',
+            '- Where the doctor gave the date of one step of such a schedule, every step the rule fixes gets its date too, '
+            'reckoned from that one; such a date counts as said. The day the dictation was recorded stands above it only to show '
+            'which year is meant. Take nothing else from it: do not write it down, add no year to any other date, and leave '
+            '"today", "tomorrow", "next Thursday" and "in two weeks" as they were said.\n', '- A dose or a measurement said'),
+           ('write the rule alone.\n',
             '- A dose or a measurement said without its unit gets the unit it always comes in at such a number ("lisinopril 20" '
             'is 20 mg, "aortic root 3.6" is 3.6 cm). Where more than one is possible, leave it out and name it in "not_said".\n',
             '- When the doctor takes something back')]
 SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
+    ('a step the rule gives was said.',
+     ' Where the doctor gave the date of one of the steps, every step has its date too: reckon each from that one, and compare; '
+     'a date reckoned so was said. The day the dictation was recorded stands above it only to show which year these dates are '
+     'in; nothing else in the document can rest on it, no year beside another date either.', ' A dose or a measurement that'),
     ('a step the rule gives was said.',
      ' A dose or a measurement that was said without its unit rightly has the one it always comes in at such a number; where more '
      'than one is possible, a unit nobody said is "added".', '\n2. Take each line'),
@@ -63,13 +74,21 @@ SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
      ' Of what is named as not said the doctor is told, not asked: a doubt of point 3 that stands only there is reported all the '
      'same.', ' The page itself prints')]}
 SINCE_OF_AN_ADDENDUM = ('- Also', ' a doubt of point 3, and so', ' "unclear": the dictation contradicts what stands')
+RECORDED = re.compile(
+    r'(?<=\n\n)RECORDED ON [A-Z][a-z]+day, [A-Z][a-z]+ [1-9][0-9]?, 20[0-9]{2}\n\n(?=THE DICTATION\n|THE TALK )')
 
 
-def before_since(step, request) -> dict:
-    """What is sent, whole, without those words, which stand once and in their place: the request of the code before them."""
+def before_since(step, request, since=None) -> dict:
+    """What is sent, whole, without those words (``since``: another's than SINCE, a visit's), which stand once and in their
+    place, and without the day above what was said, which every agent is told once but the one that names the kind: the
+    request of the code before them."""
     params = copy.deepcopy(request.params)
+    [part] = params['messages'][0]['content']
+    part['text'], days = RECORDED.subn('', part['text'])
+    if days != (step != a.HEAR):
+        part['text'] = f'{step} is told the day {days} times'
     of_an_addendum = [SINCE_OF_AN_ADDENDUM] if instructions.CHECK_ADDENDUM in params['system'] else []
-    for above, told, below in [*SINCE.get(step, ()), *of_an_addendum]:
+    for above, told, below in [*(SINCE if since is None else since).get(step, ()), *of_an_addendum]:
         first, found, rest = params['system'].partition(above + told + below)
         params['system'] = first + above + below + rest if found and told not in first + rest else f'{step} is not told once'
     return params
@@ -95,9 +114,12 @@ class AddendumCase(review.ReviewCase):
         self.assertEqual(answer.status_code, 201, answer.content[:300])
         return Dictation.objects.get(pk=answer.json()['id'])
 
-    def addendum(self, first, answer=None, *, said=SAID, checks=(a.NOTHING_WRONG,), fixes=()):
-        """An addendum to ``first``, started on its page, in review; the agents' sends are ``self.sender``'s."""
+    def addendum(self, first, answer=None, *, said=SAID, checks=(a.NOTHING_WRONG,), fixes=(), begun=None):
+        """An addendum to ``first``, started on its page (at the moment ``begun``, or now), in review; the agents' sends are
+        ``self.sender``'s."""
         dictation = self.started(first)
+        if begun:
+            Dictation.objects.filter(pk=dictation.pk).update(created_at=begun)
         a.says(dictation, said)
         spoken(dictation)
         with a.answering({a.WRITE: [answer or ADDED], a.CHECK: list(checks), a.FIX: list(fixes)}) as self.sender:
@@ -192,13 +214,14 @@ class AgentsTests(AddendumCase):
         self.started(first)  # not signed: nobody but its doctor reads it, an agent neither
         wrong = {'kind': 'changed', 'line': 'N1', 'said': ['S2'], 'note': 'The sigmoid polyp was meant.', 'do': '',
                  'section': '', 'after': '', 'fix': ''}
-        dictation = self.addendum(first, PATHOLOGY, checks=({'findings': [wrong]}, a.NOTHING_WRONG), fixes=(PATHOLOGY,))
+        dictation = self.addendum(first, PATHOLOGY, checks=({'findings': [wrong]}, a.NOTHING_WRONG), fixes=(PATHOLOGY,),
+                                  begun=datetime(2026, 12, 29, 6, tzinfo=timezone.utc))  # there it is still the 28th
         beside = ('THE SIGNED DOCUMENT\nColonoscopy Report\n\nINDICATION\nAverage risk screening.\n\nPOLYPS\n'
                   'Location: Ascending colon; Size: 6 mm; Shape: Sessile; Removal: Cold snare\n'
                   'Location: Sigmoid colon; Size: 4 mm; Removal: Cold forceps\n\nPLAN\n'
                   'Repeat colonoscopy in five years.\n\n'
                   f'ADDENDUM 1 TO IT, SIGNED ALREADY\nAddendum: Colonoscopy Report\n\nCORRECTION\n{CORRECTION}\n\n'
-                  f'THE DICTATION\nS1 | {SAID[0]}\n')
+                  f'RECORDED ON Monday, December 28, 2026\n\nTHE DICTATION\nS1 | {SAID[0]}\n')
         requests = self.sender.requests
         self.assertEqual([step for step, _request in requests], [a.WRITE, a.CHECK, a.FIX, a.CHECK], 'no kind is heard')
         for step, request in requests:
@@ -230,7 +253,7 @@ class AgentsTests(AddendumCase):
         """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38), but for the one
         line that says since whose word the name of the kind is, for what the doctor asked in writing, which the check reads
         since also where the note stayed as it was, for what was not said, which the corrector is told of since, and for the
-        sentences of SINCE."""
+        day and the sentences of SINCE."""
         def before(step, request):
             params = before_since(step, request)
             [part] = params['messages'][0]['content']
@@ -265,7 +288,7 @@ class AgentsTests(AddendumCase):
         """Every whole request, to the byte, of a dictation whose kind was heard, was chosen (its first answer not to be read)
         and is none of the library's, and of an addendum corrected and then changed as its doctor asked: taken from the code
         before a visit could be recorded (commit 523db9ed5), but for FIX's, which is told since what was not said, and but for
-        the sentences of SINCE."""
+        the day and the sentences of SINCE."""
         def sent(answers, made, *acts) -> list:
             with a.answering(answers) as sender:
                 a.loop()

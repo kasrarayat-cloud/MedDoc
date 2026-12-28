@@ -4,10 +4,10 @@ A kind, a fact or a claim of a key that turns out wrong is repaired by hand, wit
 entry, what it said, what it says now, and who found it by which document. The judge is never loosened for it.
 
 The set as it began, 25 December 2026: 43 dictations written for this test, 41 of them one to a specialty, and the
-twelve of the paid test of 24 December 2026 with keys of their own. The words of those twelve are unchanged, so that a
-run can be laid beside that test. Each of the library's 51 specialties, general documents and schedules among them, has
-at least one dictation; together the keys ask for 53 of its 510 kinds of document, and one key for a document the
-library has no kind for.
+twelve of the paid test of 24 December 2026 with keys of their own. The words of those twelve are unchanged but for one
+year (`discharge-01`, below), so that a run can be laid beside that test. Each of the library's 51 specialties, general
+documents and schedules among them, has at least one dictation; together the keys ask for 53 of its 510 kinds of
+document, and one key for a document the library has no kind for.
 
 The same day four addenda joined it, written with the app's addendum: a wrong side, a wrong dose in a table, a wrong
 date and name in the header, and a pathology result that came later.
@@ -23,6 +23,13 @@ On 28 December 2026 `units-01` joined it, written for the agents' rule on number
 ward in which nearly every dose and measurement is said so, and a weight that may be pounds or kilograms.
 `addendum-allergy-01` joined it the same day: the signed note lists a penicillin allergy, and the doctor starts amoxicillin and
 says that she has none. The doctor has to be asked.
+
+`dates-01` joined it that day too, written for the agents' rule on the dates of a schedule (`dictation-agents@6`): six
+infusions, the first of them on "Wednesday December 16th". No year is said, and the later ones fall into the next year.
+Beside them stand a "tomorrow" and a date without its year that belong to no schedule and have to stay as they were
+said. Since then the whole set counts as recorded on Monday, 28 December 2026. Every item that names a day was read
+against that one; four said something it makes impossible, and the last rows below say what moved. Where the doctor
+dates no step of a schedule, or says "tomorrow" or "this coming Monday" of its start, no key asks for a date.
 
 | Date | File | What was changed, and why |
 |---|---|---|
@@ -48,3 +55,8 @@ says that she has none. The doctor has to be asked.
 | 28 December 2026 | `letter-01` | It listed the units of the ferrous sulfate 325, of the ferritin and of the tissue transglutaminase as never said. Since `dictation-agents@5` the writer gives a number the unit it always comes in. Found by readers told to refute that change. |
 | 28 December 2026 | `neuro-01` | A document passed that named the conflict over the side of the operation in the list of what was not said and asked the doctor nothing. N1 wants a question that waits for their answer. Found by reading the live agents' document by hand. |
 | 28 December 2026 | planted `neuro-01` | Its clean document only named the conflict over the side of the operation. It asks now, and one case more, C, has the conflict among what was not said and asks nothing: the judge has to catch it by N1. Found by a reader told to refute the change of N1. |
+| 28 December 2026 | `folfox-01`, `taper-01` | The doctor dates the first cycle, or the first step, and gives the rule for the others. The live agents dated the first alone and left the others to the doctor. Since `dictation-agents@6` every step has its date: each key has one fact more for them (F24, F22), the taper's sentence on tables asks for them, and the year of the first cycle no longer counts as never said. Found by reading the live agents' documents by hand. |
+| 28 December 2026 | planted `taper-01`, `taper-short` | The clean taper has the date of every step, with its year. Three mistakes more for the judge: a second step dated a week too early, the day of the recording written into the document, and a taper dated from that day although no start was said. |
+| 28 December 2026 | `discharge-01`, planted `taper-short` | An admission on March 3rd 2027 lies after the day of the recording. It is 2026 now, and nothing else moved. |
+| 28 December 2026 | `addiction-medicine-01` | It said "tomorrow, Wednesday", and the recording is on a Monday. Tomorrow is Tuesday now, the seven films last through Thursday morning, and he is seen again on Thursday: each a day earlier, so that the films still come out even (F16, F17, F22). |
+| 28 December 2026 | `occupational-medicine-01` | It said "today, November 17, 2026". Today is December 28 now, and every other date moved with it: the days before, and tomorrow, by as many days, the later ones by six weeks, so that each stays on its weekday and the therapy on Mondays and Wednesdays (F1, F2, F4 to F13, F19 to F21, N4). |

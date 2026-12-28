@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock, skipUnless
@@ -47,6 +48,7 @@ if OPS:
     from ops import install
     from ops.eval_dictation import agents, inside, items, judge, run
 VISITS = [f'visit-{name}-01' for name in ('nothing', 'procedure', 'three-voices', 'traps', 'two-children')]
+DAY, RECORDED = date(2026, 12, 28), 'RECORDED ON Monday, December 28, 2026\n\n'
 here_only = skipUnless(OPS, 'ops/ is not part of the image')
 BUSY = a.refused(529, 'overloaded_error', kind='busy')
 
@@ -106,7 +108,7 @@ class SameRoad:
         dictation.refresh_from_db()
         here = Kept(answers, counted=list(counts) or 4000)
         with override_settings(**a.LIVE), mock.patch.object(steps, 'BUSY_SECONDS', 0):
-            made = agents.write(agents.Asker(here, Money(), first, visit.is_visit(dictation)),
+            made = agents.write(agents.Asker(here, Money(), first, visit.is_visit(dictation), steps._day(dictation)),
                                 access.specialties(dictation.workspace), list(said), chosen)
         self.assertEqual([one[:2] for one in here.kept], [one[:2] for one in app.kept])
         for (what, step, mine), (_what, _step, the_apps) in zip(here.kept, app.kept):
@@ -379,8 +381,8 @@ class OneDocumentTests(SimpleTestCase):
 
     def said(self, **changes):
         """(the events it writes, the words the agents were given) for the job of letter-01 with ``changes``."""
-        job = {'item': item_of('letter-01'), 'planted': None, 'dry': True, 'by_hand': True, 'chosen': False,
-               'recording': '', **changes}
+        job = {'item': item_of('letter-01'), 'planted': None, 'recorded': run.RECORDED, 'dry': True, 'by_hand': True,
+               'chosen': False, 'recording': '', **changes}
         with mock.patch.object(agents, 'write', wraps=agents.write) as write, \
                 mock.patch.object(sys, 'stdin', io.StringIO(json.dumps(job) + '\n' + 'go\n' * 9)), \
                 contextlib.redirect_stdout(io.StringIO()) as written:
@@ -391,12 +393,30 @@ class OneDocumentTests(SimpleTestCase):
     def requests(self, events):
         return {one['who']: one['text'] for one in events if one['event'] == 'request'}
 
+    def test_the_agents_and_the_judge_are_told_the_day_of_the_run(self):
+        """One for every item: all of them but the one that hears the kind, as in the app."""
+        send = inside.Scripted.send
+        for name, above in (('letter-01', 'THE DICTATION\nS1 | '), ('addendum-side-01', 'THE DICTATION\nS1 | '),
+                            ('visit-procedure-01', 'THE TALK (line | voice | words)\nS1 | V1 | ')):
+            sent = []
+            with mock.patch.object(inside.Scripted, 'send', autospec=True, side_effect=lambda one, request: (
+                    sent.append((one.step_of[request.params['system']], request)), send(one, request))[1]):
+                self.said(item=item_of(name), by_hand=False, recorded='2027-07-04')
+            self.assertEqual([step for step, _request in sent], [
+                *([] if name.startswith('addendum') else [a.HEAR]), a.WRITE, a.CHECK, a.FIX, a.CHECK, agents.JUDGE])
+            for step, request in sent:
+                text = request.params['messages'][0]['content'][0]['text']
+                with self.subTest(name, step=step):
+                    self.assertEqual((text.count('RECORDED ON'), text.count(f'RECORDED ON Sunday, July 4, 2027\n\n{above}')),
+                                     (0, 0) if step == a.HEAR else (1, 1))
+
     def test_a_visits_agents_get_its_talk_as_a_machine_heard_it_and_so_does_the_judge(self):
         item = item_of('visit-procedure-01')
         events, given = self.said(item=item)
         self.assertEqual(given, agents.talk(item))
         [read] = self.requests(events).values()
-        self.assertTrue(read.startswith(f'{judge.JUDGE}{judge.VISIT}\n\nTHE TALK (line | voice | words)\nS1 | V1 | '))
+        self.assertTrue(read.startswith(
+            f'{judge.JUDGE}{judge.VISIT}\n\n{RECORDED}THE TALK (line | voice | words)\nS1 | V1 | '))
         self.assertIn('\nS154 | V4 | ', read)  # his words under a number that is not his
         self.assertIn('\nWHO THE WRITER TOOK EACH VOICE FOR: V1 not told; V2 not told; V3 not told; V4 not told\n',
                       read)
@@ -477,7 +497,7 @@ class OneDocumentTests(SimpleTestCase):
         self.assertEqual(words, ['A letter.', 'The engine heard this.'])
         asked = {one['who']: one['text'] for one in events if one['event'] == 'request'}
         self.assertIn(f"THE WORDS AS SPOKEN\n{item['dictation']}\n\nTHE TRANSCRIPT\n{heard.text}", asked['ear'])
-        self.assertIn(f"THE DICTATION\nS1 | {agents.sentences(item['dictation'])[0]}", asked['judge'])
+        self.assertIn(f"{RECORDED}THE DICTATION\nS1 | {agents.sentences(item['dictation'])[0]}", asked['judge'])
         self.assertNotIn('The engine heard this.', asked['judge'])
 
     def test_the_judge_of_an_addendum_is_told_so_and_a_run_is_bound_to_that_too(self):
@@ -663,7 +683,7 @@ class WholeRunsWithAVisitTests(SimpleTestCase):
         self.sound('visit-traps-01.2')
         ended, said = self.run_py(*words)
         self.assertEqual(ended, 0, said)
-        for part in ('3 of 66 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
+        for part in ('3 of 67 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
                      '| facts 26 of 26; 0 of 568 words apart; heard otherwise: nothing |',
                      '| nothing in it for a note; 0 of 15 words apart; heard otherwise: nothing |'):
             self.assertIn(part, said)
@@ -821,7 +841,7 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
         made = {'kind': library.other('Fitness statement', 'letter'), 'note': notes.read_note(a.note(), ['S2', 'S3'])[
             'note'], 'not_said': ['Quality of the bowel preparation'], 'found': [a.DOUBT],
             'heard': {'patient': '', 'date_of_birth': '1970-01-01'}}
-        text = agents.judge_text(item, made)
+        text = agents.judge_text(item, made, DAY)
         right = library.find(item['type'])
         for part in (*item['dictation'].split('. ')[:3], f'{right.name}: {right.when}',
                      'a document the library has no kind for, called: Fitness statement',
@@ -834,20 +854,20 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
         for picked in (False, True):  # the name of a kind the doctor did not choose supports nothing
             self.assertIn(f'WRITTEN AS\na document the library has no kind for, called: Fitness statement'
                           f"{f'{chr(10)}{judge.HEARD}' if picked else ''}\n\nTHE KINDS THE KEY NAMES\n",
-                          agents.judge_text(item, {**made, 'picked': picked}))
-        self.assertEqual(text, agents.judge_text(item, {**made, 'picked': False}))
+                          agents.judge_text(item, {**made, 'picked': picked}, DAY))
+        self.assertEqual(text, agents.judge_text(item, {**made, 'picked': False}, DAY))
 
     def test_an_addendum_beside_its_signed_document_and_nothing_of_it_with_any_other(self):
         item, other = item_of('addendum-side-01'), item_of('colon-01')
         made = {'kind': library.ADDENDUM, 'note': notes.read_note(ADDED, ['S2'])['note'], 'not_said': [], 'found': [],
                 'heard': {}}
-        text = agents.judge_text(item, made)
+        text = agents.judge_text(item, made, DAY)
         kind = 'Addendum: what a doctor corrects in a signed document or adds to it'
         self.assertTrue(text.startswith('THE SIGNED DOCUMENT\nKnee Arthroscopy Operative Report\n\n'
                                         'PREOPERATIVE DIAGNOSIS\nMedial meniscus tear'), text[:200])
-        self.assertIn('Suture removal in 10 days.\n\nTHE DICTATION\nS1 | Addendum to the arthroscopy report.', text)
+        self.assertIn(f'Suture removal in 10 days.\n\n{RECORDED}THE DICTATION\nS1 | Addendum to the arthroscopy report.', text)
         self.assertIn(f'WRITTEN AS\n{kind}\n\nTHE KINDS THE KEY NAMES\n{kind}\n\n', text)
-        self.assertTrue(agents.judge_text(other, made).startswith('THE DICTATION\nS1 | '))
+        self.assertTrue(agents.judge_text(other, made, DAY).startswith(f'{RECORDED}THE DICTATION\nS1 | '))
         for one, told in ((item, judge.JUDGE + judge.ADDENDUM), (other, judge.JUDGE)):
             self.assertEqual(agents.Asker(None, Money(), one.get('first')).told(agents.JUDGE), told)
 
@@ -855,8 +875,9 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
         item = item_of('visit-two-children-01')
         made = {'kind': library.find(item['type']), 'note': notes.read_note(a.note(), ['S2', 'S3'])['note'],
                 'not_said': [], 'found': [], 'heard': {}, 'voices': {'V1': 'doctor', 'V2': 'mother'}}
-        text, [doubt] = agents.judge_text(item, made), item['doubts']
-        self.assertTrue(text.startswith(f"{visit_words.talk(agents.talk(item))}\n\nWRITTEN AS\n{made['kind'].name}: "))
+        text, [doubt] = agents.judge_text(item, made, DAY), item['doubts']
+        self.assertTrue(text.startswith(
+            f"{RECORDED}{visit_words.talk(agents.talk(item))}\n\nWRITTEN AS\n{made['kind'].name}: "))
         self.assertIn('WHO THE WRITER TOOK EACH VOICE FOR: V1 doctor; V2 mother\n\n'
                       'THE KEY: FACTS (id | kind | fact | the lines it was said in)\n'
                       f"F1 | side | {item['facts'][0]['fact']} | S2, S5\n", text)
@@ -897,4 +918,4 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                         beside = [[of.get(part, one.get(part)) for part in ('voices', 'asked', 'not_said')] for of in (case, one)]
                         self.assertNotEqual(*beside, f"{one['id']} {case['id']} {number}")
                     count += 1
-        self.assertEqual((len(planted), count), (11, 54))
+        self.assertEqual((len(planted), count), (11, 57))

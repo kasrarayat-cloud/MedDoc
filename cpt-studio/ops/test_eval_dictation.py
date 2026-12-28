@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ops.eval_dictation import items, judge, run, voice  # noqa: E402
 
 IMAGE = 'cpt-studio:0123456789ab'
+RECORDED = 'RECORDED ON Monday, December 28, 2026\n\n'  # run.RECORDED, as the agents and the judge read it
 # docker's stand-in: it keeps its command line, asks for one send, notes what the ledger held when it was let go, and
 # answers as inside.py does; with echo-01 it dies in the middle of the send
 STAND_IN = '''#!{python} -IB
@@ -85,8 +86,8 @@ class Folder(unittest.TestCase):
 
 class TheSetTests(unittest.TestCase):
     def test_every_file_has_its_form(self):
-        self.assertEqual(items.problems(), ({}, 77))
-        self.assertEqual(len(list(items.SET.glob('*.json'))), 66)
+        self.assertEqual(items.problems(), ({}, 78))
+        self.assertEqual(len(list(items.SET.glob('*.json'))), 67)
 
     def test_what_is_wrong_with_an_item_is_named(self):
         def wrong(change, words, name='urology'):
@@ -268,7 +269,7 @@ class ADryRunTests(Folder):
         self.assertEqual(status, 0, said)
         self.assertRegex(
             said, r'letter-01 +passed +\| heard \S+ \| key .+ \| facts (\d+) of \1 \| [\d.]+ s \| \$0\.\d{4}')
-        self.assertIn('2 of 66 documents: 2 passed', said)  # and says so of the 64 nobody made
+        self.assertIn('2 of 67 documents: 2 passed', said)  # and says so of the 65 nobody made
         rows = rows_of(folder / 'ledger.jsonl')
         self.assertEqual([row['event'] for row in rows], ['reserve', 'settle'] * 12)
         self.assertEqual([row['step'] for row in rows[:12:2]],
@@ -277,9 +278,9 @@ class ADryRunTests(Folder):
             for words in (*item['dictation'].split('. '), *(one['fact'] for one in item['facts'])):
                 self.assertNotIn(words, said)
         report = (folder / 'report.txt').read_text()
-        for words in ('answers: scripted: nothing was sent', 'kind of document: heard', 'tree: ',
+        for words in ('answers: scripted: nothing was sent', 'kind of document: heard', 'recorded on: 2026-12-28', 'tree: ',
                       'image: none: on this host', 'write_note: claude-opus-5-6, effort high',
-                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 66 documents: 2 passed'):
+                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 67 documents: 2 passed'):
             self.assertIn(words, report)
         self.assertEqual([row['unit'] for row in items.read(folder / 'report.json')['documents']],
                          ['death-01', 'letter-01'])
@@ -297,7 +298,7 @@ class ADryRunTests(Folder):
         self.assertEqual({row['step'] for row in rows_of(folder / 'ledger.jsonl')},
                          {'pick_type', 'write_note', 'check_note', 'fix_note'})
         asked = (folder / 'letter-01.judge.txt').read_text()
-        self.assertTrue(asked.startswith(judge.JUDGE + '\n\nTHE DICTATION\nS1 | '))
+        self.assertTrue(asked.startswith(f'{judge.JUDGE}\n\n{RECORDED}THE DICTATION\nS1 | '))
         for one in item['facts']:
             self.assertIn(f"{one['id']} | {one['kind']} | {one['fact']} | {one['said']}", asked)
         wrong = answer_of(item)
@@ -321,7 +322,7 @@ class ADryRunTests(Folder):
         """No kind is heard, and its judge reads the signed document first."""
         folder, item = self.at / 'run', item_of('addendum-side-01')
         status, said = self.main('run', folder, '--dry', '--items', 'addendum-side-01,letter-01')
-        self.assertEqual((status, '2 of 66 documents: 2 passed' in said), (0, True), said)
+        self.assertEqual((status, '2 of 67 documents: 2 passed' in said), (0, True), said)
         steps = [row['step'] for row in rows_of(folder / 'ledger.jsonl') if row['event'] == 'reserve']
         self.assertEqual(steps, ['write_note', 'check_note', 'fix_note', 'check_note', 'judge'] + [
             'pick_type', 'write_note', 'check_note', 'fix_note', 'check_note', 'judge'])
@@ -329,7 +330,7 @@ class ADryRunTests(Folder):
         self.assertTrue(asked.startswith(
             f"{judge.JUDGE}{judge.ADDENDUM}\n\nTHE SIGNED DOCUMENT\n{item['first']['title']}\n\n"))
         self.assertIn(f"THE DOCUMENT\nAddendum: {item['first']['title']}\n\nWHAT WAS SAID\n", asked)
-        self.assertTrue(other.startswith(f'{judge.JUDGE}\n\nTHE DICTATION\n'))
+        self.assertTrue(other.startswith(f'{judge.JUDGE}\n\n{RECORDED}THE DICTATION\n'))
 
     def test_the_judge_alone_on_planted_mistakes(self):
         cases = '--planted', '--items', 'knees-short.clean,knees-short.A'
@@ -346,7 +347,7 @@ class ADryRunTests(Folder):
         (self.at / 'answers').write_text(json.dumps(dict.fromkeys(names, answer_of(item))))
         status, said = self.main('count', folder, '--answers', self.at / 'answers')
         self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said), (1, True), said)
-        self.assertIn('2 of 29 documents: 1 not passed, 1 passed', said)
+        self.assertIn('2 of 30 documents: 1 not passed, 1 passed', said)
         status, said = self.main('run', self.at / 'added', '--dry', '--planted', '--items', 'addendum-side.A')
         self.assertEqual((status, 'planted mistakes caught: 4 of 4' in said), (0, True), said)
         self.assertTrue((self.at / 'added' / 'addendum-side.A.judge.txt').read_text().startswith(
@@ -367,7 +368,8 @@ class ADryRunTests(Folder):
             self.main('run', self.at / 'other', '--dry', '--items', 'death-01', '--voice', self.at)
 
     def test_no_word_but_go_lets_a_send_go(self):
-        job = {'item': item_of(), 'planted': None, 'dry': True, 'by_hand': False, 'chosen': False, 'recording': ''}
+        job = {'item': item_of(), 'planted': None, 'recorded': run.RECORDED, 'dry': True, 'by_hand': False,
+               'chosen': False, 'recording': ''}
         inside = [sys.executable, '-I', '-B', str(run.TREE / 'ops' / 'eval_dictation' / 'inside.py')]
         env = {'PATH': os.environ['PATH'], 'CPT_STUDIO_SECRET_KEY': 'not-a-secret'}
         for word in ('', 'no\n', 'go'):  # '': the host is gone

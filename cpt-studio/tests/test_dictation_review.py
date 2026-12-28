@@ -609,6 +609,48 @@ class AskedForInWordsTests(ReviewCase):
         self.assertIn('N3 | No discharge. | typed by the doctor', read)
         self.assertIn('N6 | No discharge. | from nothing named', read)
 
+    def test_what_the_doctor_had_typed_is_told_where_their_request_made_it_an_agents(self):
+        """They settle by an edit whether the weight is in pounds. The table they ask for then is an agent's, and a check that
+        read of it only what was said would ask the same once more. What is theirs still, the document itself says is."""
+        ask, plan = 'Put the vital signs in a table.', a.note()['sections'][2]
+        doubt = {**a.DOUBT, 'line': 'N2', 'note': 'Is the weight in pounds or in kilograms?'}
+        dictation = self.in_review(a.note(sections=[a.sectioned('Vital Signs', 'Heart rate 84.', 'Weight 150.'), plan]),
+                                   checks=({'findings': [doubt]},))
+        self.act(dictation, {'op': 'line', 'id': 'N2', 'text': 'Weight 150 lb.', 'finding': 'F1'},
+                 {'op': 'line', 'id': 'N3', 'text': 'Repeat colonoscopy in three years.'})
+        table = {'title': 'Vital Signs', 'as': 'table', 'columns': ['Vital sign', 'Value'], 'lines': [], 'rows': [
+            {'cells': ['Heart rate', '84'], 'from': ['S3']}, {'cells': ['Weight', '150 lb'], 'from': ['S3']}]}
+        after, read = self.asked(dictation, ask, a.note(sections=[
+            table, {**plan, 'lines': [{'text': 'Repeat colonoscopy in three years.', 'from': []}]}]))
+        self.assertEqual([one[2] for one in said(after)], ['agent', 'agent', 'doctor'])
+        self.assertIn('N2 | Vital sign: Weight ; Value: 150 lb | from S3\n', read)
+        self.assertIn('N3 | Repeat colonoscopy in three years. | typed by the doctor\n', read)
+        self.assertEqual(read.partition('\n\nWHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n')[2],
+                         f'- Typed before the request under Vital Signs: Weight 150 lb.\n- Asked in writing: {ask}')
+
+    def test_what_was_typed_is_told_of_a_row_of_a_line_without_a_heading_and_to_every_check_after(self):
+        """A heading of another name makes a line under it an agent's as well, though the same words stand typed elsewhere, and
+        so does a request that takes it out."""
+        first, second = 'Call them Polyps removed and Specimens sent, and leave the greeting out.', 'Call it Letter.'
+        polyps, row = a.note()['sections'][1], ['Sigmoid colon', '5 mm', '', 'Cold forceps']
+        dictation = self.in_review(a.note(sections=[
+            a.sectioned('', 'Dear colleague.', 'She did well.'), polyps, a.sectioned('Complications', 'None known.'),
+            a.sectioned('Specimens', 'No.')]))
+        self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'Dear Dr. Synthetic.'}, {'op': 'line', 'id': 'N4', 'cells': row},
+                 *({'op': 'line', 'id': one, 'text': 'None.'} for one in ('N5', 'N6')))
+        renamed = {**polyps, 'title': 'Polyps removed', 'rows': [polyps['rows'][0], {'cells': row, 'from': ['S4']}]}
+        changed = [a.sectioned('', 'She did well.'), renamed, a.sectioned('Complications', 'None.'),
+                   a.sectioned('Specimens sent', 'None.')]
+        _after, read = self.asked(dictation, first, a.note(sections=changed))
+        self.assertEqual((read.count('typed by the doctor'), read.count('N4 | None. | typed by the doctor\n')), (1, 1))
+        decided = ('- Typed before the request: Dear Dr. Synthetic.\n'
+                   '- Typed before the request under Polyps: Location: Sigmoid colon; Size: 5 mm; Removal: Cold forceps\n'
+                   '- Typed before the request under Specimens: None.\n'
+                   f'- Asked in writing: {first}')
+        self.assertEqual(read.partition('(it stands)\n')[2], decided)
+        _after, read = self.asked(dictation, second, a.note(title='Letter', sections=changed))
+        self.assertEqual(read.partition('(it stands)\n')[2], f'{decided}\n- Asked in writing: {second}')
+
     def test_a_line_deleted_and_typed_again_is_not_told_as_deleted(self):
         dictation = self.in_review()
         self.act(dictation, {'op': 'remove', 'id': 'N4'}, {'op': 'add', 'section': 'T1', 'text': 'Repeat colonoscopy in five years.'},

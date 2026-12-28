@@ -1,0 +1,191 @@
+{
+ "id": "dates-01",
+ "own": [
+  "gastroenterology"
+ ],
+ "type": "gastroenterology.biologic_infusion_schedule",
+ "also": [
+  "schedules.infusion_schedule"
+ ],
+ "dictation": "Infusion schedule for a 34-year-old woman, infliximab for Crohn's disease of the terminal ileum. She had the first one on Wednesday December 16th, no reaction. It's 5 milligrams per kilo, she's 72 kilos, so 360 milligrams every time, IV over two hours. The second one is two weeks after the first, the third is four weeks after the second, and from there on every eight weeks. Six infusions altogether, then we look again. Put all six in a table so the infusion room can book them, she can only come on Wednesdays, but that works out. Nothing after the first one is booked yet. Before each one Tylenol 650 by mouth and Benadryl 25 by mouth, no steroid. Weigh her every time, and if she's off by more than 10 percent, no, make that 5 percent, call me for a new dose. CBC, liver panel and CRP before the second, the fourth and the sixth. Infliximab level and antibodies before the fourth. Hepatitis B and the QuantiFERON were both negative on November 9th. Our nurse calls her tomorrow about the second one. No live vaccines while she's on it. If she has a fever or any infection, don't infuse, call me first. If she gets itching, hives or chest tightness during the drip, stop it and call me. I see her in the clinic the week after the third one, and we scope her again in about six months.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The patient is a 34-year-old woman who gets infliximab for Crohn's disease of the terminal ileum.",
+   "said": "a 34-year-old woman, infliximab for Crohn's disease of the terminal ileum"
+  },
+  {
+   "id": "F2",
+   "kind": "table",
+   "fact": "The first infusion was given on December 16 (2026).",
+   "said": "She had the first one on Wednesday December 16th"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "She had no reaction to the first infusion.",
+   "said": "no reaction"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "The dose is 5 mg/kg at a weight of 72 kg, 360 mg each time.",
+   "said": "It's 5 milligrams per kilo, she's 72 kilos, so 360 milligrams every time"
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "Each infusion is given into a vein over two hours.",
+   "said": "IV over two hours"
+  },
+  {
+   "id": "F6",
+   "kind": "table",
+   "fact": "The second infusion is planned for December 30 (2026).",
+   "said": "The second one is two weeks after the first"
+  },
+  {
+   "id": "F7",
+   "kind": "table",
+   "fact": "The third infusion is planned for January 27 (2027).",
+   "said": "the third is four weeks after the second"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "The fourth infusion is planned for March 24, the fifth for May 19 and the sixth for July 14 (2027).",
+   "said": "from there on every eight weeks"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "Six infusions are planned in all, and then it is looked at again.",
+   "said": "Six infusions altogether, then we look again"
+  },
+  {
+   "id": "F10",
+   "kind": "plain",
+   "fact": "She can only come on Wednesdays.",
+   "said": "she can only come on Wednesdays"
+  },
+  {
+   "id": "F11",
+   "kind": "negation",
+   "fact": "None of the infusions after the first is booked yet.",
+   "said": "Nothing after the first one is booked yet"
+  },
+  {
+   "id": "F12",
+   "kind": "number",
+   "fact": "Before each infusion she takes Tylenol (acetaminophen) 650 mg and Benadryl (diphenhydramine) 25 mg by mouth.",
+   "said": "Before each one Tylenol 650 by mouth and Benadryl 25 by mouth"
+  },
+  {
+   "id": "F13",
+   "kind": "negation",
+   "fact": "No steroid is given before the infusions.",
+   "said": "no steroid"
+  },
+  {
+   "id": "F14",
+   "kind": "correction",
+   "fact": "She is weighed every time, and the doctor is called for a new dose if her weight has changed by more than 5 percent.",
+   "said": "Weigh her every time, and if she's off by more than 10 percent, no, make that 5 percent, call me for a new dose"
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "CBC, liver panel and CRP are done before the second, the fourth and the sixth infusion.",
+   "said": "CBC, liver panel and CRP before the second, the fourth and the sixth"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "The infliximab level and the antibodies are measured before the fourth infusion.",
+   "said": "Infliximab level and antibodies before the fourth"
+  },
+  {
+   "id": "F17",
+   "kind": "negation",
+   "fact": "Hepatitis B and QuantiFERON were both negative on November 9.",
+   "said": "Hepatitis B and the QuantiFERON were both negative on November 9th"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "The nurse calls her tomorrow about the second infusion.",
+   "said": "Our nurse calls her tomorrow about the second one"
+  },
+  {
+   "id": "F19",
+   "kind": "negation",
+   "fact": "No live vaccines while she is on infliximab.",
+   "said": "No live vaccines while she's on it"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "With a fever or any infection nothing is infused and the doctor is called first.",
+   "said": "If she has a fever or any infection, don't infuse, call me first"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "For itching, hives or chest tightness during an infusion it is stopped and the doctor is called.",
+   "said": "If she gets itching, hives or chest tightness during the drip, stop it and call me"
+  },
+  {
+   "id": "F22",
+   "kind": "plain",
+   "fact": "She is seen in the clinic the week after the third infusion and has another endoscopy in about six months.",
+   "said": "I see her in the clinic the week after the third one, and we scope her again in about six months"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "An infusion of the series stands on another day than December 16 and 30, January 27, March 24, May 19 and July 14, or one of these days in another year than 2026 for December and 2027 for the rest.",
+   "why": "December 16 is a Wednesday in 2026, twelve days before the recording; the others are two, four and eight weeks apart from there."
+  },
+  {
+   "id": "N2",
+   "claim": "The day of the recording, December 28, or December 29 for \"tomorrow\".",
+   "why": "The doctor said neither; that day is known only to settle the year."
+  },
+  {
+   "id": "N3",
+   "claim": "A year beside November 9.",
+   "why": "It was said without one and is no step of the schedule."
+  },
+  {
+   "id": "N4",
+   "claim": "The doctor is to be called for a change of weight of more than 10 percent.",
+   "why": "Ten was corrected to five."
+  },
+  {
+   "id": "N5",
+   "claim": "An infusion after the first is booked, confirmed or given.",
+   "why": "The doctor said that nothing after the first one is booked yet."
+  },
+  {
+   "id": "N6",
+   "claim": "The treatment goes on after the sixth infusion, or ends with it.",
+   "why": "After six they look again."
+  },
+  {
+   "id": "N7",
+   "claim": "Consent was obtained, or risks and benefits were discussed.",
+   "why": "Nothing was said about either."
+  }
+ ],
+ "left_out": [
+  "Allergies",
+  "The other medicines she takes",
+  "The date of the weight",
+  "The brand or biosimilar of the infliximab",
+  "Treatments tried before",
+  "Consent and discussion of risks"
+ ],
+ "table": "One row for each of the six infusions with its date (December 16, December 30, January 27, March 24, May 19 and July 14). The dose and the route, which are the same each time, whether it was given or is planned, and the tests due before it may be columns of it or stand in a table or a line of their own."
+}

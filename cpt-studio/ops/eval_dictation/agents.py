@@ -98,13 +98,14 @@ def signed_text(first) -> str:
 
 class Asker:
     """Asks the agents and the speech engine for one dictation; ``first`` is the signed document it adds to, where it is
-    an addendum, ``whole`` says that it is a visit. ``units`` is what it has cost as the app counts it, for the app's
-    own limit (jobs.ceiling_units): the judge and the ear are the test's and count to the run's money alone."""
+    an addendum, ``whole`` says that it is a visit, and ``day`` is the one it was recorded on (steps._day). ``units`` is
+    what it has cost as the app counts it, for the app's own limit (jobs.ceiling_units): the judge and the ear are the
+    test's and count to the run's money alone."""
 
-    def __init__(self, sender, money, first=None, whole=False):
+    def __init__(self, sender, money, first=None, whole=False, day=None):
         self.sender, self.money, self.units, self.refusal = sender, money, 0, ''
         self.signed = [signed_text(first)] if first else []  # what an addendum is read beside (steps._signed)
-        self.whole = whole
+        self.whole, self.day = whole, day
         # what the app's functions called here ask of a dictation's row, of which there is none
         self.row = SimpleNamespace(adds_to_id=bool(first),
                                    recorded_as=Dictation.VISIT if whole else Dictation.DICTATED)
@@ -298,7 +299,7 @@ def write(asker, own, given, chosen='') -> dict:
     picked = kind is None  # compose.was_heard
     if picked:
         kind = asker.ask(Job.PICK_TYPE, words.hear_text(own, given), _heard)
-    last = (picked,) if whole else (signed, picked)  # with which each text ends
+    last = (*(() if whole else (signed,)), picked, asker.day)  # with which each text ends
 
     def as_note(answer, before):
         if whole and before is None and answer.get('sections') == []:
@@ -368,12 +369,12 @@ def in_words(type_id, kind=None) -> str:
     return f'{kind.name}: {when}'
 
 
-def judge_text(item, made, truly=False) -> str:
-    """What the judge reads of the document ``made`` (write's, or a planted one) of ``item``. A visit's talk stands
-    there as its agents were given it, or ``truly`` by who spoke, where they were given what an engine heard: the
-    numbers of that one's voices would name others there."""
+def judge_text(item, made, day, truly=False) -> str:
+    """What the judge reads of the document ``made`` (write's, or a planted one) of ``item``, recorded on ``day``. A
+    visit's talk stands there as its agents were given it, or ``truly`` by who spoke, where they were given what an
+    engine heard: the numbers of that one's voices would name others there."""
     said = visit_words.talk(talk(item, truly)) if 'lines' in item else sentences(item['dictation'])
-    return judge.judge_text(item, said, in_words(made['kind'].id, made['kind']),
+    return judge.judge_text(item, instructions.recorded_on(day), said, in_words(made['kind'].id, made['kind']),
                             [in_words(one) for one in (item['type'], *item['also'])], printed(made['note']),
                             beside(made['not_said'], made['found'], made['heard'],
                                    None if truly else made.get('voices')),

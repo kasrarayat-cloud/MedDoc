@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
@@ -171,6 +172,38 @@ class TheWholePathTests(StepsCase):
                         _named, _line, rest = read.partition(f'Document: {visit.name}\n')
                         self.assertEqual((_named, rest.startswith(f'{told}\n')), ('', chosen is None))
                         self.assertEqual(read.count('not chosen by the doctor'), 1 if chosen is None else 0)
+
+
+class TheRecordedDayTests(StepsCase):
+    """The day above what was said, by which a schedule's dates are in the right year (ruling DA-25)."""
+    ANSWERS = {a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.FIX: [a.note()],
+               a.CHECK: [{'findings': [a.WRONG_SIZE]}, a.NOTHING_WRONG]}
+    STEPS = [(a.HEAR, OK), (a.WRITE, OK), (a.CHECK, OK), (a.FIX, OK), (a.CHECK, OK)]
+
+    def recorded(self, moment):
+        """A dictation begun at ``moment``, whose words are confirmed now."""
+        made = a.confirmed(self.membership, kind=None)
+        Dictation.objects.filter(pk=made.pk).update(created_at=moment)
+        return Dictation.objects.get(pk=made.pk)
+
+    def test_every_agent_but_the_one_that_hears_is_told_the_day_it_was_recorded_on(self):
+        """As it was where the practice is, with its weekday; the days its words were confirmed and written are no matter."""
+        for moment, day in ((datetime(2026, 12, 29, 6, tzinfo=timezone.utc), 'Monday, December 28, 2026'),
+                            (datetime(2027, 7, 4, 7, tzinfo=timezone.utc), 'Sunday, July 4, 2027')):
+            _made, sender, ran = self.run_with(self.ANSWERS, self.recorded(moment))
+            self.assertEqual(ran, self.STEPS)
+            for number, (step, text) in enumerate(sender.sent):
+                with self.subTest(day, step=step, number=number):
+                    told = step != a.HEAR
+                    self.assertEqual((text.count('RECORDED ON'), text.count(
+                        f'\n\nRECORDED ON {day}\n\nTHE DICTATION\nS1 | {a.SAID[0]}\n')), (told, told))
+
+    def test_where_the_practices_zone_cannot_be_loaded_no_day_is_told_and_nothing_stops(self):
+        with mock.patch('dictation.printzone.zoneinfo.ZoneInfo', side_effect=OSError('no such file')):
+            made, sender, ran = self.run_with(self.ANSWERS)
+        self.assertEqual((ran[-4:], made.state), (self.STEPS[1:], Dictation.REVIEW))
+        for step, text in sender.sent:
+            self.assertEqual((text.count('RECORDED ON'), text.count(f'\n\nTHE DICTATION\nS1 | {a.SAID[0]}\n')), (0, 1), step)
 
 
 class WithoutAnAnswerTests(StepsCase):
