@@ -1313,10 +1313,10 @@ const FORMAT_REQUIRED = 'Choose a draft or an approved PDF report, or the approv
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const REPORT_TYPES = { pdf: 'application/pdf', xlsx: XLSX_TYPE };
 const PREVIEW_MARKER = 'SYNTHETIC - NOT FOR BILLING';
-const SHEET_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
+const SHEET_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at', 'Review type',
   'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes'];
 const DX_SHEET_HEADERS = ['No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
-  'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter'];
+  'Approved at', 'Review type', 'Official list note', 'Encounter'];
 
 // The preview's Excel file: the server's layout (studio/physician_xlsx.py, its second writer) - on the first sheet its
 // marker in A1, a title in A2, row 3 empty, the fourteen headers in row 4, from row 5 the document's codes whose decision

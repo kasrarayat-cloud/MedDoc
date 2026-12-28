@@ -606,13 +606,14 @@ anesthesia round's reports print the same: the PDF a line's details, CMS's base 
 under it, and says `cpt-studio-customer-export@5` when it prints any of them or a CPT Studio reason on a code line (its
 state marks that content, so a PDF release 4.6 or 4.7 made of an anesthesia round after a switch-back is made again on
 its next request, never answered as current); its
-approved Excel file (`xlsx-writer@3`) holds them in columns O to R (the details, the minutes, the base units, the second
+approved Excel file (`xlsx-writer@5`) holds them in columns O to R (the details, the minutes, the base units, the second
 check's details), each rebuilt from its cells and compared with the PDF's line, or the file is refused. The record
 bundle and the practice export carry the three keys on an anesthesia round's code rows (codes.csv keeps release 2's
 columns), and the bundle's size cap sets them aside. Every other round - each of the six categories before anesthesia,
 and a round of an anesthesia practice coded without the mark - is served as release 4.6 (main `2a9ff087`) served it,
-byte for byte (`tests/test_live_category_parity.py`, `tests/frontend/main_parity.test.cjs`): its code rows' `reason` the
-coding review's as written, its page, its reports `@3` or `@4` with no anesthesia line, its Excel file `xlsx-writer@2`'s
+byte for byte but for the times of its reports, which are DA-27's (`tests/test_live_category_parity.py`,
+`tests/frontend/main_parity.test.cjs`): its code rows' `reason` the
+coding review's as written, its page, its reports `@3` or `@4` with no anesthesia line, its Excel file `xlsx-writer@4`'s
 (columns A to N), its record bundle and practice export without the three keys - so record.json's document is the
 app's payload but for the three null keys on its code rows. Only the API's code rows differ from release 4.6's, by those
 three keys, null, which the contract lists on every code row.
@@ -1033,7 +1034,8 @@ A copy current when the request is first read counts toward no limit; a request 
 made while it waited for the document's lock (`200`) has been counted, and so has a report that then cannot be made, as
 a refused PDF is (EXCEL-SPEC D-X-28).
 A report is recorded as a read when it is downloaded (`member.report_download`). The file is named
-`CPT-Studio-<kind>-r<round>-<UTC time>.pdf`, or `.xlsx` for the approved report's Excel file. A new report is the
+`CPT-Studio-<kind>-r<round>-<YYYYMMDDTHHMMSS>.pdf`, or `.xlsx` for the approved report's Excel file: the moment it was
+made, as the practice's clock showed it. A new report is the
 draft or the approved PDF (owner direction 2026-11-21) or the approved report's Excel file (owner direction D437,
 2026-11-26); a draft is never a spreadsheet. Refused: a kind that is not one, or any pair but those three - a draft
 `xlsx`, `txt` and `csv` among them (400 "Choose a draft or an approved PDF report, or the approved Excel file."); no
@@ -1043,17 +1045,23 @@ downloads a round its member did not see); `409` with `details.blockers` when th
 "The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made, and "The Excel file could not be
 made for this coding review. Nothing was saved. The approved PDF lists the same codes." when the Excel file cannot be
 (the same saved state refuses it again, so it invites no retry), and "The file cannot be made right now. Nothing was
-saved. Try again later." for either while the key of the stored files is away: nothing is stored and no audit row is
-written.
+saved. Try again later." for either while the key of the stored files is away or the practice's time zone cannot be
+loaded: nothing is stored and no audit row is written.
+
+Every time in a report is in the zone the practice has when the report is made, and names it: "14 Jan 2027, 9:30 PM PST"
+(DA-27; an addendum's is told as the addendum itself tells it, and what programs read of a file is UTC). The report's
+`export.created` row keeps the zone's name (`zone`). A stored report stays in its zone, those from before DA-27 in UTC:
+when the practice chooses another, none becomes earlier and none is made again.
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
 decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`, or `@4` for a
 report that carries release 3's content (below); a report with none of it - no diagnosis and no answer found in the
 document, as for every document coded only with both features off (no round coded with ICD-10 on, no answer found) - is
-release 2's report with release 3.1's AMA line on every page and its ® marks, and nothing else changed (the lead's
-U-Q4; R4-7: `tests/test_physician_report_r3.py` holds it to release 2's own modules with exactly those changes,
-`RELEASE_31_PDF` and `RELEASE_31_REPORT`), still `@3`; turning the features off later does not make an earlier document's
+release 2's report with release 3.1's AMA line on every page and its ® marks and with DA-27's times, and nothing else
+changed (the lead's U-Q4; R4-7: `tests/test_physician_report_r3.py` holds it to release 2's own modules with exactly those
+changes, `RELEASE_31_PDF`, `RELEASE_31_REPORT` and `report_times.AS_NOW`), still `@3`; turning the features off later does
+not make an earlier document's
 report release 2's (a round coded with ICD-10 on keeps its diagnoses; answers found stay listed). The draft lists what
 the latest round offers of the answers found only with the answer step on for the workspace, as the page shows it:
 
@@ -1078,8 +1086,6 @@ the latest round offers of the answers found only with the answer step on for th
   were made from the note and its addendum signed on 14 Jan 2027, 9:30 PM PST." Then follows the sentence above for one
   signed since. Its review scope names the source "Dictated note with its addendum · revision 2" and the coding review
   "Review 2, with the addendum".
-- Beside either sentence the day of the latest approval, one in UTC, reads "Latest approval (UTC)", so an approval of that
-  evening is not read as one of the day after.
 - Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
   order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
   evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked
@@ -1106,9 +1112,10 @@ the latest round offers of the answers found only with the answer step on for th
   title, the encounter reference, the coding review and the Prepared time; row 3 empty; row 4 the headers; one row per
   approved code in the PDF's order; an empty row, the AMA's line (release 3.1) and the marker again; rows 1-4 frozen. Its
   columns are a contract once shipped - a later release appends columns and sheets, never renames or reorders them
-  (EXCEL-SPEC D-X-26): A No. (a number), B CPT® code (text, so a leading zero stays), C Modifiers, D Units (a number of
-  up to fifteen digits, else the digits as text, or "Not given"), E Date of service, F Approved by, G Approved at
-  (UTC), H Review type (an agent's approval only), I Line, J Encounter, K Evidence in the PDF ("Evidence NN", a number
+  (EXCEL-SPEC D-X-26) - but for one name: "Approved at" was "Approved at (UTC)" until DA-27, and each of its cells names
+  the zone since. A No. (a number), B CPT® code (text, so a leading zero stays), C Modifiers, D Units (a number of
+  up to fifteen digits, else the digits as text, or "Not given"), E Date of service, F Approved by, G Approved at,
+  H Review type (an agent's approval only), I Line, J Encounter, K Evidence in the PDF ("Evidence NN", a number
   of that PDF, or "No excerpt"), and - release 3's, empty where the PDF prints none - L Diagnoses (the line's pointers
   as the PDF prints them after "Diagnoses:": a letter and code, "not approved", or the line that names no diagnosis), M
   Second check suggests, N Notes (the claim's limit, the CPT-line fact, "Add the chosen reading to the record."). Sheet
@@ -1120,7 +1127,7 @@ the latest round offers of the answers found only with the answer step on for th
   "Addendum", and opens row 2 of the two sheets that list codes.
   Sheet 3, "Approved diagnoses" (release 3): one row per approved diagnosis in the
   PDF's order - No. (the number the PDF gives its row and its evidence, on from the codes'), Letter, ICD-10-CM code,
-  Official title, Line, ICD-10-CM release, Approved by, Approved at (UTC), Review type, Official list note, Encounter -
+  Official title, Line, ICD-10-CM release, Approved by, Approved at, Review type, Official list note, Encounter -
   then the PDF's sentence on the order and the pointers (or that the report lists no diagnosis). Every sheet ends with
   the AMA's line and the marker. Every text cell is a string, never a formula; dates and times are the PDF's words. A
   value the file always fills - About's values, a code row's date of service and encounter, a diagnosis's code - reads
@@ -1128,8 +1135,8 @@ the latest round offers of the answers found only with the answer step on for th
   file name, quotation, reason, or answer's question, passage or typed words: its report reference and its lines tie
   it to its PDF (every approved PDF that prints the same reference and names the same lines in the same order numbers
   its evidence as column K does). A report the sheet cannot carry exactly, or a cell over 32,767 characters, is
-  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@2`; an
-  anesthesia round's file `xlsx-writer@3`, the anesthesia build's S6 and the lead's D1152) beside
+  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@4`; an
+  anesthesia round's file `xlsx-writer@5`, the anesthesia build's S6 and the lead's D1152) beside
   the state it was made from, and a stored Excel file is reused only while that is the current writer and the state
   is the state now, so a writer fix - or the AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with

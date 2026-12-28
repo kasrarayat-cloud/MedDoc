@@ -127,7 +127,7 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
             self.assertIn(words, text)
         self.assertIn(f'Approved by {self.reviewer.label()}', text)
         self.assertIn(self.ws.category.name, text)  # the specialty, as saved
-        self.assertRegex(text, r'\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d UTC')
+        self.assertRegex(text, r'\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d\d [AP]M P[SD]T')
         # 3 suggested, 2 open (45380 undecided, 45378 awaiting an answer); pypdf reads the values row, then the labels
         self.assertIn('03 02 Pending Suggested codes Open review items Review status', text)
         for page in pages:  # status and page numbering on every page
@@ -334,7 +334,7 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
         third = render(datetime(2026, 11, 22, 9, 30, 0, tzinfo=dt_timezone.utc))
         a, b = flat(text_of(first)), flat(text_of(third))
         self.assertNotEqual(a, b)  # the Prepared line names when it was made
-        self.assertEqual(a.replace('21 Nov 2026, 14:02 UTC', 'T'), b.replace('22 Nov 2026, 09:30 UTC', 'T'))
+        self.assertEqual(a.replace('21 Nov 2026, 6:02 AM PST', 'T'), b.replace('22 Nov 2026, 1:30 AM PST', 'T'))
         made, again = self.make(enc, 'draft'), self.make(enc, 'draft')
         self.assertEqual((made.status_code, again.status_code, again.json()['id']), (201, 200, made.json()['id']))
 

@@ -185,7 +185,7 @@ def encounter_json() -> dict:
                      'generated_at': '2026-11-20T07:54:30Z', 'download_url': f'/api/reports/{PDF_ID}/download',
                      'current': True},
                     {'id': XLSX_ID, 'kind': 'approved', 'fmt': 'xlsx',  # D437: the approved report's Excel file
-                     'filename': 'CPT-Studio-approved-r1-20261120T075440.xlsx', 'generated_at': '2026-11-20T07:54:40Z',
+                     'filename': 'CPT-Studio-approved-r1-20261119T235440.xlsx', 'generated_at': '2026-11-20T07:54:40Z',
                      'download_url': f'/api/reports/{XLSX_ID}/download', 'current': True}],
         'activity': [{'at': '2026-11-20T07:52:10Z', 'text': 'Review agent approved L1 43239.'}],
         'service_date_corrected': None, 'can_correct_date': False,
@@ -214,7 +214,7 @@ def pdf_bytes(*pages, **info) -> bytes:
 # with the quotation wrapped over two lines, the footer. Its metadata is the report's own.
 PDF_PAGES = (
     ['QuillMD', 'CPT STUDIO', 'APPROVED CODES', 'Synthetic EGD with biopsy · F6000000 · Coding review 1',
-     'Approved CPT codes', '01   43239   Approved by Review agent   UNITS 1   Approved', '20 Nov 2026, 07:52 UTC',
+     'Approved CPT codes', '01   43239   Approved by Review agent   UNITS 1   Approved', '19 Nov 2026, 11:52 PM PST',
      'Line L1 · Modifiers: none', 'Synthetic data · Not for billing or claims'],
     ['THE REASONS, IN THE RECORD', 'Every approved code has a source.', '01   43239  /  Approved by Review agent',
      '“Cold forceps biopsies were taken', 'from the gastric antrum.”', 'Page 1',
@@ -294,27 +294,27 @@ XLSX_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 XLSX_MARKER = 'Synthetic data · Not for billing or claims'
 XLSX_AMA = ('CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical '
             'Association. All rights reserved.')  # studio/ama.py's line, the row above each closing marker (R4-7)
-XLSX_CODES = [('A1', XLSX_MARKER), ('A2', 'Approved CPT® codes · F6000000 · Coding review 1 · Prepared 20 Nov 2026, '
-                                            '07:54 UTC by Review agent (automated agent)'),
+XLSX_CODES = [('A1', XLSX_MARKER), ('A2', 'Approved CPT® codes · F6000000 · Coding review 1 · Prepared 19 Nov 2026, '
+                                            '11:54 PM PST by Review agent (automated agent)'),
               *zip([f'{letter}4' for letter in 'ABCDEFGHIJKLMN'],
-                   ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
+                   ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at',
                     'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests',
                     'Notes']),
               ('A5', 1), ('B5', '43239'), ('C5', 'none'), ('D5', 1), ('E5', '2 Nov 2026'),
-              ('F5', 'Review agent (automated agent)'), ('G5', '20 Nov 2026, 07:52 UTC'),
+              ('F5', 'Review agent (automated agent)'), ('G5', '19 Nov 2026, 11:52 PM PST'),
               ('H5', 'Agent-executed synthetic review — not clinical approval'), ('I5', 'L1'), ('J5', 'F6000000'),
               ('K5', 'Evidence 01'), ('L5', 'A K22.70'), ('A7', XLSX_AMA), ('A8', XLSX_MARKER)]
 XLSX_ABOUT = [('A1', XLSX_MARKER), ('A2', 'Report'), ('B2', 'Approved CPT® codes'), ('A3', 'Encounter'), ('B3', 'F6000000'),
               ('A4', 'Approved codes'), ('B4', 1), ('A5', 'Report format'), ('B5', 'Excel · cpt-studio-customer-export@4'),
               ('A6', XLSX_AMA), ('A7', XLSX_MARKER)]
 # release 3 (R3-17): the third sheet, the approved diagnoses
-XLSX_DIAGNOSES = [('A1', XLSX_MARKER), ('A2', 'Approved diagnoses (ICD-10-CM) · F6000000 · Coding review 1 · Prepared 20 '
-                                               'Nov 2026, 07:54 UTC by Review agent (automated agent)'),
+XLSX_DIAGNOSES = [('A1', XLSX_MARKER), ('A2', 'Approved diagnoses (ICD-10-CM) · F6000000 · Coding review 1 · Prepared 19 '
+                                               'Nov 2026, 11:54 PM PST by Review agent (automated agent)'),
                   *zip([f'{letter}4' for letter in 'ABCDEFGHIJK'],
                        ['No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
-                        'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter']),
+                        'Approved at', 'Review type', 'Official list note', 'Encounter']),
                   ('A5', 1), ('B5', 'A'), ('C5', 'K22.70'), ('E5', 'D1'), ('G5', 'Review agent (automated agent)'),
-                  ('H5', '20 Nov 2026, 07:52 UTC'), ('K5', 'F6000000'),
+                  ('H5', '19 Nov 2026, 11:52 PM PST'), ('K5', 'F6000000'),
                   ('A7', "The order of the diagnoses and each line's pointers are the coding review's suggestion. The "
                          "biller sets the claim's order and pointers."), ('A8', XLSX_AMA), ('A9', XLSX_MARKER)]
 XLSX_CELLS = len(XLSX_CODES) + len(XLSX_ABOUT) + len(XLSX_DIAGNOSES)

@@ -226,7 +226,7 @@ class ViewerTests(PhysicianReportScanCase):
         self.assertEqual(self.decide(enc, 'L1', '45385', 'approve').status_code, 201)
         moment = datetime(2026, 11, 21, 14, 2, 9, tzinfo=dt_timezone.utc)
         clock = mock.Mock(now=mock.Mock(return_value=moment))  # exports' clock only, not the session's
-        prepared = '21 Nov 2026, 14:02 UTC by {}'
+        prepared = '21 Nov 2026, 6:02 AM PST by {}'
         for kind in ('draft', 'approved'):
             with self.subTest(kind=kind):
                 with mock.patch.object(exports, 'timezone', clock):

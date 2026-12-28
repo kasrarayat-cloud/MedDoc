@@ -2579,7 +2579,7 @@ function reportPages(kind, bodies) {
 }
 const DRAFT_PAGES = reportPages('draft', [
   ['CPT® coding summary', 'CPT® SUGGESTIONS   Status and saved decision of each line', '01   43239', 'CPT® suggestion',
-    'Ready for approval', 'Line L1 · Modifiers: none', 'Approved by Coder1 · 20 Nov 2026, 10:06 UTC', 'UNITS', '1   Approved',
+    'Ready for approval', 'Line L1 · Modifiers: none', 'Approved by Coder1 · 20 Nov 2026, 2:06 AM PST', 'UNITS', '1   Approved',
     'Evidence 01', '02   00731', 'CPT® suggestion', 'Needs your answer', 'Line L2 · Modifiers: P2', 'UNITS', '1   Answer needed',
     'No excerpt', 'What still needs your decision', 'Question: How long was the anesthesia?', 'REVIEWER   APPROVAL RECORD',
     'Coder1   1 approved · 0 rejected'],
@@ -2592,8 +2592,8 @@ const DRAFT_PAGES = reportPages('draft', [
   ['REVIEW SCOPE', 'Report format   PDF · cpt-studio-customer-export@3', 'Prepared for a professional decision.']]);
 const APPROVED_PAGES = reportPages('approved', [
   ['Approved CPT® codes', 'APPROVED CODES   Only codes with a current saved approval', '01   43239', 'Approved code',
-    'Approved by Coder1', '20 Nov 2026, 10:06 UTC', 'Line L1 · Modifiers: none', 'UNITS', '1   Approved', 'Evidence 01',
-    'APPROVED BY   APPROVAL RECORD', 'Coder1   1 code approved · latest 20 Nov 2026, 10:06 UTC'],
+    'Approved by Coder1', '20 Nov 2026, 2:06 AM PST', 'Line L1 · Modifiers: none', 'UNITS', '1   Approved', 'Evidence 01',
+    'APPROVED BY   APPROVAL RECORD', 'Coder1   1 code approved · latest 20 Nov 2026, 2:06 AM PST'],
   ['THE REASONS, IN THE RECORD', 'Every approved code has a source.', '01   43239 / Approved by Coder1',
     '“Cold forceps biopsies were taken from the antrum.”', 'Page 1', 'Reason: EGD with biopsy is documented.', 'REVIEW SCOPE',
     'Report format   PDF · cpt-studio-customer-export@3', 'A record of saved approvals.']]);

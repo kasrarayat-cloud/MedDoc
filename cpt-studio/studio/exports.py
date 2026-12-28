@@ -56,9 +56,9 @@ date of service it was coded with. Every note is computed as the page computes i
 not_checked, not_installed and no_release_for_date states checked again in a savepoint of their own, since the snapshot
 is read inside the export's transaction (D-F-40). What is shown follows the round's own ICD-10 mode, never the live
 setting (U-Q1). A round with none of it - no diagnosis and no answer found in the document, as for a document coded
-only with both flags off - gives release 2's report, cpt-studio-customer-export@3, with release 3.1's two changes and
-nothing else: the AMA's line on every page and the ® marks (R4-7; tests/test_physician_report_r3.py holds it to release
-2's own modules with exactly those changes, RELEASE_31_PDF and RELEASE_31_REPORT); FORMAT_VERSION_R3 (@4) only with it
+only with both flags off - gives release 2's report, cpt-studio-customer-export@3, with release 3.1's two changes, the
+AMA's line on every page and the ® marks (R4-7), DA-27's times and nothing else (tests/test_physician_report_r3.py holds
+it to release 2's own modules with exactly those changes); FORMAT_VERSION_R3 (@4) only with it
 (U-Q4). Turning the flags off later does not make an earlier document's report
 release 2's: a round coded with ICD-10 on keeps its diagnoses, and the answers found stay listed (refutation round 1,
 bytes-3). The draft lists what the latest round offers of the answers found only with the answer step on for the
@@ -87,6 +87,12 @@ both from one reading, made under the document's lock, and both only when there 
 are as before, and of a document no dictation made the statements too. An addendum signed later makes a stored report
 earlier (customer.changed_since) and the next request makes it again, with the sentence. A report of a coding review that
 read the note with its addendum says that: the snapshot carries it under 'addenda_coded', and the state names none.
+
+DA-27: a report carries the zone it was made in, its practice's at that moment. The snapshot reads the zone's name once
+('zone'); every time the report prints is in that zone and names it, its file is named for the practice's day, and its
+export.created row keeps the zone's name. A practice that chooses another makes no stored report earlier: the times in one
+name their zone, so it stays as it was made and is answered as before. While the zone's data cannot be loaded no report is
+made (_zone).
 """
 from __future__ import annotations
 
@@ -100,9 +106,10 @@ from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from dictation import models as dictation_models
+from dictation import printzone
 
 from . import audit, bulk, customer, decisions, jobs, models, physician_report, physician_xlsx, state
-from . import file_crypto
+from . import file_crypto, zones
 from .storage import OriginalCorrupted, StoreKeyUnavailable, is_sealed, open_record, seal_record
 
 Round, Export = models.CodingRound, models.ExportArtifact
@@ -130,7 +137,8 @@ PDF_NOT_MADE = 'The PDF could not be made. Nothing was saved. Try again.'
 # One sentence for every refusal by the Excel writer (D-X-14): a shape it cannot carry or a cell over the limit refuses
 # the same saved state every time, so the sentence never invites a retry; the approved PDF is the way to the same codes.
 XLSX_NOT_MADE = 'The Excel file could not be made for this coding review. Nothing was saved. The approved PDF lists the same codes.'
-# While the key of the stored files is away no report of either format can be kept; both can once it is back.
+# While the key of the stored files or the data of the practice's time zone (_zone) is away no report of either format can
+# be made; both can once it is back.
 NOT_MADE_NOW = 'The file cannot be made right now. Nothing was saved. Try again later.'
 REPORT_CHANGED = 'A stored report no longer matches its recorded sha256.'
 
@@ -165,6 +173,16 @@ def _ts(value) -> str:
     return value.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if value else ''
 
 
+def _zone(workspace) -> str:
+    """The name of the zone a report of the practice is made in now (DA-27); NotMade while its data cannot be loaded, for
+    no report is made with the times of another."""
+    name = zones.name_of(workspace)
+    if not zones.loads(name):
+        logger.error('no report made for practice %s: its time zone %s cannot be loaded', workspace.pk, name)
+        raise NotMade(NOT_MADE_NOW)
+    return name
+
+
 # --- the snapshot ---------------------------------------------------------------------------------------------------------
 
 def snapshot(encounter, round_, current, kind, user, now) -> dict:
@@ -192,7 +210,7 @@ def snapshot(encounter, round_, current, kind, user, now) -> dict:
             'trigger': TRIGGER_WORDS.get(round_.trigger, ''), 'finished_at': _ts(round_.finished_at),
             'service_date': service_date if isinstance(service_date, str) and service_date else 'not given',
             'insurance': INSURANCE_WORDS.get(context.get('insurance'), 'Not given'),
-            'generated_at': _ts(now), 'generated_by': user.label(), 'items': items,
+            'generated_at': _ts(now), 'generated_by': user.label(), 'zone': _zone(encounter.workspace), 'items': items,
             'questions': [item['text'] for item in customer.questions_json(round_)] if kind == DRAFT else [],
             'notes': customer.notes_json(round_) if kind == DRAFT else [],
             'release_3': release_3_snapshot(encounter, round_, current, kind, items, written)}
@@ -318,7 +336,7 @@ def release_3_snapshot(encounter, round_, current, kind, items, written) -> dict
         # its approved report's Excel file the anesthesia writer's (physician_xlsx.ANESTHESIA_WRITER, columns O to R),
         # and the report's lines whose reason opens with CPT Studio's own (customer.code_reason, S2's R3-CLIN-5), which
         # the format label reads (physician_report._format_version). Every other round's part is main's (09dee0ef,
-        # release 4.7's 'verbatim' with it), key for key, so its reports are main's byte for byte
+        # release 4.7's 'verbatim' with it), key for key, so its reports are main's byte for byte but for DA-27's times
         said = {row['line']: customer.studio_reason_shown(row, True) for row in customer.line_rows(round_)}
         out.update({'anesthesia_round': True,
                     'studio_reasons': [item['line'] for item in items if said.get(item['line'])]})
@@ -613,6 +631,7 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         stored = current_export(encounter, round_, kind, fmt)
         if stored is not None:
             return _reused(encounter, round_, stored, user, kind, fmt)
+        _zone(encounter.workspace)  # refused before it is counted
         charge()
     with transaction.atomic():
         # the document's row alone: never its practice's, so a report being made blocks no other work there (UP-4); the
@@ -643,7 +662,7 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
             if round_.trigger == Round.RETRY:
                 snap['trigger'] = f', with the {customer.addenda_word(len(coded))}'
         content = (render_xlsx if fmt == XLSX else render_pdf)(snap, locked, round_)
-        stamp = now.astimezone(dt_timezone.utc).strftime('%Y%m%dT%H%M%S')
+        stamp = printzone.local(now, snap['zone']).strftime('%Y%m%dT%H%M%S')
         export_id = uuid.uuid4()  # named before the row is written: a sealed report is sealed for it
         export = Export.objects.create(
             id=export_id, encounter=locked, round=round_, kind=kind, fmt=fmt,
@@ -651,7 +670,8 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
             content=_kept(locked.workspace_id, export_id, content, fmt), sha256=hashlib.sha256(content).hexdigest(),
             created_by=user)
         audit.record(locked.workspace, customer.EXPORT_MADE, encounter=locked, actor=user, export=str(export.pk),
-                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt, **{customer.MADE_FROM: made_from},
+                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt, zone=snap['zone'],
+                     **{customer.MADE_FROM: made_from},
                      # D-X-29: the Excel file's writer - the round's own (the lead's D1152)
                      **({'writer': physician_xlsx.writer(customer.anesthesia_round(round_))} if fmt == XLSX else {}))
     export.reused = False

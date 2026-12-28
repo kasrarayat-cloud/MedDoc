@@ -9,7 +9,7 @@ Synthetic values in the code shape, never coding advice; no real AI call (the sh
 import dataclasses
 import json
 import re
-from datetime import date
+from datetime import date, datetime, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
 
@@ -17,13 +17,16 @@ from django.conf import settings
 from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
-from studio import customer, exports, jobs, models, physician_report, physician_xlsx, record_bundle, state
+from studio import (customer, exports, jobs, models, physician_report, physician_xlsx, record_bundle, state,
+                    zones)
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result
 from studio.reference import base_units, cms_facts, importers
 from tests.support import coding as f
+from tests.support import report_times
 from tests.support import rounds as r
 from tests.test_cms_facts import (ANES_ON_WITH_FACTS, BU_ROWS, BaseUnitsMixin, CHECKER_ANES_BU, CHECKER_DX_BU,
                                   CodingPathCase, READER_ANES_BU, READER_DX_BU)
@@ -444,6 +447,33 @@ class ThroughTheApiTests(BaseUnitsMixin, CodingPathCase):
         self.assertNotIn('R', row)  # the second check states the line's own details
         about = {item['A'][1]: item.get('B') for item in rows_of(cells_of(content)['About this file']).values()}
         self.assertEqual(about['Report format'][1], 'Excel · cpt-studio-customer-export@5')
+
+    def test_every_time_of_its_reports_is_in_the_practice_s_zone_and_names_it(self):
+        """DA-27, in New York: coded and approved, a diagnosis too, on a winter's evening and made in summer. The times of
+        the anesthesia are the record's own words, which name no zone."""
+        coded = datetime(2026, 12, 15, 1, 10, tzinfo=dt_timezone.utc)
+        made = datetime(2027, 7, 1, 3, 30, tzinfo=dt_timezone.utc)
+        zones.change(self.anes, 'America/New_York')
+        with mock.patch.object(timezone, 'now', return_value=coded):
+            enc, round_ = self.stored(27)
+            for row in (round_.codes[0], round_.diagnoses[0]):
+                models.CodeDecision.objects.create(encounter=enc, round=round_, line=row['line'], code=row['code'],
+                                                   action=models.CodeDecision.APPROVE, reviewer=self.anes_user,
+                                                   reviewer_kind=self.anes_user.actor_kind)
+        for kind, fmt in (('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx')):
+            with self.subTest(report=(kind, fmt)):
+                with mock.patch.object(timezone, 'now', return_value=made):
+                    export = exports.create(enc, self.anes_user, kind, fmt, round_number=1)
+                content = f.report_bytes(export.pk)
+                text = r.pdf_words(content) if fmt == 'pdf' else ' '.join(
+                    value for sheet in cells_of(content).values() for _kind, value, _style in sheet.values())
+                self.assertIn('customer-export@5', text)
+                self.assertIn('Z12.11', text)
+                self.assertEqual(set(re.findall(report_times.TIME, text)),
+                                 {'14 Dec 2026, 8:10 PM EST', '30 Jun 2027, 11:30 PM EDT'})
+                rest = re.sub(report_times.TIME, '', text)
+                self.assertNotIn('UTC', rest)
+                self.assertEqual(set(re.findall(r'\d*:\d\d', rest)), {'08:02', '08:29'})
 
     def test_an_anesthesia_line_the_layout_cannot_rebuild_refuses_the_file(self):
         enc, round_ = self.stored(25)

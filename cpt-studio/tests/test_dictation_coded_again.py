@@ -482,8 +482,8 @@ class ToldOnceCodedTests(CodedAgainCase):
                 self.assertNotIn('made without', words)
                 self.assertNotIn('addenda', made_from)
                 self.assertRegex(words, 'Review 2, with the addendum, finished')
-                # a day in UTC, beside the addendum's own time
-                self.assertEqual('Latest approval (UTC)' in words, kind == 'approved')
+                self.assertEqual('Latest approval' in words, kind == 'approved')
+                self.assertNotIn('UTC', words)  # its day is the practice's, as the addendum's own time is
                 if fmt == 'pdf':
                     self.assertIn('Dictated note with its addendum · revision 2', words)
         self.assertEqual(sum(row['current'] for row in self.page(document)['reports']), 3)
