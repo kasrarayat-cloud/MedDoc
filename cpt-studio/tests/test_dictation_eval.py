@@ -285,7 +285,7 @@ class TheAppsOwnRequestsForAnAddendumTests(SameRoad, AddendumCase):
 
     def test_the_sets_own_addenda_beside_their_signed_documents(self):
         names = [name for name, (_own, limits) in items.SPECIAL.items() if limits is items.ADDED]
-        self.assertEqual(len(names), 4)
+        self.assertEqual(len(names), 5)
         for name in names:
             with self.subTest(name):
                 item = item_of(name)
@@ -663,7 +663,7 @@ class WholeRunsWithAVisitTests(SimpleTestCase):
         self.sound('visit-traps-01.2')
         ended, said = self.run_py(*words)
         self.assertEqual(ended, 0, said)
-        for part in ('3 of 64 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
+        for part in ('3 of 66 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
                      '| facts 26 of 26; 0 of 568 words apart; heard otherwise: nothing |',
                      '| nothing in it for a note; 0 of 15 words apart; heard otherwise: nothing |'):
             self.assertIn(part, said)
@@ -894,6 +894,7 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                     if mistake['edits']:
                         self.assertNotEqual(agents.printed(made), clean, f"{one['id']} {case['id']} {number}")
                     else:
-                        self.assertNotEqual(case['voices'], one['voices'], f"{one['id']} {case['id']} {number}")
+                        beside = [[of.get(part, one.get(part)) for part in ('voices', 'asked', 'not_said')] for of in (case, one)]
+                        self.assertNotEqual(*beside, f"{one['id']} {case['id']} {number}")
                     count += 1
-        self.assertEqual((len(planted), count), (11, 53))
+        self.assertEqual((len(planted), count), (11, 54))

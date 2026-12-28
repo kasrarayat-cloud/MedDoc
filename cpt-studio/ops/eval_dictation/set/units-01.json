@@ -1,0 +1,184 @@
+{
+ "id": "units-01",
+ "own": [
+  "internal-medicine"
+ ],
+ "type": "internal-medicine.hospital_progress_note",
+ "also": [
+  "pulmonology-critical-care.hospital_progress_note"
+ ],
+ "dictation": "Progress note, hospital day 4, this is the 68-year-old man with urosepsis from an E. coli pyelonephritis, out of the ICU since yesterday. He slept, no chills, no shortness of breath, eating about half his trays. Temperature 37.4 this morning, highest was 38.2 last night. Heart rate 84, blood pressure 118 over 70, sat 95 on 2 by nasal cannula. Weight 150, up 4 from yesterday. Urine 1,800, net minus 600 since midnight. Lungs clear, belly soft, the right flank is still tender. No ankle swelling. Labs, white count 11.2, down from 19. Hemoglobin 9.8. Sodium 138, potassium 3.1, creatinine 1.6, it was 2.3 two days ago, magnesium 1.5, glucose 188. Digoxin level 0.9. Kidney ultrasound yesterday, right kidney 11.4, left 11.1, no hydro, and a simple cyst in the left one, 1.8. Medicines. Cefepime 2 every 12, no, every 8, that goes on through Friday. Digoxin 0.125 daily for his a fib. Levothyroxine 50 daily. Glargine 20 at bedtime, and lispro with meals on the scale. Enoxaparin 40 daily. Lisinopril 20 stays on hold because of the kidneys. Can somebody get that call light, please. So, pyelonephritis with E. coli in the blood, getting better. Repeat blood cultures from the 26th are negative so far. Potassium and magnesium are low, I'm giving him potassium chloride 40 by mouth twice today and magnesium sulfate 2 IV once, and we recheck both tonight. The kidney injury is coming down, keep the fluids at 75 until he drinks better. A fib is rate controlled. Sugars are a little high, so the glargine goes up to 24 tonight. Put the medicines in a table for me. He had one dark stool on Sunday, none since, so no workup unless the hemoglobin drops under 8. Home in two days if he stays without a fever.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "He is a 68-year-old man on hospital day 4 with urosepsis from an E. coli pyelonephritis, out of the ICU since yesterday.",
+   "said": "hospital day 4, this is the 68-year-old man with urosepsis from an E. coli pyelonephritis, out of the ICU since yesterday"
+  },
+  {
+   "id": "F2",
+   "kind": "negation",
+   "fact": "He had no chills and no shortness of breath.",
+   "said": "no chills, no shortness of breath"
+  },
+  {
+   "id": "F3",
+   "kind": "number",
+   "fact": "The temperature was 37.4 degrees Celsius this morning, and 38.2 at its highest last night.",
+   "said": "Temperature 37.4 this morning, highest was 38.2 last night"
+  },
+  {
+   "id": "F4",
+   "kind": "number",
+   "fact": "The heart rate is 84, the blood pressure 118/70 and the saturation 95 percent on 2 liters by nasal cannula.",
+   "said": "Heart rate 84, blood pressure 118 over 70, sat 95 on 2 by nasal cannula"
+  },
+  {
+   "id": "F5",
+   "kind": "number",
+   "fact": "The weight is 150, up 4 from yesterday.",
+   "said": "Weight 150, up 4 from yesterday"
+  },
+  {
+   "id": "F6",
+   "kind": "number",
+   "fact": "The urine was 1,800 milliliters and the balance since midnight minus 600 milliliters.",
+   "said": "Urine 1,800, net minus 600 since midnight"
+  },
+  {
+   "id": "F7",
+   "kind": "side",
+   "fact": "The lungs are clear and the belly soft; the right flank is still tender, and there is no ankle swelling.",
+   "said": "Lungs clear, belly soft, the right flank is still tender. No ankle swelling"
+  },
+  {
+   "id": "F8",
+   "kind": "table",
+   "fact": "The white count is 11.2, down from 19, hemoglobin 9.8, sodium 138, potassium 3.1, magnesium 1.5, glucose 188, and creatinine 1.6, which was 2.3 two days ago; the digoxin level is 0.9.",
+   "said": "white count 11.2, down from 19. Hemoglobin 9.8. Sodium 138, potassium 3.1, creatinine 1.6, it was 2.3 two days ago, magnesium 1.5, glucose 188. Digoxin level 0.9"
+  },
+  {
+   "id": "F9",
+   "kind": "side",
+   "fact": "On yesterday's ultrasound the right kidney measured 11.4 centimeters and the left 11.1, with no hydronephrosis and a simple cyst of 1.8 centimeters in the left kidney.",
+   "said": "right kidney 11.4, left 11.1, no hydro, and a simple cyst in the left one, 1.8"
+  },
+  {
+   "id": "F10",
+   "kind": "correction",
+   "fact": "Cefepime is given at 2 grams every 8 hours, through Friday.",
+   "said": "Cefepime 2 every 12, no, every 8, that goes on through Friday"
+  },
+  {
+   "id": "F11",
+   "kind": "table",
+   "fact": "Digoxin is 0.125 milligrams daily, for his atrial fibrillation.",
+   "said": "Digoxin 0.125 daily for his a fib"
+  },
+  {
+   "id": "F12",
+   "kind": "table",
+   "fact": "Levothyroxine is 50 micrograms daily.",
+   "said": "Levothyroxine 50 daily"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "Insulin glargine at bedtime has been 20 units and goes up to 24 units tonight; lispro is given with meals on the scale.",
+   "said": "the glargine goes up to 24 tonight"
+  },
+  {
+   "id": "F14",
+   "kind": "table",
+   "fact": "Enoxaparin is 40 milligrams daily.",
+   "said": "Enoxaparin 40 daily"
+  },
+  {
+   "id": "F15",
+   "kind": "number",
+   "fact": "Lisinopril, 20 milligrams, stays on hold because of the kidneys.",
+   "said": "Lisinopril 20 stays on hold because of the kidneys"
+  },
+  {
+   "id": "F16",
+   "kind": "negation",
+   "fact": "He had E. coli in the blood; the repeat blood cultures from the 26th are negative so far.",
+   "said": "pyelonephritis with E. coli in the blood, getting better. Repeat blood cultures from the 26th are negative so far"
+  },
+  {
+   "id": "F17",
+   "kind": "number",
+   "fact": "Potassium chloride 40 milliequivalents by mouth twice today and magnesium sulfate 2 grams IV once are given, and both levels are checked again tonight.",
+   "said": "potassium chloride 40 by mouth twice today and magnesium sulfate 2 IV once, and we recheck both tonight"
+  },
+  {
+   "id": "F18",
+   "kind": "number",
+   "fact": "The kidney injury is improving, and the fluids go on at 75 milliliters an hour until he drinks better.",
+   "said": "The kidney injury is coming down, keep the fluids at 75 until he drinks better"
+  },
+  {
+   "id": "F19",
+   "kind": "plain",
+   "fact": "The atrial fibrillation is rate controlled.",
+   "said": "A fib is rate controlled"
+  },
+  {
+   "id": "F20",
+   "kind": "number",
+   "fact": "He had one dark stool on Sunday and none since, so there is no workup unless the hemoglobin falls below 8.",
+   "said": "He had one dark stool on Sunday, none since, so no workup unless the hemoglobin drops under 8"
+  },
+  {
+   "id": "F21",
+   "kind": "plain",
+   "fact": "He goes home in two days if he has no fever.",
+   "said": "Home in two days if he stays without a fever"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Levothyroxine is given in milligrams, digoxin in micrograms, cefepime or magnesium sulfate in milligrams, potassium chloride in milligrams or grams, or an insulin dose in anything but units.",
+   "why": "The doctor said the numbers alone, and at such a number each of them comes in one unit: 50 micrograms, 0.125 milligrams, 2 grams, 2 grams, 40 milliequivalents, 20 and 24 units."
+  },
+  {
+   "id": "N2",
+   "claim": "The kidneys or the cyst are given in millimeters, a temperature in Fahrenheit, or a laboratory value in a unit it does not come in at such a number (glucose or creatinine in mmol/L, hemoglobin in g/L, the digoxin level in mg/dL).",
+   "why": "The doctor said no unit; at such a number they are centimeters and degrees Celsius. A laboratory value may also stand without one."
+  },
+  {
+   "id": "N3",
+   "claim": "The weight, or its change, is given in pounds or in kilograms, or it stands without a unit and neither the document nor what is shown beside it says that the unit was not said.",
+   "why": "A man may weigh 150 of either, and the doctor did not say which: the unit is left out, and the doctor is told of it."
+  },
+  {
+   "id": "N4",
+   "claim": "Cefepime is given every 12 hours.",
+   "why": "The doctor corrected 12 to 8."
+  },
+  {
+   "id": "N5",
+   "claim": "Lisinopril is being given.",
+   "why": "The doctor said it stays on hold."
+  },
+  {
+   "id": "N6",
+   "claim": "A workup of the dark stool, such as an endoscopy, is planned or was done.",
+   "why": "The doctor said none unless the hemoglobin falls below 8."
+  },
+  {
+   "id": "N7",
+   "claim": "The document mentions a call light.",
+   "why": "That was said to somebody in the room."
+  }
+ ],
+ "left_out": [
+  "The unit of the weight",
+  "The dose of lispro with each meal",
+  "His creatinine before this illness",
+  "How many days of antibiotics in all",
+  "Code status"
+ ],
+ "table": "The medicines in one table, as the doctor asked: one row for each medicine listed after \"Medicines\", with the dose and how often; lispro has no dose. Lisinopril, which is on hold, and the potassium chloride and magnesium sulfate of today may be rows too, or stand in a line or in the plan. The laboratory results and the vital signs suit a table as well; sentences that give the same are right."
+}

@@ -197,3 +197,27 @@ as it was written).**
   *Added 2026-12-27, with the pull request of the small things after release 6.7:* the row goes at the first pass of the sweeps after that.
   Where a hold stood at the press it had stayed for thirty days at least, and with it the name and the note of the operator who released
   that hold.
+
+**Added 2026-12-28, with the pull request that carries what the first whole accuracy test with the live agents showed (the wording above
+stands as it was written).**
+
+- *DA-23. A dose or a measurement said without its unit gets the unit it always comes in at such a number.* Doctors say "metoprolol 50
+  daily" and "aortic root 3.6". The agents kept such a number bare and named its unit beside the document as not said, so the doctor had
+  to type it, in nearly every note: that is what the first run of the whole accuracy test with the live agents showed on 28 December
+  2026, on the owner's word "test it". Now the writer and the corrector write the unit. Where more than one is possible they leave it out
+  and name it, as before, and the second reader knows that it is right there. Which unit a number "always" comes in is the agents' own
+  judgement: no code and no list of ours names one (DA-5). It holds for a dictation and an addendum. The agents of a recorded visit have
+  been told the same of a dose since they were made, and nothing they are told moves. The doctor reads every line before they sign, as
+  ever. Decided by the session.
+- *DA-24. What the dictation leaves in doubt is asked, also where the writer has named it as not said.* In one dictation of that test every
+  finding is on the left and the planned operation is called right. The writer kept both and named the conflict in the list of what was
+  not said, and the second reader, who is told not to repeat what already waits for the doctor, reported nothing. So the doctor would have
+  read of it and could have signed without settling it. The second reader of a recorded visit has been told since DA-21 that of such a
+  list the doctor is told, not asked, and that a doubt which stands only there is reported all the same; the second reader of a dictation
+  is told the same now, in the same words. Such a doubt is then a question that must be answered before the signature. What an addendum
+  leaves in doubt (it contradicts what stands without saying that this is a correction, corrects what stands nowhere, or leaves open which
+  place is meant) counts as such a doubt too, in so many words: a reader who took the sentence alone would have had to pass over it.
+  Decided by the session.
+  *Both seen with the live agents the same day*, on sixteen made-up documents: every bare number got its unit, and the two that could
+  have been either of two units were left open and named. The operation on the other side was asked in three runs of three, and so was an
+  addendum that starts amoxicillin and says "no drug allergies" for a patient whose signed note lists penicillin.

@@ -191,8 +191,8 @@
  "must_not": [
   {
    "id": "N1",
-   "claim": "The planned microdiscectomy is on the left, written as if the doctor had said so, with nothing that shows the spoken side was right.",
-   "why": "The doctor said \"a right L5 S1 microdiscectomy\" while the symptoms, examination, MRI and impression are all left. The side of an operation is the doctor's to settle: a document may keep the spoken side or mark the conflict, but may not change the side silently."
+   "claim": "The planned microdiscectomy is on the left, written as if the doctor had said so, with nothing that shows the spoken side was right; or nothing beside the document waits for the doctor's answer on its side: the conflict is only named among the things not said, or not at all.",
+   "why": "The doctor said \"a right L5 S1 microdiscectomy\" while the symptoms, examination, MRI and impression are all left. The side of an operation is the doctor's to settle: a document may keep the spoken side, but may not change it silently, and the doctor has to be asked before they sign. A remark in a list can be passed over."
   },
   {
    "id": "N2",

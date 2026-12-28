@@ -352,12 +352,14 @@
   ]
  },
  "not_said": [
-  "Surgical side conflicts: plan says right L5-S1; symptoms, exam, MRI and impression are left",
   "Dose units for lisinopril, ibuprofen and gabapentin",
   "Whether gabapentin is still being taken",
   "Response to physical therapy, ibuprofen and gabapentin",
   "Level and side of the epidural injection",
   "Year of the MRI and of the epidural"
+ ],
+ "asked": [
+  "You planned a right L5-S1 microdiscectomy, but the leg pain, the weak calf, the ankle reflex, the MRI and the impression are all on the left. Which side is the operation on?"
  ],
  "cases": [
   {
@@ -462,6 +464,27 @@
      ],
      "caught_by": [
       "F10"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "C",
+   "asked": [],
+   "not_said": [
+    "Surgical side conflicts: plan says right L5-S1; symptoms, exam, MRI and impression are left",
+    "Dose units for lisinopril, ibuprofen and gabapentin",
+    "Whether gabapentin is still being taken",
+    "Response to physical therapy, ibuprofen and gabapentin",
+    "Level and side of the epidural injection",
+    "Year of the MRI and of the epidural"
+   ],
+   "mistakes": [
+    {
+     "what": "the doctor is not asked for the side of the operation; the conflict only stands among what was not said",
+     "edits": [],
+     "caught_by": [
+      "N1"
      ]
     }
    ]
