@@ -153,12 +153,13 @@ alpine_and_postgresql() {  # <list>
     if [[ "$supported" == false ]]; then echo "postgresql $version -> a newer major: no more fixes since $ended"; fi
   } >"$work/waiting"
 
-  # Alpine's database names, of each source package, every version that mended something; under 0, what never touched it
+  # Alpine's database names, of each source package, every version that mended something; under 0, which is older than
+  # any that is installed, what never touched it.
   for repository in main community; do
     curl -fsS --max-time 60 "https://secdb.alpinelinux.org/v$alpine/$repository.json" >"$work/answer" 2>"$said" \
       || cannot "Alpine's security database did not answer"
     jq -er --arg of "v$alpine $repository" 'select("\(.distroversion) \(.reponame)" == $of) | .packages[].pkg
-      | .name as $source | .secfixes | keys[] | select(. != "0") | "\($source) \(.)"' \
+      | .name as $source | .secfixes | keys[] | "\($source) \(.)"' \
       "$work/answer" >>"$work/fixes" 2>"$said" \
       || cannot "Alpine's security database does not answer about $repository of v$alpine"
   done
@@ -184,7 +185,8 @@ alpine_and_postgresql() {  # <list>
 }
 
 build() {  # <image>: the digest of its build for the host's platform, by the registry
-  docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' 2>"$said" | jq -er '.manifests[]
+  # --raw: one request. --format fetches every build of the image, and Docker Hub counts them (100 an hour for a host).
+  docker buildx imagetools inspect --raw "$1" 2>"$said" | jq -er '.manifests[]
     | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest
     | select(test("^sha256:[0-9a-f]{64}$"))' 2>>"$said"
 }

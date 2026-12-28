@@ -31,11 +31,11 @@ made = json.loads((folder / 'made.json').read_text())
 with open(folder / 'calls', 'a') as calls:
     calls.write(json.dumps([name, *args]) + chr(10))
 system = next((arg for arg in args if re.fullmatch('debian:[a-z]+-slim|alpine:[0-9.]+', arg)), None)
-if name == 'docker' and args[:3] == ['buildx', 'imagetools', 'inspect']:
-    if made['registry'][args[3]] is None or args[4:] != ['--format', '{{json .Manifest}}']:
+if name == 'docker' and args[:-1] == ['buildx', 'imagetools', 'inspect', '--raw']:
+    if made['registry'][args[-1]] is None:
         sys.exit('ERROR: made to fail')
-    print(made['registry'][args[3]] if isinstance(made['registry'][args[3]], str)
-          else json.dumps(made['registry'][args[3]]))
+    print(made['registry'][args[-1]] if isinstance(made['registry'][args[-1]], str)
+          else json.dumps(made['registry'][args[-1]]))
 elif name == 'docker' and system and made['container']:
     program = args[args.index(system) + 1:]
     os.execvp(program[0], program)  # the script's own program, with the two apts and the apk below
@@ -124,7 +124,7 @@ def released(major='17', minor='12', supported=True):
 
 def builds(amd64, riscv64='e6'):
     """The registry's answer about an image: its builds, one for each platform, the two digests given by their half."""
-    return {'mediaType': 'application/vnd.oci.image.index.v1+json', 'digest': f'sha256:{(amd64 + riscv64) * 16}',
+    return {'mediaType': 'application/vnd.oci.image.index.v1+json',
             'manifests': [{'digest': f'sha256:{digest * 32}', 'platform': {'os': system, 'architecture': platform}}
                           for system, platform, digest in (('linux', 'riscv64', riscv64), ('linux', 'amd64', amd64),
                                                            ('unknown', 'unknown', '0f'))]}
@@ -377,10 +377,10 @@ class CheckTests(ScriptCase):
             with self.subTest(tag=tag):
                 code, out, err, calls = self.of_others(pin, *packages, anew=False, **made)
                 self.assertEqual((code, out.splitlines()[2:]), (0, [*said, NOTHING_TO_TAKE(tag)]), err)
-                self.assertEqual([call[4] for call in calls if call[1] == 'buildx'], [pin, tag])
-                # the build for another platform came later: the whole has another digest, and there is nothing to take
+                self.assertEqual([call[-1] for call in calls if call[1] == 'buildx'], [pin, tag])
+                # the build for another platform came later: the whole is another one, and there is nothing to take
                 later = {**MADE['registry'], tag: builds('f1', riscv64='e7')}
-                self.assertNotEqual(later[tag]['digest'], later[pin]['digest'])
+                self.assertNotEqual(later[tag], later[pin])
                 code, out, err, _ = self.of_others(pin, *packages, registry=later, **made)
                 self.assertEqual((code, out.splitlines()[-1]), (0, NOTHING_TO_TAKE(tag)), err)
                 code, out, err, _ = self.of_others(pin, *packages, **made)
@@ -430,7 +430,7 @@ class CheckTests(ScriptCase):
     def test_a_package_of_alpine_is_named_once_with_the_newest_version_that_mended_its_source(self):
         code, out, err, _ = self.of_others(DATABASE, *OF_DATABASE, web={
             **MADE['web'],
-            MAIN: mended('main', openssl=['3.5.9-r2', '3.5.10-r2', '3.5.10-r10', '3.5.10-r9', '0'],  # r10 is the newest
+            MAIN: mended('main', openssl=['3.5.9-r2', '3.5.10-r1', '3.5.10-r10', '3.5.10-r9', '0'],  # r10 is the newest
                          musl=['1.2.6-r3', '1.2.5-r9'],  # mended in what is installed already
                          libcrypto3=['9.0-r0']),  # a source of that name is not where libcrypto3 comes from
             COMMUNITY: mended('community', nss_wrapper=['1.1.12:-r2', '1.0-r0'])})  # none that apk can read: named
