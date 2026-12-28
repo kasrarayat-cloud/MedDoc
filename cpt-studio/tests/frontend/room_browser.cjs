@@ -222,11 +222,16 @@ const TRANSITIONS = {
     const { height } = s.page.viewportSize();
     const top = () => s.page.evaluate(() => document.querySelector('a.document-row').getBoundingClientRect().top);
     const from = await top();
-    await s.page.mouse.wheel(0, Math.round(height / 3));
-    await sleep(250);
-    // on a full machine the wheel moves the list later than that: its rows are read where they have come to rest
-    let at = await top();
-    await until(async () => { const was = at; await sleep(60); at = await top(); return at !== from && at === was; });
+    let at = from;
+    // on a full machine the wheel moves the list later than that, or is lost: it is turned again while the list has not
+    // moved, and the rows are read where they have come to rest
+    for (let turn = 0; at === from && turn < 4; turn += 1) {
+      await s.page.mouse.wheel(0, Math.round(height / 3));
+      await sleep(250);
+      await until(async () => { at = await top(); return at !== from; }, 2000);
+    }
+    await until(async () => { const was = at; await sleep(60); at = await top(); return at === was; });
+    if (at === from) throw new Error('the list did not move for four turns of the wheel');
     const before = await controls(s.page);
     const rows = await s.page.evaluate(([low, high]) => [...document.querySelectorAll('a.document-row')].map(el => el.getBoundingClientRect())
       .filter(r => r.y + r.height / 2 > low && r.y + r.height / 2 < high).map(r => [r.x + Math.min(60, r.width / 4), r.y + r.height / 2]), [height * 0.55, height * 0.9]);
