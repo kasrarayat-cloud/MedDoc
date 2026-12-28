@@ -453,15 +453,6 @@ class TheCheckersFindingsTests(ReviewCase):
         self.assertEqual([one['note'] for one in shown['check']['findings']], ['Which stent was it?'])
         self.assertEqual((len(shown['changed']['lines']), shown['changed']['gone']), (2, ['The incision was 9 cm.']))
 
-    def test_a_check_that_was_not_made_offers_no_correction_again_that_was_not_offered_any_more(self):
-        dictation = self.found({**self.MISSING, 'fix': 'One.'}, {**self.MISSING, 'fix': 'Two.'}, answer=self.KNEES)
-        self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
-        with a.answering({a.CHECK: ['no answer', 'no answer']}):
-            self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code, 200)
-            a.loop()
-        shown = self.review(dictation)['check']
-        self.assertEqual((shown['state'], [(one['do'], one['earlier']) for one in shown['findings']]), ('failed', [('', True)]))
-
     def test_an_edit_opened_from_a_finding_answers_it_and_so_does_taking_its_line_out(self):
         dictation = self.found(a.WRONG_SIZE, self.ADDED)
         after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': ['Ascending colon', '7 mm', 'Sessile', 'Snare'], 'finding': 'F1'},
@@ -505,11 +496,28 @@ class TheCheckersFindingsTests(ReviewCase):
             a.loop()
         self.assertIn('- Deleted under Polyps: Location: Sigmoid colon', sender.read_by(a.CHECK)[0])
 
+    def test_a_finding_the_doctor_answered_by_typing_is_told_as_settled_once(self):
+        """Else the next check would ask once more: what they typed may still not be what they dictated. A line changed for
+        another reason answers nothing, and of one that was taken out it is told so, as by emptying its box."""
+        dictation = self.found(a.WRONG_SIZE, self.ADDED, self.NO_FIX)
+        row = ['Ascending colon', '16 mm', 'Sessile', 'Cold snare']
+        self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'High risk screening.'},
+                 {'op': 'line', 'id': 'N2', 'cells': [row[0], '26 mm', *row[2:]], 'finding': 'F1'},
+                 {'op': 'line', 'id': 'N2', 'cells': [row[0], '9 mm', *row[2:]]},
+                 {'op': 'line', 'id': 'N4', 'text': '', 'finding': 'F2'})
+        with a.answering({a.CHECK: [a.NOTHING_WRONG]}) as sender:
+            self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
+            a.loop()
+        told = sender.read_by(a.CHECK)[0].partition('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n')[2].splitlines()
+        self.assertEqual(told, [f"- Typed anew after it was pointed out: {a.WRONG_SIZE['note']}",
+                                '- Deleted under Plan: Repeat colonoscopy in five years.',
+                                f"- Taken out after it was pointed out: {self.ADDED['note']}"])
+
     def test_a_note_no_check_was_made_of_waits_for_the_doctors_own_comparison(self):
         dictation = self.in_review(checks=('No.', 'No.'))
         shown = self.review(dictation)
         self.assertEqual((shown['check'], shown['open']),
-                         ({'state': 'failed', 'compared': False, 'findings': []}, {'check': ['failed']}))
+                         ({'state': 'failed', 'compared': False, 'typed': False, 'findings': []}, {'check': ['failed']}))
         self.assert_refused(self.sign(dictation, 'f' * 64), 'open')
         after = self.act(dictation, {'op': 'compared'})
         self.assertEqual((after['check']['compared'], after['can_sign']), (True, True))
@@ -533,19 +541,62 @@ class TheCheckersFindingsTests(ReviewCase):
         self.assert_refused(self.post(dictation, 'check-again', {'draft': draft + 1}), 'draft')
         self.assertEqual(self.post(dictation, 'check-again', {}).status_code, 400)
 
-    def test_a_check_that_fails_keeps_what_was_found_before(self):
-        """Asked for again and not made: "I compared it myself" answers for the check, never for a finding."""
+    def test_a_change_by_hand_is_told_until_the_next_check_has_read_it(self):
+        """The check read the note as it was: what the doctor typed, deleted or moved under a new heading since, it never saw."""
         dictation = self.found(a.WRONG_SIZE, self.NO_FIX)
-        self.act(dictation, {'op': 'finding', 'id': 'F2', 'as': 'kept'})
-        with a.answering({a.CHECK: [a.outcome('', stop='refusal')]}):
-            self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
-            a.loop()
-        detail = self.detail(dictation)
-        shown = detail['review']
-        self.assertEqual((shown['check']['state'], shown['open']), ('failed', {'findings': ['F1'], 'check': ['failed']}))
-        self.assertEqual((detail['state'], detail['failure_kind'], detail['processing']['job']['kind']), ('review', 'declined', a.CHECK))
-        self.assertEqual(self.act(dictation, {'op': 'compared'})['open'], {'findings': ['F1']})
-        self.assertTrue(self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})['can_sign'])
+        shown = self.review(dictation)
+        self.assertEqual((shown['check']['state'], shown['check']['typed']), ('done', False))
+        first = said(shown)[0]
+        for op in ({'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Other Center'},  # the header is not read
+                   {'op': 'line', 'id': first[0], 'text': first[1]},  # saved as it was
+                   {'op': 'finding', 'id': 'F1', 'as': 'used'}, {'op': 'finding', 'id': 'F2', 'as': 'kept'}):  # the reader's own
+            with self.subTest(op=op['op']):
+                self.assertIs(self.act(dictation, op)['check']['typed'], False)
+        for op in ({'op': 'title', 'text': 'Colonoscopy'}, {'op': 'heading', 'section': 'T3', 'text': 'Follow-up'},
+                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'Removal']},
+                   {'op': 'line', 'id': 'N1', 'text': 'High risk screening.'}, {'op': 'remove', 'id': 'N3'},
+                   {'op': 'add', 'section': 'T3', 'after': '', 'text': 'Call for bleeding.'},
+                   {'op': 'part', 'text': 'If it bleeds'}):  # over the line just added
+            with self.subTest(op=op['op']):
+                last = {'id': said(self.review(dictation))[-1][0]} if op['op'] == 'part' else {}
+                self.assertIs(self.act(dictation, {**op, **last})['check']['typed'], True)
+                self.assertIs(self.act(dictation, {'op': 'field', 'field': 'patient', 'value': 'Synthetic Someone'})
+                              ['check']['typed'], True)  # nothing but a check takes it back
+                with a.answering({a.CHECK: [a.NOTHING_WRONG]}):
+                    self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
+                    a.loop()
+                after = self.review(dictation)
+                self.assertEqual((after['check']['state'], after['check']['typed'], after['can_sign']), ('done', False, True))
+
+    def test_one_more_check_that_is_not_made_takes_nothing_from_the_one_the_document_has_had(self):
+        """Asked for beside Sign: a doctor who could sign before it can sign after it, and is told that it was not made. Nor
+        is a correction offered again that was not offered any more."""
+        dictation = self.found({**self.MISSING, 'fix': 'One.'}, {**self.MISSING, 'fix': 'Two.'}, answer=self.KNEES)
+        for acts, typed, open_ in (
+                ([{'op': 'finding', 'id': 'F1', 'as': 'used'}], False, {'findings': ['F2']}),
+                ([{'op': 'finding', 'id': 'F2', 'as': 'kept'}, {'op': 'line', 'id': 'N1', 'text': 'Full, free motion.'}], True, {})):
+            with self.subTest(open=open_):
+                self.act(dictation, *acts)
+                before = self.review(dictation)
+                self.assertEqual((before['check']['state'], before['check']['typed'], before['open'], before['can_sign']),
+                                 ('done', typed, open_, not open_))
+                self.assertEqual([one['do'] for one in before['check']['findings']], ['', ''])
+                with a.answering({a.CHECK: [a.outcome('', stop='refusal')]}):
+                    self.assertEqual(self.post(dictation, 'check-again', {'draft': before['draft']}).status_code, 200)
+                    a.loop()
+                detail = self.detail(dictation)
+                self.assertEqual((detail['state'], detail['failure_kind'], detail['processing']['job']['kind']),
+                                 ('review', 'declined', a.CHECK))
+                self.assertEqual(detail['review'], before)
+
+    def test_a_first_check_that_is_not_made_leaves_the_findings_that_wait(self):
+        """The corrected note was never checked: "I compared it myself" answers for the check, never for a finding."""
+        dictation = self.in_review(a.wrong_note(), checks=({'findings': [a.WRONG_SIZE, a.DOUBT]}, 'No.', 'No.'),
+                                   fixes=(a.wrong_note(),))
+        shown = self.review(dictation)
+        waiting = [one['id'] for one in shown['check']['findings']]
+        self.assertEqual((shown['check']['state'], shown['open']), ('failed', {'findings': waiting, 'check': ['failed']}))
+        self.assertEqual(self.act(dictation, {'op': 'compared'})['open'], {'findings': waiting})
 
 
 class AskedForInWordsTests(ReviewCase):
@@ -627,6 +678,7 @@ class AskedForInWordsTests(ReviewCase):
         self.assertIn('N2 | Vital sign: Weight ; Value: 150 lb | from S3\n', read)
         self.assertIn('N3 | Repeat colonoscopy in three years. | typed by the doctor\n', read)
         self.assertEqual(read.partition('\n\nWHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n')[2],
+                         f"- Typed anew after it was pointed out: {doubt['note']}\n"
                          f'- {TYPED} under Vital Signs: Weight 150 lb.\n- Asked in writing: {ask}')
 
     def test_what_was_typed_is_told_of_a_row_of_a_line_without_a_heading_and_to_every_check_after(self):

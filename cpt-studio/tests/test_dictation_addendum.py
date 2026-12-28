@@ -53,7 +53,8 @@ ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX
 # whose unit nobody said, and that a doubt is asked of the doctor also where the writer has named it as not said; of an
 # addendum the second reader is told as well that what it leaves in doubt is a doubt of that kind. Since @6: which steps of a
 # schedule have a date where the doctor dated one, the day the words were recorded on (RECORDED), and a weekday that does not
-# fit its date, these of a visit too; of an addendum, that a dated step was moved or held and nothing said of the later ones
+# fit its date, these of a visit too; of an addendum, that a dated step was moved or held and nothing said of the later ones.
+# Since @7: that what the doctor typed may be a slip of the hand, of a visit too
 WRITTEN = [('write the rule alone.\n',
             '- Where the doctor gave the date of one step of such a schedule, every other step still to come gets its date '
             'too, reckoned from that one, wherever there can be no doubt about the day; such a date counts as said. A step '
@@ -90,6 +91,12 @@ SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
     ('a number that cannot be right',
      ', a weekday that does not fit its date (where other dates were reckoned from it, say that too)',
      '.\n\nThe doctor may have worked'),
+    ('of the document, report that as "unclear".',
+     ' So too where what they typed, in a line, the title or a heading, looks like a slip of the hand: it says something else '
+     'than they dictated, which would harm if it were a mistake, and nothing shows that they meant it (a dose ten times the one '
+     'they said, the other side, a drug whose name is nearly the same, a "no" that is gone). What may as well be a change of '
+     'mind is theirs: do not ask. Nor ask again what they have answered; but a new slip is a new question, in the same line '
+     'too.', '\n\nReport only real differences'),
     ("or what already waits for the doctor's answer.",
      ' Of what is named as not said the doctor is told, not asked: a doubt of point 3 that stands only there is reported all the '
      'same.', ' The page itself prints')]}

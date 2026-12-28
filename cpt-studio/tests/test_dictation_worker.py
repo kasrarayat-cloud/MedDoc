@@ -1174,9 +1174,21 @@ class TheAgentsStepsInTheLoopTests(WorkerCase):
                                  (Run.UNKNOWN, worker.IN_FLIGHT_SENDING, Job.UNKNOWN) if sending else
                                  (Run.NOT_SENT, worker.IN_FLIGHT_RESERVED, Job.FAILED))
                 self.assertFalse(dictation.jobs.filter(state__in=(Job.QUEUED, Job.RUNNING)).exists())
-                if kind == Job.CHECK_NOTE:
-                    self.assertEqual(compose.read(dictation, compose.live_draft(dictation)).checked, 'failed')
+                if kind == Job.CHECK_NOTE:  # one more than the check it had had, which stands
+                    self.assertEqual(compose.read(dictation, compose.live_draft(dictation)).checked, 'done')
                 self.assertFalse(Copy.objects.filter(run_id=run.pk).exists(), 'never a speech copy to delete')
+
+    def test_a_first_check_that_died_leaves_its_note_not_checked(self):
+        dictation = agents.confirmed(self.membership)
+        with agents.answering({agents.WRITE: [agents.note()]}):
+            self.assertEqual(worker.run_job(worker.claim_next(self.now)), Job.SUCCEEDED)
+        job = worker.claim_next(self.now)
+        self.assertEqual((job.dictation_id, job.kind), (dictation.pk, Job.CHECK_NOTE))
+        Job.objects.filter(pk=job.pk).update(started_at=self.now - timedelta(minutes=16))
+        self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 1)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.REVIEW, jobs.FAILED_KIND))
+        self.assertEqual(compose.read(dictation, compose.live_draft(dictation)).checked, 'failed')
 
     def test_a_job_of_another_releases_kind_never_leaves_its_dictation_writing(self):
         """A pair switched back, or forward over a job its release queued: the doctor is told, and can try again."""

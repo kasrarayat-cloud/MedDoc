@@ -117,6 +117,7 @@ const IDLE_TEXT = 'You will be signed out after a while without activity. The mi
 const SESSION_CAP_TEXT = 'This session has reached its time limit. The microphone is off; finish what you are typing, then sign in again.';
 const SENDING_TEXT = 'Sending the recording…';
 const PAUSED_TEXT = 'Waiting for the dictation service. It continues when it is back; nothing is lost.';
+const AGAIN_PAUSED_TEXT = 'It cannot be checked again now: the dictation service does not respond. Open this document again in a few minutes.';
 // A failed dictation's sentence and whether Try again is offered, by lane A's `failure_kind` (PAGE-7, FAIL-5; SPEC 3.4
 // and 3.6; V1-D-9). Before the words were confirmed: lane W's TRANSCRIPTION_TEXT (dictation/jobs.py, "Lane P shows
 // them"; tests/test_dictation_repair.py holds them equal); after: the note writer's, the spec's own where it has one.
@@ -2073,6 +2074,9 @@ const whyStopped = (detail, step) => (atLimit(detail, step) ? either(detail, LIM
 // Why no new document can be asked for, or ''.
 const notAgain = detail => (sendWaits(detail) ? WAITS_TEXT : atLimit(detail, 'write_note') ? whyStopped(detail, 'write_note') : '');
 
+// Whether the doctor changed the document by hand after the check that stands, which so has not read all of it.
+const changedSince = review => review.check?.state === 'done' && review.check.typed === true;
+
 // What the check against the doctor's words left for the doctor to decide, or that nothing is left.
 function checkView(detail) {
   const review = detail.review;
@@ -2093,7 +2097,7 @@ function checkView(detail) {
         + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol>`
         + (made && !waits && !atLimit(detail, 'fix_note') && open.some(finding => finding.earlier && finding.kind !== 'unclear')
           ? `<p>Something here was found before the last change. ${button('correct', 'Have it corrected', { look: 'link' })}</p>` : '') + '</section>'
-      : made ? `<p class="quiet" id="checkDone" tabindex="-1">${either(detail, 'Checked against your words.', AI_WROTE_TEXT)}</p>`
+      : made ? `<p class="quiet" id="checkDone" tabindex="-1">${either(detail, `Checked against your words${changedSince(review) ? ' before you changed it' : ''}.`, AI_WROTE_TEXT)}</p>`
       : review.check?.compared ? `<p class="quiet" id="checkDone" tabindex="-1">You compared it with ${words} yourself.</p>` : '');
 }
 
@@ -2299,6 +2303,25 @@ function openItems(review, detail) {
   ];
 }
 
+// Beside Sign, once nothing else is open: that the doctor changed the document after its check, and the way to another one or
+// why there is none now. An offer: the check that stands does not go for it, and Sign waits for neither.
+function againView(detail) {
+  if (!changedSince(detail.review)) return '';
+  const offered = !sendWaits(detail) && !atLimit(detail, 'check_note') && !paused(detail);
+  return `<div class="still-open" id="changedSince" tabindex="-1"><p>${escapeHtml(againWords(detail))}</p>`
+    + `${offered ? button('check-again', 'Check again', { look: 'link' }) : ''}</div>`;
+}
+
+function againWords(detail) {
+  const why = whyStopped(detail, 'check_note');
+  const rest = atLimit(detail, 'check_note') ? [why] : [againMissed(detail) && 'It was not checked again.',
+    ...(sendWaits(detail) ? [WAITS_TEXT] : [againMissed(detail) && why, paused(detail) && AGAIN_PAUSED_TEXT])];
+  return ['You changed it after the check.', ...rest].filter(Boolean).join(' ');
+}
+
+// Whether the last thing asked for was one more check of what the doctor changed, and it was not made.
+const againMissed = detail => changedSince(detail.review) && lastStep(detail) === 'check_note' && Boolean(text(detail.failure_kind));
+
 const wayTo = ([words, to]) => `<li>${to === PASSKEYS_PATH ? button('passkeys', words, { look: 'link' })
   : typeof to === 'string' ? button('goto', words, { look: 'link', data: { to } })
   : button('edit', words, { look: 'link', data: { what: to.what, id: to.id } })}</li>`;
@@ -2309,6 +2332,7 @@ function barView(shell, detail) {
   const calm = !page.editing && !page.rewriting;  // one primary button in view: an open editor's or panel's own comes first
   return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review, notAgain(detail), detail) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
+    + (open.length ? '' : againView(detail))
     + '<div class="actions">' + (detail.audio && !isVisit(detail) ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
     + (review.passkey === 'use' ? button('passkeys', 'Your passkeys', { look: 'link' }) : '')
@@ -2576,6 +2600,9 @@ function refill(place, html) {
 // Whether the doctor is in the conversation: a press in it, or a way into it, leaves the focus there.
 const inConversation = () => Boolean($('#conversation')?.contains(env.document().activeElement));
 
+// Whether the doctor is in a box of the screen, as somebody who types is.
+const inBox = () => $$('#main input, #main textarea').includes(env.document().activeElement);
+
 // Its lines, while they are there and have them in view.
 function readThere() {
   const lines = inConversation() && $('#conversationLines');
@@ -2812,6 +2839,8 @@ const page = {
   // in its other boxes, by their ids; the sentence in its box; the one request out for each dictation and its words (send)
   editing: null, rewriting: '', typed: {}, said: '', out: new Map(),
   aside: new Map(),  // what was typed for each dictation and not sent when its screen was left (leaveScreen, route)
+  recheck: null,  // where one more check was asked for: its screen (nav) and what was read then (was), until a later reading shows
+  // the note again (showReview)
   asking: null,  // the browser's question about a passkey while it is open, so that whatever ends its screen ends it too
   passkeys: '',  // the passkeys on the screen, as the server answered them
   toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
@@ -5292,10 +5321,20 @@ function keepTyped(detail) {
 }
 
 function showReview(detail) {
-  if (page.screen !== 'note') announce(keptWords(detail) || READY_TEXT);
+  const came = page.screen !== 'note';
+  const { nav, was } = page.recheck || {};
+  const read = nav === page.nav && was !== detail;  // for the first time since one more check was asked for on this very screen
+  const missed = read && againMissed(detail);
   page.screen = 'note';
+  if (read) page.recheck = null;
   newPlayer(detail);
   draw(reviewView(detail));
+  // it was not made: the doctor goes on where they asked, which says why. Who reads the conversation or types meanwhile is told
+  // and stays there
+  if (missed && inConversation()) say(againWords(detail));
+  else if (missed && $('#changedSince') && !inBox()) focusFirst(['changedSince']);
+  else if (missed) announce(againWords(detail));
+  else if (came) announce(keptWords(detail) || READY_TEXT);
 }
 
 // The first of these places that is on the screen takes the focus, which brings it into view.
@@ -5770,7 +5809,11 @@ const DOCUMENT_ACTS = {
     act({ op: 'field', field: data.field, value: heard }, { focus: () => [`field-${data.field}`] });
   },
   compared: () => act({ op: 'compared' }, { focus: nextFinding }),
-  'check-again': () => editorHolds() || send('check-again', { draft: page.dictation.review.draft }),
+  'check-again': () => {
+    if (editorHolds()) return undefined;
+    page.recheck = { nav: page.nav, was: page.dictation };
+    return send('check-again', { draft: page.dictation.review.draft });
+  },
   correct,
   ask: askChange,
   rewrite: data => rewrite(data.as),

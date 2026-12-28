@@ -286,13 +286,21 @@ async function walk(tab) {
   await act(tab, () => tab.click('[data-action="save-edit"]'));
   step('checked', { box, done: await tab.innerText('#checkDone'), ...await drawn() });
 
-  // a line changed by the keyboard alone, then a change asked for in words
+  // a line changed by the keyboard alone, and what was changed read by another check, asked for the same way
   await tab.focus('.paper .line');
   await tab.keyboard.press('Enter');
   await tab.waitForSelector('#edit0');
   await phone('line');
   await tab.fill('#edit0', INPUT.line);
   await act(tab, () => tab.keyboard.press('Enter'));
+  const again = { offer: await tab.innerText('#changedSince') };
+  await phone('changed since');
+  await tab.focus('#changedSince [data-action="check-again"]');
+  await posted(tab, '/check-again', () => tab.keyboard.press('Enter'));
+  await tab.waitForSelector('#statusWords');
+  step('again', { ...again, steps: await written(tab), offered: Boolean(await tab.$('#changedSince')), done: await tab.innerText('#checkDone'), ...await drawn() });
+
+  // then a change asked for in words
   await tab.fill('#askText', INPUT.change);
   await posted(tab, '/note', () => tab.click('[data-action="ask"]'));
   await tab.waitForSelector('#statusWords');

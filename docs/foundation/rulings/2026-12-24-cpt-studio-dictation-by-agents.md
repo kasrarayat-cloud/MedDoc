@@ -276,3 +276,37 @@ stands as it was written).**
   one zone that the site is set to (`DICTATION_PRINT_TIME_ZONE`, Pacific time), the same in which the times on a signed document are
   printed; where that zone cannot be loaded the agents are told no day. So a recording begun in New York between midnight and three in the
   morning carries the day before. A zone for each practice is not built.
+- *DA-26. What the doctor changes by hand after a check, that check has not read: the page says so and offers another, which asks
+  about a slip of the hand.* The second reader reads the document as it stands at that moment. When the doctor changed a line
+  afterwards, the page went on saying "Checked against your words.", and offered no new check: one could be had only by asking for
+  some change in writing. Now the server tells the page whether the document was changed by hand after the check that stands. The
+  page then says "Checked against your words before you changed it.", and beside Sign, once nothing else is open there, "You
+  changed it after the check." with "Check again", which has the document read once more as it stands, for about a cent.
+  *What counts as a change by hand* is what alters what the second reader is given: a line, a title, a heading or a column's title typed
+  anew, a line added, deleted or put under a new heading. A field of the typed header does not (it is sent to no agent), nor does a line
+  saved as it was, nor "Use the correction" or "Keep it as it is" beside a finding: that is the doctor's answer to the reader's own words.
+  What was changed and then changed back still counts: one offer too many.
+  *It is an offer and no condition.* The doctor may sign what they typed without another check, as before: they answer for it, and most
+  changes by hand need none. Nothing is sent without their pressing it. The check asked for this way changes nothing by itself: what it
+  finds is shown to the doctor, and no corrector is sent for. Where it gets no answer, the check that stands goes on to stand, the
+  doctor can sign as before, and the page brings them back beside Sign, where it says that the document was not checked again, and why;
+  who reads the conversation of a visit or types meanwhile is told and stays there. While it cannot be had the page says so in place of
+  the offer: something sent before waits for somebody to look at it, the last try met the limit for this document, or the service does
+  not respond.
+  *A slip of the hand is asked about.* The reader was told never to report what the doctor typed as wrong, so 250 mg typed for a
+  dictated 25 mg would have stood under "Checked against your words." Now the reader asks about what they typed, in a line, the title
+  or a heading, that says something else than was dictated, would harm if it were a mistake, and by nothing shows that it was meant: as
+  a question to the doctor, never as a correction. What may as well be a change of mind is theirs and is not asked about. What they
+  have answered is not asked again: that they kept a line although it was pointed out, or typed it anew or took it out after it was, is
+  told to every later check. But a new slip is a new question, in the same line too, for a line that is typed because of a question can be mistyped as
+  any other. For this the second reader's instruction has three sentences more, for a dictation and for a visit
+  (`dictation-agents@7`). No code compares a dose, a side or a date.
+  *What it is good for besides.* DA-25 left open that a first date changed by hand does not move the others. The agent that checks sees
+  that.
+  *Tried without a send.* On 28 December 2026 fresh readers answered the app's own checking requests for made-up documents, the right
+  answers written down before. With the words that stand, each of 14 slips drew its question, five of them in a line that had been
+  asked about before, one in a title and one in two headings; none of 25 changes that a doctor makes on purpose was asked about, nor any
+  of 15 answers, titles and headings that were meant so. A wording before that one, which called everything settled that had been asked
+  about once, had asked about all of 22 slips in lines not asked about before; the words of the release before asked about 1 of 14. In six
+  schedules whose first date had been changed by hand the one question was whether the later dates stay or move too, with the dates they
+  would have. The live agents have not been asked yet.

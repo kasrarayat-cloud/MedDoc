@@ -186,7 +186,7 @@ class DictationWalkTests(SpokenDictation):
     HEARD = MISHEARD  # the words, one misheard
     ANSWERS = {agents.HEAR: [agents.heard()], agents.WRITE: [agents.wrong_note()],
                agents.CHECK: [{'findings': [agents.WRONG_SIZE]}, {'findings': [agents.WRONG_SIZE, agents.DOUBT]},
-                              agents.NOTHING_WRONG],
+                              agents.NOTHING_WRONG, agents.NOTHING_WRONG],
                agents.FIX: [agents.wrong_note(), moved_plan()]}
 
     def test_a_doctor_dictates_reads_the_document_corrects_it_asks_for_a_change_signs_and_takes_both_files(self):
@@ -200,7 +200,7 @@ class DictationWalkTests(SpokenDictation):
         self.assertEqual({request['status'] for request in requests}, {200, 201})
         self.assertEqual({name: wide for name, wide in shown['wide'].items() if wide}, {}, 'every screen fits a phone')
         self.assertEqual(set(shown['wide']), {'list', 'form', 'words', 'writing', 'review', 'row', 'columns', 'line',
-                                              'changed', 'box', 'signed'})
+                                              'changed since', 'changed', 'box', 'signed'})
 
         # dictated with Automatic, the words corrected by hand
         self.assertEqual(shown['list'], ['Nothing to finish.', 'No signed documents yet.'])
@@ -227,11 +227,19 @@ class DictationWalkTests(SpokenDictation):
                                           ['Sigmoid colon', '4 mm', '', 'Cold forceps']])
         self.assertEqual((review['can_sign'], review['open']), (False, ['2 things to check']))
         checked = shown['checked']
-        self.assertEqual((checked['box'], checked['done']), ('edit2', 'Checked against your words.'))
+        self.assertEqual((checked['box'], checked['done']), ('edit2', 'Checked against your words before you changed it.'))
         self.assertEqual(checked['rows'], [['Ascending colon', '6 mm', 'Sessile', 'Cold snare'],
                                            ['Sigmoid colon', '4 mm', SHAPE, 'Cold forceps']])
         self.assertEqual((checked['can_sign'], checked['findings'], checked['open']), (True, [], []))
         self.assertEqual((review['columns'][3], checked['columns']), ('Removal', ['Location', 'Size', 'Shape', COLUMN]))
+
+        # what the doctor had changed, read by the check they asked for beside Sign
+        again = shown['again']
+        self.assertEqual(' '.join(again['offer'].split()), 'You changed it after the check. Check again')
+        self.assertEqual((again['steps'], again['offered'], again['done']), ([checking], False, 'Checked against your words.'))
+        self.assertEqual((again['can_sign'], again['rows'], again['columns']), (True, checked['rows'], checked['columns']))
+        for words in (LINE, SHAPE, COLUMN):
+            self.assertIn(words, given.read_by(agents.CHECK)[2])
 
         # the change asked for in words, made on the document as the doctor had left it
         asked = given.read_by(agents.FIX)[-1]
