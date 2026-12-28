@@ -147,7 +147,8 @@ REVISION_LABEL = 'org.opencontainers.image.revision'
 HELPER_LABEL = 'org.quillmd.cpt-studio.helper'
 
 DOCKER = '/usr/bin/docker'
-HELPER_IMAGE = 'sha256:9b84b0c75adf7a34fb1b00b406a50dc9f7bebd3bfbe3e7fd9ff168a6f9d0dfb9'
+# python:3.14-slim of 2026-12-19: a line of Python's own (ops/INSTALL.md, The database's image and the helper's)
+HELPER_IMAGE = 'sha256:a99c02734fa49f927511fed6a1a2783574127e7d4b58958e547cdf004a7f0bec'
 # The database's image, and the one it was before: --phase db-update puts the first in the second's place on the same
 # data, and --phase db-update --back the second again (ops/INSTALL.md, db-update). A release that moves the first writes
 # what it was into the second.
@@ -9281,7 +9282,7 @@ def db_prove(image_id, version, before, beating) -> dict:
     """The server just started, held to what stood before; an InstallError says what speaks against it. The web answers;
     the container is as db_args starts it, its own cgroup agreeing (as phase_db proves it); the facts are the same
     (db_differences); each loop of the worker in ``beating`` has written its beat since this server started - one beat
-    fails on the lost connection, and the next comes 30 s later; and its log, read last, holds nothing against it."""
+    fails on the lost connection, the next is awaited; and its log, read last, holds nothing against it."""
     passed, observations = poll(db_web_answers, attempts=30, interval=1.0)
     if not passed:
         raise InstallError(f'{SERVICES["web"]} does not answer on the new server ({observations[-1]}).')
@@ -9291,7 +9292,7 @@ def db_prove(image_id, version, before, beating) -> dict:
         found['after'] = db_facts(before['since'])
         differs = db_differences(before, found['after'], version)
         return not differs, {'differs': differs}
-    # asked for half a minute: the server counts what a connection changed up to 10 s after it did
+    # asked again and again: the server counts what a connection changed up to 10 s after it did
     _, observations = poll(same, attempts=15, interval=2.0)
     problems = (db_container_problems(inspect('container', DB_CONTAINER) or {}, image_id, found['cgroup'])
                 + observations[-1]['differs'])

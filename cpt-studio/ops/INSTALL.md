@@ -1387,9 +1387,11 @@ in a job of its own, by `docs/foundation/db-packages.txt` and `docs/foundation/h
 - **To take what waits** a release moves the pin, and its list with it: a test holds the one to the other. Pull the tag.
   The database's goes with its digest into `POSTGRES_IMAGE`, and what stood there into `POSTGRES_IMAGE_BEFORE`; read
   PostgreSQL's release notes of every minor version between the two for work on the data and for what forbids the way
-  back; `db-update` puts it in. The helper's goes into `HELPER_IMAGE` by its id. The list: `bash
-  scripts/ci/cpt-studio-packages.sh list <name>:<tag>@<digest>`, written into its file. The new image has to be on the
-  host before `preflight`, which asks for both.
+  back; `db-update` puts it in. The helper's goes into `HELPER_IMAGE` by its id, and its tag names a line of Python
+  (`python:3.14-slim`): under `python:3-slim` a newer build is one day another Python, which a release takes on
+  purpose, with the installer's tests on it. The list: `bash scripts/ci/cpt-studio-packages.sh list
+  <name>:<tag>@<digest>`, written into its file. The new image has to be on the host before `preflight`, which asks for
+  both. The old one stays there: the release before starts its own helper from it.
 - **After `db-update --back`** commit the list of the image that serves again.
 - **What the check does not see.** Python itself in the helper's image, and `gosu` in the database's, a program that is
   no package of Alpine's: both come with a newer build. And the end of the Alpine or the Debian they stand on, which
@@ -2596,8 +2598,9 @@ recomputes every state.
   - Both, and the site answers: the new one serves. Remove the old one (`docker rm
     cpt-studio-db-previous`; the data is on the volume) and never start it; then
     `verify`.
-  - Both, and the site does not answer: `docker stop --time 60 cpt-studio-db`,
-    `docker rm cpt-studio-db`, then as with `cpt-studio-db-previous` alone.
+  - Both, and the site does not answer: `docker stop cpt-studio-db` (the
+    container brings its own limit, a minute), `docker rm cpt-studio-db`, then as
+    with `cpt-studio-db-previous` alone.
   Then run `db-update` again; it refuses while a `cpt-studio-db-previous` stands. A
   receipt that says the old one could not be put back is followed the same way.
 - `/etc/cpt-studio/.files-kek.env.new` is what a `files-key` that was stopped
