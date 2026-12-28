@@ -153,6 +153,9 @@ class CheckTests(ScriptCase):
             0, [HEAD, 'Asked about 4 packages of Debian and 2 of Python.', 'Nothing waits.']), err)
         [asked] = [call[2:] for call in calls if call[0] == 'apt-cache']
         self.assertEqual(asked, ['base-files', 'libc-bin', 'libc6', 'openssl', 'openssl'])  # the control last
+        [asked] = [call for call in calls if call[0] == 'gate-python']
+        cache = asked[asked.index('--cache-dir') + 1]
+        self.assertTrue(cache.startswith(f'{self.folder}/tmp/'), cache)  # PyPI is asked, not an answer kept from before
 
     def test_a_newer_version_in_the_security_archive_is_named_with_what_is_installed_and_what_mends_it(self):
         code, out, err, _ = self.check(

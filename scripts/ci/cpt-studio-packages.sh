@@ -75,11 +75,12 @@ check() {  # <list>
 
   # The exceptions are the gate's: read from its one audit line, never written here. pip_audit ends with 1 for an
   # advisory and for an error alike, so its table is read and not its exit code; --strict, because it otherwise passes
-  # over a package that PyPI does not know.
+  # over a package that PyPI does not know; a cache of this run alone, because it otherwise repeats what PyPI said up to
+  # 15 minutes ago, of the control as well.
   { sed -n 's/^py //p' "$1"; echo 'jinja2==2.4.1'; } >"$work/py"
   mapfile -t exceptions < <(grep -e '-m pip_audit' "$gate" | grep -oE -e '--ignore-vuln[ =][^ ]+' | tr ' ' =)
-  "$python" -m pip_audit --strict --no-deps --disable-pip --progress-spinner off --desc off "${exceptions[@]}" \
-    -r "$work/py" >"$work/pypi" 2>"$said" || true
+  "$python" -m pip_audit --strict --no-deps --disable-pip --cache-dir "$work/cache" --progress-spinner off --desc off \
+    "${exceptions[@]}" -r "$work/py" >"$work/pypi" 2>"$said" || true
   grep -qE '^jinja2 +2\.4\.1 ' "$work/pypi" \
     || cannot "PyPI's answer does not name jinja2 2.4.1, asked last and certainly old"
   awk 'NR > 2 && $1 != "jinja2" { print "py", $1, $2, "->", ($4 ? $4 : "no version yet"), "(" $3 ")" }' "$work/pypi" \
