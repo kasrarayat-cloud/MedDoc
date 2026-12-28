@@ -2008,7 +2008,7 @@ class PhaseRefusalTests(TemporaryDirectoryTest):
         self.assertNotEqual(install.other_lineages(changed), install.other_lineages(baseline))
 
     def run_verify(self, le_now, *, quillmd_now=install.QUILLMD_VHOST_AFTER, quillmd_baseline=install.QUILLMD_VHOST_AFTER,
-                   acme=None, db_cgroup=None, db_settings=None):
+                   acme=None, db_cgroup=None, db_settings=None, left=()):
         # Since release 2 of the admin move this revision's stage names admin.quillmd.com, so the quillmd vhost it
         # couples is the after state; the baseline is the preflight the act takes after the ingress, unless given.
         own = f'{install.DOMAIN}.conf'
@@ -2023,7 +2023,7 @@ class PhaseRefusalTests(TemporaryDirectoryTest):
                                                    'live': {install.DOMAIN: {}, 'app.quillmd.com': {}}}})
         current = {**files, 'available': {**files['available'], 'quillmd': quillmd_now, install.VHOST_NAME: https_sha}}
         running = {'State': {'Running': True}, 'Id': 'x'}
-        pair = {install.DB_CONTAINER, *install.SERVICES.values()}  # nothing parked or incoming is left beside it
+        pair = {install.DB_CONTAINER, *install.SERVICES.values(), *left}  # nothing else is left beside it
         with mock.patch.object(install, 'installed_image', return_value='sha256:' + 'c' * 64), \
                 mock.patch.object(install, 'live_web_port', return_value=install.WEB_PORT), \
                 mock.patch.object(install, 'nginx_file_state', return_value=current), \
@@ -2062,6 +2062,14 @@ class PhaseRefusalTests(TemporaryDirectoryTest):
                 ('not read', {'db_settings': {}}, 'statement logging reads nothing')):
             with self.subTest(label), self.assertRaisesRegex(install.InstallError, said):
                 self.run_verify(le, **readings)
+
+    def test_verify_names_each_container_that_a_phase_cut_off_left_beside_what_serves(self):
+        renewed = {'renewal': {'app.quillmd.com.conf': 'b'}, 'live': {'app.quillmd.com': {}}}
+        for left in ('cpt-studio-web-next', 'cpt-studio-web-previous', 'cpt-studio-worker-previous',
+                     'cpt-studio-db-previous'):
+            with self.subTest(left), \
+                    self.assertRaisesRegex(install.InstallError, f'{left} is left beside the installed pair'):
+                self.run_verify(renewed, left=[left])
 
     def test_verify_runs_no_one_shot_and_records_no_interpreter_evidence(self):
         # the Fable coding build removed the D22 report's one-shot (DECISIONS D351): verify reads the host alone
