@@ -46,9 +46,10 @@ OLDER = {'words': (60, 600), 'facts': (6, 30), 'must_not': (3, 7), 'left_out': (
 SMALL = {'words': (40, 100), 'facts': (4, 12), 'must_not': (1, 4), 'left_out': (0, 4), 'some': {}}
 ADDED = {'words': (40, 120), 'facts': (4, 8), 'must_not': (3, 6), 'left_out': (2, 4), 'some': {'correction': 1}}
 VISIT = {'words': (1, 4000), 'facts': (0, 100), 'must_not': (1, 15), 'left_out': (0, 12), 'doubts': (0, 10), 'some': {}}
-# the files not named after their specialty: two procedures of one session, a long dictation, four addenda, five visits
-# recorded whole, and the twelve dictations of the paid test of 24 December 2026, some of them very short
-SPECIAL = {'session-01': ('gastroenterology', LONG), 'long-01': ('psychiatry', LONG),
+# the files not named after their specialty: two procedures of one session, a long dictation, one of numbers without their
+# units, four addenda, five visits recorded whole, and the twelve dictations of the paid test of 24 December 2026, some of
+# them very short
+SPECIAL = {'session-01': ('gastroenterology', LONG), 'long-01': ('psychiatry', LONG), 'units-01': ('internal-medicine', NEW),
            **{f'addendum-{name}-01': (own, ADDED) for name, own in {
                'dose': 'general', 'header': 'pulmonology-critical-care', 'pathology': 'gastroenterology',
                'side': 'orthopedic-surgery'}.items()},

@@ -195,7 +195,7 @@ class RequestsTests(VisitCase, AddendumCase):
                 for name, typed in ds.TYPED.items():
                     if (name, step) != ('insurance', a.HEAR):  # "commercial" is a word of the library's own
                         self.assertNotIn(typed, text, name)
-        self.assertEqual({run.adapter_version for run in made.runs.all()}, {'dictation-agents@4'})
+        self.assertEqual({run.adapter_version for run in made.runs.all()}, {'dictation-agents@5'})
         self.assertEqual({run.text_sha256 for run in made.runs.all()}, {made.transcripts.get().sha256})
 
     def test_an_addendum_to_a_visits_note_is_asked_for_as_any_addendum(self):

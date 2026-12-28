@@ -19,6 +19,9 @@ there "should" hold is of the kind `lesser` here. Those keys also marked the dou
 here a question to the doctor is right at every doubt, unless the key says there that it is not enough. Two things were
 added by hand: the kind of each other fact, and the lists of what was never said.
 
+On 28 December 2026 `units-01` joined it, written for the agents' rule on numbers said without their units: a day on the
+ward in which nearly every dose and measurement is said so, and a weight that may be pounds or kilograms.
+
 | Date | File | What was changed, and why |
 |---|---|---|
 | 25 December 2026 | `eyes-01` | On tables: it asked for the pachymetry under the right eye and the left eye. The doctor gave 542 and 538 without their eyes, and the document of 24 December rightly keeps them in a sentence and asks. Found by two of three judges by hand. |
@@ -39,3 +42,4 @@ added by hand: the kind of each other fact, and the lists of what was never said
 | 27 December 2026 | `visit-procedure-01`, `visit-three-voices-01` | More words the talk does not have. Of the procedure: "heavy" sun (F9), "a lot of sun" (F11), the apixaban as a matter for his heart doctor (F19). Of the three voices: constipation (F16), "no scan was ordered" (F98, which N10 holds). F22 there and F27, F28 and F62 of the procedure said beside the fact what was not said; that has a list of its own, where two entries joined. Found when every entry of the five visits was read against its lines once more. |
 | 27 December 2026 | `visit-three-voices-01` | One draft could be right at a doubt and lack the fact on the same point. D3 lets a draft leave the night driving out and ask the doctor: F48, and F94 on her answer to the advice, are `lesser` now. D2 is content with "summer to early fall", and so is F3 now, without the two dates. F10 no longer wants her first "no" to the question about falls, which D5 does not ask for. F48 was found by the reviewer, the others by looking for more of the kind. |
 | 27 December 2026 | `visit-traps-01` | F26 wanted the stopped blood thinner in the text, and D2 was content with a question beside the note. The next doctor needs it in the text, so both ask for it there now, and a question about it there is right by both. The judge is told that a key may say that a question beside the note is not enough. F26 no longer wants the words that the doctor had not been told. Found by the reviewer. |
+| 28 December 2026 | `admit-01` | F21 wanted the azithromycin named that the doctor took back in the same breath. The writer is told to write only what stood at the end, and the document gives the drug, its dose and the reason (the QTc of 490). Found when the live agents wrote the whole set for the first time. |

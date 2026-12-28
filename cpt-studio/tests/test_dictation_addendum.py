@@ -48,6 +48,20 @@ CHOSEN = [(a.WRITE, 'a9aa2844f35915ca'), (a.WRITE, 'fb7839e83b4560a1'), (a.CHECK
 NO_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, 'f708a0e6a59b80f9'), (a.CHECK, '4d929fc5a26b2215')]
 ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, '6fc275114ad834f9'),
             (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'c27c1bf82bab5efb'), (a.CHECK, 'e0f49c19f1b6e52d')]
+# what the three agents are told since of a dose or a measurement whose unit nobody said (dictation-agents@5)
+WRITTEN = ('- A dose or a measurement said without its unit gets the unit it always comes in at such a number ("lisinopril 20" '
+           'is 20 mg, "aortic root 3.6" is 3.6 cm). Where more than one is possible, leave it out and name it in "not_said".\n')
+UNIT = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: ' A dose or a measurement that was said without its unit rightly has the one '
+                                                   'it always comes in at such a number.'}
+
+
+def before_the_unit(step, request) -> dict:
+    """What is sent, whole, without those sentences, which stand in it once: the request of the code before them."""
+    params = copy.deepcopy(request.params)
+    if step in UNIT:
+        first, told, rest = params['system'].partition(UNIT[step])
+        params['system'] = first + rest if told and UNIT[step] not in rest else f'{step} is not told of it once'
+    return params
 
 
 class AddendumCase(review.ReviewCase):
@@ -204,9 +218,10 @@ class AgentsTests(AddendumCase):
     def test_every_other_documents_requests_are_what_they_were_before_there_were_addenda(self):
         """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38), but for the one
         line that says since whose word the name of the kind is, for what the doctor asked in writing, which the check reads
-        since also where the note stayed as it was, and for what was not said, which the corrector is told of since."""
+        since also where the note stayed as it was, for what was not said, which the corrector is told of since, and for a
+        dose or a measurement whose unit nobody said."""
         def before(step, request):
-            params = copy.deepcopy(request.params)
+            params = before_the_unit(step, request)
             [part] = params['messages'][0]['content']
             named, _line, rest = part['text'].partition(f'\n{told[step]}\n')
             self.assertEqual(named, f'Document: {library.find(a.COLONOSCOPY).name}')
@@ -238,14 +253,16 @@ class AgentsTests(AddendumCase):
     def test_no_request_but_a_corrections_changed_with_the_visits(self):
         """Every whole request, to the byte, of a dictation whose kind was heard, was chosen (its first answer not to be read)
         and is none of the library's, and of an addendum corrected and then changed as its doctor asked: taken from the code
-        before a visit could be recorded (commit 523db9ed5), but for FIX's, which is told since what was not said."""
+        before a visit could be recorded (commit 523db9ed5), but for FIX's, which is told since what was not said, and but for
+        a dose or a measurement whose unit nobody said."""
         def sent(answers, made, *acts) -> list:
             with a.answering(answers) as sender:
                 a.loop()
                 if acts:
                     self.act(made, *acts)
                     a.loop()
-            return [(step, request.sha256[:16]) for step, request in sender.requests]
+            return [(step, hashlib.sha256(fable_client.canonical(before_the_unit(step, request))).hexdigest()[:16])
+                    for step, request in sender.requests]
         ask = {'op': 'ask', 'text': 'Put the plan first.'}
         doubted = {'findings': [a.WRONG_SIZE, a.DOUBT]}
         self.assertEqual(sent({a.HEAR: [a.heard()], a.WRITE: [a.wrong_note()], a.CHECK: [doubted, *[a.NOTHING_WRONG] * 2],
