@@ -22,7 +22,7 @@ the same text makes it:
    signature's UUID), the API's own call for a paste: its block nests as a savepoint here, so the encounter, revision 1
    (a paste: no file is stored), the encounter.created audit row and coding round 1 - whose ICD-10 mode release 3 fixes
    as the round is made - commit with the signature or not at all. The title is the print title (the coding text's
-   first line) and the print zone's date of the signing, "Colonoscopy Report, signed 14 Jan 2027": fixed words and a
+   first line) and the signing's date as that text has it, "Colonoscopy Report, signed 14 Jan 2027": fixed words and a
    date, no typed field (the lists show the date of service in their own column). A failure inside it - any error -
    goes on, and the sign view's transaction rolls back the signature, the files' rows and everything else: every
    failure inside hand_off first marks that transaction for rollback (transaction.set_rollback), so a caller that
@@ -214,9 +214,9 @@ def _insurance(value) -> str:
     return value
 
 
-def _title(text: str, signature) -> str:
-    """The print title (the coding text's first line) and the print zone's date of the signing."""
-    title = f'{text.split(chr(10), 1)[0]}, signed {printzone.day(signature.signed_at)}'
+def _title(text: str, signature, zone) -> str:
+    """The print title (the coding text's first line) and the date of the signing in the dictation's ``zone``."""
+    title = f'{text.split(chr(10), 1)[0]}, signed {printzone.day(signature.signed_at, zone)}'
     if len(title) > TITLE_MAX:
         raise HandOffRefused('title')
     return title
@@ -258,7 +258,7 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
     if not coded(signature.draft_id):  # the signature is saved and is this dictation's
         raise HandOffRefused('not_coded')
     service, insured = _service_date(service_date), _insurance(insurance)
-    title = _title(text, signature)
+    title = _title(text, signature, dictation.time_zone)
     try:
         encounter = intake.create_encounter(membership=membership, user=user, title=title, service_date=service,
                                             insurance=insured, text=text, client_key=signature.pk)

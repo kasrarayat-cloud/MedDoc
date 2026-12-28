@@ -184,12 +184,12 @@ class UnsignedSweepTests(SweepCase):
 
     def test_an_edit_on_day_20_moves_the_deletion_and_the_date_shown(self):
         dictation = ds.dictation(self.membership, state=dm.Dictation.REVIEW, now=NOW - 31 * DAY)
-        self.assertEqual(printzone.deletion_day(dictation.last_change_at, 30), printzone.day(NOW - DAY))
+        self.assertEqual(printzone.deletion_day(dictation.last_change_at, 30, ''), printzone.day(NOW - DAY, ''))
         changed = NOW - 11 * DAY  # an edit on day 20
         dm.Dictation.objects.filter(pk=dictation.pk).update(last_change_at=changed)
         self.assertEqual(self.sweep()['expired'], 0)
         self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
-        self.assertEqual(printzone.deletion_day(changed, 30), printzone.day(NOW + 19 * DAY))
+        self.assertEqual(printzone.deletion_day(changed, 30, ''), printzone.day(NOW + 19 * DAY, ''))
         self.assertEqual(self.sweep(NOW + 19 * DAY + SECOND)['expired'], 1)
 
     def test_a_send_in_flight_keeps_it_and_a_standing_hold_moves_to_an_anchor_while_the_dictation_goes(self):

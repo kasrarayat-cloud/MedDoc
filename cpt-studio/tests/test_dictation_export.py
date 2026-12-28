@@ -20,7 +20,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from dictation import audio_store, export, sweeps, visit
+from dictation import audio_store, compose, export, sweeps, visit
 from dictation import models as dm
 from dictation.agents import note as notes
 from studio import customer
@@ -153,11 +153,19 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.sign(added).status_code, 200)
-        folder, manifest, _ = self.export()
-        home = folder / manifest['dictations'][1]['folder']
-        header = json.loads((home / 'record.json').read_text(encoding='utf-8'))['note']['header']
-        [line] = [one['text'] for one in header if one['key'] == 'addendum_to']
-        self.assertIn(line, (home / 'signed-text.txt').read_text(encoding='utf-8'))
+        for zone in ('', ds.NEW_YORK):  # the second as if a release put back had signed it, which prints the site's always
+            dm.Dictation.objects.filter(pk=first.pk).update(time_zone=zone)
+            folder, manifest, _ = self.export(name=f'export{len(zone)}')
+            home = folder / manifest['dictations'][1]['folder']
+            header = json.loads((home / 'record.json').read_text(encoding='utf-8'))['note']['header']
+            [line] = [one for one in header if one['key'] == 'addendum_to']
+            self.assertIn(f"\n{line['label']}: {line['text']}\n",
+                          (home / 'signed-text.txt').read_text(encoding='utf-8'), zone)
+
+    def test_only_the_header_of_a_signed_text_names_what_it_adds_to(self):
+        for text, named in (('Letter\nClinician: Dr A\nAddendum to: Letter, DS-1\n\nAddendum to: ours', 'Letter, DS-1'),
+                            ('Letter\nClinician: Dr A\n\nAddendum to: ours', ''), ('Addendum to: ours\n\nDear Dr. B', '')):
+            self.assertEqual(compose.said_to_add_to(dm.NoteSignature(text=text)), named, text)
 
     def test_a_visit_is_there_with_what_the_machine_wrote_down_of_it_and_when_everyone_agreed(self):
         coughed = 'ZZCOUGHZZ, sorry.'  # said on the visit, and nothing its note rests on

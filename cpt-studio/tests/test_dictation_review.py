@@ -1050,7 +1050,9 @@ class SignTests(ReviewCase):
             answer = self.sign(dictation, shown, **drawn)
         self.assert_refused(answer, 'zone')
         self.assertEqual(answer.json()['error'], printzone.ZONE_UNAVAILABLE)
-        Dictation.objects.filter(pk=dictation.pk).update(attested_by=ds.reviewer(self.practice)[0])
+        Dictation.objects.filter(pk=dictation.pk).update(time_zone='Nowhere/Synthetic_Zone')  # its own, not the site's
+        self.assert_refused(self.sign(dictation, shown, **drawn), 'zone')
+        Dictation.objects.filter(pk=dictation.pk).update(time_zone='', attested_by=ds.reviewer(self.practice)[0])
         self.assert_refused(self.sign(dictation, shown), 'attestation')
         Dictation.objects.filter(pk=dictation.pk).update(attested_by=self.user)
         self.assert_nothing_signed(dictation)

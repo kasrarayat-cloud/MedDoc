@@ -13,11 +13,13 @@ import hashlib
 import itertools
 import json
 import uuid
+from datetime import datetime
+from datetime import timezone as dt_timezone
 
 from django.test import Client
 from django.utils import timezone
 
-from dictation import library
+from dictation import library, printzone
 from dictation import models as dm
 from dictation import visit as visits
 from dictation.agents import note as notes
@@ -27,6 +29,8 @@ from tests.support import operator as ops
 
 GI = 'gastroenterology'
 OPERATOR = 'Synthetic Operator'
+# One in the morning of 15 January 2027 in New York; by the site's zone it is ten in the evening before (DA-27)
+NEW_YORK, NIGHT = 'America/New_York', datetime(2027, 1, 15, 6, tzinfo=dt_timezone.utc)
 _counter = itertools.count(1)
 
 # The Dictate screen's six typed fields (V1-D-3), synthetic; lane T's templates name the same six.
@@ -266,6 +270,11 @@ def signed_chain(dictation_row, membership, *, now):
     dictation_row.state, dictation_row.signed_at, dictation_row.last_change_at = dm.Dictation.SIGNED, now, now
     dictation_row.save(update_fields=['state', 'signed_at', 'last_change_at'])
     return signature
+
+
+def signed_when(one) -> str:
+    """When the document ``one`` was signed, as its own paper says it: in the zone it was started in."""
+    return printzone.stamp(one.signed_at, one.time_zone)
 
 
 def handed_over(signed, revision):

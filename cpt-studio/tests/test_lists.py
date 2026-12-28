@@ -1760,7 +1760,7 @@ class AddendumRowTests(ListCase):
         once, first = dictated_note(self.ws, self.reviewer, 'Synthetic note added to once')
         addendum_to(first, self.FIRST)
         twice, second = dictated_note(self.ws, self.reviewer, 'Synthetic note added to twice')
-        addendum_to(second, self.LATER)
+        newest = addendum_to(second, self.LATER)
         addendum_to(second, self.FIRST)
         _begun, third = dictated_note(self.ws, self.reviewer, 'Synthetic note with one begun')
         addendum_to(third)  # not signed: nobody but its doctor is told of it
@@ -1779,6 +1779,9 @@ class AddendumRowTests(ListCase):
                 self.assertEqual(len(page['encounters']), 4 if name == 'queue' else 5)
                 self.assertEqual(marked(page), said)
                 self.assertEqual(customers.shape_problems(page, customers.CONTRACT['list']), [])
+        dm.Dictation.objects.filter(pk=newest.pk).update(time_zone=dictation_support.NEW_YORK)
+        self.assertEqual(marked(self.page()), {**said, str(twice.pk): '17 Jan 2027, 2:00 AM EST'})  # as on its own paper
+        dm.Dictation.objects.filter(pk=newest.pk).update(time_zone='')
         with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):  # no time can be told
             self.assertEqual(marked(self.page()), dict.fromkeys(said))
             self.assertEqual(customers.shape_problems(self.page(), customers.CONTRACT['list']), [])
@@ -1928,7 +1931,7 @@ class AddendaListTests(ListCase):
         for told, signed in ((None, {newer: 'with it'}), (older, {older: None}), (older, {older: 'apart'}),
                              (newer, {older: 'with it', newer: None}), (older, {older: None, newer: 'with it'})):
             enc, first = dictated_note(self.ws, self.reviewer)
-            said[str(enc.pk)], left[enc] = told and customer.signed_stamp(told), []
+            said[str(enc.pk)], left[enc] = told and customer.signed_stamp(told, ''), []
             for moment, coded in signed.items():
                 added = addendum_to(first, moment)
                 if coded:
@@ -1937,13 +1940,13 @@ class AddendaListTests(ListCase):
                     dictation_support.handed_over(added, again)
                     coding_round(home, again, 'ready')
                 if coded != 'with it':
-                    left[enc].append({'id': str(added.pk), 'signed': customer.signed_stamp(moment)})
+                    left[enc].append({'id': str(added.pk), 'signed': customer.signed_stamp(moment, '')})
         self.assertEqual({enc: customer.addenda(enc) for enc in left}, left)
         self.assertEqual({row['id']: row.get('addendum_signed') for row in self.page()['encounters']}, said)
         page = self.page('addenda')
         self.assertEqual({row['id']: row['addendum_signed'] for row in page['encounters']},
                          {pk: signed for pk, signed in said.items() if signed})
-        self.assertEqual((page['total'], page['encounters'][0]['addendum_signed']), (4, customer.signed_stamp(newer)))
+        self.assertEqual((page['total'], page['encounters'][0]['addendum_signed']), (4, customer.signed_stamp(newer, '')))
 
     def test_the_list_is_one_page_of_fifty_the_newest_addendum_first_with_its_total(self):
         made = [self.document(f'Synthetic note added to {n:03d}', self.now - timedelta(hours=n + 1),
@@ -2430,7 +2433,7 @@ class NewListPlanTests(TestCase):
             for before in (None, first['next']):
                 with self.subTest(list=which, asked=asked, later=before is not None):
                     _page, found = self.plans(which, before, **asked)
-                    self.assertEqual(any('MAX("dictation_dictation"."signed_at")' in sql for sql, _plan in found),
+                    self.assertEqual(any('"dictation_dictation"."time_zone"' in sql for sql, _plan in found),
                                      asked.get('state') != 'earlier')  # with no round, none of those was dictated
                     for sql, plan in found:
                         added = ('dictation_dictation', 'studio_sourcerevision') if '"dictation_dictation"' in sql else ()

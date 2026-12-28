@@ -12,8 +12,8 @@ dictation.access.on_for holds; ``request.dictation_membership`` is their members
   of the note or the name to print. The page reads text back through the recorded reads (the list, the detail and the
   words of a visit).
 - A read writes its AccessRecord before any byte leaves (dictation.reads.record), or answers 503 and serves nothing;
-  every time a read shows is the print zone's text (dictation.reads.times), and while the zone cannot load the list and
-  the detail answer V1-D-3's sentence and carry no time.
+  every time a read shows is text in the zone its dictation was started in (DA-27; dictation.reads.times), and while a zone
+  cannot load the list and the detail answer V1-D-3's sentence and carry no time.
 Every refusal writes nothing: each is raised before the first write, or inside the transaction that would have written.
 Nothing here is a rule about what a doctor said (D441, SPEC 2.4): every check compares characters, positions, counts,
 hashes or ids.
@@ -501,7 +501,7 @@ def addenda(ids) -> dict:
 
 
 def _signed(addendum) -> dict:
-    return {'id': str(addendum.pk), 'signed': printzone.stamp(addendum.signed_at)}
+    return {'id': str(addendum.pk), 'signed': printzone.stamp(addendum.signed_at, addendum.time_zone)}
 
 
 def _document(dictation):
@@ -514,10 +514,11 @@ def _document(dictation):
         return None
     signature = first.signature
     added = list(Dictation.objects.filter(adds_to=first).order_by('signed_at', 'created_at'))
-    begun = [{'id': str(made.pk), 'begun': printzone.stamp(made.created_at)} for made in added
+    begun = [{'id': str(made.pk), 'begun': printzone.stamp(made.created_at, made.time_zone)} for made in added
              if made.state != Dictation.SIGNED and made.author_id == dictation.author_id]
     return {'id': str(first.pk), 'title': compose.signed_title(signature),
-            'reference': note_document.reference(signature.pk), 'signed': printzone.stamp(signature.signed_at),
+            'reference': note_document.reference(signature.pk),
+            'signed': printzone.stamp(signature.signed_at, first.time_zone),
             'fields': compose.header(compose.signed_fields(first, signature)),
             'addenda': [_signed(made) for made in added if made.state == Dictation.SIGNED],
             **({'begun': begun} if begun and dictation.state == Dictation.SIGNED else {})}
@@ -543,7 +544,7 @@ def _list_row(dictation, held, added, visits) -> dict:
             **({'visit': visits[dictation.pk]} if dictation.pk in visits else {}),
             'template': _type(dictation),
             'adds_to': None if first is None else {'id': str(first.pk), 'name': _type(first)['name'],
-                                                   'signed': printzone.stamp(first.signed_at)},
+                                                   'signed': printzone.stamp(first.signed_at, first.time_zone)},
             'addenda': added.get(dictation.pk, []),
             'times': reads.times(dictation, held=held)}
 
@@ -636,7 +637,7 @@ def _detail_payload(request, dictation) -> dict:
     if visit.is_visit(dictation):  # its sound stays in its pieces, and each is a part of it
         if dictation.state == Dictation.RECORDING:
             last = visit.last_sound(dictation, pieces)
-            times.update({'last_sound': printzone.stamp(last)} if pieces else {},
+            times.update({'last_sound': printzone.stamp(last, dictation.time_zone)} if pieces else {},
                          last_sound_ago=int((timezone.now() - last).total_seconds()))
         if kept and (length := visit.sound_ms(dictation)) is not None:
             audio = {'parts': len(pieces), 'bytes': sum(piece['size'] for piece in pieces), 'ms': length}
@@ -653,7 +654,7 @@ def _detail_payload(request, dictation) -> dict:
     return {
         'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
         'recorded_as': dictation.recorded_as,
-        'agreed': None if dictation.agreed_at is None else printzone.stamp(dictation.agreed_at),
+        'agreed': None if dictation.agreed_at is None else printzone.stamp(dictation.agreed_at, dictation.time_zone),
         # the start's key, which every upload and Finish names again (PAGE-1: X-Dictation-Start)
         'client_key': str(dictation.client_key),
         'template': _type(dictation),

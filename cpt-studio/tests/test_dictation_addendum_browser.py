@@ -31,7 +31,7 @@ class AddendumBrowserTests(walk.SpokenDictation):
         self.assertEqual({name: wide for name, wide in shown['wide'].items() if wide}, {}, 'every screen fits a phone')
         self.assertEqual({request['status'] for request in shown['requests']}, {200, 201})
         added, signature = dm.Dictation.objects.get(adds_to=first), dm.NoteSignature.objects.get(dictation=first)
-        when, own = printzone.stamp(signature.signed_at), dm.NoteSignature.objects.get(dictation=added)
+        when, own = printzone.stamp(signature.signed_at, first.time_zone), dm.NoteSignature.objects.get(dictation=added)
         name = f'Colonoscopy Report, {note_document.reference(signature.pk)}, signed {when}'
         about = (f'This is an addendum to Colonoscopy Report ({note_document.reference(signature.pk)}), signed {when}. '
                  'That document itself does not change.')
@@ -57,11 +57,11 @@ class AddendumBrowserTests(walk.SpokenDictation):
         self.assertEqual(self.files_of(first), {row.download_name: row.sha256 for row in signature.files.all()})
         self.assertIn(CORRECTION, own.text)
         self.assertEqual(shown['first'], {'at': f'#d/{first.pk}', 'title': 'Colonoscopy report', 'about': [
-            f'An addendum was signed on {printzone.stamp(own.signed_at)}. Open the addendum']})
+            f'An addendum was signed on {ds.signed_when(added)}. Open the addendum']})
         coded = f'#doc/{first.link.revision.encounter_id}'
         self.assertEqual(shown['practice'], [[f'Adds to Colonoscopy Report, signed {when}', f'/{coded}']])
         self.assertEqual(shown['coded'], {  # its coding review waits here: no worker runs
             'at': coded, 'coded': f'/{coded}', 'leads': [f'/signed/{added.pk}/pdf', f'/signed/{added.pk}/docx'],
-            'says': f'An addendum to this document was signed on {printzone.stamp(own.signed_at)} (PDF, Word). The '
+            'says': f'An addendum to this document was signed on {ds.signed_when(added)} (PDF, Word). The '
                     'coding review is made without it.'})
         self.assertIn(shown['opened'][1], self.files_of(added).values())

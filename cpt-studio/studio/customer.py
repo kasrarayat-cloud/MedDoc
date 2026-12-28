@@ -72,7 +72,7 @@ it (date_correction, derived from the rounds' own contexts: started_by_date_corr
 An addendum signed to a dictated note (ruling DA-18) changes no code until the note is coded again with it
 (addenda_coded), so until then it is said wherever the note's document is met: on its page (addenda), on its row in every
 list (list_rows_of), in the list of the documents added to of late (list=addenda), and in the reports made from then on
-(studio.exports) - with one time, Dictation's own (signed_stamp).
+(studio.exports) - each time as on its own paper (signed_stamp).
 """
 from __future__ import annotations
 
@@ -569,8 +569,9 @@ def list_rows_of(found) -> list:
     files = {item['encounter_id']: item for item in models.SourceFile.objects.filter(encounter_id__in=ids)
              .order_by('encounter_id', 'uploaded_at', 'pk').distinct('encounter_id')
              .values('encounter_id', 'media_type', 'size')}
-    added = dict(addenda_left_out(**{f'{ADDED_TO}__in': dictated}).order_by().values_list(ADDED_TO)
-                 .annotate(Max('signed_at'))) if dictated else {}
+    added = {document: signed for document, *signed in addenda_left_out(**{f'{ADDED_TO}__in': dictated})
+             .order_by(ADDED_TO, '-signed_at', '-pk').distinct(ADDED_TO)  # the newest of each
+             .values_list(ADDED_TO, 'signed_at', 'time_zone')} if dictated else {}
     out = []
     for row in found:
         kind = row['current_revision__kind']
@@ -586,7 +587,7 @@ def list_rows_of(found) -> list:
                     'opens_pdf': (first is not None and first['media_type'] == PDF
                                   and first['size'] <= OPENS_PDF_MAX_BYTES)})
         if row['pk'] in added:
-            out[-1]['addendum_signed'] = signed_stamp(added[row['pk']])
+            out[-1]['addendum_signed'] = signed_stamp(*added[row['pk']])
     return out
 
 
@@ -1035,12 +1036,12 @@ def addenda_left_out(**to):
     return signed_addenda(**to).exclude(link__revision__encounter_id=F(ADDED_TO))
 
 
-def signed_stamp(moment):
-    """When an addendum was signed, or everyone on a visit had agreed, wherever it is said: ``moment``'s day, time and zone
-    as Dictation prints them, so that beside a time of another zone it reads as earlier or later as it was; None while no
-    time can be told."""
+def signed_stamp(moment, zone):
+    """When an addendum was signed, or everyone on a visit had agreed, wherever it is said: ``moment`` as that document
+    says it, in the ``zone`` it was started in (Dictation.time_zone, DA-27) and naming it, so that beside a time of
+    another zone it reads as earlier or later as it was; None while no time can be told."""
     try:
-        return printzone.stamp(moment)
+        return printzone.stamp(moment, zone)
     except printzone.ZoneUnavailable:
         return None
 
@@ -1048,14 +1049,14 @@ def signed_stamp(moment):
 def addenda(encounter) -> list:
     """The signed addenda to the dictated note this document was made from, oldest first, which its codes were made
     without: each one's id (/signed/<id>/pdf) and when it was signed (signed_stamp)."""
-    return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at)}
+    return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at, one.time_zone)}
             for one in addenda_left_out(**{ADDED_TO: encounter.pk})]
 
 
 def addenda_coded(encounter) -> list:
     """The signed addenda the document's codes were made with (dictation.handoff.code_with_addenda: each then has a link of
     its own to a later revision of the document), told as ``addenda`` tells the others."""
-    return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at)}
+    return [{'id': str(one.pk), 'signed': signed_stamp(one.signed_at, one.time_zone)}
             for one in signed_addenda(adds_to__isnull=False, link__revision__encounter_id=encounter.pk)]
 
 

@@ -380,10 +380,10 @@ def _signed(dictation) -> list:
 
 
 def _day(dictation):
-    """The day ``dictation`` was recorded on, in the practice's zone (printzone); None, and its agents are told no day, where
-    the zone's data cannot be loaded: nothing stops for it."""
+    """The day ``dictation`` was recorded on, in its own zone (printzone); None, and its agents are told no day, where the
+    zone's data cannot be loaded: nothing stops for it."""
     try:
-        return printzone.local(dictation.created_at).date()
+        return printzone.local(dictation.created_at, dictation.time_zone).date()
     except printzone.ZoneUnavailable:
         return None
 

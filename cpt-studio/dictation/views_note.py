@@ -455,7 +455,7 @@ def _sign(request, dictation_id, membership, shown, stored, passkey) -> dict:
         raise views_passkeys.refused(why) from None
     signed_at = timezone.now()
     try:
-        printzone.stamp(signed_at)
+        printzone.stamp(signed_at, dictation.time_zone)
     except printzone.ZoneUnavailable:
         raise _refused(printzone.ZONE_UNAVAILABLE, 'zone') from None
     # not saved yet: its id names the note (the reference both files print), its time is the signature line's
