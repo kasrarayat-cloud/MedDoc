@@ -506,6 +506,13 @@ class TimeZoneTests(AdminCase):
         self.assertIn('from Pacific time \u00b7 to Eastern time', activity)
         self.assertNotIn('America/', activity)
 
+    def test_the_site_s_own_zone_set_for_a_practice_that_had_chosen_none_is_a_choice_and_kept(self):
+        self.assertIsNone(self.stored())
+        self.assertEqual(self.choose('America/Los_Angeles')['Location'], f'/ops/workspaces/{self.ws.pk}?done=time-zone')
+        self.assertEqual(self.stored(), 'America/Los_Angeles')
+        event = models.AuditEvent.objects.get(event='operator.workspace_time_zone')
+        self.assertEqual(event.data, {'from': 'America/Los_Angeles', 'to': 'America/Los_Angeles', 'requested_by': REQUESTED_BY})
+
     def test_a_refused_change_writes_nothing(self):
         before = self.counts()
         for body, said in (({'time_zone': 'UTC'}, zones.CHOOSE), ({'time_zone': ''}, zones.CHOOSE), ({}, zones.CHOOSE),

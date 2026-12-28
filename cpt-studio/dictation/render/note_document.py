@@ -42,6 +42,7 @@ No database query, no clock, no locale and no process time zone: the same inputs
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
@@ -321,6 +322,12 @@ def signature_line(name: str, signed_at: datetime, zone: str) -> str:
     and named."""
     time_text, day = _signing(signed_at, zone)
     return f'Electronically signed by {name} on {day} at {time_text}'
+
+
+def day_in(text: str) -> str:
+    """The day that the signature line at the end of the signed ``text`` names; '' where it has none."""
+    line = re.search(r'\nElectronically signed by .* on (\d{1,2} [A-Z][a-z]{2} \d{4}) at [^\n]*\Z', text)
+    return line[1] if line else ''
 
 
 def parts(composition) -> tuple:

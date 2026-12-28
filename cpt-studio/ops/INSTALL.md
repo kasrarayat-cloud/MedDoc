@@ -1927,15 +1927,13 @@ lost: the zone a practice chose, and the one each document was started in, stay
 stored and count again once a release that knows them serves. Meanwhile it shows
 and prints every time of Dictation in the site's zone, by its letters. What is
 signed there has the site's time on its paper; this release then shows the same
-moment in the document's own zone: on its page, in the line of an addendum begun
-later, and in the title that a note gets which was still waiting to be coded.
-Each names its zone but the title, whose day can be another than the paper's.
-What is started there has none in its row, which is the site's. The page of an
-addendum that was drawn before the releases changed asks the doctor to look
-again before it is signed, where the document it adds to is not of the site's
-zone: the line that names it reads otherwise. That release's own export of a
-practice leaves such a line out of `record.json`, so take it from this
-revision's checkout, as the note above says of a disposal.
+moment in the document's own zone, by its letters, on its page and in the line
+of an addendum begun later. What is started there has none in its row, which is
+the site's. The page of an addendum that was drawn before the releases changed
+asks the doctor to look again before it is signed, where the document it adds to
+is not of the site's zone: the line that names it reads otherwise. That
+release's own export of a practice leaves such a line out of `record.json`, so
+take it from this revision's checkout, as the note above says of a disposal.
 
 **Recorded visits after a switch-back to release 6.5 or an earlier one**
 (Dictation Studio; ruling DA-21). That release reads the tables as they are and

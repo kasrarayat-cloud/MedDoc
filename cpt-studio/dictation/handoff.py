@@ -215,8 +215,10 @@ def _insurance(value) -> str:
 
 
 def _title(text: str, signature, zone) -> str:
-    """The print title (the coding text's first line) and the date of the signing in the dictation's ``zone``."""
-    title = f'{text.split(chr(10), 1)[0]}, signed {printzone.day(signature.signed_at, zone)}'
+    """The print title (the coding text's first line) and the day on which that text says it was signed: a release put back
+    prints the site's, whatever the dictation's ``zone`` is. A text that names none has the signature's in that zone."""
+    day = note_document.day_in(text) or printzone.day(signature.signed_at, zone)
+    title = f'{text.split(chr(10), 1)[0]}, signed {day}'
     if len(title) > TITLE_MAX:
         raise HandOffRefused('title')
     return title

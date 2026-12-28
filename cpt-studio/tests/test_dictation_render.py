@@ -451,6 +451,14 @@ class PrintZoneTests(RenderCase):
         self.assertEqual(pdf_metadata(pdf)['/CreationDate'], "D:20270114213000-08'00'")
         self.assert_no_utc(pdf, docx, text)
 
+    def test_the_day_a_signed_text_says_is_read_from_its_last_line_alone(self):
+        whole = note_text.render(note_document.build(composition(), signature(signed_at=WINTER)))
+        self.assertEqual(note_document.day_in(whole), '14 Jan 2027')
+        line = 'Electronically signed by Dr Lee on 3 Jan 2020 at Rest on {} at 1:00 AM EST'  # a name may read like a day
+        for text, day in (('Letter\n' + line.format('1 Feb 2027'), '1 Feb 2027'), ('Letter\n' + line.format('1 Feb 2027') + '\nMore', ''),
+                          ('Letter\n\nSeen on 2 Feb 2027 at 9:00 AM.', ''), ('Letter', ''), ('', '')):
+            self.assertEqual(note_document.day_in(text), day, text)
+
     def test_a_note_signed_on_a_summer_night_prints_14_jul_pdt(self):
         document = note_document.build(composition(), signature(signed_at=SUMMER))
         expected = f'Electronically signed by {NAME} on 14 Jul 2027 at 9:30 PM PDT'

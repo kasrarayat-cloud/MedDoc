@@ -191,6 +191,16 @@ class TheCodedDocumentTests(HandOffCase):
             revision = self.hand_off(signature, text, dictation=night)
         self.assertEqual(text.split('\n')[-1], f'Electronically signed by {self.name.name} on 15 Jan 2027 at 1:00 AM EST')
         self.assertEqual(revision.encounter.title, 'Colonoscopy Report, signed 15 Jan 2027')
+        # one that a release put back signed: its paper has the site's day, whatever the dictation's row says
+        there = ds.dictation(self.membership, state=dm.Dictation.REVIEW, typed=STARTED)
+        with transaction.atomic():
+            signature, text = self.signed(dictation=there, signed_at=ds.NIGHT)
+            dm.Dictation.objects.filter(pk=there.pk).update(time_zone=ds.NEW_YORK)
+            there.refresh_from_db()
+            revision = self.hand_off(signature, text, dictation=there)
+        self.assertEqual(text.split('\n')[-1], f'Electronically signed by {self.name.name} on 14 Jan 2027 at 10:00 PM PST')
+        self.assertEqual(revision.encounter.title, 'Colonoscopy Report, signed 14 Jan 2027')
+        self.assertEqual(handoff._title('Letter\n\nNo line.', signature, ds.NEW_YORK), 'Letter, signed 15 Jan 2027')
 
     def test_the_date_of_service_and_insurance_are_the_compositions_never_the_typed_form_as_started(self):
         with transaction.atomic():
