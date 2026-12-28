@@ -117,7 +117,7 @@ const IDLE_TEXT = 'You will be signed out after a while without activity. The mi
 const SESSION_CAP_TEXT = 'This session has reached its time limit. The microphone is off; finish what you are typing, then sign in again.';
 const SENDING_TEXT = 'Sending the recording…';
 const PAUSED_TEXT = 'Waiting for the dictation service. It continues when it is back; nothing is lost.';
-const AGAIN_PAUSED_TEXT = 'It cannot be checked again while the dictation service does not respond.';
+const AGAIN_PAUSED_TEXT = 'It cannot be checked again now: the dictation service does not respond. Open this document again in a few minutes.';
 // A failed dictation's sentence and whether Try again is offered, by lane A's `failure_kind` (PAGE-7, FAIL-5; SPEC 3.4
 // and 3.6; V1-D-9). Before the words were confirmed: lane W's TRANSCRIPTION_TEXT (dictation/jobs.py, "Lane P shows
 // them"; tests/test_dictation_repair.py holds them equal); after: the note writer's, the spec's own where it has one.
@@ -2600,6 +2600,9 @@ function refill(place, html) {
 // Whether the doctor is in the conversation: a press in it, or a way into it, leaves the focus there.
 const inConversation = () => Boolean($('#conversation')?.contains(env.document().activeElement));
 
+// Whether the doctor is in a box of the screen, as somebody who types is.
+const inBox = () => $$('#main input, #main textarea').includes(env.document().activeElement);
+
 // Its lines, while they are there and have them in view.
 function readThere() {
   const lines = inConversation() && $('#conversationLines');
@@ -2836,7 +2839,8 @@ const page = {
   // in its other boxes, by their ids; the sentence in its box; the one request out for each dictation and its words (send)
   editing: null, rewriting: '', typed: {}, said: '', out: new Map(),
   aside: new Map(),  // what was typed for each dictation and not sent when its screen was left (leaveScreen, route)
-  recheck: null,  // the screen (nav) on which one more check was asked for, until its answer is on it (showReview)
+  recheck: null,  // where one more check was asked for: its screen (nav) and what was read then (was), until a later reading shows
+  // the note again (showReview)
   asking: null,  // the browser's question about a passkey while it is open, so that whatever ends its screen ends it too
   passkeys: '',  // the passkeys on the screen, as the server answered them
   toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
@@ -5318,13 +5322,17 @@ function keepTyped(detail) {
 
 function showReview(detail) {
   const came = page.screen !== 'note';
-  const missed = page.recheck === page.nav && againMissed(detail);  // asked for beside Sign on this very screen, and not made
-  if (missed) page.said = '';  // that the server could not be reached: it has answered since
-  Object.assign(page, { screen: 'note', recheck: null });
+  const { nav, was } = page.recheck || {};
+  const read = nav === page.nav && was !== detail;  // for the first time since one more check was asked for on this very screen
+  const missed = read && againMissed(detail);
+  page.screen = 'note';
+  if (read) page.recheck = null;
   newPlayer(detail);
   draw(reviewView(detail));
-  // the doctor goes on where they asked for it, which says why; who reads the conversation meanwhile is told, and stays there
-  if (missed && $('#changedSince') && !inConversation()) focusFirst(['changedSince']);
+  // it was not made: the doctor goes on where they asked, which says why. Who reads the conversation or types meanwhile is told
+  // and stays there
+  if (missed && inConversation()) say(againWords(detail));
+  else if (missed && $('#changedSince') && !inBox()) focusFirst(['changedSince']);
   else if (missed) announce(againWords(detail));
   else if (came) announce(keptWords(detail) || READY_TEXT);
 }
@@ -5802,8 +5810,9 @@ const DOCUMENT_ACTS = {
   },
   compared: () => act({ op: 'compared' }, { focus: nextFinding }),
   'check-again': () => {
-    const { nav } = page;
-    return editorHolds() || send('check-again', { draft: page.dictation.review.draft }, { done: () => { page.recheck = nav; } });
+    if (editorHolds()) return undefined;
+    page.recheck = { nav: page.nav, was: page.dictation };
+    return send('check-again', { draft: page.dictation.review.draft });
   },
   correct,
   ask: askChange,
