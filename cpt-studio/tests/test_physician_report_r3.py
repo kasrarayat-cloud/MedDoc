@@ -11,6 +11,9 @@ Held here:
   Release 4.6 (R46-6) words the coding review's quotation plainly (physician_report.REVIEW_QUOTE, "Quoted by the coding
   review, not matched to the file word for word"), on every uncited quote of every report: the oracle carries that one
   change too, as written here (RELEASE_46_REPORT).
+  DA-27 prints every time in the practice's zone, which the snapshot names, where release 2 printed UTC: the oracle
+  carries that as tests/support/report_times.py writes it (AS_NOW), and release 2's own report reads as today's once each
+  of its times is told in that zone.
   Release 4.5's per-line note (the lead's D988: a line whose quotes include none the API located is noted, with no page
   check too) is the page's and the API's alone - the PDF labels every such quote the coding review's quotation, not
   checked against the document, already, so it prints nothing of the note (the lead's D991) - and the parity holds
@@ -34,12 +37,14 @@ import copy
 import hashlib
 import io
 import json
+import re
 import sys
 import tempfile
 import threading
 import time
 import types
 import uuid
+from collections import Counter
 from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -56,6 +61,7 @@ from studio import (ama, audit, customer, decisions, exports, jobs, models, oper
 from studio.reference import icd10cm_import
 from tests.support import coding as f
 from tests.support import found_answers as fa
+from tests.support import report_times
 from tests.support import rounds as r
 from tests.support.found_answers import Action, FoundAnswersMixin, act as found_act
 
@@ -150,7 +156,7 @@ def oracle(name: str, *, release_31: bool = True) -> types.ModuleType:
     draws with release 2's physician_pdf and release 2's exports names release 2's physician_report. The report and the
     drawing carry release 3.1's changes (RELEASE_31_PDF, RELEASE_31_REPORT); ``release_31`` False loads release 2's own
     two, as they were, for the control that the changes are there and are the only ones. Release 2's report carries
-    release 4.6's REVIEW_QUOTE words with release 3.1's changes (RELEASE_46_REPORT)."""
+    release 4.6's REVIEW_QUOTE words with release 3.1's changes (RELEASE_46_REPORT), and DA-27's times."""
     key = name if release_31 or name == 'exports' else f'{name}_without_31'
     if key in _ORACLES:
         return _ORACLES[key]
@@ -160,8 +166,9 @@ def oracle(name: str, *, release_31: bool = True) -> types.ModuleType:
     elif name == 'physician_report':
         text = _replaced(_source('physician_report.py'), 'from . import customer, decisions, models\n')
         text = _replaced(text, 'from . import physician_pdf as pdf\n')
-        loaded = _exec(key, _release_31(text, RELEASE_31_REPORT + RELEASE_46_REPORT) if release_31 else text,
-                       {'customer': customer, 'decisions': decisions, 'models': models,
+        changes = RELEASE_31_REPORT + RELEASE_46_REPORT + report_times.AS_NOW
+        loaded = _exec(key, _release_31(text, changes) if release_31 else text,
+                       {'customer': customer, 'decisions': decisions, 'models': models, **report_times.AS_NOW_NAMES,
                         'pdf': oracle('physician_pdf', release_31=release_31)})
     else:
         text = _replaced(_source('exports.py'),
@@ -185,11 +192,12 @@ def decided(action='approve', who=MEMBER, kind='human', at=T0):
 
 
 def encounter_double(*, event=None):
-    """What the snapshot and the report read of an encounter: its title, its practice's specialty, its uploaded file (none:
-    a pasted text) and, for the corrected date, its newest encounter.service_date_corrected audit row."""
+    """What the snapshot and the report read of an encounter: its title, its practice's specialty and time zone (none
+    chosen: Pacific), its uploaded file (none: a pasted text) and, for the corrected date, its newest
+    encounter.service_date_corrected audit row."""
     chain = SimpleNamespace(first=lambda: event)
     return SimpleNamespace(pk=uuid.uuid4(), title='Synthetic colonoscopy note',
-                           workspace=SimpleNamespace(category=SimpleNamespace(name='Gastroenterology')),
+                           workspace=SimpleNamespace(category=SimpleNamespace(name='Gastroenterology'), time_zone=None),
                            files=SimpleNamespace(order_by=lambda *names: SimpleNamespace(first=lambda: None)),
                            audit_events=SimpleNamespace(filter=lambda **kw: SimpleNamespace(
                                select_related=lambda *names: SimpleNamespace(order_by=lambda *names: chain))))
@@ -297,7 +305,8 @@ class ReleaseTwoParityTests(TestCase):
                     expected = r2_exports.snapshot(encounter, round_, current, kind, USER, now)
                     snap = exports.snapshot(encounter, round_, current, kind, USER, now)
                     self.assertIs(snap['release_3']['shown'], False)
-                    self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
+                    self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'},
+                                     {**expected, 'zone': 'America/Los_Angeles'})
                     made = physician_report.render(snap, encounter=encounter, round_=round_)
                     self.assertEqual(made, r2_report.render(expected, encounter=encounter, round_=round_))
                     assert_uncited_noted_by_the_api_alone(self, snap, round_)
@@ -314,7 +323,8 @@ class ReleaseTwoParityTests(TestCase):
     def test_the_oracle_carries_release_31s_changes_and_release_2s_own_report_differs_by_them_alone(self):
         # release 3.1 (R4-7), the control of the parity above: release 2's own two modules, as they were, draw no AMA
         # line and no mark, so today's report is not their bytes; with RELEASE_31_* applied it is, and the two read the
-        # same, page for page, once the line and the marks are set aside - nothing else changed
+        # same, page for page, once the line and the marks are set aside and its times, which are UTC, are told in the
+        # practice's zone (DA-27) - nothing else changed
         r2_exports = oracle('exports')
         own = oracle('physician_report', release_31=False)
         self.assertIsNot(own, oracle('physician_report'))
@@ -335,6 +345,8 @@ class ReleaseTwoParityTests(TestCase):
                 self.assertEqual(len(today), len(then))
                 self.assertTrue(all(page.count(ama.AMA_LINE) == 1 for page in today))
                 self.assertFalse(any('American Medical Association' in page or '®' in page for page in then))
+                self.assertIn('Prepared 20 Nov 2026, 09:00 UTC by Dana Reviewer', ' '.join(' '.join(then).split()))
+                self.assertIn('Prepared 20 Nov 2026, 1:00 AM PST by Dana Reviewer', ' '.join(' '.join(today).split()))
                 # and release 4.6's REVIEW_QUOTE words (RELEASE_46_REPORT), whose longer locator may wrap elsewhere: the
                 # pages compared with their white space squeezed once those words are set back
                 self.assertEqual(any(physician_report.REVIEW_QUOTE in ' '.join(page.split()) for page in today),
@@ -342,7 +354,7 @@ class ReleaseTwoParityTests(TestCase):
                 for now_page, then_page in zip(today, then):
                     now_page = ' '.join(now_page.replace(f'\n{ama.AMA_LINE}', '').replace('CPT®', 'CPT').split())
                     self.assertEqual(now_page.replace(physician_report.REVIEW_QUOTE, RELEASE_2_REVIEW_QUOTE),
-                                     ' '.join(then_page.split()))
+                                     report_times.retold(' '.join(then_page.split())))
                 self.assertEqual(PdfReader(io.BytesIO(theirs)).metadata['/Subject'], 'CPT coding summary')
                 self.assertEqual(PdfReader(io.BytesIO(made)).metadata['/Subject'], 'CPT® coding summary')
 
@@ -389,7 +401,8 @@ class ReleaseTwoParityStoredRowsTests(r.CustomerCase, TestCase):
                 with self.subTest(found=name, kind=kind):
                     self.assertIs(snap['release_3']['shown'], False)
                     expected = r2_exports.snapshot(enc, round_, current, kind, self.reviewer, now)
-                    self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
+                    self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'},
+                                     {**expected, 'zone': 'America/Los_Angeles'})
                     made = physician_report.render(snap, encounter=enc, round_=round_)
                     # release 4.5 (D991): byte for byte again - the uncited L1's per-line note is the API's alone
                     self.assertEqual(made, r2_report.render(expected, encounter=enc, round_=round_))
@@ -424,7 +437,8 @@ class ReleaseTwoParityStoredRowsTests(r.CustomerCase, TestCase):
         self.assertEqual([entry['kind'] for entry in snap['release_3']['used']], ['typed'])
         self.assertIs(snap['release_3']['shown'], False)
         expected = r2_exports.snapshot(enc, round_, current, APPROVED, self.reviewer, now)
-        self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
+        self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'},
+                         {**expected, 'zone': 'America/Los_Angeles'})
         made = physician_report.render(snap, encounter=enc, round_=round_)
         self.assertEqual(made, r2_report.render(expected, encounter=enc, round_=round_))  # D991: exactly, as before
         assert_uncited_noted_by_the_api_alone(self, snap, round_)
@@ -467,9 +481,10 @@ CECUM = 'The cecum was reached and photographed.'
 
 class Scenario:
     """One round coded with ICD-10 on, with diagnoses, pointers, a CPT-line fact, a corrected date and answers found in
-    the document of every kind - the doubles every test below reads."""
+    the document of every kind - the doubles every test below reads. ``anesthesia``: the round is an anesthesia round's
+    and its first line carries its anesthesia details."""
 
-    def __init__(self):
+    def __init__(self, *, anesthesia=False):
         cpt = [r.row('45385', 'ready', line='L1'), r.row('45380', 'ready', line='L2'), r.row('Z1211', 'ready', line='L3')]
         cpt[0]['diagnosis_pointers'] = ['D1', 'D2']
         cpt[0]['second_check']['diagnosis_pointers'] = ['D2', 'D1']  # differs: shown beside (decisions-4 SHAPES)
@@ -488,6 +503,9 @@ class Scenario:
             citations={'L1': [{'text': SNARE, 'page': 2}], 'D1': [{'text': 'A 9 mm polyp was seen.', 'page': 2}]},
             context={'service_date': '2026-09-30', 'insurance': 'medicare', 'icd10': 'on',
                      'service_date_corrected': '2026-10-03'})
+        if anesthesia:
+            cpt[0]['anesthesia'] = f.anesthesia()
+            self.round.context[jobs.ANESTHESIA_KEY] = jobs.ANESTHESIA_MODE
         created = self.round.created_at
         self.current = {'L1': decided(at=T0), 'L2': decided(at=T0), 'L3': decided(at=T0), 'D1': decided(at=T0),
                         'D2': decided(at=T0)}
@@ -567,7 +585,7 @@ class ReportContentTests(TestCase):
         self.assertIn('Diagnoses: C K57.30 · D9 names no diagnosis', details(report, '45380'))
         self.assertIn('Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.', details(report, 'Z1211'))
         self.assertIn('2 diagnosis lines have no saved decision: K57.30 (D3), K21.0 (E1).', report.review_items)
-        self.assertIn(('Date of service', 'Corrected by Dana Reviewer on 20 Nov 2026, 07:35 UTC: 3 Oct 2026 '
+        self.assertIn(('Date of service', 'Corrected by Dana Reviewer on 19 Nov 2026, 11:35 PM PST: 3 Oct 2026 '
                                           '(entered at upload: 30 Sep 2026)', True), report.scope)
         self.assertEqual(report.strip[1].value, '3 Oct 2026')
 
@@ -588,16 +606,16 @@ class ReportContentTests(TestCase):
         self.assertEqual(kinds, ['found', 'chosen', 'offered', 'acted'])
         by_question = {entry.question: entry for entry in report.answers}
         used = by_question['Question: How was the polyp removed?']
-        self.assertEqual(used.lines, ('Found in the document', 'Used by Dana Reviewer on 20 Nov 2026, 06:55 UTC.'))
+        self.assertEqual(used.lines, ('Found in the document', 'Used by Dana Reviewer on 19 Nov 2026, 10:55 PM PST.'))
         self.assertEqual([(item.quote, item.locator) for item in used.evidence], [(SNARE, 'Page 2')])
         self.assertEqual(used.reading, 'The coding review read this as: Removed with a cold snare.')
         chosen = by_question['Question: Was a biopsy taken?']
-        self.assertEqual(chosen.lines, ('Chosen by Dana Reviewer on 20 Nov 2026, 07:25 UTC between passages that say '
+        self.assertEqual(chosen.lines, ('Chosen by Dana Reviewer on 19 Nov 2026, 11:25 PM PST between passages that say '
                                         'different things (pages 1, 2)',))
         self.assertEqual([item.quote for item in chosen.evidence], ['No biopsy.'])
         acted = by_question['Question: Was the prep adequate?']
         self.assertEqual((acted.evidence, acted.reading), ((), None), 'its passages are the page\'s no longer')
-        self.assertEqual(acted.lines[-1], 'Marked not right by Dana Reviewer on 20 Nov 2026, 06:25 UTC.')
+        self.assertEqual(acted.lines[-1], 'Marked not right by Dana Reviewer on 19 Nov 2026, 10:25 PM PST.')
         offered = by_question['Question: Was the cecum reached?']
         self.assertEqual(offered.lines, ('Found in the document',))
         self.assertEqual(report.answers_title, 'Answers found in the document')
@@ -609,7 +627,7 @@ class ReportContentTests(TestCase):
         self.assertEqual(report.answers_title, 'Answers this coding review used')
         typed_entry, found_entry, chosen_entry = report.answers
         self.assertEqual(typed_entry.lines, ('Answer: No second polyp.',
-                                             'Answered by Dana Reviewer on 20 Nov 2026, 04:55 UTC'))
+                                             'Answered by Dana Reviewer on 19 Nov 2026, 8:55 PM PST'))
         self.assertEqual([(item.quote, item.locator) for item in found_entry.evidence],
                          [(SNARE, 'Found in the document (page 2)')])
         self.assertEqual(found_entry.reading, 'The coding review read this as: Removed with a cold snare.')
@@ -626,7 +644,7 @@ class ReportContentTests(TestCase):
         later.found.actions[later.used.pk].append(act(later.used, 'withdrawn', later.round.created_at + timedelta(days=1)))
         snap, report = later.report(APPROVED)
         found_entry = [entry for entry in report.answers if entry.evidence and entry.evidence[0].quote == SNARE][0]
-        self.assertTrue(found_entry.lines[-1].startswith('Withdrawn by CPT Studio on 21 Nov 2026'))
+        self.assertEqual(found_entry.lines[-1], 'Withdrawn by CPT Studio on 20 Nov 2026, 11:55 PM PST.')
 
     def test_a_found_answer_its_round_was_not_coded_with_is_not_listed_as_used(self):
         # the lead's D-X-108 (2): in force by its acts when the round was made, but absent from the round's own context
@@ -663,6 +681,51 @@ class ReportContentTests(TestCase):
         self.assertNotIn('K57.30', approved, 'a diagnosis not approved is neither listed nor lettered')
         self.assertIn('not approved', approved)
         self.assertIn(physician_report.ADDENDUM, approved)
+
+    def test_every_time_of_both_reports_is_in_the_practice_s_zone(self):
+        """DA-27, on reports that print a time of every kind: each approval, the latest of them, the corrected date of
+        service, each answer typed, used, chosen, marked not right and withdrawn, the end of the coding review and when
+        the report was prepared. Each is New York's here, and nowhere in the PDF is there a time in another form but those
+        of the anesthesia, which the record states."""
+        withdrawn = T0 + timedelta(days=1)
+
+        def before(*minutes):
+            return [T0 - timedelta(minutes=5 + count) for count in minutes]  # before the round was made
+        both = [T0] * 6 + [T0 + timedelta(hours=1), withdrawn]  # five approvals, the end of the review, prepared
+        both += before(20, 30, 60)  # the date corrected, an answer chosen, one used
+        for kind, moments in ((DRAFT, before(120, 90)),  # an answer used and marked not right
+                              (APPROVED, [T0] + before(180))):  # the latest approval, the typed answer
+            for anesthesia in (False, True):
+                with self.subTest(kind=kind, anesthesia=anesthesia):
+                    scenario = Scenario(anesthesia=anesthesia)
+                    scenario.encounter.workspace.time_zone = 'America/New_York'
+                    scenario.found.actions[scenario.used.pk].append(act(scenario.used, 'withdrawn', withdrawn))
+                    snap, report = scenario.report(kind)
+                    self.assertEqual((snap['zone'], report.zone), ('America/New_York', 'America/New_York'))
+                    text = flat(physician_report.pdf.render_report(report))
+                    self.assertIn(f'cpt-studio-customer-export@{5 if anesthesia else 4}', text)
+                    self.assertEqual(Counter(re.findall(report_times.TIME, text)), Counter(
+                        report_times.told(moment, report_times.NEW_YORK) for moment in both + moments))
+                    self.assertIn('Prepared 20 Nov 2026, 4:00 AM EST by Dana Reviewer', text)
+                    rest = re.sub(report_times.TIME, '', text)
+                    self.assertNotIn('UTC', rest)
+                    self.assertEqual(re.findall(r'\d*:\d\d', rest), ['08:02', '08:29'] if anesthesia else [])
+
+    def test_a_time_without_the_name_of_its_zone_is_refused(self):
+        """DA-27: a report that lost the practice's zone fails; it never prints the site's as if it were the practice's."""
+        scenario = Scenario()
+        snap = scenario.snapshot(APPROVED)
+
+        def build(snap):
+            return physician_report.build(snap, encounter=scenario.encounter, round_=scenario.round, all_lines=3)
+        self.assertEqual(build(snap).zone, 'America/Los_Angeles')  # the control
+        for lost in ('', None):
+            for attempt in (lambda: physician_report.when(T0, lost), lambda: build({**snap, 'zone': lost}),
+                            lambda: physician_report.when_text('2026-11-20T08:00:00Z', lost)):
+                with self.subTest(zone=lost), self.assertRaisesMessage(ValueError, 'needs the name of its zone'):
+                    attempt()
+        with self.assertRaises(KeyError):
+            build({key: value for key, value in snap.items() if key != 'zone'})
 
 
 class ReportScanTests(TestCase):

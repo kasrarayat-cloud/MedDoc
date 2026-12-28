@@ -32,8 +32,13 @@ each code row also holds, in columns O to R, the anesthesia lines the PDF prints
 base units of its code as a number (a Medicare claim's), and the second check's details where they differ - each line
 rebuilt from its cells and compared whole, so a line this layout cannot carry refuses the file (line-notes-differ); a
 line of it with none of them leaves O to R empty but their headers. Every other report's file is WRITER's, @2 - main
-2a9ff087's, byte for byte (tests/test_live_category_parity.py): columns A to N, and a line printing an anesthesia line
-refuses it (line-notes-differ), never drops it.
+2a9ff087's, byte for byte until DA-27 (tests/test_live_category_parity.py): columns A to N, and a line printing an
+anesthesia line refuses it (line-notes-differ), never drops it.
+
+DA-27: the times are the PDF's, in the report's own zone (PhysicianReport.zone), and each cell names it, so the two
+headings "Approved at" name none and their columns are wide enough for the longest. With that WRITER is @4 and
+ANESTHESIA_WRITER @5; the rest of either's file is as it was. A copy an earlier writer made stays listed and is served as it
+was made; a new request makes the file again (exports.current_export).
 
 An addendum signed to the dictated note (ruling DA-18): the PDF's sentence, that the codes were made with or without it,
 opens the title row of the codes sheet and of the diagnoses', which stays in sight whatever is scrolled, and has a row on
@@ -45,7 +50,7 @@ A text cell is the PDF's printed form of its value: clean_text, then the white s
 inline string with a quote prefix and no formula exists anywhere; numbers are only No., Units of one to fifteen digits,
 an anesthesia line's minutes and its code's CMS base units, and About's two counts, so a code keeps its leading
 zeros. Eight parts, no metadata part, the zip's entries stored with
-a fixed time: the same report gives the same bytes, and nothing reads the clock, the locale or the time zone.
+a fixed time: the same report gives the same bytes, and nothing reads the clock, the locale or the server's time zone.
 
 problems() is the gate every made file passes before it is stored (exports.render_xlsx): a closed world, which
 accepts only the package this writer makes - the zip laid out as _package lays it out, the five constant parts the
@@ -79,11 +84,11 @@ SHEET_NAMES = ('Approved codes', 'About this file', 'Approved diagnoses')
 PARTS = ('[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml',
          'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml')
 CELL_LIMIT = 32767  # a cell's text, in UTF-16 code units (Excel's limit)
-# D-X-29: changed by any release that changes the bytes write() makes - @2: release 3's content and release 3.1's line,
-# every report's file but an anesthesia round's (the lead's D1152: main 2a9ff087's file, byte for byte)
-WRITER = 'xlsx-writer@2'
-# @3: the anesthesia build's S6 - an anesthesia round's report alone, columns O to R
-ANESTHESIA_WRITER = 'xlsx-writer@3'
+# D-X-29: changed by any release that changes the bytes write() makes - every report's file but an anesthesia round's
+# (@2: release 3's content and release 3.1's line; @4: DA-27's times)
+WRITER = 'xlsx-writer@4'
+# an anesthesia round's report alone, columns O to R (@3: the anesthesia build's S6; @5: DA-27's times)
+ANESTHESIA_WRITER = 'xlsx-writer@5'
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -95,10 +100,10 @@ HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 BOLD, TEXT, NUMBER = 1, 2, 3  # the cellXfs a cell names
 # The ® names the code set (release 3.1, R4-7); L to N are release 3's, O to R the anesthesia build's (S6), each
 # appended (D-X-26) - O to R in ANESTHESIA_WRITER's file alone (the lead's D1152: code_columns)
-HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
+HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at',
            'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes',
            'Anesthesia details', 'Anesthesia minutes', 'CMS base units (Medicare)', "Second check's anesthesia details")
-WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60, 60, 12, 14, 60)  # None: D's follows its values
+WIDTHS = (6, 11, 16, None, 16, 28, 26, 56, 7, 11, 18, 30, 30, 60, 60, 12, 14, 60)  # None: D's follows its values
 # The codes sheet's last column: N in every report's file (WRITER's: main 2a9ff087's fourteen columns), R in an
 # anesthesia round's (ANESTHESIA_WRITER's)
 LAST_CODE_COLUMN, LAST_ANESTHESIA_COLUMN = 'N', 'R'
@@ -106,8 +111,8 @@ ABOUT_WIDTHS = (34, 100)
 # The third sheet (release 3, R3-17): one row per approved diagnosis, as the PDF's Diagnoses section lists it; its No.
 # is the PDF's number of that row, which continues the code rows' (a report of three codes numbers its diagnoses 4, 5..)
 DX_HEADERS = ('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
-              'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter')
-DX_WIDTHS = (6, 8, 15, 50, 7, 18, 28, 22, 56, 60, 11)
+              'Approved at', 'Review type', 'Official list note', 'Encounter')
+DX_WIDTHS = (6, 8, 15, 50, 7, 18, 28, 26, 56, 60, 11)
 DX_TITLE = 'Approved diagnoses (ICD-10-CM)'
 NO_DIAGNOSES = 'This report lists no diagnosis.'  # a report the PDF draws with no Diagnoses section
 # The prefixes of the lines the PDF prints under a code row and a diagnosis row (physician_report._line_words and
@@ -146,7 +151,7 @@ REPORT_PLACED = ('status_line', 'report_ref', 'footer_note', 'title', 'subtitle'
                  'addenda_note')  # ruling DA-18: the title rows and About
 REPORT_CHECKED = ('kind', 'empty_rows_text', 'review_title', 'review_items', 'notes_title', 'notes',
                   'diagnoses_heading', 'answers_title', 'answers')
-REPORT_USED = ('not_recorded', 'units_missing')
+REPORT_USED = ('not_recorded', 'units_missing', 'zone')
 REPORT_LEFT_OUT = ('identity_line', 'eyebrow', 'codes_heading', 'codes_side_note', 'evidence_eyebrow', 'evidence_title',
                    'evidence_identity', 'no_evidence_text', 'document_title', 'as_of', 'header_title',
                    'diagnoses_side_note', 'answers_side_note',
@@ -347,12 +352,12 @@ def _anesthesia_lines(parts) -> list:
             + ([physician_report.SECOND_ANESTHESIA_PREFIX + second] if second else []))
 
 
-def _diagnosis_words(dx) -> tuple:
+def _diagnosis_words(dx, zone) -> tuple:
     """The lines the PDF prints on an approved diagnosis's row, rebuilt from the third sheet's cells (when it was
     approved, its official title, its line and release, the official list's note, the agent's marking), in
     physician_report._diagnosis_row's order: what proves those cells are the row whole."""
     decision = dx['decided']
-    words_ = [physician_report.when(decision.created_at), TITLE_PREFIX + dx['title'] if dx.get('title') else None,
+    words_ = [physician_report.when(decision.created_at, zone), TITLE_PREFIX + dx['title'] if dx.get('title') else None,
               f'Line {dx["line"]}' + (f' · ICD-10-CM {dx["release"]}' if dx.get('release') else ''),
               (dx.get('reference') or {}).get('text') or None]
     if decision.reviewer_kind == models.User.AGENT:
@@ -398,7 +403,7 @@ def check(report, items, snapshot_part=None) -> None:
         if (len(row.details) < base or (agent and row.details[2] != physician_report.AGENT_LINE)
                 or (not agent and physician_report.AGENT_LINE in row.details[2:])):
             raise Refused('agent-marking-differs')
-        if row.details[0] != physician_report.when(decision.created_at):
+        if row.details[0] != physician_report.when(decision.created_at, report.zone):
             raise Refused('approval-time-differs')
         modifiers = physician_report._modifier_words(item['modifiers'])
         if not modifiers.startswith(MODIFIERS_PREFIX) or row.details[1] != f'Line {item["line"]} · {modifiers}':
@@ -417,9 +422,10 @@ def check(report, items, snapshot_part=None) -> None:
         decision = dx.get('decided')
         if decision is None or decision.action != models.CodeDecision.APPROVE:
             raise Refused('diagnosis-not-approved')
-        want = physician_report._diagnosis_row(dx, physician_report.APPROVED, position, {}, False)
+        want = physician_report._diagnosis_row(dx, physician_report.APPROVED, position, {}, False, zone=report.zone)
         shape = ('code', 'caption', 'label', 'details', 'units', 'status', 'units_shown', 'compact_code')
-        if any(getattr(row, name) != getattr(want, name) for name in shape) or _diagnosis_words(dx) != row.details:
+        if (any(getattr(row, name) != getattr(want, name) for name in shape)
+                or _diagnosis_words(dx, report.zone) != row.details):
             raise Refused('diagnosis-differs')
         if row.evidence_ref not in (f'Evidence {position:02d}', 'No excerpt'):
             raise Refused('evidence-ref-differs')
@@ -438,7 +444,7 @@ def check(report, items, snapshot_part=None) -> None:
     if tuple(item[0] for item in report.scope) != SCOPE_LABELS[:4] + (('Date of service',) if corrected else ()) \
             + SCOPE_LABELS[4:]:
         raise Refused('scope-differs')
-    if corrected and tuple(report.scope[4]) != physician_report._corrected_scope(corrected):
+    if corrected and tuple(report.scope[4]) != physician_report._corrected_scope(corrected, report.zone):
         raise Refused('correction-differs')
     if not isinstance(report.scope[-1][1], str) or not report.scope[-1][1].startswith(FORMAT_PREFIX):
         raise Refused('report-format-differs')
@@ -541,7 +547,7 @@ class _Layout:
                       (3, 'text', physician_report._modifier_words(item['modifiers'])[len(MODIFIERS_PREFIX):], TEXT),
                       units, (5, 'text', service, TEXT),
                       (6, 'text', physician_report._label(decision.reviewer), TEXT),
-                      (7, 'text', physician_report.when(decision.created_at), TEXT),
+                      (7, 'text', physician_report.when(decision.created_at, report.zone), TEXT),
                       (8, 'text', agent, TEXT), (9, 'text', item['line'], TEXT), (10, 'text', encounter, TEXT),
                       (11, 'text', row.evidence_ref, TEXT), (12, 'text', pointers, TEXT), (13, 'text', second, TEXT),
                       (14, 'text', ' '.join(rest), TEXT), *later)
@@ -574,7 +580,7 @@ class _Layout:
                       (5, 'text', dx['line'], TEXT),
                       (6, 'text', dx.get('release'), TEXT),
                       (7, 'text', physician_report._label(decision.reviewer), TEXT),
-                      (8, 'text', physician_report.when(decision.created_at), TEXT), (9, 'text', agent, TEXT),
+                      (8, 'text', physician_report.when(decision.created_at, report.zone), TEXT), (9, 'text', agent, TEXT),
                       (10, 'text', (dx.get('reference') or {}).get('text'), TEXT), (11, 'text', encounter, TEXT))
         sheet.skip()
         if not report.diagnoses_heading:

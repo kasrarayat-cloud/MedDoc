@@ -195,6 +195,7 @@ class PhysicianReport:
     # Ruling DA-18: that an addendum was signed to the dictated note, and whether the codes were made with it, drawn above
     # them only when set.
     addenda_note: str = ''
+    zone: str = ''                              # the zone its times are in, by name (DA-27): the Excel file's, never drawn
 
 
 _registered = False

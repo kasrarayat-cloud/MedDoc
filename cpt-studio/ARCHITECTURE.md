@@ -679,7 +679,8 @@ refused as changed, 409, before readiness is read). A draft lists every code wit
 the second check and quotes with pages, then the questions and documentation notes; the approved report lists only the
 lines whose current decision is an approval and whose status is ready or needs_review, with approver, kind and time.
 Units or modifiers not given read "not given". Each export is stored once as an `ExportArtifact`; a download serves the
-file as it was made; one made from an earlier round stays listed, marked earlier. The doctor's report is the PDF (owner
+file as it was made; one made from an earlier round stays listed, marked earlier. Its times are in the zone its practice
+had when it was made and name it (`studio/zones.py`, DA-27). The doctor's report is the PDF (owner
 directions 2026-11-21), and the approved report is also made as an Excel file (owner direction D437, 2026-11-26):
 `studio/physician_xlsx.py` lays it out from the report object the approved PDF is drawn from, so the two carry the same
 lines and values, and refuses a shape it cannot carry exactly rather than cut or guess; a draft is never a spreadsheet

@@ -31,6 +31,10 @@ coding review wrote them, never through the vendor-name filter. So it held this 
 vendor-name round names one now). customer.py, exports.py, record_bundle.py and app.js are 78d6f6b0's blobs;
 physician_report.py and physician_xlsx.py are the same blobs on both, and every import line the oracle rewrites is
 78d6f6b0's, unchanged.
+
+DA-27 changed the reports of every category in one way: their times are in the practice's zone, where main 78d6f6b0
+printed UTC. module(name, da27=True) is main's own code with that change alone, written out in DA27 and in
+tests/support/report_times.py, each line of it found exactly once: what today's reports are held to byte for byte.
 """
 from __future__ import annotations
 
@@ -40,6 +44,8 @@ import types
 from pathlib import Path
 
 from django.conf import settings
+
+from tests.support import report_times
 
 COMMIT = '78d6f6b0974b4774420916d4a9e6082b3cacc120'
 FIXTURES = Path(settings.BASE_DIR) / 'tests' / 'fixtures' / 'main-78d6f6b0'
@@ -63,6 +69,15 @@ IMPORTS = {
                 'from . import audit, bulk, decisions, jobs, models, state\n'),
     'record_bundle': ('from . import ama, customer, models, state\n', ('customer',), 'from . import ama, models, state\n'),
 }
+# DA-27, as (main's line, the line it is now): a report's times, and with them the Excel file's two headings, which named
+# their zone, the widths of the two columns and the writer's name
+DA27 = {'physician_report': report_times.AS_NOW,
+        'physician_xlsx': (
+            ("WRITER = 'xlsx-writer@2'\n", "WRITER = 'xlsx-writer@4'\n"),
+            ("'Approved by', 'Approved at (UTC)',\n", "'Approved by', 'Approved at',\n"),
+            ("              'Approved at (UTC)', 'Review type',", "              'Approved at', 'Review type',"),
+            ('WIDTHS = (6, 11, 16, None, 16, 28, 22,', 'WIDTHS = (6, 11, 16, None, 16, 28, 26,'),
+            ('DX_WIDTHS = (6, 8, 15, 50, 7, 18, 28, 22,', 'DX_WIDTHS = (6, 8, 15, 50, 7, 18, 28, 26,'))}
 _LOADED: dict = {}
 
 
@@ -79,13 +94,13 @@ def source(name: str) -> str:
     return data.decode('utf-8')
 
 
-def module(name: str) -> types.ModuleType:
+def module(name: str, *, da27: bool = False) -> types.ModuleType:
     """Main 78d6f6b0's studio module ``name`` ('customer', 'exports', 'physician_report', 'physician_xlsx' or
-    'record_bundle'), loaded from its pinned fixture once (module docstring)."""
-    if name in _LOADED:
-        return _LOADED[name]
+    'record_bundle'), loaded from its pinned fixture once - and once more with DA-27's times (module docstring)."""
+    if (name, da27) in _LOADED:
+        return _LOADED[name, da27]
     text = source(f'{name}.py')
-    module_name = f'main_78d6f6b0_{name}'
+    module_name = f'main_78d6f6b0_{name}' + ('_da27' if da27 else '')
     loaded = types.ModuleType(module_name)
     loaded.__dict__.update({'__package__': 'studio', '__file__': str(Path(settings.BASE_DIR) / 'studio' / f'{name}.py')})
     if IMPORTS[name] is not None:
@@ -93,8 +108,14 @@ def module(name: str) -> types.ModuleType:
         if text.count(line) != 1:
             raise AssertionError(f"main 78d6f6b0's {name}.py no longer imports as this oracle expects: {line.strip()}")
         text = text.replace(line, rest)
-        loaded.__dict__.update({oracle: module(oracle) for oracle in oracles})
+        loaded.__dict__.update({oracle: module(oracle, da27=da27) for oracle in oracles})
+    if da27:
+        for then, now in DA27.get(name, ()):
+            if text.count(then) != 1:
+                raise AssertionError(f"main 78d6f6b0's {name}.py does not read as DA-27's change expects: {then.strip()}")
+            text = text.replace(then, now)
+        loaded.__dict__.update(report_times.AS_NOW_NAMES)
     sys.modules[module_name] = loaded  # a dataclass or a named tuple reads its module's namespace through sys.modules
     exec(compile(text, f'main-78d6f6b0 studio/{name}.py', 'exec'), loaded.__dict__)  # noqa: S102 - the oracle
-    _LOADED[name] = loaded
+    _LOADED[name, da27] = loaded
     return loaded

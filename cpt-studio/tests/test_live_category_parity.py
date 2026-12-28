@@ -8,6 +8,8 @@ surface is main 78d6f6b0's for the same round. Each is rendered here twice - by 
   document's bundle (its zip, built in memory) and the practice export (every file of it): byte for byte - the export
   once Dictation Studio's part is set aside (without_dictation: its table and the manifest's two keys, which say here
   that the practice has none);
+  the reports are held to main's own modules with DA-27's one change, that their times are in the practice's zone
+  (tests/support/main_78d6f6b0.py: DA27), and OracleTests holds that the times are all that change is;
 - the API's payload of the document (customer.encounter_json, which GET /api/encounters/<id> serves as JsonResponse) and
   the code rows that GET serves: byte for byte once the three keys the contract lists on every code row - anesthesia,
   second_check_anesthesia and base_units, each null on these rows - are set aside. That is the strongest equivalent the
@@ -72,12 +74,14 @@ from unittest import mock
 from django.conf import settings
 from django.http import JsonResponse
 from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
-from studio import customer, exports, jobs, models, physician_report, physician_xlsx, record_bundle, state
+from studio import customer, exports, jobs, models, physician_report, physician_xlsx, record_bundle, state, zones
 from studio.fable import prompts
 from studio.fable import result
 from tests.support import coding as f
 from tests.support import main_78d6f6b0 as main
+from tests.support import report_times
 from tests.support import rounds as r
 
 NOW = datetime(2026, 12, 20, 9, 30, tzinfo=dt_timezone.utc)
@@ -195,8 +199,8 @@ def ours():
     return customer, exports, physician_report, record_bundle
 
 
-def theirs():
-    return tuple(main.module(name) for name in ('customer', 'exports', 'physician_report', 'record_bundle'))
+def theirs(da27=True):
+    return tuple(main.module(name, da27=da27) for name in ('customer', 'exports', 'physician_report', 'record_bundle'))
 
 
 def files_of(root: Path) -> dict:
@@ -308,6 +312,37 @@ class OracleTests(LiveCategoryCase):
         self.assertIs(loaded['record_bundle'].customer, loaded['customer'])
         self.assertEqual(loaded['customer'].code_json.__code__.co_filename, 'main-78d6f6b0 studio/customer.py')
 
+    def test_da_27_s_change_of_its_reports_is_their_times_and_nothing_else(self):
+        """Main's own reports, as main made them, print UTC. Once each of their times is told in the practice's zone, and
+        so the day of the latest approval, which is another day there, they read word for word as today's; and the Excel
+        file's cells once its two headings no longer name the zone."""
+        from tests.test_physician_xlsx import cells_of
+        ws, owner, membership = self.practice(f.GI)
+        evening = datetime(2026, 12, 20, 3, 40, tzinfo=dt_timezone.utc)  # 7:40 PM of the 19th
+        for kind in (dx_kind(), plain_kind()):
+            with mock.patch.object(timezone, 'now', return_value=evening):
+                enc, round_ = self.document(ws, owner, kind)
+            mine, main_ = (surfaces(modules, enc, round_, membership, owner) for modules in (ours(), theirs(da27=False)))
+            for name, approvals in (('the draft PDF', 0), ('the approved PDF', 1)):
+                with self.subTest(round=kind[0], report=name):
+                    said = pdf_text(main_[name])
+                    self.assertIn('Prepared 20 Dec 2026, 09:30 UTC by', said)
+                    figure = re.compile(r'20 Dec 2026(?= Approved code Not approved, not listed Latest approval)')
+                    self.assertEqual(len(figure.findall(said)), approvals)
+                    self.assertEqual(pdf_text(mine[name]), report_times.retold(figure.sub('19 Dec 2026', said)))
+            with self.subTest(round=kind[0], report='the Excel file'):
+                got, had = (cells_of(files['the approved Excel file']) for files in (mine, main_))
+                headings = 0
+                for sheet, cells in had.items():
+                    for ref, (type_, value, style) in cells.items():
+                        if value == 'Approved at (UTC)':
+                            value, headings = 'Approved at', headings + 1
+                        elif value == '20 Dec 2026' and cells.get(ref.replace('B', 'A'))[1] == 'Latest approval':
+                            value = '19 Dec 2026'
+                        cells[ref] = (type_, report_times.retold(value), style)
+                self.assertEqual(headings, 2)
+                self.assertEqual(got, had)
+
 
 class LiveCategoryParityTests(LiveCategoryCase):
     """Every live category's round, on every customer surface, is main 78d6f6b0's (module docstring)."""
@@ -400,8 +435,8 @@ class LiveCategoryParityTests(LiveCategoryCase):
         self.assertFalse(made.reused)
         event = models.AuditEvent.objects.get(event=customer.EXPORT_MADE, data__export=str(made.pk))
         self.assertEqual(event.data['writer'], physician_xlsx.WRITER)
-        self.assertEqual(physician_xlsx.WRITER, main.module('physician_xlsx').WRITER)
-        self.assertEqual(main.module('physician_xlsx').problems(f.report_bytes(made.pk)), ())
+        self.assertEqual(physician_xlsx.WRITER, main.module('physician_xlsx', da27=True).WRITER)
+        self.assertEqual(main.module('physician_xlsx', da27=True).problems(f.report_bytes(made.pk)), ())
         again = exports.create(enc, owner, APPROVED, exports.XLSX, round_number=round_.number)
         self.assertEqual((again.pk, again.reused), (made.pk, True))  # main's writer's stored file: answered again
 
@@ -496,16 +531,18 @@ class ExcelWorldsTests(LiveCategoryCase):
     def test_each_writer_s_file_passes_its_own_world_and_no_other(self):
         gi, anes = self.files()
         plain_writer, anesthesia_writer = physician_xlsx.WRITER, physician_xlsx.ANESTHESIA_WRITER
-        self.assertEqual((plain_writer, anesthesia_writer), ('xlsx-writer@2', 'xlsx-writer@3'))
+        self.assertEqual((plain_writer, anesthesia_writer), ('xlsx-writer@4', 'xlsx-writer@5'))  # DA-27; @2, @3 until then
         self.assertEqual(physician_xlsx.problems(gi), ())
         self.assertEqual(physician_xlsx.problems(gi, writer=plain_writer), ())
         self.assertIn('cell-unexpected', physician_xlsx.problems(gi, writer=anesthesia_writer))
         self.assertEqual(physician_xlsx.problems(anes), ())
         self.assertEqual(physician_xlsx.problems(anes, writer=anesthesia_writer), ())
         self.assertIn('cell-unexpected', physician_xlsx.problems(anes, writer=plain_writer))
-        # main's own gate: the live category's file is its own; the anesthesia round's is no file main makes
-        self.assertEqual(main.module('physician_xlsx').problems(gi), ())
-        self.assertNotEqual(main.module('physician_xlsx').problems(anes), ())
+        # main's gate, with DA-27's headings: the live category's file is its own; the anesthesia round's is no file main
+        # makes; and as main had it, it takes neither, whose headings name no zone
+        self.assertEqual(main.module('physician_xlsx', da27=True).problems(gi), ())
+        self.assertNotEqual(main.module('physician_xlsx', da27=True).problems(anes), ())
+        self.assertNotEqual(main.module('physician_xlsx').problems(gi), ())
 
     def test_a_cell_outside_a_writer_s_columns_is_refused(self):
         gi, anes = self.files()
@@ -627,3 +664,28 @@ class AnesthesiaReportStateTests(LiveCategoryCase):
                 theirs = main.module('exports').create(enc, owner, APPROVED, 'pdf', round_number=round_.number)
                 ours = exports.create(enc, owner, APPROVED, exports.PDF, round_number=round_.number)
                 self.assertEqual((ours.pk, ours.reused), (theirs.pk, True))
+
+    def test_a_report_made_before_da_27_is_given_out_as_it_was_made(self):
+        """Main's own, whose times are UTC's and say so, for a practice that has chosen a zone since. Each stays listed as
+        current and is downloaded as stored. A request for the PDF is answered with it; one for the Excel file, which
+        another writer made (D-X-29), makes the file again."""
+        from tests.test_physician_xlsx import cells_of
+        ws, owner, _membership = self.practice(f.GI)
+        enc, _round = self.document(ws, owner, dx_kind())
+        made = {fmt: main.module('exports').create(enc, owner, APPROVED, fmt, round_number=1)
+                for fmt in (exports.PDF, exports.XLSX)}
+        zones.change(ws, 'America/New_York')
+        client = Client()
+        client.force_login(owner)
+        listed = client.get(f'/api/encounters/{enc.pk}').json()['reports']
+        self.assertEqual({row['id']: row['current'] for row in listed}, {str(export.pk): True for export in made.values()})
+        for fmt, status in ((exports.PDF, 200), (exports.XLSX, 201)):
+            with self.subTest(fmt=fmt):
+                answer = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+                    {'kind': APPROVED, 'fmt': fmt, 'round': 1}), content_type='application/json')
+                self.assertEqual((answer.status_code, answer.json()['id'] == str(made[fmt].pk)), (status, status == 200))
+                content = client.get(f'/api/reports/{made[fmt].pk}/download').content
+                self.assertEqual(content, bytes(made[fmt].content))
+                said = pdf_text(content) if fmt == exports.PDF else ' '.join(
+                    value for sheet in cells_of(content).values() for _kind, value, _style in sheet.values())
+                self.assertRegex(said, r'Prepared \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d UTC by ')
