@@ -938,7 +938,9 @@ A Word file becomes the PDF that is coded and shown in one way only, `docx_packa
 (`studio.bounded.run_bounded`: `CONVERT_SECONDS`, 70 s - 10 for the package checks, 55 for LibreOffice, 5 of margin -
 and `CONVERT_MEMORY_BYTES`, 2 GiB of address-space growth) runs `safe_package`, which checks the package and edits it,
 then LibreOffice (`soffice_convert`: a throwaway home, profile and work folder, an environment built from nothing, its
-process group killed whatever happens). In production the converter service runs it (section 3); the worker allows it
+process group killed whatever happens; where it ends by itself without a PDF it is started once more, everything new but
+the file and within the same 55 s, for now and then it aborts on a file that it converts the next time). In production
+the converter service runs it (section 3); the worker allows it
 `converter_wait_seconds()` in all (300 s with four threads), and reads busy, an unreachable socket or a timeout as
 BUSY (a member may retry) and a refusal, a failure or an answer in another form as CONVERT
 (`studio/fable/document.py` `convert_docx`). Release 1's checks run first, with their reasons and the general sentence

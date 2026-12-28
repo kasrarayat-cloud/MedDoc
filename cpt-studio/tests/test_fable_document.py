@@ -7,6 +7,7 @@ instructions and embedded content by byte ranges, where a Word file that needs n
 code before release 1 gave (that code is kept below as the reference: legacy_safe_package). Synthetic bytes only; every
 package is built here, never read from a file."""
 import base64
+import contextlib
 import hashlib
 import http.server
 import inspect
@@ -808,6 +809,115 @@ class LibreOfficeTimeTests(SimpleTestCase):
             with self.subTest(function=function.__qualname__):
                 self.assertEqual(inspect.signature(function).parameters['seconds'].default,
                                  docx_package.CONVERT_SECONDS)
+
+
+# A stand-in for soffice whose nth start does the nth word of the file ``plan`` beside it, and writes a line into the
+# file ``starts`` there: its HOME, the file it converts, a digest of what it was given (that file's bytes, its profile's
+# settings and the names in its environment) and what lies beside its folder. Never LibreOffice itself.
+PLANNED_SOFFICE = """#!{python}
+import hashlib, os, signal, sys, time
+args, here = sys.argv[1:], os.path.dirname(sys.argv[0])
+own = os.path.dirname(args[-1])
+given = [open(path, 'rb').read() for path in (args[-1], own + '/profile/user/registrymodifications.xcu')]
+given = hashlib.sha256(repr((given, sorted(os.environ))).encode()).hexdigest()
+with open(here + '/starts', 'a+') as starts:
+    starts.seek(0)
+    does = open(here + '/plan').read().split()[len(starts.readlines())]
+    starts.write(' '.join((os.environ['HOME'], args[-1], given, ','.join(os.listdir(os.path.dirname(own))))) + '\\n')
+if does.startswith('writes'):
+    open(args[args.index('--outdir') + 1] + '/document.pdf', 'wb').write(b'%PDF-1.4 ' + does.encode())
+if does == 'sleeps':
+    time.sleep(60)
+if does == 'is-killed':
+    os.kill(os.getpid(), signal.SIGKILL)
+if does.endswith('aborts'):
+    os.kill(os.getpid(), signal.SIGABRT)
+sys.exit(int(does.removeprefix('exits-')) if does.startswith('exits-') else 0)
+"""
+
+
+@override_settings(CONVERTER_SOCKET='', CONVERTER_REQUIRED=False)
+class StartedAgainTests(SimpleTestCase):
+    """LibreOffice now and then aborts on a file that it converts the next time (9 of 198 OpenDocument files, one of
+    4,148 Word files: measured 2026-12-28), and the upload was refused for it. Where it ended by itself and left no PDF
+    it is started once more, within the time one start had; in no other case."""
+
+    def setUp(self):
+        self.temp = private_tempdir(self)
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.stand_in = self.folder / 'soffice-planned'
+        self.stand_in.write_text(PLANNED_SOFFICE.replace('{python}', sys.executable), encoding='utf-8')
+        self.stand_in.chmod(0o700)
+
+    def planned(self, *plan, **limits):
+        """soffice_file's own way for a Word package, its starts as ``plan`` says."""
+        (self.folder / 'plan').write_text(' '.join(plan))
+        (self.folder / 'starts').write_text('')
+        return mock.patch.multiple(docx_package, SOFFICE=str(self.stand_in), **limits)
+
+    def starts(self):
+        return [line.split() for line in (self.folder / 'starts').read_text().splitlines()]
+
+    @contextlib.contextmanager
+    def told_once(self):
+        """The one line of the log about a second start, written by the process that runs this test."""
+        with self.assertLogs('studio.fable.docx_package', 'WARNING') as told:
+            yield
+        self.assertEqual([record.getMessage() for record in told.records],
+                         ['LibreOffice ended without a PDF and was started once more'])
+
+    def test_a_start_that_ends_by_itself_without_a_pdf_is_followed_by_one_more(self):
+        for first in ('exits-134', 'aborts', 'exits-0', 'writes-aborts'):
+            with self.subTest(first), self.planned(first, 'writes-second'), self.told_once():
+                self.assertEqual(docx_package.soffice_file(PLAIN_PACKAGE), b'%PDF-1.4 writes-second')
+            one, two = self.starts()
+            self.assertEqual([Path(path).name for path in (one[1], two[1])], ['document.docx'] * 2)
+            self.assertEqual(Path(two[0]).parent, Path(one[0]).parent / 'again')  # a home and an input of its own
+            self.assertEqual(Path(two[1]).parent, Path(one[1]).parent / 'again')
+            self.assertEqual(two[2], one[2])  # the same bytes, the same settings, the same names in its environment
+            self.assertEqual(two[3], 'again')  # nothing of the first start is left beside it
+        self.assertEqual(list(self.temp.glob(f'{docx_package.WORK_PREFIX}*')), [])
+
+    def test_the_whole_conversion_goes_through_at_the_second_start_and_fails_after_it(self):
+        with self.planned('exits-134', 'writes-second'), self.told_once():  # in the bounded child, as in the converter
+            self.assertEqual(document.convert_docx(PLAIN_PACKAGE), b'%PDF-1.4 writes-second')
+        self.assertEqual(len(self.starts()), 2)
+        with self.planned('exits-134', 'aborts', 'writes-third'), self.assertLogs('studio.bounded', 'ERROR'), \
+                self.told_once(), self.assertRaises(document.DocumentError) as caught:
+            document.convert_docx(PLAIN_PACKAGE)
+        self.assertEqual((caught.exception.failure_kind, len(self.starts())), (CONVERT, 2))
+        self.assertEqual(list(self.temp.glob(f'{docx_package.WORK_PREFIX}*')), [])
+
+    def test_a_start_that_was_killed_or_timed_out_and_a_pdf_too_large_are_not_tried_again(self):
+        for first, limits, error in (('is-killed', {}, RuntimeError), ('exits-137', {}, RuntimeError),
+                                     ('sleeps', {'SOFFICE_SECONDS': 2}, subprocess.TimeoutExpired),
+                                     ('writes-much', {'MAX_PDF_BYTES': 9}, RuntimeError)):
+            with self.subTest(first), self.planned(first, 'writes-second', **limits), \
+                    self.assertNoLogs('studio.fable.docx_package', 'WARNING'), self.assertRaises(error):
+                docx_package.soffice_file(PLAIN_PACKAGE)
+            self.assertEqual(len(self.starts()), 1, first)
+        self.assertEqual(list(self.temp.glob(f'{docx_package.WORK_PREFIX}*')), [])
+
+    def test_both_starts_share_the_time_that_one_had(self):
+        waits, clock = [], iter((100.0, 130.0))
+
+        class Process:
+            pid = 4242
+
+            def __init__(self, command, **_kwargs):
+                self.returncode = 0 if waits else 134
+                if waits:
+                    (Path(command[command.index('--outdir') + 1]) / 'document.pdf').write_bytes(CONVERTED)
+
+            def wait(self, timeout=None):
+                waits.extend([] if timeout is None else [timeout])
+        with mock.patch('subprocess.Popen', Process), mock.patch('os.killpg') as killed, \
+                mock.patch.object(bounded, 'report_group') as told, \
+                mock.patch.object(docx_package, 'time', mock.Mock(monotonic=lambda: next(clock))), self.told_once():
+            self.assertEqual(docx_package.soffice_file(PLAIN_PACKAGE), CONVERTED)
+        self.assertEqual(waits, [docx_package.SOFFICE_SECONDS, docx_package.SOFFICE_SECONDS - 30])
+        self.assertEqual((told.call_count, killed.call_count), (2, 2))  # the parent knows both groups; both are killed
 
 
 # --- E2: field instructions and embedded content ------------------------------------------------------------------
