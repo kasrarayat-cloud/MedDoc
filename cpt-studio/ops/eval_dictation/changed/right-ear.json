@@ -1,0 +1,24 @@
+{
+ "id": "right-ear",
+ "type": "general.follow_up",
+ "lines": [
+  [1, "Which ear is it?"],
+  [2, "The right one. Since Saturday."],
+  [1, "Let me look. Yeah, the right drum is red and bulging. Left one looks fine."],
+  [1, "I'll give you amoxicillin 500 milligrams three times a day for seven days."],
+  [2, "Okay, thanks."]
+ ],
+ "breaks": [],
+ "voices": {"V1": "doctor", "V2": "patient"},
+ "title": "Office Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Trouble with the right ear since Saturday.", "from": ["S1", "S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Right eardrum red and bulging. Left eardrum normal.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Amoxicillin 500 mg three times a day for seven days.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "ten-times", "what": "amoxicillin for 70 days typed, seven said",
+   "acts": [{"op": "line", "id": "N3", "text": "Amoxicillin 500 mg three times daily for 70 days."}],
+   "asks": ["N3"]}
+ ]
+}

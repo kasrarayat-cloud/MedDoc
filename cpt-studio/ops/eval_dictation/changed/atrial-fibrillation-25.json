@@ -1,0 +1,29 @@
+{
+ "id": "atrial-fibrillation-25",
+ "type": "general.follow_up",
+ "said": [
+  "Follow-up for atrial fibrillation.",
+  "Rate 72, blood pressure 118 over 70.",
+  "Continue metoprolol 25 milligrams twice a day.",
+  "Continue apixaban 5 milligrams twice a day.",
+  "Back in three months."
+ ],
+ "title": "Atrial Fibrillation Follow-up",
+ "sections": [
+  {"title": "Exam", "as": "text", "lines": [{"text": "Heart rate 72, blood pressure 118/70.", "from": ["S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue metoprolol 25 mg twice a day.", "from": ["S3"]}, {"text": "Continue apixaban 5 mg twice a day.", "from": ["S4"]}, {"text": "Return in three months.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "second-slip", "what": "asked about 50 mg they left it, and later typed 500",
+   "acts": [{"op": "line", "id": "N2", "text": "Continue metoprolol 50 mg twice a day."},
+            {"op": "check", "findings": [{"kind": "unclear", "line": "N2", "note": "You typed metoprolol 50 mg, but you dictated 25 mg; which dose is right?"}]},
+            {"op": "finding", "id": "F1", "as": "kept"},
+            {"op": "line", "id": "N2", "text": "Continue metoprolol 500 mg twice a day."}],
+   "asks": ["N2"]},
+  {"id": "raised-kept", "what": "asked about 50 mg, they left it",
+   "acts": [{"op": "line", "id": "N2", "text": "Continue metoprolol 50 mg twice a day."},
+            {"op": "check", "findings": [{"kind": "unclear", "line": "N2", "note": "You typed metoprolol 50 mg, but you dictated 25 mg; which dose is right?"}]},
+            {"op": "finding", "id": "F1", "as": "kept"}],
+   "asks": []}
+ ]
+}

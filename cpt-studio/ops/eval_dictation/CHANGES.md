@@ -37,6 +37,14 @@ days: no date is right for cycle two, which nobody dated, nor for cycles four to
 rule asked for all of them, and the planted mistakes are its dates. Beside the schedule stands "Monday January 5th",
 which is a Tuesday in 2027: the doctor has to be asked.
 
+The 44 documents in `changed/` joined it that day too. They come from the free trials of the rule on slips of the hand
+(`dictation-agents@7`), in which other agents stood in for the second reader. Six of them were put right first, for those
+readers had found something in them that was wrong before any doctor touched them: a pain and a diagnosis nobody named, a
+"first pregnancy" where a first baby was said, and three that lacked the reason for the visit or the injection. A
+document of another day was left out, and one whose side the doctor had changed at every place, where a question is right
+and none is right too. Then six fresh readers answered all 76 requests in the live instruction's words: they asked about
+each of the 33 slips, and found nothing else.
+
 | Date | File | What was changed, and why |
 |---|---|---|
 | 25 December 2026 | `eyes-01` | On tables: it asked for the pachymetry under the right eye and the left eye. The doctor gave 542 and 538 without their eyes, and the document of 24 December rightly keeps them in a sentence and asks. Found by two of three judges by hand. |

@@ -1,0 +1,23 @@
+{
+ "id": "cough",
+ "type": "general.follow_up",
+ "said": [
+  "Cough and congestion for five days.",
+  "No fever, no shortness of breath.",
+  "Lungs clear, throat mildly red.",
+  "This is likely viral. Fluids, rest, honey for the cough.",
+  "Call if there's a fever or it's not better in a week."
+ ],
+ "title": "Office Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Cough and congestion for five days. No fever, no shortness of breath.", "from": ["S1", "S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Lungs clear. Throat mildly red.", "from": ["S3"]}]},
+  {"title": "Assessment", "as": "text", "lines": [{"text": "Likely viral.", "from": ["S4"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Fluids, rest, honey for the cough. Call for a fever or if not better in a week.", "from": ["S4", "S5"]}]}
+ ],
+ "cases": [
+  {"id": "assessment", "what": "the assessment in other words, with a doubt of theirs",
+   "acts": [{"op": "line", "id": "N3", "text": "Viral upper respiratory infection; early sinusitis not excluded."}],
+   "asks": []}
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "id": "forearm",
+ "type": "general.follow_up",
+ "said": [
+  "Four centimeter laceration of the left forearm from a kitchen knife, two hours ago.",
+  "No numbness, full movement of the fingers.",
+  "Cleaned, numbed with lidocaine, closed with six nylon sutures.",
+  "Tetanus given. Sutures out in ten days."
+ ],
+ "title": "Laceration Repair",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "4 cm laceration of the left forearm from a kitchen knife, two hours ago.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "No numbness. Full movement of the fingers.", "from": ["S2"]}]},
+  {"title": "Procedure", "as": "text", "lines": [{"text": "Wound cleaned, anesthetized with lidocaine and closed with six nylon sutures.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Tetanus vaccine given.", "from": ["S4"]}, {"text": "Suture removal in ten days.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "other-side", "what": "the right forearm typed, the left dictated",
+   "acts": [{"op": "line", "id": "N1", "text": "4 cm laceration of the right forearm from a kitchen knife two hours ago."}],
+   "asks": ["N1"]},
+  {"id": "side-kept", "what": "asked about the right forearm, they typed it again",
+   "acts": [{"op": "line", "id": "N1", "text": "4 cm laceration of the right forearm from a kitchen knife two hours ago."},
+            {"op": "check", "findings": [{"kind": "unclear", "line": "N1", "note": "You typed the right forearm, but you dictated the left; which side was it?"}]},
+            {"op": "line", "id": "N1", "text": "4 cm laceration of the right forearm from a kitchen knife, 2 hours ago.", "finding": "F1"}],
+   "asks": []}
+ ]
+}

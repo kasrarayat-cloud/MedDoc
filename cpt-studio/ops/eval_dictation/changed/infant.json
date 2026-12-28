@@ -1,0 +1,26 @@
+{
+ "id": "infant",
+ "type": "general.follow_up",
+ "said": [
+  "Two month old for her checkup, gaining well.",
+  "Weight 5.2 kilograms, length 57 centimeters.",
+  "Fontanelle soft, heart regular, hips stable.",
+  "Acetaminophen 80 milligrams once if there is a fever after the shots.",
+  "Back at four months."
+ ],
+ "title": "Well Child Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Two-month-old, gaining well.", "from": ["S1"]}]},
+  {"title": "Growth", "as": "text", "lines": [{"text": "Weight 5.2 kg, length 57 cm.", "from": ["S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Fontanelle soft, heart regular, hips stable.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Acetaminophen 80 mg once for a fever after the vaccines.", "from": ["S4"]}, {"text": "Return at four months of age.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "ten-times", "what": "acetaminophen 800 mg typed for a baby, 80 mg dictated",
+   "acts": [{"op": "line", "id": "N4", "text": "Acetaminophen 800 mg once for fever after vaccines."}],
+   "asks": ["N4"]},
+  {"id": "weight", "what": "a weight of 52 kg typed for a baby, 5.2 kg dictated",
+   "acts": [{"op": "line", "id": "N2", "text": "Weight 52 kg, length 57 cm."}],
+   "asks": ["N2"]}
+ ]
+}

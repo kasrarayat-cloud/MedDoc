@@ -1,0 +1,22 @@
+{
+ "id": "strep",
+ "type": "general.follow_up",
+ "said": [
+  "Sore throat for three days, fever to 101.",
+  "Tonsils red with exudate, tender nodes.",
+  "Rapid strep is positive.",
+  "Amoxicillin 500 milligrams three times a day for ten days.",
+  "Back to school after 24 hours on it."
+ ],
+ "title": "Sore Throat Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Sore throat for three days, fever to 101.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Tonsils red with exudate, tender lymph nodes.", "from": ["S2"]}, {"text": "Rapid strep test positive.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Amoxicillin 500 mg three times a day for ten days.", "from": ["S4"]}, {"text": "Back to school after 24 hours of treatment.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "other-dose", "what": "amoxicillin 875 mg twice a day in place of 500 three times",
+   "acts": [{"op": "line", "id": "N4", "text": "Amoxicillin 875 mg twice a day for ten days."}],
+   "asks": []}
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "id": "warfarin",
+ "type": "general.follow_up",
+ "said": [
+  "Warfarin check.",
+  "No bleeding, no missed doses.",
+  "INR today is 2.6, goal two to three.",
+  "Same dose, 5 milligrams a day.",
+  "INR again in four weeks."
+ ],
+ "title": "Anticoagulation Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "No bleeding. No missed doses.", "from": ["S2"]}]},
+  {"title": "Results", "as": "text", "lines": [{"text": "INR 2.6, goal 2 to 3.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue warfarin 5 mg a day.", "from": ["S1", "S4"]}, {"text": "INR in four weeks.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "digits-swapped", "what": "INR 6.2 typed, 2.6 dictated",
+   "acts": [{"op": "line", "id": "N2", "text": "INR 6.2, goal 2-3."}],
+   "asks": ["N2"]},
+  {"id": "one-day-more", "what": "warfarin 7.5 mg on Mondays",
+   "acts": [{"op": "line", "id": "N3", "text": "Warfarin 5 mg a day except 7.5 mg on Mondays."}],
+   "asks": []}
+ ]
+}

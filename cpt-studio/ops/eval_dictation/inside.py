@@ -48,10 +48,11 @@ class Money:
 class Scripted:
     """The answers of a dry run, made of the key instead of by a model: the writer's document holds every fact, the
     first check finds something so that the corrector is asked too, and the judge holds against it what was planted and
-    nothing else. The counts are made up from the characters."""
+    nothing else. Of a document changed by hand the check asks at the first of the lines ``asks``, if there is one. The
+    counts are made up from the characters."""
 
-    def __init__(self, item, mistakes):
-        self.item, self.planted, self.checks = item, {one['caught_by'][0] for one in mistakes}, 0
+    def __init__(self, item, mistakes, asks=None):
+        self.item, self.planted, self.checks, self.asks = item, {one['caught_by'][0] for one in mistakes}, 0, asks
         self.step_of = {told: step for step, agent in {**steps.AGENTS, **agents.OWN}.items()
                         for told in (agent.system, agent.system + agent.addendum, agent.visit)}
 
@@ -76,6 +77,9 @@ class Scripted:
     fix_note = write_note
 
     def check_note(self) -> dict:
+        if self.asks is not None:
+            return {'findings': [{'kind': note.UNCLEAR, 'line': one, 'note': 'A question of the script.'}
+                                 for one in self.asks[:1]]}
         self.checks += 1
         return {'findings': [{'kind': 'changed', 'line': 'N1', 'note': 'A finding of the script.'}][self.checks - 1:]}
 
@@ -151,6 +155,18 @@ def document(job) -> None:
             emit('answer', who=who, answer=asker.ask(who, content, read))
 
 
+def changed(job) -> None:
+    """The second reader alone, on a document that its doctor changed by hand (run.py run --changed)."""
+    item, case = job['item'], job['changed']
+    asker = agents.Asker(Scripted(item, [], case['asks']) if job['dry'] else steps.Sender(credentials_file=job['coder']),
+                         Money(), whole='lines' in item, day=date.fromisoformat(job['recorded']))
+    current, content, read = agents.changed(asker, item, case['acts'])
+    emit('document', kind=current.kind.id, name=current.kind.name)
+    emit('request', who='check', text=f'{asker.told(Job.CHECK_NOTE)}\n\n{content}\n')
+    if not job['by_hand']:
+        emit('answer', who='check', answer={'findings': asker.ask(Job.CHECK_NOTE, content, read)})
+
+
 def listen(job) -> None:
     """One recording to the speech service, as a part of a visit, and what its answer is like (run.py listen)."""
     recording = elevenlabs.audio_of(audio.wav_of_pcm(base64.b64decode(job['recording'])))
@@ -164,7 +180,7 @@ def main() -> None:
     job = json.loads(sys.stdin.readline())
     emit('about', **agents.about())
     try:
-        (document if job['item'] else listen)(job)
+        (changed if job.get('changed') else document if job['item'] else listen)(job)
         emit('end')
     except agents.Stopped as stopped:
         emit('stopped', step=stopped.step, kind=stopped.kind, said=stopped.said)

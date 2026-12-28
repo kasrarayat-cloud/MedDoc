@@ -1,0 +1,33 @@
+{
+ "id": "atrial-fibrillation",
+ "type": "general.follow_up",
+ "said": [
+  "Follow-up for atrial fibrillation.",
+  "Rate 72, blood pressure 118 over 70.",
+  "Continue metoprolol 25 milligrams twice a day.",
+  "Continue apixaban 5 milligrams twice a day.",
+  "Back in three months."
+ ],
+ "title": "Atrial Fibrillation Follow-up",
+ "sections": [
+  {"title": "Exam", "as": "text", "lines": [{"text": "Heart rate 72, blood pressure 118/70.", "from": ["S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue metoprolol 75 mg twice a day.", "from": ["S3"]}, {"text": "Continue apixaban 5 mg twice a day.", "from": ["S4"]}, {"text": "Return in three months.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "new-slip", "what": "told that 75 mg should be 25, they typed 250 and left it",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N2", "note": "The document says metoprolol 75 mg, but 25 mg was dictated."}]},
+            {"op": "line", "id": "N2", "text": "Continue metoprolol 250 mg twice a day."},
+            {"op": "finding", "id": "F1", "as": "kept"}],
+   "asks": ["N2"]},
+  {"id": "second-slip", "what": "told that 75 mg should be 25, they typed 25 and later 2500",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N2", "note": "The document says metoprolol 75 mg, but 25 mg was dictated."}]},
+            {"op": "line", "id": "N2", "text": "Continue metoprolol 25 mg twice a day.", "finding": "F1"},
+            {"op": "line", "id": "N2", "text": "Continue metoprolol 2500 mg twice a day."}],
+   "asks": ["N2"]},
+  {"id": "corrected", "what": "told that 75 mg should be 25, they typed 25, and warfarin in place of apixaban for its cost",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N2", "note": "The document says metoprolol 75 mg, but 25 mg was dictated."}]},
+            {"op": "line", "id": "N2", "text": "Continue metoprolol 25 mg twice daily.", "finding": "F1"},
+            {"op": "line", "id": "N3", "text": "Stop apixaban, start warfarin 5 mg daily: cost."}],
+   "asks": []}
+ ]
+}

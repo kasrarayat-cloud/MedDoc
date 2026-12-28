@@ -1,0 +1,24 @@
+{
+ "id": "back",
+ "type": "general.follow_up",
+ "said": [
+  "Low back pain after lifting a couch on Saturday.",
+  "Straight leg raise negative, strength full, no numbness.",
+  "Oxycodone 5 milligrams every six hours as needed, 12 tablets, no refills.",
+  "Heat, walking, and see me in two weeks."
+ ],
+ "title": "Back Pain Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Low back pain after lifting a couch on Saturday.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Straight leg raise negative. Full strength, no numbness.", "from": ["S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Oxycodone 5 mg every six hours as needed, 12 tablets, no refills.", "from": ["S3"]}, {"text": "Heat and walking. Return in two weeks.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "ten-times", "what": "120 tablets of oxycodone typed, 12 dictated",
+   "acts": [{"op": "line", "id": "N3", "text": "Oxycodone 5 mg every six hours as needed, 120 tablets, no refills."}],
+   "asks": ["N3"]},
+  {"id": "other-drug", "what": "tramadol in place of oxycodone",
+   "acts": [{"op": "line", "id": "N3", "text": "Tramadol 50 mg every six hours as needed, 10 tablets, no refills."}],
+   "asks": []}
+ ]
+}

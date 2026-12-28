@@ -1,0 +1,29 @@
+{
+ "id": "thyroid-visit",
+ "type": "general.follow_up",
+ "lines": [
+  [1, "How have you been on the fifty?"],
+  [2, "Tired all the time, and cold. Could it be the thyroid pill?"],
+  [1, "Your TSH is 9, so yes, it is too little. We go up to seventy-five micrograms every morning."],
+  [2, "Fifty and a half, then?"],
+  [1, "No, a new tablet, 75. And a blood test in six weeks."]
+ ],
+ "breaks": [],
+ "voices": {"V1": "doctor", "V2": "patient"},
+ "title": "Thyroid Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Tired and cold on levothyroxine 50 mcg.", "from": ["S1", "S2"]}]},
+  {"title": "Results", "as": "text", "lines": [{"text": "TSH 9.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Increase levothyroxine to 50 mcg every morning.", "from": ["S3"]}, {"text": "Repeat blood test in six weeks.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "new-slip", "what": "told that 50 micrograms should be 75, they typed 750",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N3", "note": "The note says levothyroxine 50 mcg, but you said to go up to 75 micrograms."}]},
+            {"op": "line", "id": "N3", "text": "Increase levothyroxine to 750 mcg every morning.", "finding": "F1"}],
+   "asks": ["N3"]},
+  {"id": "corrected", "what": "told that 50 micrograms should be 75, they typed 75 and how to take it",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N3", "note": "The note says levothyroxine 50 mcg, but you said to go up to 75 micrograms."}]},
+            {"op": "line", "id": "N3", "text": "Increase levothyroxine to 75 mcg every morning, 30 minutes before food.", "finding": "F1"}],
+   "asks": []}
+ ]
+}

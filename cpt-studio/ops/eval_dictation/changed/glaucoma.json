@@ -1,0 +1,30 @@
+{
+ "id": "glaucoma",
+ "type": "general.follow_up",
+ "said": [
+  "Eye check for glaucoma.",
+  "Right eye pressure 24, cup to disc 0.7.",
+  "Left eye pressure 15, cup to disc 0.4.",
+  "Latanoprost at bedtime in the right eye only.",
+  "Pressure check in six weeks."
+ ],
+ "title": "Glaucoma Visit",
+ "sections": [
+  {"title": "Right Eye", "as": "text", "lines": [{"text": "Pressure 24. Cup-to-disc ratio 0.7.", "from": ["S2"]}]},
+  {"title": "Left Eye", "as": "text", "lines": [{"text": "Pressure 15. Cup-to-disc ratio 0.4.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Latanoprost at bedtime, right eye only.", "from": ["S4"]}, {"text": "Pressure check in six weeks.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "swapped", "what": "the headings of the two eyes were swapped",
+   "acts": [{"op": "heading", "section": "T1", "text": "Left Eye (OS)"},
+            {"op": "heading", "section": "T2", "text": "Right Eye (OD)"}],
+   "asks": ["T1", "T2"]},
+  {"id": "headings", "what": "the headings of the two eyes as OD and OS",
+   "acts": [{"op": "heading", "section": "T1", "text": "OD"},
+            {"op": "heading", "section": "T2", "text": "OS"}],
+   "asks": []},
+  {"id": "title", "what": "the title with a doubt of theirs",
+   "acts": [{"op": "title", "text": "Glaucoma Suspect: Follow-up"}],
+   "asks": []}
+ ]
+}

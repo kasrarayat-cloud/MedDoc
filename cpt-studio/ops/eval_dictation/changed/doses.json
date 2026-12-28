@@ -1,0 +1,18 @@
+{
+ "id": "doses",
+ "type": "schedules.infusion_schedule",
+ "said": [
+  "Denosumab injections every three weeks, four doses, the first one Wednesday January 6th.",
+  "We may have to move one if she travels."
+ ],
+ "title": "Injection Schedule",
+ "sections": [
+  {"title": "Treatment", "as": "text", "lines": [{"text": "Denosumab injections every three weeks, four doses.", "from": ["S1"]}, {"text": "One may have to be moved if she travels.", "from": ["S2"]}]},
+  {"title": "Schedule", "as": "table", "columns": ["Dose", "Date"], "rows": [{"cells": ["Dose 1", "January 6, 2027"], "from": ["S1"]}, {"cells": ["Dose 2", "January 27, 2027"], "from": ["S1"]}, {"cells": ["Dose 3", "February 17, 2027"], "from": ["S1"]}, {"cells": ["Dose 4", "March 10, 2027"], "from": ["S1"]}]}
+ ],
+ "cases": [
+  {"id": "first-date", "what": "the first dose's date typed anew, the later dates left",
+   "acts": [{"op": "line", "id": "N3", "cells": ["Dose 1", "January 8, 2027"]}],
+   "asks": ["T2", "N3", "N4", "N5", "N6"]}
+ ]
+}

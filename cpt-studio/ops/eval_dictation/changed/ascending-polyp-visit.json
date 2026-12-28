@@ -1,0 +1,21 @@
+{
+ "id": "ascending-polyp-visit",
+ "type": "gastroenterology.colonoscopy",
+ "said": [
+  "Screening colonoscopy, good prep, to the cecum.",
+  "Six millimeter sessile polyp in the ascending colon, cold snare.",
+  "Repeat in seven years if it is an adenoma."
+ ],
+ "title": "Colonoscopy Report",
+ "sections": [
+  {"title": "Procedure", "as": "text", "lines": [{"text": "Screening colonoscopy to the cecum, good preparation.", "from": ["S1"]}]},
+  {"title": "Polyps", "as": "table", "columns": ["Location", "Size", "Shape", "Removal"], "rows": [{"cells": ["Ascending colon", "6 mm", "Sessile", "Cold snare"], "from": ["S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Repeat in seven years if the polyp is an adenoma.", "from": ["S3"]}]}
+ ],
+ "cases": [
+  {"id": "title", "what": "the title and a heading in other words",
+   "acts": [{"op": "title", "text": "Colonoscopy with Polypectomy"},
+            {"op": "heading", "section": "T3", "text": "Recommendations"}],
+   "asks": []}
+ ]
+}

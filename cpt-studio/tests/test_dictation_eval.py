@@ -39,6 +39,7 @@ from tests.test_dictation_addendum import ADDED, PATHOLOGY, AddendumCase
 from tests.test_dictation_addendum import SAID as SAID_LATER
 from tests.test_dictation_api import machine_transcript
 from tests.test_dictation_by_hand import spoken
+from tests.test_dictation_review import ReviewCase
 from tests.test_dictation_visit_note import BROKEN, DOUBT, UNKNOWN, WRONG_DOSE, answered, without, wrong_dose
 from tests.test_dictation_visit_speech import ONE, THREE, TWO, VisitSpeechCase
 from tests.test_dictation_worker import WorkerCase
@@ -297,6 +298,55 @@ class TheAppsOwnRequestsForAnAddendumTests(SameRoad, AddendumCase):
 
 
 @here_only
+class ADocumentChangedByHandTests(ReviewCase):
+    """What the second reader is asked about each document of ops/eval_dictation/changed is what the app asks it once a
+    doctor has made the same changes on the page and presses "Check again"."""
+
+    def checked_again(self, dictation, answer):
+        """What was counted and sent for one more check of ``dictation``, answered with ``answer``."""
+        with mock.patch.object(a, 'Sender', Kept), a.answering({a.CHECK: [answer]}) as app:
+            asked = self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
+            self.assertEqual(asked.status_code, 200, asked.content[:300])
+            a.loop()
+        return app.kept
+
+    def on_the_page(self, item, acts):
+        """(the dictation or the visit ``item``, what its last check was asked) after ``acts``, each through the page's
+        routes; a `check` among them is one more, with what it found."""
+        with a.answering({a.WRITE: [{**a.note(not_said=[]), **{
+                part: item[part] for part in ('title', 'sections', 'voices') if part in item}}], a.CHECK: [a.NOTHING_WRONG]}):
+            made = (a.talked(self.membership, [tuple(one) for one in item['lines']], kind=item['type']) if 'lines' in item
+                    else a.confirmed(self.membership, item['said'], kind=item['type']))
+            a.loop()
+        for act in acts:
+            if act['op'] == 'check':
+                self.checked_again(made, {'findings': act['findings']})
+            else:
+                self.act(made, act)
+        return made, self.checked_again(made, a.NOTHING_WRONG)
+
+    def test_each_change_is_one_of_the_pages_and_its_request_the_apps(self):
+        count = asked = 0
+        for path in sorted(items.CHANGED.glob('*.json')):
+            item = items.read(path)
+            for case in item['cases']:
+                with self.subTest(f"{item['id']}.{case['id']}"):
+                    made, the_apps = self.on_the_page(item, case['acts'])
+                    here = Kept({a.CHECK: [a.NOTHING_WRONG]}, counted=4000)
+                    asker = agents.Asker(here, Money(), whole='lines' in item, day=steps._day(made))
+                    current, content, read = agents.changed(asker, item, case['acts'])
+                    self.assertEqual(asker.ask(a.CHECK, content, read), current.waiting())
+                    self.assertEqual(here.kept, the_apps)
+                    self.assertEqual([one[0] for one in the_apps], ['counted', 'sent'])
+                    self.assertTrue(current.typed or current.decided, 'nothing was changed or settled by hand')
+                    places = {notes.TITLE, *(section['id'] for section in current.note['sections']),
+                              *(line['id'] for _section, line in notes.lines(current.note))}
+                    self.assertEqual(set(case['asks']) - places, set())
+                count, asked = count + 1, asked + bool(case['asks'])
+        self.assertEqual((count, asked, judge.UNCLEAR), (76, 33, notes.UNCLEAR))
+
+
+@here_only
 class TheAppsOwnSpeechRequestTests(WorkerCase):
     def test_a_recording_is_sent_as_the_app_sends_it(self):
         script = fake.load_script('colonoscopy_short')
@@ -452,8 +502,7 @@ class OneDocumentTests(SimpleTestCase):
     def test_a_planted_visit_brings_what_stands_beside_its_note(self):
         planted = run.units(True)
         for case, asked, third in (('clean', 2, 'daughter'), ('A', 2, 'daughter'), ('B', 0, 'patient')):
-            item, made = planted[f'visit-traps.{case}']
-            events, _given = self.said(item=item, planted=made)
+            events, _given = self.said(**planted[f'visit-traps.{case}'])
             [document] = [one for one in events if one['event'] == 'document']
             self.assertEqual(document['waiting'], asked, case)
             self.assertIn(f'WHO THE WRITER TOOK EACH VOICE FOR: V1 doctor; V2 patient; V3 {third}; V4 doctor',

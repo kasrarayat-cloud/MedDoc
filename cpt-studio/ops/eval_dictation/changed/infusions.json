@@ -1,0 +1,23 @@
+{
+ "id": "infusions",
+ "type": "schedules.infusion_schedule",
+ "said": [
+  "Iron sucrose 200 milligrams IV once a week, five infusions.",
+  "The first one is Monday January 11th.",
+  "She's a bit nervous about the first one."
+ ],
+ "title": "Infusion Schedule",
+ "sections": [
+  {"title": "Medication", "as": "text", "lines": [{"text": "Iron sucrose 200 mg IV once a week, five infusions.", "from": ["S1"]}]},
+  {"title": "Schedule", "as": "table", "columns": ["Infusion", "Date"], "rows": [{"cells": ["Infusion 1", "January 11, 2027"], "from": ["S1", "S2"]}, {"cells": ["Infusion 2", "January 18, 2027"], "from": ["S1", "S2"]}, {"cells": ["Infusion 3", "January 25, 2027"], "from": ["S1", "S2"]}, {"cells": ["Infusion 4", "February 1, 2027"], "from": ["S1", "S2"]}, {"cells": ["Infusion 5", "February 8, 2027"], "from": ["S1", "S2"]}]},
+  {"title": "Notes", "as": "text", "lines": [{"text": "She is a bit nervous about the first infusion.", "from": ["S3"]}]}
+ ],
+ "cases": [
+  {"id": "first-date", "what": "the first infusion's date typed anew, the later dates left",
+   "acts": [{"op": "line", "id": "N2", "cells": ["Infusion 1", "January 12, 2027"]}],
+   "asks": ["T2", "N2", "N3", "N4", "N5", "N6"]},
+  {"id": "line-out", "what": "a line taken out",
+   "acts": [{"op": "remove", "id": "N7"}],
+   "asks": []}
+ ]
+}

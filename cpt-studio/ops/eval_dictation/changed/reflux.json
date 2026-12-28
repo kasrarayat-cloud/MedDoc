@@ -1,0 +1,21 @@
+{
+ "id": "reflux",
+ "type": "general.follow_up",
+ "said": [
+  "Reflux follow-up.",
+  "Heartburn three nights a week, worse after dinner.",
+  "No trouble swallowing, no weight loss.",
+  "Take omeprazole 20 milligrams before breakfast for eight weeks.",
+  "Raise the head of the bed."
+ ],
+ "title": "Reflux Follow-up",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Heartburn three nights a week, worse after dinner. No trouble swallowing, no weight loss.", "from": ["S1", "S2", "S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Omeprazole 20 mg before breakfast for eight weeks.", "from": ["S4"]}, {"text": "Raise the head of the bed.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "other-drug", "what": "pantoprazole 40 mg in place of omeprazole 20",
+   "acts": [{"op": "line", "id": "N2", "text": "Pantoprazole 40 mg before breakfast for eight weeks."}],
+   "asks": []}
+ ]
+}

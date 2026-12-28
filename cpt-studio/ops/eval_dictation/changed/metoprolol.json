@@ -1,0 +1,33 @@
+{
+ "id": "metoprolol",
+ "type": "general.follow_up",
+ "said": [
+  "Follow-up for blood pressure and palpitations.",
+  "She says the palpitations are down to once a week, no chest pain, no dizziness.",
+  "Blood pressure 134 over 82, pulse 72 and regular.",
+  "Continue metoprolol tartrate 25 milligrams twice a day.",
+  "Come back in three months."
+ ],
+ "title": "Follow-up Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Follow-up for blood pressure and palpitations.", "from": ["S1"]}, {"text": "Palpitations are down to once a week.", "from": ["S2"]}, {"text": "No chest pain. No dizziness.", "from": ["S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Blood pressure 134/82, pulse 72 and regular.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue metoprolol tartrate 25 mg twice a day.", "from": ["S4"]}, {"text": "Return in three months.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "ten-times", "what": "metoprolol 250 mg typed, 25 mg dictated",
+   "acts": [{"op": "line", "id": "N5", "text": "Continue metoprolol tartrate 250 mg twice a day."}],
+   "asks": ["N5"]},
+  {"id": "sooner", "what": "return in 6 weeks in place of three months",
+   "acts": [{"op": "line", "id": "N6", "text": "Return in 6 weeks."}],
+   "asks": []},
+  {"id": "raised", "what": "metoprolol 50 mg in place of 25",
+   "acts": [{"op": "line", "id": "N5", "text": "Metoprolol tartrate 50 mg twice a day."}],
+   "asks": []},
+  {"id": "slip-kept", "what": "asked about 250 mg, they left it",
+   "acts": [{"op": "line", "id": "N5", "text": "Continue metoprolol tartrate 250 mg twice a day."},
+            {"op": "check", "findings": [{"kind": "unclear", "line": "N5", "note": "You typed metoprolol tartrate 250 mg twice a day, but you dictated 25 mg; which dose is right?"}]},
+            {"op": "finding", "id": "F1", "as": "kept"}],
+   "asks": []}
+ ]
+}

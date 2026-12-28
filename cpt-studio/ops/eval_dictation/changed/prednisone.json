@@ -1,0 +1,21 @@
+{
+ "id": "prednisone",
+ "type": "schedules.tapering_schedule",
+ "said": [
+  "Prednisone taper for polymyalgia rheumatica.",
+  "40 milligrams a day for two weeks, starting Monday January 4th, then 30 for a week, 20 for a week, 10 for a week, then stop."
+ ],
+ "title": "Tapering Schedule",
+ "sections": [
+  {"title": "Medication and Reason", "as": "text", "lines": [{"text": "Prednisone taper for polymyalgia rheumatica.", "from": ["S1"]}]},
+  {"title": "Taper", "as": "table", "columns": ["Dose", "For", "From"], "rows": [{"cells": ["40 mg a day", "2 weeks", "January 4, 2027"], "from": ["S2"]}, {"cells": ["30 mg a day", "1 week", "January 18, 2027"], "from": ["S2"]}, {"cells": ["20 mg a day", "1 week", "January 25, 2027"], "from": ["S2"]}, {"cells": ["10 mg a day", "1 week", "February 1, 2027"], "from": ["S2"]}, {"cells": ["Stop", "", "February 8, 2027"], "from": ["S2"]}]}
+ ],
+ "cases": [
+  {"id": "first-date", "what": "the first step's date typed anew, the later dates left",
+   "acts": [{"op": "line", "id": "N2", "cells": ["40 mg a day", "2 weeks", "January 6, 2027"]}],
+   "asks": ["T2", "N2", "N3", "N4", "N5", "N6"]},
+  {"id": "title", "what": "the title shorter",
+   "acts": [{"op": "title", "text": "Prednisone Taper"}],
+   "asks": []}
+ ]
+}

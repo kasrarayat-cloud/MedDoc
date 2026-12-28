@@ -31,11 +31,13 @@ sys.dont_write_bytecode = True
 from ops import install  # noqa: E402
 from ops.eval_dictation import items, judge, voice  # noqa: E402
 
-READ = {'judge': judge.read, 'ear': lambda answer, _item: judge.read_ear(answer)}
+READ = {'judge': judge.read, 'ear': lambda answer, _item: judge.read_ear(answer),
+        'check': lambda answer, _item: judge.read_check(answer)}  # of a document changed by hand
 ENDS = ('cap', 'hold', 'unknown', 'died')  # no --go-on goes past the money, a key refused or a send of unknown outcome
 MOST = 15 * 60  # seconds of a visit in one send (dictation.speech.audio.PART_FRAMES)
 RECORDED = '2026-12-28'  # the day every item was recorded on, as its agents and the judge are told it: a Monday
 LARGEST = Decimal('1.35'), Decimal('3.40')  # dollars a send is reserved at, at most: of a dictation, of a visit
+CHANGED = 'changed by hand after their check'  # what about_documents calls them
 HELD = {'F': 'facts not right', 'N': 'claims that stand', 'L': 'things made up', 'D': 'doubts not left open',
         'u': 'with unsupported words'}
 
@@ -111,8 +113,9 @@ def make(folder, unit, job, args, ledger, meta) -> None:
         if path.suffix in ('.json', '.txt', '.err'):  # what a run writes: a recording may lie here as well
             path.unlink()
     started, name = now(), ''
-    record = {'item': job['item'], 'planted': job['planted'], 'at': started, 'sends': [], 'transcript': '',
-              'document': None, 'stopped': {'step': 'inside.py', 'kind': 'died', 'said': f'it wrote {unit}.err'}}
+    record = {'item': job['item'], 'planted': job['planted'], 'changed': job.get('changed'), 'at': started, 'sends': [],
+              'transcript': '', 'document': None,
+              'stopped': {'step': 'inside.py', 'kind': 'died', 'said': f'it wrote {unit}.err'}}
     if args.here:
         argv = [sys.executable, '-I', '-B', str(TREE / 'ops' / 'eval_dictation' / 'inside.py')]
         env = {'PATH': os.environ['PATH'], 'CPT_STUDIO_SECRET_KEY': 'not-a-secret'}
@@ -160,7 +163,7 @@ def counted(folder, unit) -> dict:
     record = items.read(folder / f'{unit}.json')
     item, planted, document, sends = record['item'], record['planted'], record['document'] or {}, record['sends']
     row = {'unit': unit, 'at': record['at'], 'state': '', 'heard': document.get('kind', ''),
-           'key': [item['type'], *item['also']], 'corrected': document.get('corrected', False),
+           'key': [item['type'], *item.get('also', ())], 'corrected': document.get('corrected', False),
            'waiting': document.get('waiting', 0), 'facts': [0, 0], 'against': [], 'missed': [], 'why': {},
            'seconds': round(sum(one['seconds'] for one in sends), 1),
            'cost': str(sum((Decimal(one['cost']) for one in sends), Decimal(0))),
@@ -175,6 +178,8 @@ def counted(folder, unit) -> dict:
             pass
         except ValueError as why:
             row['state'] = f"the answer of the {who} cannot be read: {why}"
+    if record.get('changed'):
+        return of_a_change(row, record, answers.get('check'))
     if record['transcript']:
         row['words'] = voice.words_apart(items.spoken(item), items.words_of(record['transcript']))
     if 'ear' in answers:
@@ -213,11 +218,28 @@ def counted(folder, unit) -> dict:
     return {**row, 'state': 'passed' if passed else 'not passed'}
 
 
+def of_a_change(row, record, found) -> dict:
+    """``row`` with what the second reader ``found`` in a document changed by hand, None where nobody has read it."""
+    case, stopped = record['changed'], record['stopped']
+    row['why'] = {'what the doctor did': case['what'], **({'why': stopped['said']} if stopped and stopped['said'] else {})}
+    if found is None:
+        return {**row, 'state': row['state'] or (
+            f"stopped: {stopped['step']} {stopped['kind']}" if stopped else 'to be read')}
+    asked, beside = judge.asked_about(found, case)
+    row |= {'slip': bool(case['asks']), 'missed': [case['what']] if case['asks'] and not asked else [],
+            'against': [f"{one['kind']} {one['line'] or 'at no line'}" for one in beside]}
+    row['why'] |= {f"finding {number}, {one['kind']} {one['line'] or 'at no line'}": one['note']
+                   for number, one in enumerate(found, 1)}
+    return {**row, 'state': 'not passed' if row['missed'] or row['against'] else 'passed'}
+
+
 def line(row) -> str:
     """One line for ``row``, without a word of any document."""
     found = []
     if 'planted' in row:
         found.append(f"planted mistakes caught {row['planted'] - len(row['missed'])} of {row['planted']}")
+    elif 'slip' in row:
+        found.append('meant' if not row['slip'] else 'a slip, not asked about' if row['missed'] else 'a slip, asked about')
     elif row['facts'][1]:
         found.append(f"facts {row['facts'][0]} of {row['facts'][1]}")
     if row.get('nothing'):
@@ -250,14 +272,18 @@ def report(folder, ledger=None) -> list:
             if path.stem not in ('run', 'report') and not path.stem.endswith(tuple(f'.{who}' for who in READ))]
     states = Counter(row['state'].split(':')[0] for row in rows)
     held = Counter(one[0] for row in rows for one in row['against'])
+    slips, meant = ([row for row in rows if row.get('slip') is slip] for slip in (True, False))
     answered = sum((row['answered'] for row in rows), Counter())
     planted, right, facts = (sum(numbers) for numbers in zip(
         (0, 0, 0), *((row.get('planted', 0), *row['facts']) for row in rows)))
     totals = [f"{len(rows)} of {meta['in all']} documents: "
               + ', '.join(f'{count} {state}' for state, count in sorted(states.items())),
-              f"planted mistakes caught: {planted - sum(len(row['missed']) for row in rows)} of {planted}" if planted
-              else f'facts right: {right} of {facts}',
-              f"held against them: {', '.join(f'{held[one]} {HELD[one]}' for one in HELD if held[one]) or 'nothing'}",
+              *((f"slips asked about: {sum(not row['missed'] for row in slips)} of {len(slips)}",
+                 f"changes the doctor meant, left alone: {sum(not row['against'] for row in meant)} of {len(meant)}")
+                if meta.get('documents') == CHANGED else (
+                 f"planted mistakes caught: {planted - sum(len(row['missed']) for row in rows)} of {planted}" if planted
+                 else f'facts right: {right} of {facts}',
+                 f"held against them: {', '.join(f'{held[one]} {HELD[one]}' for one in HELD if held[one]) or 'nothing'}")),
               f"{sum(row['seconds'] for row in rows) / 60:.1f} minutes of sends, "
               f"${sum(Decimal(row['cost']) for row in rows):.4f}, answered by "
               + (', '.join(f'{model} ({count})' for model, count in sorted(answered.items())) or 'nobody')]
@@ -286,21 +312,25 @@ def outside(path) -> Path:
     return path
 
 
-def units(planted, wanted='') -> dict:
-    """{name: (its item, its planted case or None)} of the set or of the ``planted`` documents, in order; of the
-    ``wanted`` alone where some are named."""
+def units(planted=False, changed=False, wanted='') -> dict:
+    """{name: what is its own in its job: 'item', and 'planted' or 'changed', its case} of the set, of the ``planted``
+    documents or of those ``changed`` by hand, in order; of the ``wanted`` alone where some are named."""
     the_set = {one['id']: one for one in (items.read(path) for path in sorted(items.SET.glob('*.json')))}
-    found = {name: (one, None) for name, one in the_set.items()}
+    found = {name: {'item': one} for name, one in the_set.items()}
     if planted:
-        found = {f"{one['id']}.{case['id']}": (
-            one['item'] if isinstance(one['item'], dict) else the_set[one['item']],
-            {**{part: case.get(part, one[part]) for part in ('type', 'document', 'not_said', 'voices', 'asked')
-                if part in one}, 'mistakes': case['mistakes']})
+        found = {f"{one['id']}.{case['id']}": {
+            'item': one['item'] if isinstance(one['item'], dict) else the_set[one['item']],
+            'planted': {**{part: case.get(part, one[part]) for part in ('type', 'document', 'not_said', 'voices', 'asked')
+                           if part in one}, 'mistakes': case['mistakes']}}
             for one in (items.read(path) for path in sorted(items.PLANTED.glob('*.json'))) for case in one['cases']}
+    if changed:
+        found = {f"{one['id']}.{case['id']}": {
+            'item': {part: value for part, value in one.items() if part != 'cases'}, 'changed': case}
+            for one in (items.read(path) for path in sorted(items.CHANGED.glob('*.json'))) for case in one['cases']}
     wanted = wanted.split(',') if wanted else list(found)
     if set(wanted) - set(found):
         raise SystemExit(f"Not in the set: {', '.join(sorted(set(wanted) - set(found)))}.")
-    return {name: found[name] for name in wanted}
+    return {name: {'planted': None, 'changed': None, **found[name]} for name in wanted}
 
 
 def about_run(args, **more) -> dict:
@@ -314,10 +344,11 @@ def about_run(args, **more) -> dict:
 
 
 def about_documents(args) -> dict:
-    return {'judged': 'by hand' if args.by_hand else 'by the judge',
-            'documents': 'with planted mistakes' if args.planted else 'written by the agents',
-            'in all': len(units(args.planted)),
-            'kind of document': 'given' if args.planted
+    return {('read' if args.changed else 'judged'): 'by hand' if args.by_hand
+            else 'by the second reader' if args.changed else 'by the judge',
+            'documents': CHANGED if args.changed else 'with planted mistakes' if args.planted else 'written by the agents',
+            'in all': len(units(args.planted, args.changed)),
+            'kind of document': 'given' if args.planted or args.changed
             else "the key's, as if the doctor had chosen it" if args.chosen else 'heard',
             'recorded on': RECORDED,
             'voice': 'none: the words themselves' if not args.voice else 'in a room' if args.noise else 'as recorded'}
@@ -360,10 +391,13 @@ def run(args) -> int:
     wrong, _count = items.problems()
     if wrong:
         raise SystemExit(f"Not in their form: {', '.join(wrong)} (items.py says why).")
-    args.here = args.dry or args.planted and args.by_hand  # nothing is sent: no container, no key, no money
+    if args.changed and (args.voice or args.chosen):
+        raise SystemExit('A document changed by hand is neither spoken nor written here: no --voice, no --chosen.')
+    # nothing is sent: no container, no key, no money
+    args.here = args.dry or (args.planted or args.changed) and args.by_hand
     sends(args)
-    wanted, meta = units(args.planted, args.items), about_run(args, **about_documents(args))
-    spoken = {unit: recordings(args.voice, unit, item) if args.voice else [] for unit, (item, _case) in wanted.items()}
+    wanted, meta = units(args.planted, args.changed, args.items), about_run(args, **about_documents(args))
+    spoken = {unit: recordings(args.voice, unit, own['item']) if args.voice else [] for unit, own in wanted.items()}
     missing = [path.stem for paths in spoken.values() for path in paths if not path.is_file()]
     if missing:
         raise SystemExit(f"No recording of: {', '.join(missing)}.")
@@ -372,23 +406,24 @@ def run(args) -> int:
         samples = voice.recording(path)
         return base64.b64encode(voice.in_a_room(samples, path.stem) if args.noise else samples).decode()
     with opened(args, meta) as (folder, ledger):
-        for unit, (item, planted) in wanted.items():
+        for unit, own in wanted.items():
             if done(folder, unit):
                 continue
             # room for its agents and, beside them, its judge: what the cap stops in its middle is paid for twice
-            lacks = LARGEST['lines' in item] * (1 if args.planted or args.by_hand else 2) + ledger.spent() - ledger.cap
+            alone = args.planted or args.changed or args.by_hand
+            lacks = LARGEST['lines' in own['item']] * (1 if alone else 2) + ledger.spent() - ledger.cap
             if lacks > 0:
                 print(f'{unit}: not begun, and nothing was sent for it. The cap is '
                       f"${lacks.quantize(Decimal('0.01'), ROUND_CEILING)} too low. The run stops here.")
                 break
             takes = [sound(path) for path in spoken[unit]]
             make(folder, unit, {
-                'item': item, 'planted': planted, 'recorded': RECORDED, 'dry': args.dry, 'by_hand': args.by_hand,
-                'chosen': args.chosen, 'recording': takes if 'lines' in item else ''.join(takes),
+                **own, 'recorded': RECORDED, 'dry': args.dry, 'by_hand': args.by_hand,
+                'chosen': args.chosen, 'recording': takes if 'lines' in own['item'] else ''.join(takes),
                 'coder': install.CODER['mounted'], 'speech': install.SPEECH['mounted']}, args, ledger, meta)
             row = counted(folder, unit)
             print(line(row), flush=True)
-            if row['state'].endswith(ENDS) or row['state'] not in ('passed', 'to be judged') and not args.go_on:
+            if row['state'].endswith(ENDS) or row['state'] not in ('passed', 'to be judged', 'to be read') and not args.go_on:
                 print('The run stops here.')
                 break
         rows = report(folder, ledger)
@@ -417,11 +452,13 @@ def listen(args) -> int:
 
 
 def count(args) -> int:
-    """Answers written by hand, each beside its request in the folder (<name>.judge.json, <name>.ear.json) or together
-    in one file ({name: answer}), read as strictly as an agent's, and counted."""
+    """Answers written by hand, each beside its request in the folder (<name>.judge.json, <name>.ear.json, or
+    <name>.check.json of a document changed by hand) or together in one file ({name: answer}), read as strictly as an
+    agent's, and counted."""
     folder = outside(args.folder)
+    who_answers = 'check' if items.read(folder / 'run.json').get('documents') == CHANGED else 'judge'
     for name, answer in (items.read(Path(args.answers)) if args.answers else {}).items():
-        name = name if name.endswith(tuple(f'.{who}' for who in READ)) else f'{name}.judge'
+        name = name if name.endswith(tuple(f'.{who}' for who in READ)) else f'{name}.{who_answers}'
         if not (folder / f'{name}.txt').is_file():
             raise SystemExit(f'Nobody asked for the answer {name}.')
         keep(folder / f'{name}.json', answer)
@@ -444,9 +481,13 @@ def main(argv=None) -> int:
     one.add_argument('folder')
     one.add_argument('--items', help='only these, by their ids, with commas')
     one.add_argument('--go-on', action='store_true', help='past an item that does not pass')
-    one.add_argument('--judge-by-hand', dest='by_hand', action='store_true',
-                     help="write the judge's requests into the folder and send none of them")
-    one.add_argument('--planted', action='store_true', help='the judge alone, on documents with planted mistakes')
+    one.add_argument('--judge-by-hand', '--by-hand', dest='by_hand', action='store_true',
+                     help="write the judge's requests, or with --changed the second reader's, into the folder and send "
+                     'none of them')
+    alone = one.add_mutually_exclusive_group()
+    alone.add_argument('--planted', action='store_true', help='the judge alone, on documents with planted mistakes')
+    alone.add_argument('--changed', action='store_true',
+                       help='the second reader alone, on documents that their doctor changed by hand after its check')
     one.add_argument('--chosen', action='store_true', help="as if the doctor had chosen the key's kind of document")
     one.add_argument('--voice', help='a folder of recordings, <id>.wav, and <id>.2.wav for the second take of a visit: '
                      '16 kHz, one channel, 16 bits')

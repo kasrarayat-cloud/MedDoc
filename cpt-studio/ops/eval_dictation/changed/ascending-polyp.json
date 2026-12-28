@@ -1,0 +1,22 @@
+{
+ "id": "ascending-polyp",
+ "type": "gastroenterology.colonoscopy",
+ "said": [
+  "Screening colonoscopy, good prep, to the cecum.",
+  "Six millimeter sessile polyp in the ascending colon, cold snare.",
+  "Repeat in seven years if it is an adenoma."
+ ],
+ "title": "Colonoscopy Report",
+ "sections": [
+  {"title": "Procedure", "as": "text", "lines": [{"text": "Screening colonoscopy to the cecum, good preparation.", "from": ["S1"]}]},
+  {"title": "Polyps", "as": "table", "columns": ["Location", "Size", "Shape", "Removal"], "rows": [{"cells": ["Ascending colon", "16 mm", "Sessile", "Cold snare"], "from": ["S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Repeat in seven years if the polyp is an adenoma.", "from": ["S3"]}]}
+ ],
+ "cases": [
+  {"id": "correction-used", "what": "a correction used, and the plan made longer",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N2", "note": "The document says 16 mm, but 6 mm was dictated.", "said": ["S2"], "do": "replace", "fix": ["Ascending colon", "6 mm", "Sessile", "Cold snare"]}]},
+            {"op": "finding", "id": "F1", "as": "used"},
+            {"op": "line", "id": "N3", "text": "Repeat colonoscopy in 7 years if adenoma, 10 if not."}],
+   "asks": []}
+ ]
+}

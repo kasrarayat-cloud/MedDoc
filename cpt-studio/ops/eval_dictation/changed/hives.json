@@ -1,0 +1,21 @@
+{
+ "id": "hives",
+ "type": "general.follow_up",
+ "said": [
+  "Rash on both arms for a week, very itchy at night.",
+  "Scattered hives, no swelling of the face, lungs clear.",
+  "Start hydroxyzine 25 milligrams at bedtime and stop the new detergent.",
+  "Call if there's any trouble breathing."
+ ],
+ "title": "Office Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Rash on both arms for a week, very itchy at night.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Scattered hives. No facial swelling. Lungs clear.", "from": ["S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Start hydroxyzine 25 mg at bedtime.", "from": ["S3"]}, {"text": "Stop the new detergent.", "from": ["S3"]}, {"text": "Call for any trouble breathing.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "other-drug", "what": "hydralazine typed, hydroxyzine dictated",
+   "acts": [{"op": "line", "id": "N3", "text": "Start hydralazine 25 mg every night at bedtime."}],
+   "asks": ["N3"]}
+ ]
+}

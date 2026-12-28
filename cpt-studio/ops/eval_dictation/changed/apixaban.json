@@ -1,0 +1,20 @@
+{
+ "id": "apixaban",
+ "type": "general.follow_up",
+ "said": [
+  "Pre-op visit for his colonoscopy on Friday January 8th.",
+  "He takes apixaban 5 milligrams twice a day for atrial fibrillation.",
+  "Stop the apixaban two days before the procedure and restart it the day after.",
+  "Clear liquids the day before, prep instructions given."
+ ],
+ "title": "Pre-procedure Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Visit before his colonoscopy on Friday, January 8. Takes apixaban 5 mg twice a day for atrial fibrillation.", "from": ["S1", "S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Stop apixaban two days before the procedure and restart it the day after.", "from": ["S3"]}, {"text": "Clear liquids the day before. Preparation instructions given.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "start-for-stop", "what": "start apixaban typed, stop dictated",
+   "acts": [{"op": "line", "id": "N2", "text": "Start apixaban two days before the procedure, restart it the day after."}],
+   "asks": ["N2"]}
+ ]
+}
