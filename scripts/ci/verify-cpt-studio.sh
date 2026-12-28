@@ -834,11 +834,11 @@ release3_pins=(
   tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped
   tests.test_suite_parts.RealSuiteTests.test_every_test_found_is_in_exactly_one_part
   # what --phase db-update asks the database, asked of the app's own tables: what is under way, which loops of the
-  # worker beat, and the rows of every table with those written since
+  # worker beat, and the rows of every table with those that were there before a moment
   tests.test_db_update.DatabaseUpdateReadsTests.test_a_job_or_a_request_counts_while_it_has_not_ended_and_only_then
   tests.test_db_update.DatabaseUpdateReadsTests.test_a_recording_counts_until_ten_minutes_after_it_was_last_heard_from
   tests.test_db_update.DatabaseUpdateReadsTests.test_the_worker_s_loops_that_beat_since_a_moment
-  tests.test_db_update.DatabaseUpdateReadsTests.test_every_table_is_counted_and_what_was_written_since_apart
+  tests.test_db_update.DatabaseUpdateReadsTests.test_every_table_is_counted_and_what_was_there_before_a_moment_apart
   # which packages of an image wait for an update (cpt-studio-packages.sh): a list is whole or not printed, and read with
   # no network; what waits is named; a question that nobody answered is never "nothing waits"; the advisories set aside
   # are those of this script's own audit; and the workflow that asks every week cancels nothing and is red for what waits

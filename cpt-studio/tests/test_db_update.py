@@ -86,21 +86,23 @@ class DatabaseUpdateReadsTests(TestCase):
         self.assertEqual(self.ask(lately), [('dictation',), ('worker',)])
         self.assertEqual(len(self.ask(self.install.DB_BEATS % 'pg_postmaster_start_time()')), 2)
 
-    def test_every_table_is_counted_and_what_was_written_since_apart(self):
+    def test_every_table_is_counted_and_what_was_there_before_a_moment_apart(self):
         since = self.ask('SELECT pg_current_xact_id()')[0][0]
         ds.practice()
         script = self.install.DB_FACTS % {'since': since}
         (asks,) = re.findall(r"(?s)(SELECT format\(.*?) \\gexec", script)
         counted = {}
         for (sql,) in self.ask(asks):
-            ((name, rows, written),) = self.ask(sql)
-            counted[name.removeprefix('rows public.')] = rows, written
+            ((name, rows, old),) = self.ask(sql)
+            counted[name.removeprefix('rows public.')] = rows, old
         self.assertEqual(set(counted), set(connection.introspection.table_names()))
         # the practice was made in this very transaction, and the migrations wrote their rows before it
-        self.assertEqual(counted['studio_workspace'], (models.Workspace.objects.count(), 1))
+        self.assertEqual(counted['studio_workspace'], (models.Workspace.objects.count(), 0))
         self.assertGreater(counted['django_migrations'][0], 50)
-        self.assertEqual(counted['django_migrations'][1], 0)
-        for sql in re.findall(r"(?m)^(SELECT '.*);$", script):
+        self.assertEqual(counted['django_migrations'][0], counted['django_migrations'][1])
+        touched, *others = re.findall(r"(?m)^(SELECT '.*);$", script)
+        self.assertEqual({name.removeprefix('touched public.') for name, _ in self.ask(touched)}, set(counted))
+        for sql in others:
             self.assertEqual(len(self.ask(sql)), 1, sql)
 
 

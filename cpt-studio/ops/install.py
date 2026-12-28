@@ -9165,16 +9165,17 @@ DB_UNDER_WAY = {
         f"'{DICTATION_RECENT_SECONDS} seconds'"}
 # The loops of the worker that have written their beat (studio.models.WorkerBeat) since a moment.
 DB_BEATS = 'SELECT name FROM studio_workerbeat WHERE beat_at > %s ORDER BY name'
-# What the database is and holds, in one transaction that can write nothing: its version, what marks this cluster and no
-# other (pg_controldata's facts, by SQL), the oldest transaction still open, and of every table the rows it has and how
-# many of them were written since the transaction %(since)s.
-DB_FACTS = '''BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+# What the database is and holds. First, by its own statistics, how many rows of every table were ever changed or
+# removed (read first, so that none of them still stands among the rows counted after it). Then, in one transaction that
+# can write nothing: its version, what marks this cluster and no other (pg_controldata's facts, by SQL), and of every
+# table the rows it has and how many of them are older than the transaction %(since)s.
+DB_FACTS = '''SELECT 'touched ' || schemaname || '.' || relname, n_tup_upd + n_tup_del FROM pg_stat_user_tables;
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT 'version', current_setting('server_version_num');
 SELECT 'cluster', system_identifier, catalog_version_no FROM pg_control_system();
 SELECT 'timeline', timeline_id FROM pg_control_checkpoint();
 SELECT 'checksums', data_page_checksum_version FROM pg_control_init();
-SELECT 'open', pg_snapshot_xmin(pg_current_snapshot());
-SELECT format('SELECT %%L, count(*), count(*) FILTER (WHERE age(xmin) <= age(%%L::xid)) FROM %%I.%%I',
+SELECT format('SELECT %%L, count(*), count(*) FILTER (WHERE age(xmin) > age(%%L::xid)) FROM %%I.%%I',
               'rows ' || nspname || '.' || relname, '%(since)s', nspname, relname)
   FROM pg_class JOIN pg_namespace ON pg_namespace.oid = relnamespace
   WHERE relkind = 'r' AND nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY nspname, relname \\gexec
@@ -9199,32 +9200,40 @@ def db_psql(*statements, script=None) -> list:
     return [line.split('|') for line in done.stdout.decode('utf-8', 'replace').splitlines() if line]
 
 
-def db_facts(since=3) -> dict:
-    """DB_FACTS' answer: {'version': [17, 11], 'cluster', 'timeline', 'checksums', 'open': the oldest transaction still
-    open, 'rows': {table: rows}, 'written': {table: those of them written since the transaction ``since``}}, and the
-    'settings' of DB_LOG_SETTINGS. 3 is the first transaction a cluster can have."""
-    facts = {'rows': {}, 'written': {}, 'settings': db_settings_shown()}
+def db_facts(since=None) -> dict:
+    """DB_FACTS' answer: {'version': [17, 11], 'cluster', 'timeline', 'checksums', 'touched': {table: rows ever changed
+    or removed}, 'rows': {table: rows}, 'old': {table: those of them older than the transaction ``since``}}, with the
+    'settings' of DB_LOG_SETTINGS and 'since': the oldest transaction still open now, when none is given."""
+    if since is None:
+        since = int(db_psql('SELECT pg_snapshot_xmin(pg_current_snapshot())')[0][0])
+    facts = {'since': since, 'touched': {}, 'rows': {}, 'old': {}, 'settings': db_settings_shown()}
     for name, *values in db_psql(script=(DB_FACTS % {'since': since % 2 ** 32}).encode()):
-        if name.startswith('rows '):
-            facts['rows'][name[5:]], facts['written'][name[5:]] = int(values[0]), int(values[1])
+        kind, _, table = name.partition(' ')
+        if kind == 'rows':
+            facts['rows'][table], facts['old'][table] = int(values[0]), int(values[1])
+        elif kind == 'touched':
+            facts['touched'][table] = int(values[0])
         else:
             facts[name] = values
     number = int(facts['version'][0])
-    facts.update(version=[number // 10000, number % 10000], open=int(facts['open'][0]))
+    facts['version'] = [number // 10000, number % 10000]
     return facts
 
 
 def db_differences(before, after, version) -> list:
     """What ``after`` says that it must not: another version than ``version``, another cluster than ``before``, other
-    log settings, or a table's rows. The web and the worker serve all the while, so a table may hold more than before,
-    by no more than was written since; it never holds fewer."""
+    log settings, or rows gone. The web and the worker serve all the while: rows they added are no difference, and of
+    those that were there as many may be missing as the server itself counts changed or removed since (a sign-out
+    removes a session)."""
     problems = [f'its {name} reads {found}, not {expected}' for name, found, expected in (
         ('version', after['version'], version), ('settings', after['settings'], dict(DB_LOG_SETTINGS)),
         *((name, after[name], before[name]) for name in ('cluster', 'timeline', 'checksums'))) if found != expected]
-    for table in sorted({*before['rows'], *after['rows']}):
-        had, has = before['rows'].get(table), after['rows'].get(table)
-        if had is None or has is None or not had <= has <= had + after['written'][table]:
-            problems.append(f'{table} holds {has} rows and held {had}')
+    for table in sorted({*before['old'], *after['old']}):
+        had, has = before['old'].get(table), after['old'].get(table)
+        touched = max(0, after['touched'].get(table, 0) - before['touched'].get(table, 0))
+        if had is None or has is None or not 0 <= had - has <= touched:
+            problems.append(f'{table} holds {has} of the {had} rows it held, and {touched} were changed or removed '
+                            'since')
     return problems
 
 
@@ -9276,9 +9285,16 @@ def db_prove(image_id, version, before, beating) -> dict:
     passed, observations = poll(db_web_answers, attempts=30, interval=1.0)
     if not passed:
         raise InstallError(f'{SERVICES["web"]} does not answer on the new server ({observations[-1]}).')
-    found = {'after': db_facts(before['open']), 'cgroup': db_cgroup()}
+    found = {'cgroup': db_cgroup()}
+
+    def same():
+        found['after'] = db_facts(before['since'])
+        differs = db_differences(before, found['after'], version)
+        return not differs, {'differs': differs}
+    # asked for half a minute: the server counts what a connection changed up to 10 s after it did
+    _, observations = poll(same, attempts=15, interval=2.0)
     problems = (db_container_problems(inspect('container', DB_CONTAINER) or {}, image_id, found['cgroup'])
-                + db_differences(before, found['after'], version))
+                + observations[-1]['differs'])
     if problems:
         raise InstallError(f'{DB_CONTAINER}: ' + '; '.join(problems[:5])
                            + (f'; and {len(problems) - 5} more' if len(problems) > 5 else '') + '.',
@@ -9356,7 +9372,8 @@ def phase_db_update(ctx) -> dict:
     if problems:
         raise InstallError(f'{DB_CONTAINER} exists but ' + '; '.join(problems) + '. Nothing was changed.')
     if container['Image'] == image['Id']:
-        return {'state': 'present', 'container': container['Id'],
+        return {'state': 'present', 'container': container['Id'], 'image': container['Image'],
+                'started_at': container['State']['StartedAt'],
                 'summary': f'{DB_CONTAINER} already runs {reference.partition("@")[0]}; nothing was changed'}
     before, version = db_facts(), [int(part) for part in said['PG_VERSION'].split('.')]
     old, new = (f'PostgreSQL {major}.{minor}' for major, minor in (before['version'], version))
@@ -9397,10 +9414,14 @@ def phase_db_update(ctx) -> dict:
         db_comes_up()
         details['away_seconds'] = round(time.monotonic() - since, 1)
         details.update(db_prove(image['Id'], version, before, beating))
+        serves = inspect('container', DB_CONTAINER)  # which one, read last: a later check holds it to these
+        details['to'].update(container=serves['Id'], started_at=serves['State']['StartedAt'])
     except BaseException as failure:
         details.update(getattr(failure, 'details', None) or {})
         cause = (str(failure) or type(failure).__name__).rstrip('.')
         told = {'output': getattr(failure, 'output', b''), 'details': details}
+        if 'away_seconds' in details:  # the new one has served since: that time does not count
+            since = time.monotonic() - details['away_seconds']
         try:
             with signals_deferred():
                 db_put_back(ctx, container['Id'])
@@ -9410,8 +9431,8 @@ def phase_db_update(ctx) -> dict:
             raise InstallError(f'{cause}. And {old} could not be put back ({str(second) or type(second).__name__}): '
                                'the site may have no database. Go by ops/INSTALL.md, Recovery notes, now.',
                                **told) from failure
-        raise InstallError(f'{cause}. {old} serves again on the same data, {details["away_seconds"]} s after its stop; '
-                           f'the web {"answers" if details["web_answers"] else "does not answer yet"}.',
+        raise InstallError(f'{cause}. {old} serves again on the same data; away for {details["away_seconds"]} s in '
+                           f'all; the web {"answers" if details["web_answers"] else "does not answer yet"}.',
                            **told) from failure
     try:
         docker('rm', container['Id'], timeout=60)

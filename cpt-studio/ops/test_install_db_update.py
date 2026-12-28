@@ -41,11 +41,11 @@ def tearDownModule():
 
 
 def answers(version, /, **other):
-    """What a started server answers: DB_FACTS' values as psql prints them, each table's (rows, written since), and the
-    rest the phase reads."""
+    """What a started server answers: DB_FACTS' values as psql prints them, each table's (rows, those that were there),
+    'touched' at one read after the other, and the rest the phase reads."""
     return {'version': version, 'cluster': '7724294174968012828|202406281', 'timeline': '1', 'checksums': '0',
-            'open': '983', 'rows': {'public.studio_user': (2, 0), 'public.studio_securityevent': (9, 0),
-                                    'public.dictation_dictation': (4, 0)},
+            'rows': {'public.studio_user': (2, 2), 'public.studio_securityevent': (9, 9),
+                     'public.dictation_dictation': (4, 4)}, 'touched': [{'public.studio_securityevent': 7}],
             'settings': dict(install.DB_LOG_SETTINGS), 'beats': ['dictation', 'worker'], 'under_way': [0] * 5,
             'cgroup': {'memory.max': str(install.DB_MEMORY_BYTES), 'memory.swap.max': '0'}, 'log': LOG, 'ready': True,
             'ends': None, 'web': 200, 'psql_says': '', **other}
@@ -127,7 +127,7 @@ class World:
         self.containers[name] = {
             'Id': container_id, 'Image': IMAGES.get(image, image), 'RestartCount': 0, 'by_hand': False,
             'server': server,
-            'State': {'Running': True, 'ExitCode': 0, 'OOMKilled': False},
+            'State': {'Running': True, 'ExitCode': 0, 'OOMKilled': False, 'StartedAt': f'{container_id[:5]} began'},
             'Config': {'Labels': dict(part.split('=') for part in flags(argv, '--label'))},
             'NetworkSettings': {'Networks': {flags(argv, '--network')[0]: {}}},
             'HostConfig': {'PortBindings': {'5432/tcp': [{'HostIp': '127.0.0.1', 'HostPort': host_port}]},
@@ -223,8 +223,13 @@ class World:
     def psql(self, server, statements, script):
         if script:
             self.since.append(re.search(r"'(\d+)', nspname", script.decode()).group(1))
-            yield from (f'{name}|{server[name]}' for name in ('version', 'cluster', 'timeline', 'checksums', 'open'))
-            yield from (f'rows {table}|{rows}|{written}' for table, (rows, written) in server['rows'].items())
+            touched, *later = server['touched']
+            server['touched'] = later or [touched]
+            yield from (f'touched {table}|{count}' for table, count in touched.items())
+            yield from (f'{name}|{server[name]}' for name in ('version', 'cluster', 'timeline', 'checksums'))
+            yield from (f'rows {table}|{rows}|{old}' for table, (rows, old) in server['rows'].items())
+        elif statements == ['SELECT pg_snapshot_xmin(pg_current_snapshot())']:
+            yield 983
         elif statements == list(install.DB_UNDER_WAY.values()):
             yield from server['under_way']
         elif statements[0].startswith('SHOW '):
@@ -293,8 +298,9 @@ class GoodWayTests(DbUpdateTest):
         self.assertEqual(world.calls[-1], ('rm', 'old-1' * 13))
         self.assertEqual((details['state'], details['from']['version'], details['to']['version']),
                          ('replaced', [17, 11], [17, 12]))
-        # the rows written since are counted from the oldest transaction that was open at the first read
-        self.assertEqual(world.since, ['3', '983'])
+        self.assertEqual((details['to']['container'], details['to']['started_at']), ('new-1' * 13, 'new-1 began'))
+        # both times the rows older than what was the oldest transaction still open at the first look
+        self.assertEqual(world.since, ['983', '983'])
         self.assertEqual(details['before']['rows'], details['after']['rows'])
         self.assertIn('3 tables as before', details['summary'])
         self.assertNotIn(SECRET, json.dumps(details) + repr(world.calls))
@@ -327,6 +333,8 @@ class GoodWayTests(DbUpdateTest):
         details, error = world.update()
         self.assertIsNone(error, error)
         self.assertEqual((details['state'], world.changes()), ('present', []))
+        self.assertEqual([details[name] for name in ('container', 'image', 'started_at')],
+                         ['new-1' * 13, NEW, 'new-1 began'])
         self.serves(world, 'new-1', NEW)
 
     def test_the_same_version_built_anew_is_taken_and_so_is_an_older_one_than_the_image_before(self):
@@ -338,12 +346,20 @@ class GoodWayTests(DbUpdateTest):
                 self.assertIsNone(error, error)
                 self.serves(world, 'new-1', NEW)
 
-    def test_what_the_site_writes_all_the_while_is_no_difference(self):
-        world = World(self.tmp, new={'rows': {'public.studio_user': (2, 1), 'public.studio_securityevent': (12, 3),
-                                              'public.dictation_dictation': (4, 0)}})
+    def test_what_the_site_adds_changes_and_removes_all_the_while_is_no_difference(self):
+        world = World(self.tmp, new={
+            'rows': {'public.studio_user': (2, 1),  # one of the two was changed
+                     'public.studio_securityevent': (12, 9),  # three are new
+                     'public.dictation_dictation': (3, 2)},  # two were removed, and one is new
+            # the server counts what a connection did only some seconds later
+            'touched': [{'public.studio_securityevent': 7},
+                        {'public.studio_securityevent': 7, 'public.dictation_dictation': 2},
+                        {'public.studio_securityevent': 7, 'public.dictation_dictation': 2, 'public.studio_user': 40}]})
         details, error = world.update()
         self.assertIsNone(error, error)
-        self.assertEqual(details['after']['rows']['public.studio_securityevent'], 12)
+        self.serves(world, 'new-1', NEW)
+        self.assertEqual((details['after']['rows'], len(world.since)), (
+            {'public.studio_user': 2, 'public.studio_securityevent': 12, 'public.dictation_dictation': 3}, 4))
 
     def test_a_host_with_the_database_alone_has_no_web_and_no_worker_to_wait_for(self):
         world = World(self.tmp, web=False, old={'beats': []}, new={'beats': []})
@@ -463,7 +479,7 @@ class PutBackTests(DbUpdateTest):
         details, error = world.update()
         self.assertIsNotNone(error, 'it did not fail')
         self.assertIn(said, str(error))
-        self.assertRegex(str(error), r'\. PostgreSQL 17\.11 serves again on the same data, [\d.]+ s after its stop; '
+        self.assertRegex(str(error), r'\. PostgreSQL 17\.11 serves again on the same data; away for [\d.]+ s in all; '
                                      r'the web answers\.$')
         self.serves(world, 'old-1', OLD)
         self.assertEqual('run' in [args[0] for args in world.calls], started)
@@ -517,10 +533,14 @@ class PutBackTests(DbUpdateTest):
 
     def test_a_web_that_does_not_come_back_and_a_loop_of_the_worker_that_does_not_beat(self):
         self.put_back(World(self.tmp, new={'web': 503}), 'does not answer on the new server')
-        self.put_back(World(self.tmp, new={'beats': ['worker']}), 'no beat of dictation in 120 reads, one a second')
+        world = World(self.tmp, new={'beats': ['worker']})
+        error = self.put_back(world, 'no beat of dictation in 120 reads, one a second')
+        self.assertGreater(world.now, 120)
+        self.assertLess(error.details['away_seconds'], 5)  # the site had a database while the new one was watched
 
     def test_each_fact_that_differs(self):
         rows, settings, cgroup = (answers('170012')[name] for name in ('rows', 'settings', 'cgroup'))
+        users, events = 'public.studio_user', 'public.studio_securityevent'
         for new, said in (
                 ({'version': '170011'}, 'its version reads [17, 11], not [17, 12]'),
                 ({'cluster': '1|202406281'}, "its cluster reads ['1', '202406281']"),
@@ -528,11 +548,15 @@ class PutBackTests(DbUpdateTest):
                 ({'checksums': '1'}, "its checksums reads ['1'], not ['0']"),
                 ({'settings': {**settings, 'log_error_verbosity': 'default'}}, 'its settings reads'),
                 ({'cgroup': {**cgroup, 'memory.swap.max': 'max'}}, 'its cgroup allows swap'),
-                ({'rows': {**rows, 'public.studio_user': (1, 0)}}, 'public.studio_user holds 1 rows and held 2'),
-                ({'rows': {**rows, 'public.studio_user': (3, 0)}}, 'public.studio_user holds 3 rows and held 2'),
-                ({'rows': {**rows, 'public.studio_user': (5, 2)}}, 'public.studio_user holds 5 rows and held 2'),
-                ({'rows': {**rows, 'public.new': (0, 0)}}, 'public.new holds 0 rows and held None'),
-                ({'rows': dict(list(rows.items())[1:])}, 'public.studio_user holds None rows and held 2')):
+                ({'rows': {**rows, users: (1, 1)}}, f'{users} holds 1 of the 2 rows it held, and 0 were changed'),
+                ({'rows': {**rows, users: (2, 1)}}, f'{users} holds 1 of the 2 rows it held, and 0 were changed'),
+                ({'rows': {**rows, events: (9, 6)}, 'touched': [{events: 9}]},
+                 f'{events} holds 6 of the 9 rows it held, and 2 were changed or removed since'),
+                ({'rows': {**rows, events: (9, 8)}, 'touched': [{}]},  # a count that began anew tells nothing
+                 f'{events} holds 8 of the 9 rows it held, and 0 were changed or removed since'),
+                ({'rows': {**rows, users: (3, 3)}}, f'{users} holds 3 of the 2 rows it held'),
+                ({'rows': {**rows, 'public.new': (0, 0)}}, 'public.new holds 0 of the None rows it held'),
+                ({'rows': dict(list(rows.items())[1:])}, f'{users} holds None of the 2 rows it held')):
             with self.subTest(said):
                 error = self.put_back(World(self.tmp, new=new), said)
                 self.assertIn(said, ' '.join(error.details['problems']))
@@ -701,6 +725,8 @@ class ConstantTests(unittest.TestCase):
 
     def test_the_facts_are_read_in_one_transaction_that_can_write_nothing(self):
         script = install.DB_FACTS % {'since': 3}
+        counted, script = script.split('\n', 1)
+        self.assertRegex(counted, r"^SELECT 'touched ' .* FROM pg_stat_user_tables;$")
         self.assertTrue(script.startswith('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n'))
         self.assertTrue(script.endswith('COMMIT;\n'))
         for statement in re.split(r'[;\n]\n?(?=[A-Z])', script):
