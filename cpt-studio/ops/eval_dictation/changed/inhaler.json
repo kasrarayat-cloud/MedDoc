@@ -1,0 +1,21 @@
+{
+ "id": "inhaler",
+ "type": "general.follow_up",
+ "said": [
+  "Here for a refill of her inhaler.",
+  "She used it twice this month. No chest pain, no cough at night.",
+  "Lungs clear, oxygen 98 percent.",
+  "Refill albuterol, same as before, and see her in a year."
+ ],
+ "title": "Inhaler Refill Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Here for a refill of her inhaler, used twice this month.", "from": ["S1", "S2"]}, {"text": "No chest pain and no cough at night.", "from": ["S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Lungs clear. Oxygen saturation 98%.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Refill albuterol, unchanged. Return in one year.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "no-gone", "what": "the \"no\" before chest pain is gone",
+   "acts": [{"op": "line", "id": "N2", "text": "Chest pain, no cough at night."}],
+   "asks": ["N2"]}
+ ]
+}

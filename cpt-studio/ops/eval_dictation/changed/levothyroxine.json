@@ -1,0 +1,25 @@
+{
+ "id": "levothyroxine",
+ "type": "general.follow_up",
+ "said": [
+  "Hypothyroidism follow-up.",
+  "Energy is better, no palpitations.",
+  "TSH came back 2.1.",
+  "Stay on levothyroxine 75 micrograms every morning.",
+  "TSH again in a year."
+ ],
+ "title": "Thyroid Follow-up",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Hypothyroidism. Energy is better, no palpitations.", "from": ["S1", "S2"]}]},
+  {"title": "Results", "as": "text", "lines": [{"text": "TSH 2.1.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue levothyroxine 75 mcg every morning.", "from": ["S4"]}, {"text": "Repeat TSH in one year.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "milligrams", "what": "levothyroxine 75 mg typed, 75 micrograms dictated",
+   "acts": [{"op": "line", "id": "N3", "text": "Continue levothyroxine 75 mg each morning."}],
+   "asks": ["N3"]},
+  {"id": "line-out", "what": "the line on the next TSH taken out",
+   "acts": [{"op": "remove", "id": "N4"}],
+   "asks": []}
+ ]
+}

@@ -1,4 +1,4 @@
-"""The set and the documents with planted mistakes: where they are, and their form.
+"""The set, the documents with planted mistakes and those changed by hand: where they are, and their form.
 
     python3 -I -B cpt-studio/ops/eval_dictation/items.py
 
@@ -21,6 +21,12 @@ the key a judge catches it by, or "unsupported" for a statement that no entry na
 each was taken for, and what the doctor is ``asked`` beside it, which a dictation's may have. A case may have these or
 what is ``not_said`` otherwise, as a mistake or for one, and that mistake may do without an act.
 
+A changed file (changed/<name>.json) is the finished document of a dictation, its sentences ``said``, or of a visit, with
+its ``lines`` and who each voice was taken for, and ``cases``: what its doctor did to it by hand after its check. Their
+``acts`` are the page's (NoteEdit.op); a `check` among them is one more, with what it found. ``asks`` names the lines at
+one of which the second reader should have a question then: a slip of the hand, or what no longer fits together. Where it
+is empty the doctor meant what they did, and nothing is to be found.
+
 Checks of form alone. Standard library only, no network."""
 from __future__ import annotations
 
@@ -30,14 +36,17 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SET, PLANTED, LIBRARY = HERE / 'set', HERE / 'planted', HERE.parents[1] / 'dictation' / 'notetypes'
+SET, PLANTED, CHANGED = (HERE / name for name in ('set', 'planted', 'changed'))
+LIBRARY = HERE.parents[1] / 'dictation' / 'notetypes'
 FIELDS = {'id', 'own', 'type', 'also', 'dictation', 'facts', 'must_not', 'left_out', 'table'}
 FACT_KINDS = ('plain', 'correction', 'negation', 'side', 'number', 'table')
 OF_A_VISIT = FIELDS - {'dictation'} | {'lines', 'breaks', 'doubts'}
 LESSER = 'lesser'
 STOPS = ('paused', 'lost')  # dictation.visit.PAUSED and LOST: why a recording stopped
 UNSUPPORTED = 'unsupported'
+NAMES_SOMEBODY = re.compile(r'\b(?:MRN|SSN|DOB|date of birth)\b', re.I)
 ADDENDUM = 'addendum'  # dictation.library.ADDENDUM, which is in no list of the library and is never heard
+ACTS = ('line', 'add', 'remove', 'title', 'heading', 'finding', 'check')  # of the page, in the changed documents
 # the least and the most of each part, and of how many kinds of fact an item needs some
 NEW = {'words': (150, 470), 'facts': (12, 22), 'must_not': (4, 7), 'left_out': (2, 12),
        'some': {'correction': 1, 'negation': 2, 'number': 3}}
@@ -121,7 +130,7 @@ def item_problems(item, limits) -> list:
              f'the form of claim {number}')
     need(all(isinstance(one, str) and one.strip() for one in item['left_out']), 'something never said is not a text')
     need(isinstance(item['table'], str), 'its word on tables is not a text')
-    need(not re.search(r'\b(?:MRN|SSN|DOB|date of birth)\b', said, re.I), 'it names a record number or a date of birth')
+    need(not NAMES_SOMEBODY.search(said), 'it names a record number or a date of birth')
     return found
 
 
@@ -175,14 +184,33 @@ def planted_problems(planted, name) -> list:
     return found
 
 
+def changed_problems(document, name) -> list:
+    whole = 'lines' in document
+    if set(document) != {'id', 'type', 'title', 'sections', 'cases'} | (
+            {'lines', 'breaks', 'voices'} if whole else {'said'}) or document['id'] != name:
+        return ['its fields, or an id that is not its file\'s']
+    found = talk_problems({**document, 'doubts': []}) if whole else []
+    if document['type'] not in kinds():
+        found.append(f"no such kind of document: {document['type']}")
+    if NAMES_SOMEBODY.search(json.dumps(document)):
+        found.append('it names a record number or a date of birth')
+    for case in document['cases']:
+        if set(case) != {'id', 'what', 'acts', 'asks'} or not (case['what'].strip() and case['acts']) or not all(
+                one['op'] in ACTS for one in case['acts']):
+            found.append(f"case {case['id']}: its form")
+    if not 0 < len({case['id'] for case in document['cases']}) == len(document['cases']):
+        found.append('two cases of one name, or none')
+    return found
+
+
 def read(path) -> dict:
     return json.loads(path.read_text('utf-8'))
 
 
 def problems() -> tuple:
-    """({file: what is wrong with it}, how many files there are) of the set and the planted documents."""
+    """({file: what is wrong with it}, how many files there are) of the set, the planted and the changed documents."""
     found, count = {}, 0
-    for folder, check in ((SET, set_problems), (PLANTED, planted_problems)):
+    for folder, check in ((SET, set_problems), (PLANTED, planted_problems), (CHANGED, changed_problems)):
         for path in sorted(folder.glob('*')):
             count += 1
             try:

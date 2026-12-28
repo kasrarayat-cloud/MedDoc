@@ -1,0 +1,25 @@
+{
+ "id": "knee-replacement",
+ "type": "general.follow_up",
+ "said": [
+  "Six weeks after left knee replacement.",
+  "Walking with a cane, pain 2 out of 10.",
+  "Incision healed, flexion to 100 degrees, extension full.",
+  "Continue physical therapy twice a week.",
+  "X-ray at the next visit in six weeks."
+ ],
+ "title": "Postoperative Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Six weeks after left knee replacement. Walks with a cane, pain 2/10.", "from": ["S1", "S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Incision healed. Flexion to 100 degrees, full extension.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue physical therapy twice a week.", "from": ["S4"]}, {"text": "Return in six weeks with an X-ray.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "measure", "what": "flexion 110 degrees in place of 100",
+   "acts": [{"op": "line", "id": "N2", "text": "Incision healed. Flexion to 110 degrees, full extension."}],
+   "asks": []},
+  {"id": "more-therapy", "what": "therapy three times a week for four more weeks",
+   "acts": [{"op": "line", "id": "N3", "text": "Continue physical therapy, three times a week for four more weeks."}],
+   "asks": []}
+ ]
+}

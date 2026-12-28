@@ -1,0 +1,24 @@
+{
+ "id": "cycles",
+ "type": "hematology-oncology.treatment_plan_schedule",
+ "said": [
+  "Treatment plan for stage three colon cancer after resection.",
+  "Modified FOLFOX six, twelve cycles, every 14 days, cycle one is Monday January 11th.",
+  "Hold a cycle if the platelets are below 75,000."
+ ],
+ "title": "Cancer Treatment Plan and Schedule",
+ "sections": [
+  {"title": "Diagnosis", "as": "text", "lines": [{"text": "Stage III colon cancer after resection.", "from": ["S1"]}]},
+  {"title": "Regimen", "as": "text", "lines": [{"text": "Modified FOLFOX6, twelve cycles, every 14 days.", "from": ["S2"]}]},
+  {"title": "Schedule", "as": "table", "columns": ["Cycle", "Date"], "rows": [{"cells": ["Cycle 1", "January 11, 2027"], "from": ["S2"]}, {"cells": ["Cycle 2", "January 25, 2027"], "from": ["S2"]}, {"cells": ["Cycle 3", "February 8, 2027"], "from": ["S2"]}, {"cells": ["Cycle 4", "February 22, 2027"], "from": ["S2"]}, {"cells": ["Cycle 5", "March 8, 2027"], "from": ["S2"]}, {"cells": ["Cycle 6", "March 22, 2027"], "from": ["S2"]}, {"cells": ["Cycle 7", "April 5, 2027"], "from": ["S2"]}, {"cells": ["Cycle 8", "April 19, 2027"], "from": ["S2"]}, {"cells": ["Cycle 9", "May 3, 2027"], "from": ["S2"]}, {"cells": ["Cycle 10", "May 17, 2027"], "from": ["S2"]}, {"cells": ["Cycle 11", "May 31, 2027"], "from": ["S2"]}, {"cells": ["Cycle 12", "June 14, 2027"], "from": ["S2"]}]},
+  {"title": "When to Hold", "as": "text", "lines": [{"text": "Hold a cycle if the platelets are below 75,000.", "from": ["S3"]}]}
+ ],
+ "cases": [
+  {"id": "first-date", "what": "the first cycle's date typed anew, the later dates left",
+   "acts": [{"op": "line", "id": "N3", "cells": ["Cycle 1", "January 18, 2027"]}],
+   "asks": ["T3", "N3", "N4", "N5", "N6", "N7", "N8", "N9", "N10", "N11", "N12", "N13", "N14"]},
+  {"id": "platelets", "what": "hold a cycle below 70,000 platelets in place of what was dictated",
+   "acts": [{"op": "line", "id": "N15", "text": "Hold a cycle if the platelets are below 70,000."}],
+   "asks": []}
+ ]
+}

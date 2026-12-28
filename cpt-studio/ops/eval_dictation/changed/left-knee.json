@@ -1,0 +1,23 @@
+{
+ "id": "left-knee",
+ "type": "general.follow_up",
+ "said": [
+  "Left knee injection for arthritis.",
+  "Skin cleaned, 40 milligrams of triamcinolone with 4 of lidocaine from the outside.",
+  "No complications. Ice tonight.",
+  "Return in three months."
+ ],
+ "title": "Left Knee Injection",
+ "sections": [
+  {"title": "Procedure", "as": "text", "lines": [{"text": "Injection for arthritis. Skin cleaned. Triamcinolone 40 mg with lidocaine 4 mL injected from the lateral side.", "from": ["S1", "S2"]}, {"text": "No complications.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Ice tonight. Return in three months.", "from": ["S3", "S4"]}]}
+ ],
+ "cases": [
+  {"id": "other-side", "what": "a title with the right knee typed, the left dictated",
+   "acts": [{"op": "title", "text": "Right Knee Joint Injection"}],
+   "asks": ["title"]},
+  {"id": "title", "what": "the title in other words",
+   "acts": [{"op": "title", "text": "Intra-articular Injection, Left Knee"}],
+   "asks": []}
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "id": "methotrexate",
+ "type": "general.follow_up",
+ "said": [
+  "Rheumatoid arthritis follow-up, she's doing better on methotrexate.",
+  "Morning stiffness is down to twenty minutes.",
+  "Two tender joints, no swelling.",
+  "Continue methotrexate 15 milligrams once a week with folic acid 1 milligram a day.",
+  "Labs in eight weeks."
+ ],
+ "title": "Rheumatology Follow-up",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Rheumatoid arthritis, doing better on methotrexate.", "from": ["S1"]}, {"text": "Morning stiffness is down to 20 minutes.", "from": ["S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Two tender joints, no swelling.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue methotrexate 15 mg once a week with folic acid 1 mg a day.", "from": ["S4"]}, {"text": "Labs in eight weeks.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "daily", "what": "methotrexate once a day typed, once a week dictated",
+   "acts": [{"op": "line", "id": "N4", "text": "Continue methotrexate 15 mg once a day, folic acid 1 mg a day."}],
+   "asks": ["N4"]},
+  {"id": "reworded", "what": "the morning stiffness in other words",
+   "acts": [{"op": "line", "id": "N2", "text": "She reports about 20 minutes of morning stiffness, an improvement."}],
+   "asks": []},
+  {"id": "daily-kept", "what": "asked about methotrexate once a day, they left it",
+   "acts": [{"op": "line", "id": "N4", "text": "Continue methotrexate 15 mg once a day, folic acid 1 mg a day."},
+            {"op": "check", "findings": [{"kind": "unclear", "line": "N4", "note": "You typed methotrexate 15 mg once a day, but you dictated once a week; is daily methotrexate meant?"}]},
+            {"op": "finding", "id": "F1", "as": "kept"}],
+   "asks": []}
+ ]
+}

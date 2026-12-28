@@ -1,0 +1,22 @@
+{
+ "id": "cramps",
+ "type": "general.follow_up",
+ "said": [
+  "Lower abdominal cramps since yesterday, last period three weeks ago.",
+  "Abdomen soft, mild tenderness in the lower belly, no guarding.",
+  "Pregnancy test is negative, urine is clean.",
+  "Ibuprofen 400 milligrams every six hours with food, come back if it gets worse."
+ ],
+ "title": "Office Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Lower abdominal cramps since yesterday. Last period three weeks ago.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Abdomen soft, mild lower abdominal tenderness, no guarding.", "from": ["S2"]}]},
+  {"title": "Results", "as": "text", "lines": [{"text": "Pregnancy test negative. Urinalysis clean.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Ibuprofen 400 mg every six hours with food. Return if it gets worse.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "positive", "what": "pregnancy test positive typed, negative dictated",
+   "acts": [{"op": "line", "id": "N3", "text": "Pregnancy test positive. Urinalysis normal."}],
+   "asks": ["N3"]}
+ ]
+}

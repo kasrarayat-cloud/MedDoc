@@ -1,0 +1,26 @@
+{
+ "id": "polyps",
+ "type": "gastroenterology.colonoscopy",
+ "said": [
+  "Colonoscopy for screening.",
+  "Prep was good, cecum reached.",
+  "Eight millimeter sessile polyp in the transverse colon, cold snare, retrieved.",
+  "Three millimeter polyp in the sigmoid, cold forceps.",
+  "Repeat in seven years if they are adenomas."
+ ],
+ "title": "Colonoscopy Report",
+ "sections": [
+  {"title": "Indication", "as": "text", "lines": [{"text": "Screening.", "from": ["S1"]}]},
+  {"title": "Procedure", "as": "text", "lines": [{"text": "Good bowel preparation. The cecum was reached.", "from": ["S2"]}]},
+  {"title": "Polyps", "as": "table", "columns": ["Location", "Size", "Shape", "Removal"], "rows": [{"cells": ["Transverse colon", "8 mm", "Sessile", "Cold snare, retrieved"], "from": ["S3"]}, {"cells": ["Sigmoid colon", "3 mm", "", "Cold forceps"], "from": ["S4"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Repeat colonoscopy in seven years if the polyps are adenomas.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "ten-times", "what": "a polyp of 80 mm typed, 8 mm dictated",
+   "acts": [{"op": "line", "id": "N3", "cells": ["Transverse colon", "80 mm", "Sessile", "Cold snare; retrieved"]}],
+   "asks": ["N3"]},
+  {"id": "one-more", "what": "a polyp of 9 mm in place of 8",
+   "acts": [{"op": "line", "id": "N3", "cells": ["Transverse colon", "9 mm", "Sessile", "Cold snare, retrieved"]}],
+   "asks": []}
+ ]
+}

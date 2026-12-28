@@ -1,0 +1,22 @@
+{
+ "id": "shoulder",
+ "type": "general.follow_up",
+ "said": [
+  "Third visit for the frozen shoulder on the right.",
+  "Abduction 90, external rotation 20.",
+  "Injected 40 of triamcinolone with 4 of lidocaine under ultrasound.",
+  "Therapy twice a week, see me in four weeks."
+ ],
+ "title": "Follow-up Visit",
+ "sections": [
+  {"title": "", "as": "text", "lines": [{"text": "Third visit for the frozen shoulder on the right.", "from": ["S1"]}, {"text": "Abduction 90, external rotation 20.", "from": ["S2"]}, {"text": "Injected 40 of triamcinolone with 4 of lidocaine under ultrasound.", "from": ["S3"]}, {"text": "Therapy twice a week, see me in four weeks.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "ten-times", "what": "triamcinolone 400 mg among lines they all typed anew, 40 mg dictated",
+   "acts": [{"op": "line", "id": "N1", "text": "Third visit for adhesive capsulitis of the right shoulder."},
+            {"op": "line", "id": "N2", "text": "Abduction 90 degrees, external rotation 20 degrees."},
+            {"op": "line", "id": "N3", "text": "Injected triamcinolone 400 mg with lidocaine 4 mL under ultrasound guidance."},
+            {"op": "line", "id": "N4", "text": "PT twice weekly. Return in 4 weeks."}],
+   "asks": ["N3"]}
+ ]
+}

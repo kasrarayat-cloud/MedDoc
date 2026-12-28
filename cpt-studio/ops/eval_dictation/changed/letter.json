@@ -1,0 +1,20 @@
+{
+ "id": "letter",
+ "type": "general.follow_up",
+ "said": [
+  "Dear Doctor Hansen, thank you for sending Mrs. Example.",
+  "Her nerve test shows carpal tunnel on the right, moderate.",
+  "I offered a splint at night and an injection, she wants the splint first.",
+  "I will see her in six weeks."
+ ],
+ "title": "Consultation Letter",
+ "sections": [
+  {"title": "", "as": "text", "lines": [{"text": "Dear Dr. Hansen, thank you for sending Mrs. Example.", "from": ["S1"]}, {"text": "Her nerve conduction study shows moderate right carpal tunnel syndrome.", "from": ["S2"]}, {"text": "I offered a night splint and an injection; she prefers to try the splint first.", "from": ["S3"]}, {"text": "I will see her in six weeks.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "name", "what": "a name spelled otherwise, eight weeks in place of six",
+   "acts": [{"op": "line", "id": "N1", "text": "Dear Dr. Hanson, thank you for the kind referral of Mrs. Example."},
+            {"op": "line", "id": "N4", "text": "I will see her again in eight weeks."}],
+   "asks": []}
+ ]
+}

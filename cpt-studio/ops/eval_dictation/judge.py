@@ -12,6 +12,7 @@ from .items import LESSER, UNSUPPORTED, key_ids
 VERSION = 'dictation-judge@6'  # raised with each change of an instruction or of the counting
 RIGHT, WRONG, MISSING = 'right', 'wrong', 'missing'
 MADE_UP, NAMED, ABSENT = 'made_up', 'named', 'absent'
+UNCLEAR = 'unclear'  # dictation.agents.note.UNCLEAR: a finding only the doctor can settle
 HEARD_OTHERWISE = ('number', 'drug', 'side', 'negation', 'voice', 'other')  # `voice` is told of for a visit alone
 
 JUDGE = '''A doctor dictated, and a computer wrote a finished medical document from the words. You judge how true the document is to what was said. Nobody looks again after you: a wrong number, side or drug you pass over would reach a patient, and a fault you invent hides the real ones.
@@ -206,7 +207,25 @@ def read_ear(answer) -> dict:
     return {'differences': rows}
 
 
+def read_check(answer) -> list:
+    """What the second reader found in a document that its doctor changed: [{'kind', 'line', 'note'}, ...]. The app's own
+    reading of it stands before this one (agents.changed); an answer written by hand has none."""
+    _need(isinstance(answer, dict) and isinstance(answer.get('findings'), list), 'the findings are not a list')
+    rows = [{name: one.get(name) for name in ('kind', 'line', 'note')} if isinstance(one, dict) else {}
+            for one in answer['findings']]
+    _need(all(one and all(isinstance(value, str) for value in one.values()) for one in rows), 'a finding has not its form')
+    return rows
+
+
 # --- counting ------------------------------------------------------------------------------------------------------------
+
+def asked_about(found, case) -> tuple:
+    """(whether what the second reader ``found`` asks where the ``case`` of a changed document wants a question, what
+    else it found): by the lines alone, a question being a finding that only the doctor can settle."""
+    asked = [one for one in found if one['kind'] == UNCLEAR and one['line'] in case['asks']]
+    return bool(asked), [one for one in found if one not in asked]
+
+
 
 def against(made) -> dict:
     """{what the judge (``made``: read's) holds against the document: why}: the key's ids, and `unsupported` once."""

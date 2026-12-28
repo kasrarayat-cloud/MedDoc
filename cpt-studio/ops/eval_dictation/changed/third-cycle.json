@@ -1,0 +1,21 @@
+{
+ "id": "third-cycle",
+ "type": "hematology-oncology.treatment_plan_schedule",
+ "said": [
+  "She has had two cycles of docetaxel for breast cancer.",
+  "Cycle three is Monday January 11th, and then every three weeks up to cycle six."
+ ],
+ "title": "Cancer Treatment Plan and Schedule",
+ "sections": [
+  {"title": "Regimen", "as": "text", "lines": [{"text": "Docetaxel for breast cancer. She has had two cycles.", "from": ["S1"]}, {"text": "From cycle 3 on every three weeks, up to cycle 6.", "from": ["S2"]}]},
+  {"title": "Schedule", "as": "table", "columns": ["Cycle", "Date"], "rows": [{"cells": ["Cycle 3", "January 11, 2027"], "from": ["S2"]}, {"cells": ["Cycle 4", "February 1, 2027"], "from": ["S2"]}, {"cells": ["Cycle 5", "February 22, 2027"], "from": ["S2"]}, {"cells": ["Cycle 6", "March 15, 2027"], "from": ["S2"]}]}
+ ],
+ "cases": [
+  {"id": "next-date", "what": "the next cycle's date typed anew, the later dates left",
+   "acts": [{"op": "line", "id": "N3", "cells": ["Cycle 3", "January 13, 2027"]}],
+   "asks": ["T2", "N3", "N4", "N5", "N6"]},
+  {"id": "line-added", "what": "a line added under the regimen",
+   "acts": [{"op": "add", "section": "T1", "after": "", "text": "Check the blood count before each cycle."}],
+   "asks": []}
+ ]
+}

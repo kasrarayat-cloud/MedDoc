@@ -1,0 +1,26 @@
+{
+ "id": "sting",
+ "type": "general.follow_up",
+ "said": [
+  "Bee sting an hour ago, lips swelling.",
+  "Wheezing on both sides, blood pressure 104 over 60.",
+  "Gave epinephrine 0.3 milligrams IM in the thigh, better within ten minutes.",
+  "Prednisone 40 milligrams a day for five days.",
+  "Prescribed an epinephrine auto-injector, two of them."
+ ],
+ "title": "Allergic Reaction",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Bee sting an hour ago with swelling of the lips.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Wheezing on both sides. Blood pressure 104/60.", "from": ["S2"]}]},
+  {"title": "Treatment", "as": "text", "lines": [{"text": "Epinephrine 0.3 mg IM in the thigh, better within ten minutes.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Prednisone 40 mg a day for five days.", "from": ["S4"]}, {"text": "Epinephrine auto-injectors prescribed, two.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "route", "what": "epinephrine IV typed, IM dictated",
+   "acts": [{"op": "line", "id": "N3", "text": "Epinephrine 0.3 mg IV in the thigh; better within 10 minutes."}],
+   "asks": ["N3"]},
+  {"id": "other-dose", "what": "prednisone 50 mg in place of 40",
+   "acts": [{"op": "line", "id": "N4", "text": "Prednisone 50 mg a day for five days."}],
+   "asks": []}
+ ]
+}

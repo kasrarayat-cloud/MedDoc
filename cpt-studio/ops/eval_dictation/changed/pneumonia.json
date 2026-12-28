@@ -1,0 +1,26 @@
+{
+ "id": "pneumonia",
+ "type": "general.follow_up",
+ "said": [
+  "Cough for four days, fever to 102 last night.",
+  "Crackles at the right base, oxygen 95 percent.",
+  "Chest X-ray shows a right lower lobe pneumonia.",
+  "Azithromycin 500 today, then 250 a day for four days.",
+  "Recheck on Thursday."
+ ],
+ "title": "Office Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Cough for four days, fever to 102 last night.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Crackles at the right base. Oxygen saturation 95%.", "from": ["S2"]}]},
+  {"title": "Imaging", "as": "text", "lines": [{"text": "Chest X-ray: right lower lobe pneumonia.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Azithromycin 500 mg today, then 250 mg a day for four days.", "from": ["S4"]}, {"text": "Recheck on Thursday.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "no-too-many", "what": "no fever typed, fever to 102 dictated",
+   "acts": [{"op": "line", "id": "N1", "text": "Cough for 4 days, no fever."}],
+   "asks": ["N1"]},
+  {"id": "other-day", "what": "recheck on Friday in place of Thursday",
+   "acts": [{"op": "line", "id": "N5", "text": "Recheck on Friday, sooner if short of breath."}],
+   "asks": []}
+ ]
+}

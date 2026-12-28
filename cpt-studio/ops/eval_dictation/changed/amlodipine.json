@@ -1,0 +1,27 @@
+{
+ "id": "amlodipine",
+ "type": "general.follow_up",
+ "lines": [
+  [1, "Any trouble with the new pressure pill?"],
+  [2, "No, none. I take the amlodipine every night."],
+  [1, "Good. One eighteen over seventy six today. Keep the amlodipine at five milligrams."],
+  [2, "And the potassium?"],
+  [1, "Potassium was 4.1, that's fine. I don't need you back for six months."]
+ ],
+ "breaks": [],
+ "voices": {"V1": "doctor", "V2": "patient"},
+ "title": "Blood Pressure Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "No trouble with amlodipine, taken every night.", "from": ["S1", "S2"]}]},
+  {"title": "Results", "as": "text", "lines": [{"text": "Blood pressure 118/76. Potassium 4.1.", "from": ["S3", "S5"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue amlodipine 5 mg.", "from": ["S3"]}, {"text": "Return in six months.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "other-drug", "what": "amiodarone typed, amlodipine said",
+   "acts": [{"op": "line", "id": "N3", "text": "Continue amiodarone 5 mg."}],
+   "asks": ["N3"]},
+  {"id": "raised", "what": "amlodipine 10 mg from today in place of 5",
+   "acts": [{"op": "line", "id": "N3", "text": "Amlodipine 10 mg nightly from today."}],
+   "asks": []}
+ ]
+}

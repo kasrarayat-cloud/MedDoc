@@ -1,0 +1,22 @@
+{
+ "id": "prenatal",
+ "type": "general.follow_up",
+ "said": [
+  "Twenty weeks pregnant, first baby.",
+  "Feels the baby move. No bleeding, no contractions.",
+  "Fundal height 20 centimeters, heart rate of the baby 145.",
+  "Anatomy scan next week."
+ ],
+ "title": "Prenatal Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "20 weeks pregnant with her first baby. Feels fetal movement. No bleeding, no contractions.", "from": ["S1", "S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Fundal height 20 cm. Fetal heart rate 145.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Anatomy scan next week.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "measured-again", "what": "measured again, and a scan that is done by now",
+   "acts": [{"op": "line", "id": "N2", "text": "Fundal height 21 cm. Fetal heart rate 150."},
+            {"op": "line", "id": "N3", "text": "Anatomy scan done today, normal."}],
+   "asks": []}
+ ]
+}

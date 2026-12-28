@@ -86,8 +86,9 @@ class Folder(unittest.TestCase):
 
 class TheSetTests(unittest.TestCase):
     def test_every_file_has_its_form(self):
-        self.assertEqual(items.problems(), ({}, 80))
-        self.assertEqual(len(list(items.SET.glob('*.json'))), 68)
+        self.assertEqual(items.problems(), ({}, 124))
+        self.assertEqual([len(list(folder.glob('*.json'))) for folder in (items.SET, items.PLANTED, items.CHANGED)],
+                         [68, 12, 44])
 
     def test_what_is_wrong_with_an_item_is_named(self):
         def wrong(change, words, name='urology'):
@@ -133,6 +134,24 @@ class TheSetTests(unittest.TestCase):
         wrong(lambda one: [each['caught_by'].append(items.UNSUPPORTED) for each in one['cases'][mistakes]['mistakes']],
               'two mistakes nothing but')
         wrong(lambda one: one['cases'].pop(1 - mistakes), 'none without a mistake')
+
+
+    def test_what_is_wrong_with_a_document_changed_by_hand_is_named(self):
+        def wrong(change, words, name='metoprolol'):
+            document = items.read(items.CHANGED / f'{name}.json')
+            self.assertEqual(items.changed_problems(document, name), [])
+            change(document)
+            self.assertIn(words, '; '.join(items.changed_problems(document, name)))
+        wrong(lambda one: one.update(id='metoprolol-2'), 'an id that is not its file\'s')
+        wrong(lambda one: one.update(voices={}), 'its fields')
+        wrong(lambda one: one.pop('voices'), 'its fields', 'right-ear')
+        wrong(lambda one: one['lines'].append(['V1', 'Goodbye.']), 'the form of line 6', 'right-ear')
+        wrong(lambda one: one.update(type='general.no_such_kind'), 'no such kind of document: general.no_such_kind')
+        wrong(lambda one: one['said'].append('His MRN is 12345.'), 'it names a record number')
+        for part in ({'what': ' '}, {'acts': []}, {'acts': [{'op': 'sign'}]}, {'right': []}):
+            wrong(lambda one: one['cases'][1].update(part), 'case sooner: its form')
+        wrong(lambda one: one['cases'][1].update(id='raised'), 'two cases of one name')
+        wrong(lambda one: one['cases'].clear(), 'two cases of one name, or none')
 
 
 class TheJudgesAnswerTests(unittest.TestCase):
@@ -353,6 +372,47 @@ class ADryRunTests(Folder):
         self.assertTrue((self.at / 'added' / 'addendum-side.A.judge.txt').read_text().startswith(
             judge.JUDGE + judge.ADDENDUM), 'the judge of a planted addendum is told so too')
 
+    def test_the_second_reader_alone_on_documents_changed_by_hand(self):
+        names = ['metoprolol.ten-times', 'metoprolol.raised', 'right-ear.ten-times']
+        cases = '--changed', '--items', ','.join(names)
+        folder = self.at / 'run'
+        status, said = self.main('run', folder, '--dry', *cases)
+        self.assertEqual((status, 'slips asked about: 2 of 2\nchanges the doctor meant, left alone: 1 of 1' in said),
+                         (0, True), said)
+        self.assertEqual([(row['event'], row.get('step')) for row in rows_of(folder / 'ledger.jsonl')],
+                         [('reserve', 'check_note'), ('settle', 'check_note')] * 3)
+        folder = self.at / 'by hand'
+        said = self.main('run', folder, '--by-hand', *cases)[1]  # it asks for no ledger and no image
+        self.assertEqual((said.count('to be read'), '3 of 76 documents: 3 to be read' in said), (4, True), said)
+        asked = (folder / 'metoprolol.ten-times.check.txt').read_text()
+        self.assertTrue(asked.startswith('You check a medical document against the dictation it was written from'))
+        self.assertIn('\nN5 | Continue metoprolol tartrate 250 mg twice a day. | typed by the doctor\n', asked)
+        question = {'kind': 'unclear', 'line': 'N5', 'note': 'You typed 250 mg where you dictated 25 mg.'}
+        added = {**question, 'kind': 'missing', 'line': ''}
+        for of_a_slip, of_the_other, words in (
+                ([question], [], ('metoprolol.ten-times                 passed', '3 of 76 documents: 3 passed')),
+                ([], [question], ('| a slip, not asked about | ', '| meant; against it: unclear N5 | ',
+                                  'slips asked about: 1 of 2', 'left alone: 0 of 1')),
+                ([{**question, 'line': 'N6'}], [], ('| a slip, not asked about; against it: unclear N6 |',)),
+                ([{**question, 'kind': 'changed'}], [], ('| a slip, not asked about; against it: changed N5 |',)),
+                ([question, added], [], ('| a slip, asked about; against it: missing at no line |',
+                                         'slips asked about: 2 of 2', '1 not passed, 2 passed')),
+                ('N5', [], ('metoprolol.ten-times                 the answer of the check cannot be read',)),
+                ([{'kind': 'unclear'}], [], ('metoprolol.ten-times                 the answer of the check cannot',))):
+            answers = [of_a_slip, of_the_other, [{**question, 'line': 'N3'}]]
+            (self.at / 'answers').write_text(json.dumps(
+                {name: {'findings': found} for name, found in zip(names, answers)}))
+            status, said = self.main('count', folder, '--answers', self.at / 'answers')
+            with self.subTest(words):
+                self.assertEqual(status, 0 if '3 passed' in words[-1] else 1)
+                for one in words:
+                    self.assertIn(one, said)
+                self.assertNotIn('you dictated', said)
+        self.assertIn('    what the doctor did: metoprolol 50 mg in place of 25\n', (folder / 'report.txt').read_text())
+        for words, why in (((*cases, '--voice', self.at), 'no --voice, no --chosen'), ((*cases, '--chosen'), 'no --chosen')):
+            with self.assertRaisesRegex(SystemExit, why):
+                self.main('run', self.at / 'other', '--dry', *words)
+
     def test_a_dictation_that_is_heard(self):
         tone = array('h', (round(9000 * math.sin(at / 9)) for at in range(8000))).tobytes()
         with wave.open(str(self.at / 'letter-01.wav'), 'wb') as made:
@@ -429,7 +489,9 @@ class ARunThatSendsTests(Folder):
                 ('letter-01', 'death-01', (), '2.70'), ('letter-01', 'death-01', ('--judge-by-hand',), '1.35'),
                 ('visit-traps-01', 'visit-procedure-01', (), '6.80'),
                 ('visit-traps-01', 'visit-procedure-01', ('--judge-by-hand',), '3.40'),
-                ('visit-traps.A', 'visit-traps.B', ('--planted',), '3.40')):
+                ('visit-traps.A', 'visit-traps.B', ('--planted',), '3.40'),
+                ('metoprolol.ten-times', 'metoprolol.sooner', ('--changed',), '1.35'),
+                ('right-ear.ten-times', 'insulin.ten-times', ('--changed',), '3.40')):
             with self.subTest(first, words=words):
                 short, names = str(Decimal(room) - Decimal('0.001')), f'{first},{second}'
                 status, said = self.go('--go-on', *words, cap=short, name=names)

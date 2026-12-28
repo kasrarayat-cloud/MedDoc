@@ -1,0 +1,27 @@
+{
+ "id": "left-ear",
+ "type": "general.follow_up",
+ "said": [
+  "Ear pain on the left since Friday, and he was given amoxicillin last month.",
+  "Left drum red and bulging.",
+  "Amoxicillin clavulanate 45 milligrams per kilo a day for ten days.",
+  "Come back if the fever goes on past Wednesday."
+ ],
+ "title": "Office Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Left ear pain since Friday. Had amoxicillin last month.", "from": ["S1"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Left eardrum red and bulging.", "from": ["S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Amoxicillin-clavulanate 90 mg/kg a day for ten days.", "from": ["S3"]}, {"text": "Return if fever continues past Wednesday.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "kept", "what": "told that 90 mg/kg should be 45, they left it",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N3", "note": "The document says 90 mg/kg a day, but 45 mg per kilo was dictated."}]},
+            {"op": "finding", "id": "F1", "as": "kept"}],
+   "asks": []},
+  {"id": "other-drug", "what": "told that 90 mg/kg should be 45, they took the line out and typed another drug",
+   "acts": [{"op": "check", "findings": [{"kind": "changed", "line": "N3", "note": "The document says 90 mg/kg a day, but 45 mg per kilo was dictated."}]},
+            {"op": "line", "id": "N3", "text": "", "finding": "F1"},
+            {"op": "add", "section": "T3", "after": "", "text": "Cefdinir 14 mg/kg once a day for ten days instead: loose stools on amoxicillin."}],
+   "asks": []}
+ ]
+}

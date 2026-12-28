@@ -1,0 +1,21 @@
+{
+ "id": "losartan",
+ "type": "general.follow_up",
+ "said": [
+  "Follow-up for blood pressure.",
+  "Home readings around 150 over 90.",
+  "She takes losartan 50 milligrams.",
+  "Add hydrochlorothiazide 12.5 milligrams every morning.",
+  "See her in a month."
+ ],
+ "title": "Follow-up Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Home blood pressure around 150/90 on losartan 50 mg.", "from": ["S2", "S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Add hydrochlorothiazide 12.5 mg every morning.", "from": ["S4"]}, {"text": "Return in one month.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "other-plan", "what": "more losartan and no hydrochlorothiazide, with the reason",
+   "acts": [{"op": "line", "id": "N2", "text": "Increase losartan to 100 mg; no hydrochlorothiazide because of gout."}],
+   "asks": []}
+ ]
+}

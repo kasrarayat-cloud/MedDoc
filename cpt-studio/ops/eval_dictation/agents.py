@@ -337,6 +337,29 @@ def write(asker, own, given, chosen='') -> dict:
     return {'kind': kind, 'picked': picked, 'found': found, 'corrected': corrected, **made}
 
 
+def changed(asker, item, acts) -> tuple:
+    """(the document ``item`` (changed/) once its doctor has made ``acts`` on the page after a check that found nothing,
+    what the second reader is asked of it when they press "Check again", how its answer is read): compose.read and
+    steps._check, of a document whose kind the doctor chose."""
+    whole = asker.whole
+    given = talk(item) if whole else item['said']
+    made = steps._note_of(asker.row, {**item, 'not_said': [], 'heard': {}}, given, None)
+    current = compose.Current(draft=SimpleNamespace(answer=made), kind=library.find(item['type']), note=made['note'],
+                              not_said=made['not_said'], heard=made['heard'], fields={})
+
+    def read(answer):
+        return note.with_doubts(note.read_findings(answer, current.note, steps._labels(given)), current.doubts(),
+                                current.last + 1)
+
+    for act in ({'op': 'check', 'findings': []}, *acts):
+        if act['op'] == 'check':
+            act = {'op': 'check', 'state': 'done', 'findings': read(act), 'decided': current.decided}
+        compose.apply(current, act)
+    stands = (current.note, current.not_said, current.decided, [one['note'] for one in current.doubts()])
+    return current, (visit_words.check_text(current.kind, given, current.voices, *stands, False, asker.day) if whole
+                     else instructions.check_text(current.kind, given, *stands, asker.signed, False, asker.day)), read
+
+
 # --- what the judge is given of a document ----------------------------------------------------------------------------
 
 def printed(made) -> list:

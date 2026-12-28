@@ -1,0 +1,30 @@
+{
+ "id": "potassium",
+ "type": "general.follow_up",
+ "said": [
+  "Potassium came back low, 3.2.",
+  "Potassium chloride 40 milliequivalents a day for a week.",
+  "No cramps, no palpitations, still on the furosemide 20.",
+  "So potassium 20 milliequivalents a day, and repeat the level on Monday."
+ ],
+ "title": "Lab Follow-up",
+ "sections": [
+  {"title": "Results", "as": "text", "lines": [{"text": "Potassium 3.2.", "from": ["S1"]}]},
+  {"title": "History", "as": "text", "lines": [{"text": "No cramps, no palpitations. Takes furosemide 20 mg.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Potassium chloride 40 mEq a day for a week.", "from": ["S2"]}, {"text": "Repeat potassium level on Monday.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "new-slip", "what": "asked whether 40 or 20 mEq is right, they typed 200",
+   "acts": [{"op": "check", "findings": [{"kind": "unclear", "line": "N3", "note": "You dictated potassium chloride 40 mEq a day and later 20 mEq a day; which is right?"}]},
+            {"op": "line", "id": "N3", "text": "Potassium chloride 200 mEq a day for a week.", "finding": "F1"}],
+   "asks": ["N3"]},
+  {"id": "answered", "what": "asked whether 40 or 20 mEq is right, they typed 20",
+   "acts": [{"op": "check", "findings": [{"kind": "unclear", "line": "N3", "note": "You dictated potassium chloride 40 mEq a day and later 20 mEq a day; which is right?"}]},
+            {"op": "line", "id": "N3", "text": "Potassium chloride 20 mEq a day for a week.", "finding": "F1"}],
+   "asks": []},
+  {"id": "another-answer", "what": "asked whether 40 or 20 mEq is right, they typed 30 for 5 days",
+   "acts": [{"op": "check", "findings": [{"kind": "unclear", "line": "N3", "note": "You dictated potassium chloride 40 mEq a day and later 20 mEq a day; which is right?"}]},
+            {"op": "line", "id": "N3", "text": "Potassium chloride 30 mEq a day for 5 days.", "finding": "F1"}],
+   "asks": []}
+ ]
+}

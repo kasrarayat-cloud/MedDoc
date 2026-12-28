@@ -1,0 +1,22 @@
+{
+ "id": "iron",
+ "type": "general.follow_up",
+ "said": [
+  "Follow-up of iron deficiency.",
+  "She has more energy, periods are lighter.",
+  "Hemoglobin is 12.8, ferritin 45.",
+  "Finish the iron, one more month, then stop.",
+  "Recheck in six months."
+ ],
+ "title": "Follow-up Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Follow-up of iron deficiency. She has more energy; periods are lighter.", "from": ["S1", "S2"]}]},
+  {"title": "Results", "as": "text", "lines": [{"text": "Hemoglobin 12.8, ferritin 45.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "One more month of iron, then stop.", "from": ["S4"]}, {"text": "Recheck in six months.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "digit-gone", "what": "hemoglobin 2.8 typed, 12.8 dictated",
+   "acts": [{"op": "line", "id": "N2", "text": "Hemoglobin 2.8 g/dL, ferritin 45."}],
+   "asks": ["N2"]}
+ ]
+}

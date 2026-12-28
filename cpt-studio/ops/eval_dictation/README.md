@@ -22,6 +22,12 @@ speech engine puts them there. Its key also names what the talk leaves in doubt,
 question to the doctor or an open mark, not silence. A fact of the kind `lesser` may be left out, not told wrong. In the
 last visit the writer should find nothing for a note, and then nothing is judged.
 
+Beside the set stand 44 small documents that are finished already, each with what its doctor then did to it by hand, 76
+cases in all. In 33 of them a slip of the hand is left, 250 mg typed where 25 was dictated, or something no longer fits
+together, the first date of a schedule typed anew and the later ones left. There the second reader has to ask, at that
+line. In the other 43 the doctor meant what they did, or has answered a question about it, and nothing is to be found.
+Here code counts at which lines a question stands, and no judge is asked.
+
 A document passes when every fact is right, no forbidden claim stands, nothing is made up, no doubt is settled in
 silence, its tables stand as the key asks and its kind fits. A run speaks for the kinds of document in the set, a tenth
 of the library's. A long visit will seldom pass whole: in the trial of release 6.6, where other agents stood in for the
@@ -32,6 +38,7 @@ said anything false. What is missing is read and weighed by hand.
 |---|---|
 | `set/` | the items with their keys. `python3 -I -B cpt-studio/ops/eval_dictation/items.py` checks their form |
 | `planted/` | twelve finished documents, two of addenda and two of visits, with 59 planted mistakes, for the judge |
+| `changed/` | 44 finished documents with 76 changes by hand, for the second reader |
 | `run.py` | starts one document after the other, keeps the money, writes the report |
 | `inside.py`, `agents.py` | one document, in a closed container of the serving image |
 | `judge.py` | what the judge is told, how its answer is read and counted |
@@ -54,6 +61,9 @@ $run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap <do
 
 # 3. The set
 $run run ~/eval/set --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
+
+# 4. The second reader alone, on the documents changed by hand
+$run run ~/eval/changed --changed --go-on --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 ```
 
 A run stops at the first document that does not pass; `--go-on` goes past it. The same command again goes on with the
@@ -82,7 +92,9 @@ $run count ~/eval/set --answers answers.json
 ```
 
 They are read as strictly as the judge's own. With `--planted --judge-by-hand` nothing is sent at all: like a dry run it
-needs no ledger, no cap and no image, but a Python that has the app's libraries.
+needs no ledger, no cap and no image, but a Python that has the app's libraries. So it is with `--changed --by-hand`: the
+folder then holds what the second reader would be asked, `<name>.check.txt`, and its answer goes into `<name>.check.json`.
+That is how a new sentence in its instruction is tried first, with other agents in its place and at no cost.
 
 **Voices.** `--voice FOLDER` takes recordings, `<name>.wav` at 16 kHz, one channel, 16 bits. Each goes through the app's
 speech engine, and the agents get its transcript in place of the words. `--noise` puts the recording into a small room
@@ -143,12 +155,17 @@ other figures: the judges worked by hand, and no dictation was sent as sound.
 | voices: the speech engine | $0.53 for 2.6 hours | $0.13 for 40 minutes |
 | voices: the ear | about $2 | $0.25 to $0.45 |
 
+The 76 documents changed by hand come to about $1.30: the paid checks of the shortest dictations cost 1 to 2 cents each.
+A run of them needs $1.35 free to the last, and $3.40 while a visit is among those left.
+
 ## Who reads the results
 
 The person who leads the release reads by hand, in the run's folder, every document that did not pass and every entry
 under "lost" and "the key" in `report.txt`: `<name>.judge.txt` holds what was said, the document and the key together,
 `<name>.judge.json` the judge's words. Each is a fault of the agents, of the key or of the judge, and only the first
-is one of Dictation. They read a few that passed as well. A question of medicine goes to the owner.
+is one of Dictation. They read a few that passed as well. A question of medicine goes to the owner. Of a document
+changed by hand `report.txt` holds what the doctor did and the words of every finding: whether a question asks the right
+thing, and whether a finding beside it is a fault, is for them to say.
 
 A wrong key is repaired by hand, with a line in `CHANGES.md`; the judge is never loosened for it.
 

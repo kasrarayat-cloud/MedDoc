@@ -1,0 +1,21 @@
+{
+ "id": "weight",
+ "type": "general.follow_up",
+ "said": [
+  "Weight check.",
+  "She is 181 pounds, down from 190, height five foot four.",
+  "Temperature 98.6, pulse 70.",
+  "Keep going with the diet."
+ ],
+ "title": "Weight Visit",
+ "sections": [
+  {"title": "Vital Signs", "as": "text", "lines": [{"text": "Weight 181 lb, down from 190 lb. Height 5 ft 4 in.", "from": ["S2"]}, {"text": "Temperature 98.6 F, pulse 70.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Continue the diet.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "other-units", "what": "weight, height and temperature in metric units",
+   "acts": [{"op": "line", "id": "N1", "text": "Weight 82.1 kg (181 lb), down from 86.2 kg. Height 163 cm."},
+            {"op": "line", "id": "N2", "text": "Temp 37.0 C, HR 70."}],
+   "asks": []}
+ ]
+}

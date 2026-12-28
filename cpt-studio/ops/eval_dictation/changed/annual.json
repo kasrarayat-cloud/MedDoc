@@ -1,0 +1,25 @@
+{
+ "id": "annual",
+ "type": "general.follow_up",
+ "said": [
+  "Annual visit, he feels well and walks every day.",
+  "Blood pressure 128 over 78, pulse 64, weight 181 pounds.",
+  "Heart regular, lungs clear, abdomen soft.",
+  "All good, labs today, back in a year."
+ ],
+ "title": "Annual Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "He feels well and walks every day.", "from": ["S1"]}]},
+  {"title": "Vital Signs", "as": "text", "lines": [{"text": "Blood pressure 128/78, pulse 64, weight 181 lb.", "from": ["S2"]}]},
+  {"title": "Exam", "as": "text", "lines": [{"text": "Heart regular, lungs clear, abdomen soft.", "from": ["S3"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Labs today. Return in one year.", "from": ["S4"]}]}
+ ],
+ "cases": [
+  {"id": "pressure", "what": "blood pressure 182/78 typed, 128/78 dictated",
+   "acts": [{"op": "line", "id": "N2", "text": "BP 182/78, pulse 64, weight 181 lb."}],
+   "asks": ["N2"]},
+  {"id": "allergy-added", "what": "an allergy added that was not dictated",
+   "acts": [{"op": "add", "section": "T1", "after": "", "text": "Allergic to sulfa drugs (rash)."}],
+   "asks": []}
+ ]
+}

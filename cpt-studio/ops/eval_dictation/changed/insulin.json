@@ -1,0 +1,31 @@
+{
+ "id": "insulin",
+ "type": "general.follow_up",
+ "lines": [
+  [1, "How are the sugars in the morning?"],
+  [2, "Around one eighty, one ninety."],
+  [1, "Okay. Let's start you on insulin glargine, ten units at bedtime, just once a day."],
+  [2, "Ten units, at bedtime."],
+  [1, "Right. And see me in two weeks with your numbers."]
+ ],
+ "breaks": [],
+ "voices": {"V1": "doctor", "V2": "patient"},
+ "title": "Diabetes Visit",
+ "sections": [
+  {"title": "History", "as": "text", "lines": [{"text": "Morning blood sugars are around 180 to 190.", "from": ["S1", "S2"]}]},
+  {"title": "Plan", "as": "text", "lines": [{"text": "Start insulin glargine 10 units at bedtime, once a day.", "from": ["S3", "S4"]}, {"text": "Return in two weeks with the blood sugar numbers.", "from": ["S5"]}]}
+ ],
+ "cases": [
+  {"id": "ten-times", "what": "insulin 100 units typed, ten said",
+   "acts": [{"op": "line", "id": "N2", "text": "Start insulin glargine 100 units at bedtime once daily."}],
+   "asks": ["N2"]},
+  {"id": "sooner", "what": "return in one week in place of two",
+   "acts": [{"op": "line", "id": "N3", "text": "Return in one week with the blood sugar log."}],
+   "asks": []},
+  {"id": "answered", "what": "asked about 100 units, they typed 15",
+   "acts": [{"op": "line", "id": "N2", "text": "Start insulin glargine 100 units at bedtime once daily."},
+            {"op": "check", "findings": [{"kind": "unclear", "line": "N2", "note": "You typed 100 units of insulin glargine, but you said ten units; which dose is right?"}]},
+            {"op": "line", "id": "N2", "text": "Start insulin glargine 15 units at bedtime once daily.", "finding": "F1"}],
+   "asks": []}
+ ]
+}
