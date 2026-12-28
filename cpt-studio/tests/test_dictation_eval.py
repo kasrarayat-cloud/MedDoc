@@ -859,10 +859,13 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
 
     def test_it_is_told_which_dates_of_a_schedule_are_made_up(self):
         """Those the agents may not write (dictation.agents.instructions), and what else the day above the words is not for."""
-        for told in ('as each step of a schedule given as a rule (but a step that lay behind the doctor when they spoke, and a '
-                     'course of which anything said leaves it open whether it still runs by the rule, because a step after '
-                     'the dated one is today, was given, missed, moved, held or late, have only the dates that were said); a '
-                     'heading;',
+        for told in ('as each step of a schedule given as a rule; a heading;',
+                     '\n- A date worked out for a step of a schedule is not made up where the doctor dated another step and '
+                     'there can be no doubt about the day. There is doubt, and a date nobody gave is made up, for a step '
+                     'that lay behind them when they spoke; where the rule can be counted in two ways ("monthly"; "weekly '
+                     'for four weeks, then every eight weeks", for the steps after the change); where a step after the '
+                     'dated one had come due by the day they spoke; and where anything else they say puts in question '
+                     'whether the course still runs by the rule, unless they say how it goes on.\n',
                      'Anything else taken from it is made up: the day itself, also as the date of the visit, a year beside '
                      'another date, a date in the place of "tomorrow".\n'):
             self.assertEqual(judge.JUDGE.count(told), 1, told)

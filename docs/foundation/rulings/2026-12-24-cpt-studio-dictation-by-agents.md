@@ -227,25 +227,30 @@ stands as it was written).**
 - *DA-25. Where the doctor dates one step of a schedule, the steps still to come have their dates.* A doctor says "twelve cycles, every
   14 days, starts January 11". The calendar that the live agents wrote on 28 December 2026 dated the first cycle, said "Day 15", "Day 29"
   and so on of the others, and named the year beside the document as not said, so the doctor had to reckon eleven dates by hand. No agent
-  knew what day it was. Now the writer reckons the date of every step still to come whose day the rule fixes ("every 14 days", "a week
-  each") from the one the doctor dated, and the second reader reckons each of them itself and compares. That holds for a dictation, an
-  addendum and a recorded visit. Where the doctor dates no step, the schedule stands in their own terms, as before. All of this is the
-  agents' judgement: no code reads or reckons a date (DA-5). Decided by the session.
-  *What has only the dates that were said:* a step that lay behind the doctor when they spoke, and a whole course where anything they say
-  leaves it open whether it still runs by the rule: a step after the dated one is today or next Monday, was given, missed, moved, held or
-  late, or the patient is "still on the 40". The exception is a course that they say goes on from a new date, or whose later steps move
-  with one that was moved: from there the dates are reckoned again. "Every 21 days, we started on December 1st, today is cycle three",
-  said on January 14, shows why: the rule would have had that cycle on January 12. The first wording of this ruling wanted a date for
-  every step there, for cycle two one that nobody gave and for the cycles to come dates two days too early, and told the second reader
-  that they had been said. The second one had a list in the place of the principle, and "he's still on the 40" was not in it: the table
-  of a taper would have ended the steroid too early. Readers told to refute the words found both the same day, before the merge.
-  *Known limits.* A date too few: a schedule in months ("monthly" may mean the same date or the same weekday) and one without an end stay
-  undated; "today is cycle three" on the very day the rule gives leaves the later steps undated; so may two dated steps with a third one
-  told as today. A date that is no longer right: when the doctor changes the first one by hand, the others stay as they were until the
-  doctor asks for them in writing.
+  knew what day it was. Now the writer reckons the date of every step still to come from the one the doctor dated, wherever there can be
+  no doubt about the day, and the second reader reckons each of them itself and compares. That holds for a dictation, an addendum and a
+  recorded visit. Where the doctor dates no step, the schedule stands in their own terms, as before. All of this is the agents'
+  judgement: no code reads or reckons a date (DA-5). Decided by the session.
+  *The principle: a date is reckoned only where there can be no doubt about the day.* There is doubt where the rule can be counted in two
+  ways ("monthly"), where a step after the dated one had come due by the day they spoke, and where anything else they say puts in
+  question whether the course still runs by the rule, as "he's still on the 40" when the 30 was due. There, and for a step that lay
+  behind them, only the dates that were given stand, with the rule below. The doctor lifts the doubt by saying how it goes on: on
+  schedule, the others stay, the later ones move with it, or from a new date.
+  *Why,* in two cases. "Started FOLFOX January 11, planned for twelve cycles, every 14 days. Continue", said on March 22: nobody says how
+  the course went, and one cycle held for a week makes every date from April 5 on wrong. "Weekly for four weeks, then every eight weeks,
+  first dose January 5" gives after January 26 either February 2 or March 23.
+  *How it came to this.* Three rounds of readers told to refute the words found, the same day and before the merge, first the course under
+  way ("today is cycle three", two days later than the rule had it), then "he's still on the 40", which stood in no list of such words,
+  then the course of which nobody says how it went and the rule that can be counted in two ways. Each time the words asked for dates that
+  may be wrong, and told the second reader that they had been said. One principle stands now in the place of a rule with its exceptions.
+  *Known limits.* A date too few: a schedule in months, one that can be counted in two ways (from the change on) and one without an end
+  stay undated, and so does a course already past its second step when they spoke, even where it runs on time, unless they say so. A date
+  that is no longer right: when the doctor changes the first one by hand, the others stay as they were until the doctor asks for them in
+  writing.
   *Asked of the doctor since then:* which is right where a weekday does not fit its date ("Monday January 5th" in 2027, a Tuesday), with
-  a word on the dates that were reckoned from it, and whether the later steps move too where an addendum moves one dated step of a signed
-  schedule and does not say.
+  a word on the dates that were reckoned from it, and whether the later steps move too where an addendum moves or holds one dated step of
+  a signed schedule and does not say. A single appointment that hangs on no rule may draw that question too: one question too many,
+  accepted.
   *What is new in what goes to the AI:* the day of the recording, its weekday and its date, stands now as a line of its own above the
   dictation or the talk ("RECORDED ON Monday, December 28, 2026"), in every request to the writer, the second reader and the corrector.
   Without it the year of a dated schedule is a guess: "starts January 11" names none, and an agent does not know in which year it was
@@ -260,12 +265,9 @@ stands as it was written).**
   told to the agents among what the doctor decided: that until the request listed next it was their typed line, under which heading, and
   its words, which stood in the document that was sent with the request. "Until", because it stands no longer: a request may have been
   "take the last line out", and no later correction may put it back.
-  *Tried the same day without a send,* on the app's own requests, each answered by another agent that saw that one request alone. With the
-  words that stand, seven writers and the second reader of each: twelve cycles, six infusions over New Year and a course that goes on from
-  a new date had every date; a course whose third cycle is today, one whose third is next Monday, and a taper of which the patient is
-  "still on the 40", as a dictation and as a visit, had only the dates that were said, and the doctor was asked what that leaves open. The
-  recorded day stood in no document. A planted date a week too early was found, and where a course starts on a weekday that does not fit
-  its date the reader asked and named the dates that hang on it. A line that a request in writing had taken out stayed out at the next.
-  With the first wording, a taper in a discharge summary of which no start was said got no date from the day of the discharge, and a second
-  reader passed over a year added to a date that was said without one; its instruction names that now, and only the builder has tried
-  those words. The live agents have not written a document under these instructions yet.
+  *Tried without a send.* On 28 December 2026 the words that stand were put to 38 fixed cases, their answers written down before an agent
+  saw one: of 152 answers of fresh readers to the app's own requests, the 76 of the writer hold every date that has to stand and none that
+  may be wrong, and the second reader found each of the 38 planted mistakes and put no wrong date into a right document. The day of the
+  recording stands in none of the 76. Tried earlier that day, with the wording before this one: a line that a request in writing had taken
+  out stayed out at the next; what is told of such a line has not moved since. The live agents have not written a document under these
+  instructions yet.
