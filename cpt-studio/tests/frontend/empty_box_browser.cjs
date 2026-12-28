@@ -257,7 +257,7 @@ async function rowAt(page, [x, y]) {
   const box = await boxOf(page, 'a.document-row >> nth=3');
   await page.mouse.wheel(0, box.y + box.height / 2 - y);
   await sleep(400);
-  return under(page, x, y, 'a.document-row');
+  return until(() => under(page, x, y, 'a.document-row'));  // on a full machine the wheel moves the list later than that
 }
 const focusRow = (page, [x, y]) => page.evaluate(([px, py]) => document.elementFromPoint(px, py).closest('a.document-row').focus(), [x, y]);
 
@@ -970,8 +970,9 @@ PATHS['not waiting, picked'] = anew('not waiting', 'picked');
 PATHS['changed, typed'] = anew('changed', 'typed');
 PATHS['changed, picked'] = anew('changed', 'picked');
 
-// one person debugging a run alone narrows them (D799_PATHS, D799_DEVICES, D799_FONTS: lists split by '|' - a path's
-// name may hold a comma); the module never does
+// the module starts one driver for each device at each font and holds their runs to the whole list (D799_DEVICES,
+// D799_FONTS: lists split by '|'); one person debugging a run alone narrows the paths too (D799_PATHS - a path's name may
+// hold a comma), which the module never does
 const only = (name, list) => (process.env[name] ? list.filter(item => process.env[name].split('|').includes(String(item))) : list);
 
 async function main() {

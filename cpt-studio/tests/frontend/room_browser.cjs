@@ -220,8 +220,13 @@ const TRANSITIONS = {
     await s.page.goto(`${BASE}/#documents`);
     await s.page.waitForSelector('a.document-row', { timeout: 15000 });
     const { height } = s.page.viewportSize();
+    const top = () => s.page.evaluate(() => document.querySelector('a.document-row').getBoundingClientRect().top);
+    const from = await top();
     await s.page.mouse.wheel(0, Math.round(height / 3));
     await sleep(250);
+    // on a full machine the wheel moves the list later than that: its rows are read where they have come to rest
+    let at = await top();
+    await until(async () => { const was = at; await sleep(60); at = await top(); return at !== from && at === was; });
     const before = await controls(s.page);
     const rows = await s.page.evaluate(([low, high]) => [...document.querySelectorAll('a.document-row')].map(el => el.getBoundingClientRect())
       .filter(r => r.y + r.height / 2 > low && r.y + r.height / 2 < high).map(r => [r.x + Math.min(60, r.width / 4), r.y + r.height / 2]), [height * 0.55, height * 0.9]);

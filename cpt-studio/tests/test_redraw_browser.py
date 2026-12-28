@@ -25,9 +25,6 @@ import json
 import os
 import shutil
 import socket
-import subprocess
-import tempfile
-import time
 import uuid
 from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
@@ -38,6 +35,7 @@ from django.utils import timezone
 
 from studio import bulk, jobs, models
 from tests.support import bulk as b
+from tests.support import drivers
 from tests.support import rounds as r
 from tests.test_bulk_refute3 import busy
 
@@ -191,27 +189,10 @@ class RedrawBrowserTests(r.CustomerCase, TestCase):
             rows[zone] += [{'typed': typed, 'doc': len(plan) + n, 'refused': said} for n, (typed, said) in enumerate(refused)]
             plan += [(zone, typed, None) for typed, _said in refused]
         docs = {**self.documents(len(plan)), 'parser_rows': rows, 'instant': instant.isoformat().replace('+00:00', 'Z')}
-        port = _port()
-        server = subprocess.Popen(['node', str(ROOT / 'ops' / 'dev_preview_server.cjs'), f'--port={port}'], cwd=ROOT,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as data:
-            json.dump(docs, data)
-        try:
-            for _ in range(100):
-                try:
-                    with socket.create_connection(('127.0.0.1', port), timeout=0.2):
-                        break
-                except OSError:
-                    time.sleep(0.1)
-            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}', data.name], cwd=ROOT,
-                                  capture_output=True, text=True, timeout=5400, check=False)
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
-            os.unlink(data.name)
-        lines = done.stdout.splitlines()
-        self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
-        results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
+        # one driver for each group, the longest at one minimum font each
+        results = drivers.side_by_side(self, DRIVER, docs, _port(), [
+            *({'D813_GROUPS': 'positions', 'D813_FONTS': str(font)} for font in (0, 16, 18)),
+            *({'D813_GROUPS': group} for group in ('focus', 'emptyroom', 'ownline', 'sweep', 'random', 'parser', 'version', 'fills'))])
         groups = {}
         for item in results:
             groups.setdefault(item['group'], []).append(item)

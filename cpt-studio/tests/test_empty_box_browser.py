@@ -34,9 +34,6 @@ import json
 import os
 import shutil
 import socket
-import subprocess
-import tempfile
-import time
 import uuid
 from pathlib import Path
 
@@ -46,6 +43,7 @@ from django.utils import timezone
 
 from studio import bulk, jobs, models
 from tests.support import bulk as b
+from tests.support import drivers
 from tests.support import rounds as r
 from tests.test_bulk_refute3 import busy
 
@@ -218,31 +216,14 @@ class EmptyBoxBrowserTests(r.CustomerCase, TestCase):
 
     def test_no_date_is_sent_the_person_did_not_put_in_the_box_on_any_path(self):
         docs = self.documents()
-        port = _port()
-        server = subprocess.Popen(['node', str(ROOT / 'ops' / 'dev_preview_server.cjs'), f'--port={port}'], cwd=ROOT,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as data:
-            json.dump(docs, data)
-        try:
-            for _ in range(100):  # the preview answers once it listens
-                try:
-                    with socket.create_connection(('127.0.0.1', port), timeout=0.2):
-                        break
-                except OSError:
-                    time.sleep(0.1)
-            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}', data.name], cwd=ROOT,
-                                  capture_output=True, text=True, timeout=3600, check=False)
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
-            os.unlink(data.name)
-        lines = done.stdout.splitlines()
-        self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
-        results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
+        # one driver for each device at each minimum font: one after the other they take half an hour
+        results = drivers.side_by_side(self, DRIVER, docs, _port(), [{'D799_FONTS': str(font), 'D799_DEVICES': device}
+                                                                     for font in FONTS for device in GESTURES])
         runs = {(item['path'], item['device'], item['gesture'], item['font']): item for item in results}
         wanted = [(path, device, gesture, font) for font in FONTS for device in GESTURES for path in PATHS
                   for gesture in [*PATH_GESTURES.get(path, GESTURES)[device], 'control']]
         self.assertEqual(sorted(runs), sorted(wanted), 'a run of the driver\'s is missing')
+        self.assertEqual(len(results), len(wanted), 'two drivers made the same run')
         for (path, device, gesture, font), item in sorted(runs.items()):
             with self.subTest(path=path, device=device, gesture=gesture, font=font, viewport=item.get('viewport')):
                 self.assertEqual(item['errors'], [])
