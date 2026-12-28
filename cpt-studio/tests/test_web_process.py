@@ -96,7 +96,7 @@ except BaseException as exc:  # reported, never raised: the test reads the repor
 SDK = ('anthropic', 'httpx', 'httpx2', 'httpcore', 'pydantic', 'jiter', 'anyio')
 MARKERS = ('cptstudio.wsgi', 'cptstudio.urls', 'cptstudio.urls_admin', 'studio.api', 'studio.jobs',
            'studio.management.commands.run_worker', 'studio.fable.client', 'anthropic', 'studio.fable.answers',
-           'dictation.speech.transport', 'dictation.worker', 'pypdf', 'studio.pagecheck')
+           'dictation.speech.transport', 'dictation.worker', 'pypdf', 'studio.pagecheck', 'studio.fable.first_reading')
 print('PROBE ' + json.dumps({
     'error': error, 'opened': opened, 'started': started, 'threads': threading.active_count(),
     'os_threads': len(os.listdir('/proc/self/task')),
@@ -125,6 +125,8 @@ JOBS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.jobs\n'
 # Release 3 (R3-10): the document search's module imports the sender inside its two request builders only, so importing
 # it - as the web does once studio.jobs runs the answer step - loads no AI library.
 ANSWERS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.fable.answers\n'
+# The day of service from the first two reads: as the document search's module, inside its request builder only.
+FIRST_READING_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.fable.first_reading\n'
 WORKER_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.management.commands.run_worker\n'
 # Release 4.5 (the page check, studio.pagecheck): its rules and words are read by the web's surfaces, and pypdf is
 # imported only inside the bounded parse a worker's coding stage runs - so importing the module loads no PDF parser.
@@ -185,6 +187,12 @@ class TheWebLoadsNoAiLibraryTests(SimpleTestCase):
         found = import_probe(ANSWERS_IMPORT_STEP)
         self.assertIsNone(found['error'])
         self.assertIn('studio.fable.answers', found['loaded'])  # the module was imported, so the absence is its own
+        self.assertEqual(found['ai'], [])
+
+    def test_importing_the_first_reading_module_leaves_the_sender_unloaded(self):
+        found = import_probe(FIRST_READING_IMPORT_STEP)
+        self.assertIsNone(found['error'])
+        self.assertIn('studio.fable.first_reading', found['loaded'])  # imported, so the absence is its own
         self.assertEqual(found['ai'], [])
 
     def test_the_worker_loads_the_sender_and_its_sdk_at_its_start(self):

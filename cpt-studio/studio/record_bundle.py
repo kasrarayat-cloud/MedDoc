@@ -57,8 +57,8 @@ U-Q4 rules for a key added). They cost no document its bundle either (lane SV's 
 sets them aside with the line (_without_line, RELEASE_4_ROUND_KEYS).
 
 The bulk upload (the lead's D630): the document block carries date_read - where a batch's document's date of service came
-from, or why it waits for a person's (null for any other document). It costs no document its bundle: the cap sets it
-aside with the line and J7's keys (_without_line, LATER_DOCUMENT_KEYS).
+from, or why it waits for a person's; or that a single upload's was read from the note (null for any other document). It
+costs no document its bundle: the cap sets it aside with the line and J7's keys (_without_line, LATER_DOCUMENT_KEYS).
 
 Release 4.5 (the page warnings): record.json's document is the app's payload and each round's rows the page's, so the
 document's own block carries page_check, and every code and diagnosis row - the document's and each round's - its

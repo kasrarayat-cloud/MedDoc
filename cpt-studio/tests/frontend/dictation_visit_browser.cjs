@@ -31,7 +31,8 @@ const SMALLEST = { width: 320, height: 454 };  // a telephone's window with the 
 
 // --- the microphone -------------------------------------------------------------------------------------------------------
 // The room's microphone: Chromium's own, which plays the test's recording; in the other engines, which take no file for one, a
-// hum that swells and falls, a little higher each time it is asked for: two takes of one length are never the same sound.
+// hum that swells and falls, a little higher each time it is asked for, and by a fraction of a hertz that is its page's own: two
+// takes of one length are never the same sound, not of two visits either (the test's speech service knows a part by its sound).
 // `window.mic` says what was asked of it and holds what it gave; the test takes it away (`away`) and gives another in its place
 // (`other`), or leaves the browser's question about it open (`question`). What the page plays is noted with its length and
 // whether there is any sound in it, and the tones by which it calls the doctor with how high they are.
@@ -43,7 +44,7 @@ function theMicrophone(own) {
     const context = new AudioContext();
     const [voice, swell, by, loud, out] = [context.createOscillator(), context.createOscillator(), context.createGain(), context.createGain(),
       context.createMediaStreamDestination()];
-    voice.frequency.value = 140 + mic.tracks.length;
+    voice.frequency.value = 140 + mic.tracks.length + (performance.timeOrigin % 1000) / 1001;
     swell.frequency.value = 0.4;
     by.gain.value = loud.gain.value = 0.15;
     swell.connect(by).connect(loud.gain);

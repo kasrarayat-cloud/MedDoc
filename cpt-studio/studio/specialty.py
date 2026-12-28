@@ -27,6 +27,10 @@ Retry (studio.jobs.retry calls code_it, which records who and when on the new ro
 leave() - final, never charged. A dictated note signed on one of the practice's own note types is recorded as that
 specialty and not checked (from_template, the dictation hand-off's one call).
 
+Reads A and B are asked for the date of service too where nobody typed one (_asks_date), and where both name one day
+under the bulk upload's own guards it is the document's, as a typed one (_keep_date): the round is coded by it from
+there on (docs/foundation/rulings/2026-12-27-cpt-studio-date-by-agents.md). The referee is never asked for one.
+
 The record of a round's check (CodingRound.specialty_check) is content: it holds the verified words of the document,
 read by an operator only through the console's content opening (card), and never written to round.error, an audit row
 or a log. Its shape is version 1, every key present (null where it does not apply): v, mode, outcome, settled_by,
@@ -42,7 +46,8 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.utils import timezone
 
-from . import audit, features, jobs, models, state
+from . import audit, bulk, dates, features, jobs, models, state
+from .fable import first_reading
 from .fable import specialty as fable_specialty
 
 log = logging.getLogger(__name__)
@@ -384,6 +389,63 @@ def _read(job, round_, purpose, request, document, coder, slugs) -> Read:
     raise jobs.StageFailure(jobs.failure_text(jobs.FAILED))  # never reached: _settled fails a run that did not succeed
 
 
+def _asks_date(encounter, round_) -> bool:
+    """Whether reads A and B are asked for the date of service too (studio.fable.first_reading): none was typed, the
+    document is no bulk file, whose date its own reads settle, and its round is coded with ICD-10 on. By what was typed,
+    never by what stands there now: a later pass of a document they gave its date asks the same, and finds them paid."""
+    values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
+    typed = values.get('service_date') and not isinstance(values.get(bulk.DATE_READ_KEY), dict)
+    return not typed and not bulk.is_bulk(encounter) and jobs.round_icd10(round_) is not None
+
+
+def _keep_date(job, round_, document, a, b) -> str:
+    """Keep the date of service reads ``a`` and ``b`` agree on, by the bulk upload's own guards, rule and clock
+    (studio.dates; the day of the upload): the document's, as a typed one is kept, with where it was read, and in the
+    same transaction its round's (jobs.dated_context), whose coders are then asked as if it had been typed. Never over a
+    date that stands there, and never once the round's first coder was paid without it (jobs._told_release would fail
+    the round). The audit row's word: 'settled'; 'stands', as above; 'none', a read that did not answer or named no day;
+    'apart', two days; 'refused', one day and a guard against it; 'error' - nothing here ends a round."""
+    try:
+        runs = [Run.objects.get(pk=read.run) if read.run else None for read in (a, b)]
+        if any(run is None or run.state != Run.SUCCEEDED for run in runs):
+            return 'none'
+        said, seen = (jobs.stored_message(run) for run in runs)
+        source, day = document.stored_block['source'], dates.today_utc(job.encounter.created_at)
+        first = dates.read_answer(first_reading.date_block(said, fable_specialty.TEXT))
+        second = dates.read_view(first_reading.date_block(seen, fable_specialty.PAGES))
+        named = {dates.real_date(answer.get('date')) for answer in (first, second)}  # whatever a guard then says
+        quote = fable_specialty.shown_quote(first.get('quote'))
+        # a text's own words stand for its one page; a PDF's are proven by the API's citations of them, and it has the
+        # pages its round's page check counted
+        own = {'ok': True, 'pages': 1, 'plain': [source['data']], 'layout': []} if source['type'] == 'text' else {}
+        first = dates.verify(first, said, own, today=day)
+        second = dates.check_view(second, own or round_.page_facts or {}, today=day)
+        value = dates.agreed(first, second, today=day, uploaded=day)
+        if value is None:
+            return 'none' if None in named else 'apart' if len(named) == 2 else 'refused'
+        with transaction.atomic():
+            locked = jobs._locked(job.encounter)
+            values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
+            if (locked.destroyed_at is not None or values.get('service_date') or values.get(jobs.CORRECTED_DATE_KEY)
+                    or jobs._reused(round_, jobs.READER) is not None):
+                round_.refresh_from_db(fields=['context'])  # the date may be this round's, by another pass of it
+                return 'stands'
+            values.update({'service_date': value, bulk.DATE_READ_KEY: {
+                'source': bulk.AGREED, 'reads': ['a', 'b'],
+                'quote': quote if len(quote) <= dates.QUOTE_CHARS else f'{quote[:dates.QUOTE_CHARS]}…',
+                **({} if own else {'page': first['page']}), 'runs': {'a': a.run, 'b': b.run},
+                'at': timezone.now().isoformat(timespec='seconds')}})
+            models.Encounter.objects.filter(pk=locked.pk).update(user_values=values, updated_at=timezone.now())
+            audit.record(locked.workspace, bulk.READ_EVENT, encounter=locked, source=bulk.AGREED, reads=['a', 'b'],
+                         runs=sorted((a.run, b.run)))  # never the date
+            jobs._update_round(round_, context=jobs.dated_context(round_, value))
+        return 'settled'
+    except Exception as exc:  # noqa: BLE001 - whatever it was, the document is coded with no date; its class is logged
+        log.error('round %s: its date of service was not kept (%s)', round_.pk, type(exc).__name__)
+        round_.refresh_from_db(fields=['context'])  # as the database has it, whatever was set beside it
+        return 'error'
+
+
 def _fail_from(round_, record, workspace):
     """End ``round_`` as stopped by the check: its record's sentence, failure kind state.SPECIALTY_STOP."""
     jobs._fail(round_, state.SPECIALTY_STOP, text=stop_text(record, workspace))
@@ -442,10 +504,11 @@ def gate(job, round_, document, coder):
     asked = practice(workspace)
     slugs = [slug for slug, _name in asked]
     effort = settings.SPECIALTY_CHECK_EFFORT
+    asks_date = _asks_date(job.encounter, round_)
+    request = first_reading.request if asks_date else fable_specialty.request
 
     def read(purpose, **told):
-        made = fable_specialty.request(document, purpose=purpose, practice=asked, effort=effort,
-                                       model=settings.MODEL_SPECIALTY, **told)
+        made = request(document, purpose=purpose, practice=asked, effort=effort, model=settings.MODEL_SPECIALTY, **told)
         shown = fable_specialty.variant(document, citations=purpose != fable_specialty.PAGES)
         return _read(job, round_, purpose, made, shown, coder, slugs)
     a = read(fable_specialty.TEXT)  # 7. the two reads, one after the other
@@ -461,10 +524,12 @@ def gate(job, round_, document, coder):
                      page=decision.page if decision.outcome in (OTHER, MIXED) else None, why=decision.why,
                      reads={'a': fable_specialty.answer_json(a), 'b': fable_specialty.answer_json(b),
                             'c': fable_specialty.answer_json(c)})
+    # the date first: a pass lost after it finds both reads paid and the date standing, and writes the record
+    dated = {'date': _keep_date(job, round_, document, a, b)} if asks_date else {}
     jobs._update_round(round_, specialty_check=record)  # 9. the record, then the audit row: fixed words only
     audit.record(workspace, 'specialty.checked', encounter=job.encounter, round=str(round_.pk),
                  outcome=record['outcome'], settled_by=record['settled_by'], mode=current, practice=slugs,
-                 found=record['found'])
+                 found=record['found'], **dated)
     if decision.passes or current == RECORD:
         if jobs.worker_stopping():
             raise jobs.Requeue(STOPPING)  # F1: a parked worker never goes on to the coder's two sends after a check
