@@ -683,7 +683,7 @@ class WholeRunsWithAVisitTests(SimpleTestCase):
         self.sound('visit-traps-01.2')
         ended, said = self.run_py(*words)
         self.assertEqual(ended, 0, said)
-        for part in ('3 of 67 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
+        for part in ('3 of 68 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
                      '| facts 26 of 26; 0 of 568 words apart; heard otherwise: nothing |',
                      '| nothing in it for a note; 0 of 15 words apart; heard otherwise: nothing |'):
             self.assertIn(part, said)
@@ -857,6 +857,16 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                           agents.judge_text(item, {**made, 'picked': picked}, DAY))
         self.assertEqual(text, agents.judge_text(item, {**made, 'picked': False}, DAY))
 
+    def test_it_is_told_which_dates_of_a_schedule_are_made_up(self):
+        """Those the agents may not write (dictation.agents.instructions), and what else the day above the words is not for."""
+        for told in ('as each step of a schedule given as a rule (but a step that lay behind the doctor when they spoke, and a '
+                     'course of which anything said leaves it open whether it still runs by the rule, because a step after '
+                     'the dated one is today, was given, missed, moved, held or late, have only the dates that were said); a '
+                     'heading;',
+                     'Anything else taken from it is made up: the day itself, also as the date of the visit, a year beside '
+                     'another date, a date in the place of "tomorrow".\n'):
+            self.assertEqual(judge.JUDGE.count(told), 1, told)
+
     def test_an_addendum_beside_its_signed_document_and_nothing_of_it_with_any_other(self):
         item, other = item_of('addendum-side-01'), item_of('colon-01')
         made = {'kind': library.ADDENDUM, 'note': notes.read_note(ADDED, ['S2'])['note'], 'not_said': [], 'found': [],
@@ -918,4 +928,4 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                         beside = [[of.get(part, one.get(part)) for part in ('voices', 'asked', 'not_said')] for of in (case, one)]
                         self.assertNotEqual(*beside, f"{one['id']} {case['id']} {number}")
                     count += 1
-        self.assertEqual((len(planted), count), (11, 57))
+        self.assertEqual((len(planted), count), (12, 59))

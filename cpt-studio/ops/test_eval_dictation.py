@@ -86,8 +86,8 @@ class Folder(unittest.TestCase):
 
 class TheSetTests(unittest.TestCase):
     def test_every_file_has_its_form(self):
-        self.assertEqual(items.problems(), ({}, 78))
-        self.assertEqual(len(list(items.SET.glob('*.json'))), 67)
+        self.assertEqual(items.problems(), ({}, 80))
+        self.assertEqual(len(list(items.SET.glob('*.json'))), 68)
 
     def test_what_is_wrong_with_an_item_is_named(self):
         def wrong(change, words, name='urology'):
@@ -269,7 +269,7 @@ class ADryRunTests(Folder):
         self.assertEqual(status, 0, said)
         self.assertRegex(
             said, r'letter-01 +passed +\| heard \S+ \| key .+ \| facts (\d+) of \1 \| [\d.]+ s \| \$0\.\d{4}')
-        self.assertIn('2 of 67 documents: 2 passed', said)  # and says so of the 65 nobody made
+        self.assertIn('2 of 68 documents: 2 passed', said)  # and says so of the 66 nobody made
         rows = rows_of(folder / 'ledger.jsonl')
         self.assertEqual([row['event'] for row in rows], ['reserve', 'settle'] * 12)
         self.assertEqual([row['step'] for row in rows[:12:2]],
@@ -280,7 +280,7 @@ class ADryRunTests(Folder):
         report = (folder / 'report.txt').read_text()
         for words in ('answers: scripted: nothing was sent', 'kind of document: heard', 'recorded on: 2026-12-28', 'tree: ',
                       'image: none: on this host', 'write_note: claude-opus-5-6, effort high',
-                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 67 documents: 2 passed'):
+                      'judge: claude-opus-5-6', 'dictation-agents@', judge.VERSION, '2 of 68 documents: 2 passed'):
             self.assertIn(words, report)
         self.assertEqual([row['unit'] for row in items.read(folder / 'report.json')['documents']],
                          ['death-01', 'letter-01'])
@@ -322,7 +322,7 @@ class ADryRunTests(Folder):
         """No kind is heard, and its judge reads the signed document first."""
         folder, item = self.at / 'run', item_of('addendum-side-01')
         status, said = self.main('run', folder, '--dry', '--items', 'addendum-side-01,letter-01')
-        self.assertEqual((status, '2 of 67 documents: 2 passed' in said), (0, True), said)
+        self.assertEqual((status, '2 of 68 documents: 2 passed' in said), (0, True), said)
         steps = [row['step'] for row in rows_of(folder / 'ledger.jsonl') if row['event'] == 'reserve']
         self.assertEqual(steps, ['write_note', 'check_note', 'fix_note', 'check_note', 'judge'] + [
             'pick_type', 'write_note', 'check_note', 'fix_note', 'check_note', 'judge'])
@@ -347,7 +347,7 @@ class ADryRunTests(Folder):
         (self.at / 'answers').write_text(json.dumps(dict.fromkeys(names, answer_of(item))))
         status, said = self.main('count', folder, '--answers', self.at / 'answers')
         self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said), (1, True), said)
-        self.assertIn('2 of 30 documents: 1 not passed, 1 passed', said)
+        self.assertIn('2 of 32 documents: 1 not passed, 1 passed', said)
         status, said = self.main('run', self.at / 'added', '--dry', '--planted', '--items', 'addendum-side.A')
         self.assertEqual((status, 'planted mistakes caught: 4 of 4' in said), (0, True), said)
         self.assertTrue((self.at / 'added' / 'addendum-side.A.judge.txt').read_text().startswith(

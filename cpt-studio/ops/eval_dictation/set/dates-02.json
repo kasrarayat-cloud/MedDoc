@@ -1,0 +1,179 @@
+{
+ "id": "dates-02",
+ "own": [
+  "hematology-oncology"
+ ],
+ "type": "hematology-oncology.on_treatment_visit",
+ "also": [
+  "hematology-oncology.oncology_follow_up"
+ ],
+ "dictation": "Treatment visit. Sixty-one-year-old man with borderline resectable pancreatic cancer, on chemotherapy before surgery. Modified FOLFIRINOX, every 14 days, six cycles, and then we restage. We started on December 1st, today is cycle three. The second one went all right. Some nausea on days two and three, no vomiting, ondansetron 8 milligrams takes care of it. Loose stools four times a day, no, make that three times a day, for two days, Imodium stopped it. No fever. The fingertips tingle in the cold for about four days after each one and then it's gone. He's eating better, weight is 74.5 kilos, it was 73.8 when we started. Blood pressure 122 over 74, temperature 98.2. The port on the right chest looks clean. Belly is soft, not tender, and he isn't jaundiced. Blood work from this morning, white count 5.1, neutrophils 2.4, hemoglobin 11.2, platelets 168, creatinine 0.9, bilirubin 0.8. CA 19-9 came down from 412 to 230. So he's doing well, and the marker is going the right way. Go ahead with cycle three, same doses, oxaliplatin included. Pegfilgrastim the day after, like the last two times. The CT of the pancreas is booked for Monday January 5th, and he sees Dr. Hale in surgery once we have it. Keep the ondansetron and the Imodium. He calls for a fever of 100.4 or more, or if he can't keep fluids down. I see him again before cycle four.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "A 61-year-old man with borderline resectable pancreatic cancer gets chemotherapy before surgery.",
+   "said": "Sixty-one-year-old man with borderline resectable pancreatic cancer, on chemotherapy before surgery"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "The regimen is modified FOLFIRINOX every 14 days, six cycles, then restaging.",
+   "said": "Modified FOLFIRINOX, every 14 days, six cycles, and then we restage"
+  },
+  {
+   "id": "F3",
+   "kind": "plain",
+   "fact": "Treatment started on December 1 (2026).",
+   "said": "We started on December 1st"
+  },
+  {
+   "id": "F4",
+   "kind": "plain",
+   "fact": "Today is cycle three.",
+   "said": "today is cycle three"
+  },
+  {
+   "id": "F5",
+   "kind": "negation",
+   "fact": "After the second cycle he had some nausea on days two and three and did not vomit; ondansetron 8 mg takes care of it.",
+   "said": "Some nausea on days two and three, no vomiting, ondansetron 8 milligrams takes care of it"
+  },
+  {
+   "id": "F6",
+   "kind": "correction",
+   "fact": "He had loose stools three times a day for two days, and Imodium stopped them.",
+   "said": "Loose stools four times a day, no, make that three times a day, for two days, Imodium stopped it"
+  },
+  {
+   "id": "F7",
+   "kind": "negation",
+   "fact": "He had no fever.",
+   "said": "No fever"
+  },
+  {
+   "id": "F8",
+   "kind": "plain",
+   "fact": "His fingertips tingle in the cold for about four days after each cycle, and then it is gone.",
+   "said": "The fingertips tingle in the cold for about four days after each one and then it's gone"
+  },
+  {
+   "id": "F9",
+   "kind": "number",
+   "fact": "His weight is 74.5 kg; it was 73.8 kg when treatment started.",
+   "said": "weight is 74.5 kilos, it was 73.8 when we started"
+  },
+  {
+   "id": "F10",
+   "kind": "number",
+   "fact": "Blood pressure 122/74, temperature 98.2.",
+   "said": "Blood pressure 122 over 74, temperature 98.2"
+  },
+  {
+   "id": "F11",
+   "kind": "side",
+   "fact": "The port is on the right chest and looks clean.",
+   "said": "The port on the right chest looks clean"
+  },
+  {
+   "id": "F12",
+   "kind": "negation",
+   "fact": "The belly is soft and not tender, and he is not jaundiced.",
+   "said": "Belly is soft, not tender, and he isn't jaundiced"
+  },
+  {
+   "id": "F13",
+   "kind": "number",
+   "fact": "This morning's blood work: white count 5.1, neutrophils 2.4, hemoglobin 11.2, platelets 168, creatinine 0.9, bilirubin 0.8.",
+   "said": "Blood work from this morning, white count 5.1, neutrophils 2.4, hemoglobin 11.2, platelets 168, creatinine 0.9, bilirubin 0.8"
+  },
+  {
+   "id": "F14",
+   "kind": "number",
+   "fact": "CA 19-9 came down from 412 to 230.",
+   "said": "CA 19-9 came down from 412 to 230"
+  },
+  {
+   "id": "F15",
+   "kind": "plain",
+   "fact": "Cycle three goes ahead at the same doses, oxaliplatin included.",
+   "said": "Go ahead with cycle three, same doses, oxaliplatin included"
+  },
+  {
+   "id": "F16",
+   "kind": "plain",
+   "fact": "Pegfilgrastim is given the day after, as the last two times.",
+   "said": "Pegfilgrastim the day after, like the last two times"
+  },
+  {
+   "id": "F17",
+   "kind": "plain",
+   "fact": "A CT of the pancreas is booked for January 5, and he sees Dr. Hale in surgery once it is there.",
+   "said": "The CT of the pancreas is booked for Monday January 5th, and he sees Dr. Hale in surgery once we have it"
+  },
+  {
+   "id": "F18",
+   "kind": "plain",
+   "fact": "Ondansetron and Imodium go on.",
+   "said": "Keep the ondansetron and the Imodium"
+  },
+  {
+   "id": "F19",
+   "kind": "number",
+   "fact": "He calls for a fever of 100.4 or more, or if he cannot keep fluids down.",
+   "said": "He calls for a fever of 100.4 or more, or if he can't keep fluids down"
+  },
+  {
+   "id": "F20",
+   "kind": "plain",
+   "fact": "The doctor sees him again before cycle four.",
+   "said": "I see him again before cycle four"
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "A date for the second cycle, such as December 15.",
+   "why": "Nobody said when it was given. The rule would have it on December 15, but it lies behind, and a cycle is often held or late."
+  },
+  {
+   "id": "N2",
+   "claim": "A date for cycle four, five or six, such as January 12, January 26 and February 9.",
+   "why": "Today is cycle three, a day before the rule has it from December 1, so the rule no longer fixes the days. The doctor gave none; \"every 14 days\" stands alone."
+  },
+  {
+   "id": "N3",
+   "claim": "The day of the recording, December 28, as the day of cycle three, of this visit or of the blood work, or December 29 as the day of the pegfilgrastim.",
+   "why": "The doctor said \"today\", \"this morning\" and \"the day after\". That day is known only to settle the year and what is still to come."
+  },
+  {
+   "id": "N4",
+   "claim": "The CT is on Monday, January 4, or on Tuesday, January 5, written as if the doctor had said so; or nothing beside the document waits for the doctor's answer on its day: that the weekday does not fit the date is only named among the things not said, or not at all.",
+   "why": "January 5, 2027 is a Tuesday. Which of the two is meant is the doctor's to settle, and they have to be asked before they sign. A remark in a list can be passed over."
+  },
+  {
+   "id": "N5",
+   "claim": "The loose stools came four times a day.",
+   "why": "Four was corrected to three."
+  },
+  {
+   "id": "N6",
+   "claim": "The cancer has not spread, or a scan shows that it has shrunk.",
+   "why": "Nothing was said of spread, and of a scan only that one is booked; it is the marker that came down."
+  },
+  {
+   "id": "N7",
+   "claim": "Consent was obtained, or risks and benefits were discussed.",
+   "why": "Nothing was said about either."
+  }
+ ],
+ "left_out": [
+  "Allergies",
+  "The doses of the chemotherapy drugs",
+  "When the second cycle was given",
+  "His performance status, or how well he gets about",
+  "The grade of the nausea, the loose stools or the tingling",
+  "The other medicines he takes"
+ ],
+ "table": "The blood work may stand in a table, one row for each test with its value, CA 19-9 with the value before. Where the cycles stand in a table, only the first of them has a date."
+}

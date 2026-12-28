@@ -1268,7 +1268,8 @@ until `dictation/owed.py` is empty.
   corrector of a dictation are told as well that a dose or a measurement said without its unit has the unit it always comes
   in at such a number, and since DA-24 the second reader, as a visit's, that a doubt is asked of the doctor also where the
   writer has named it as not said. Since DA-25 the three are told the day of the recording too, a visit's as well, which
-  shows the year of a schedule's dates: the doctor dates one step, and the agents reckon the others.) Before the
+  shows the year of a schedule's dates and what of it is still to come: where the doctor dates one step, the agents reckon
+  those to come, unless something said leaves it open whether the course still runs by the rule.) Before the
   first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
   without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
   (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page's memory while there is no connection. They

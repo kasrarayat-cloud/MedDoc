@@ -431,8 +431,8 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
     """The note ``made`` (note.read_note) as the dictation's live draft, the older one (``before``) replaced, and its CHECK
     queued (``checks``: how many it may still have). The typed header's edits go with it and the doubts still open; and
     where it ``corrects`` the older one, what the doctor decided of that and, until the CHECK is made, what the corrector
-    was told was wrong. A line the doctor had typed and their request in writing changed is the agent's now: that they had
-    typed it is told among what they decided, or a doubt it settled would be asked once more."""
+    was told was wrong. A line the doctor had typed and their request in writing changed is the agent's now: that it was theirs
+    until then is told among what they decided, or a doubt it settled would be asked once more."""
     title = made['note']['title'] or (before.note['title'] if corrects else compose.first_title(dictation, kind))
     made['note']['title'] = compose.own_title(dictation) or title
     found, decided = before.doubts() if before is not None else [], []
@@ -442,7 +442,8 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
             made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
             was, now = ({(section['title'], note.said(section, item)): (section, item) for section, item in note.lines(each)
                          if item['by'] == note.DOCTOR} for each in (before.note, made['note']))
-            decided = [*decided, *(compose.told('Typed before the request', *was[one]) for one in was if one not in now),
+            decided = [*decided, *(compose.told("Until the request listed next, the doctor's typed line", *was[one])
+                                   for one in was if one not in now),
                        f'Asked in writing: {before.asked}']  # also where the note stays: "she is new, leave it"
     with _ending(job) as locked:
         draft = compose.keep(locked, made, kind, run=run_, transcript=transcript, before=before, found=found, decided=decided)

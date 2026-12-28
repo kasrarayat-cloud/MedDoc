@@ -167,7 +167,8 @@
   "The strength of the tiotropium capsule",
   "Time spent on the discharge",
   "Steroid or nebulizer treatment given during the stay",
-  "How much and how long he smoked"
+  "How much and how long he smoked",
+  "The date the prednisone starts"
  ],
  "table": "The discharge medicines: one row for each medicine he goes home on (prednisone, tiotropium, lisinopril, the patch), with columns for dose, route, how often and status (new, unchanged) as said; the stopped azithromycin may be a row too or stand in a line of its own, and the steps of the prednisone may stand in a table of their own."
 }

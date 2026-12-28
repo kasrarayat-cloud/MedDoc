@@ -81,17 +81,33 @@ GOLDEN = {
                (a.CHECK, '021f34694a27f67d')],
 }
 # what the three agents after HEAR are told since dictation-agents@6, and the words it stands between, as
-# tests.test_dictation_addendum has a dictation's: of the steps of a schedule one of which the doctor dated
+# tests.test_dictation_addendum has a dictation's: which steps of a schedule have a date where the doctor dated one, and a
+# weekday that does not fit its date
 WRITTEN = [('write the rule alone.\n',
-            '- Where the doctor gave the date of one step of such a schedule, every step the rule fixes gets its date too, '
-            'reckoned from that one; such a date counts as said. The day the visit was recorded stands above the talk only to '
-            'show which year is meant. Take nothing else from it: do not write it down, add no year to any other date, and leave '
-            '"today", "tomorrow", "next Thursday" and "in two weeks" as they were said.\n', '- A dose said without its unit')]
+            '- Where the doctor gave the date of one step of such a schedule, every step still to come whose day the rule '
+            'fixes ("every 14 days", "a week each"; not "monthly") gets its date too, reckoned from that one; such a date '
+            'counts as said. A step that lay behind them when they spoke has a date only if somebody gave it. Where anything '
+            'in the talk leaves it open whether the course still runs by the rule (a step after the dated one is today or '
+            'next Monday, was given or taken, missed, moved, held or late; the patient is "still on the 40"), write only the '
+            'dates somebody gave, and keep the rule, unless the doctor says that it goes on from a new date or that the later '
+            'steps move with it: then reckon from that date. The day the visit was recorded stands above the talk only to '
+            'show which year is meant and what is still to come. Take nothing else from it: do not write it down, add no year '
+            'to any other date, and leave "today", "tomorrow", "next Thursday" and "in two weeks" as they were said.\n',
+            '- A dose said without its unit')]
 SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
     ('a step the rule gives was said.',
-     ' Where the doctor gave the date of one of the steps, every step has its date too: reckon each from that one, and compare; '
-     'a date reckoned so was said. The day the visit was recorded stands above the talk only to show which year these dates are '
-     'in; nothing else in the note can rest on it, no year beside another date either.', ' A dose that was said')]}
+     ' Where the doctor gave the date of one of the steps, every step still to come whose day the rule fixes ("every 14 '
+     'days", "a week each"; not "monthly") has its date too: reckon each from that one, and compare; a date reckoned so was '
+     'said. Two kinds of step have only a date somebody gave, and any other is "added": one that lay behind them when they '
+     'spoke; and, where anything in the talk leaves it open whether the course still runs by the rule (a step after the dated '
+     'one is today or next Monday, was given or taken, missed, moved, held or late; the patient is "still on the 40"), every '
+     'one of its steps, unless the doctor says that it goes on from a new date or that the later steps move with it: then '
+     'reckon from that date. The day the visit was recorded stands above the talk only to show which year these dates are in '
+     'and what is still to come; nothing else in the note can rest on it, no year beside another date either.',
+     ' A dose that was said'),
+    ('a number that cannot be right;',
+     ' a weekday that does not fit its date (where other dates were reckoned from it, say that too);',
+     " an interpreter's words")]}
 
 
 class WordsTests(SimpleTestCase):
@@ -101,9 +117,9 @@ class WordsTests(SimpleTestCase):
     def test_every_word_is_the_one_that_was_tried(self):
         self.assertEqual({step: ds.sha(agent.visit) for step, agent in steps.AGENTS.items()}, {
             a.HEAR: 'd40c9416d1a37fb4035871a6632f3863c0676836c35bfb95219e87c742c6196c',
-            a.WRITE: '7cb6a8f11dd9cf8ddc7b285cf7e68a23384d924f5fcd0e30119527cdc7047059',
-            a.CHECK: 'b0fc14e65741ea7a49ea31c7fc10c5ae713b52540aa96d14c8ec17227bb93944',
-            a.FIX: 'b33b20eacdeeea63d9e4f0edda9f05eab3eaaeaa04e097fe1de11d58a19b37c2'})
+            a.WRITE: '192a1b6a75ee72753defbb03ae93638092515c12be0f309c31657d161fc28caa',
+            a.CHECK: '05bb1d90ed774af0ee9db10c3ea13c7f6a1a69c38cc5d8dbcf6738dd2442a746',
+            a.FIX: '7f1e32879cf69bdfbe1974566959466da318b1edecedf2c6e0d6f525c6cdd5f4'})
         self.assertEqual((ds.sha(visit_words.HEARD), ds.sha(visit_words.HEARD_CHECK)), (
             '62b7c10303e932456fd2711c7b2bb5e12a18e076a82442c8f33f0bc7cc7b2ac9',
             '212aa50d6c69be1a68a1fc983bf0948f58dab82ffc4b8411334386a9149d0e0d'))
@@ -236,12 +252,12 @@ class RequestsTests(VisitCase, AddendumCase):
     def test_an_addendum_to_a_visits_note_is_asked_for_as_any_addendum(self):
         """It is the doctor's own dictation: their words, beside the signed text."""
         first = ds.visit(self.membership, state=Dictation.SIGNED)
-        self.addendum(first, begun=datetime(2026, 12, 28, 18, tzinfo=timezone.utc))
+        self.addendum(first, begun=datetime(2026, 7, 5, 6, tzinfo=timezone.utc))
         signed = [note_text.without_header(first.signature.text)]
         [write, check] = self.sender.requests
         self.assertEqual((write[0], write[1].params['system'], write[1].params['messages'][0]['content'][0]['text']), (
             a.WRITE, instructions.WRITE + instructions.WRITE_ADDENDUM,
-            instructions.write_text(library.ADDENDUM, list(SAID), signed, False, date(2026, 12, 28))))
+            instructions.write_text(library.ADDENDUM, list(SAID), signed, False, date(2026, 7, 4))))
         self.assertEqual((check[0], check[1].params['system']), (a.CHECK, instructions.CHECK + instructions.CHECK_ADDENDUM))
 
     def test_words_that_a_doctor_confirmed_are_nobodys_voice(self):

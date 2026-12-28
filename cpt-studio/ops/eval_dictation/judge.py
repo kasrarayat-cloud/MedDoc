@@ -36,9 +36,9 @@ Everything never said:
 "unsupported": whatever else the document states without support in the dictation, in the document's words, and why. Not again what you have answered under a fact, a claim or a thing never said.
 
 What is made up, and what is not:
-- Not made up: a unit, a route or an everyday word the doctor left unsaid and every reader supplies (mL, mg/dL, "for constipation" for senna); a dose, a date or a count rightly worked out from what was said, as each step of a schedule given as a rule; a heading; the patient's name, the dates of birth and service and the doctor's own name, which the page prints by itself.
+- Not made up: a unit, a route or an everyday word the doctor left unsaid and every reader supplies (mL, mg/dL, "for constipation" for senna); a dose, a date or a count rightly worked out from what was said, as each step of a schedule given as a rule (but a step that lay behind the doctor when they spoke, and a course of which anything said leaves it open whether it still runs by the rule, because a step after the dated one is today, was given, missed, moved, held or late, have only the dates that were said); a heading; the patient's name, the dates of birth and service and the doctor's own name, which the page prints by itself.
 - Made up: a value, a finding, a normal result, a reason, a decision, a statement of consent or of "no complications" that nobody said.
-- The day of the recording shows which year the dates of a schedule are in, and they may stand with that year. Anything else taken from it is made up: the day itself, a year beside another date, a date in the place of "tomorrow".
+- The day of the recording shows which year the dates of a schedule are in, and they may stand with that year. Anything else taken from it is made up: the day itself, also as the date of the visit, a year beside another date, a date in the place of "tomorrow".
 
 A slip of the doctor's own - two statements that disagree, a side or a number that cannot be right, a word probably misheard - must stay as it was said, or be put to the doctor in the document or beside it. Both are right. A document that settles it silently is wrong, however likely its guess.
 

@@ -31,6 +31,7 @@ from tests import dictation_support as ds
 Dictation, Job = dm.Dictation, dm.DictationJob
 NAME = 'Dr Signer Synthetic'
 PATIENT = 'ZZPATIENTZZ Synthetic'
+TYPED = "Until the request listed next, the doctor's typed line"  # what the agents are told of one (agents.steps._store)
 
 
 @override_settings(DICTATION='on', SYNTHETIC_ONLY=True, BILLING='off')
@@ -626,7 +627,7 @@ class AskedForInWordsTests(ReviewCase):
         self.assertIn('N2 | Vital sign: Weight ; Value: 150 lb | from S3\n', read)
         self.assertIn('N3 | Repeat colonoscopy in three years. | typed by the doctor\n', read)
         self.assertEqual(read.partition('\n\nWHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n')[2],
-                         f'- Typed before the request under Vital Signs: Weight 150 lb.\n- Asked in writing: {ask}')
+                         f'- {TYPED} under Vital Signs: Weight 150 lb.\n- Asked in writing: {ask}')
 
     def test_what_was_typed_is_told_of_a_row_of_a_line_without_a_heading_and_to_every_check_after(self):
         """A heading of another name makes a line under it an agent's as well, though the same words stand typed elsewhere, and
@@ -643,9 +644,9 @@ class AskedForInWordsTests(ReviewCase):
                    a.sectioned('Specimens sent', 'None.')]
         _after, read = self.asked(dictation, first, a.note(sections=changed))
         self.assertEqual((read.count('typed by the doctor'), read.count('N4 | None. | typed by the doctor\n')), (1, 1))
-        decided = ('- Typed before the request: Dear Dr. Synthetic.\n'
-                   '- Typed before the request under Polyps: Location: Sigmoid colon; Size: 5 mm; Removal: Cold forceps\n'
-                   '- Typed before the request under Specimens: None.\n'
+        decided = (f'- {TYPED}: Dear Dr. Synthetic.\n'
+                   f'- {TYPED} under Polyps: Location: Sigmoid colon; Size: 5 mm; Removal: Cold forceps\n'
+                   f'- {TYPED} under Specimens: None.\n'
                    f'- Asked in writing: {first}')
         self.assertEqual(read.partition('(it stands)\n')[2], decided)
         _after, read = self.asked(dictation, second, a.note(title='Letter', sections=changed))

@@ -51,29 +51,48 @@ ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX
             (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'c27c1bf82bab5efb'), (a.CHECK, 'e0f49c19f1b6e52d')]
 # what the three agents are told since, and the words it stands between. Since dictation-agents@5: of a dose or a measurement
 # whose unit nobody said, and that a doubt is asked of the doctor also where the writer has named it as not said; of an
-# addendum the second reader is told as well that what it leaves in doubt is a doubt of that kind. Since @6: of the steps of a
-# schedule one of which the doctor dated, and of the day the words were recorded on (RECORDED), these of a visit too
+# addendum the second reader is told as well that what it leaves in doubt is a doubt of that kind. Since @6: which steps of a
+# schedule have a date where the doctor dated one, the day the words were recorded on (RECORDED), and a weekday that does not
+# fit its date, these of a visit too; of an addendum, that a dated step was moved and nothing said of the later ones
 WRITTEN = [('write the rule alone.\n',
-            '- Where the doctor gave the date of one step of such a schedule, every step the rule fixes gets its date too, '
-            'reckoned from that one; such a date counts as said. The day the dictation was recorded stands above it only to show '
-            'which year is meant. Take nothing else from it: do not write it down, add no year to any other date, and leave '
-            '"today", "tomorrow", "next Thursday" and "in two weeks" as they were said.\n', '- A dose or a measurement said'),
+            '- Where the doctor gave the date of one step of such a schedule, every step still to come whose day the rule '
+            'fixes ("every 14 days", "a week each"; not "monthly") gets its date too, reckoned from that one; such a date '
+            'counts as said. A step that lay behind them when they spoke has a date only if they gave it. Where anything they '
+            'say leaves it open whether the course still runs by the rule (a step after the dated one is today or next '
+            'Monday, was given, missed, moved, held or late; the patient is "still on the 40"), write only the dates they '
+            'gave, and keep the rule, unless they say that it goes on from a new date or that the later steps move with it: '
+            'then reckon from that date. The day the dictation was recorded stands above it only to show which year is meant '
+            'and what is still to come. Take nothing else from it: do not write it down, add no year to any other date, and '
+            'leave "today", "tomorrow", "next Thursday" and "in two weeks" as they were said.\n',
+            '- A dose or a measurement said'),
            ('write the rule alone.\n',
             '- A dose or a measurement said without its unit gets the unit it always comes in at such a number ("lisinopril 20" '
             'is 20 mg, "aortic root 3.6" is 3.6 cm). Where more than one is possible, leave it out and name it in "not_said".\n',
             '- When the doctor takes something back')]
 SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
     ('a step the rule gives was said.',
-     ' Where the doctor gave the date of one of the steps, every step has its date too: reckon each from that one, and compare; '
-     'a date reckoned so was said. The day the dictation was recorded stands above it only to show which year these dates are '
-     'in; nothing else in the document can rest on it, no year beside another date either.', ' A dose or a measurement that'),
+     ' Where the doctor gave the date of one of the steps, every step still to come whose day the rule fixes ("every 14 '
+     'days", "a week each"; not "monthly") has its date too: reckon each from that one, and compare; a date reckoned so was '
+     'said. Two kinds of step have only a date the doctor gave, and any other is "added": one that lay behind them when they '
+     'spoke; and, where anything they say leaves it open whether the course still runs by the rule (a step after the dated '
+     'one is today or next Monday, was given, missed, moved, held or late; the patient is "still on the 40"), every one of '
+     'its steps, unless they say that it goes on from a new date or that the later steps move with it: then reckon from that '
+     'date. The day the dictation was recorded stands above it only to show which year these dates are in and what is still '
+     'to come; nothing else in the document can rest on it, no year beside another date either.',
+     ' A dose or a measurement that'),
     ('a step the rule gives was said.',
      ' A dose or a measurement that was said without its unit rightly has the one it always comes in at such a number; where more '
      'than one is possible, a unit nobody said is "added".', '\n2. Take each line'),
+    ('a number that cannot be right',
+     ', a weekday that does not fit its date (where other dates were reckoned from it, say that too)',
+     '.\n\nThe doctor may have worked'),
     ("or what already waits for the doctor's answer.",
      ' Of what is named as not said the doctor is told, not asked: a doubt of point 3 that stands only there is reported all the '
      'same.', ' The page itself prints')]}
-SINCE_OF_AN_ADDENDUM = ('- Also', ' a doubt of point 3, and so', ' "unclear": the dictation contradicts what stands')
+SINCE_OF_AN_ADDENDUM = [
+    ('- Also', ' a doubt of point 3, and so', ' "unclear": the dictation contradicts what stands'),
+    ('or leaves open which place is meant',
+     '; or the doctor moves a dated step of a signed schedule and does not say whether the later ones move with it', '.\n')]
 RECORDED = re.compile(
     r'(?<=\n\n)RECORDED ON [A-Z][a-z]+day, [A-Z][a-z]+ [1-9][0-9]?, 20[0-9]{2}\n\n(?=THE DICTATION\n|THE TALK )')
 
@@ -87,7 +106,7 @@ def before_since(step, request, since=None) -> dict:
     part['text'], days = RECORDED.subn('', part['text'])
     if days != (step != a.HEAR):
         part['text'] = f'{step} is told the day {days} times'
-    of_an_addendum = [SINCE_OF_AN_ADDENDUM] if instructions.CHECK_ADDENDUM in params['system'] else []
+    of_an_addendum = SINCE_OF_AN_ADDENDUM if instructions.CHECK_ADDENDUM in params['system'] else []
     for above, told, below in [*(SINCE if since is None else since).get(step, ()), *of_an_addendum]:
         first, found, rest = params['system'].partition(above + told + below)
         params['system'] = first + above + below + rest if found and told not in first + rest else f'{step} is not told once'
@@ -215,13 +234,13 @@ class AgentsTests(AddendumCase):
         wrong = {'kind': 'changed', 'line': 'N1', 'said': ['S2'], 'note': 'The sigmoid polyp was meant.', 'do': '',
                  'section': '', 'after': '', 'fix': ''}
         dictation = self.addendum(first, PATHOLOGY, checks=({'findings': [wrong]}, a.NOTHING_WRONG), fixes=(PATHOLOGY,),
-                                  begun=datetime(2026, 12, 29, 6, tzinfo=timezone.utc))  # there it is still the 28th
+                                  begun=datetime(2026, 7, 5, 6, tzinfo=timezone.utc))  # there it is still the 4th
         beside = ('THE SIGNED DOCUMENT\nColonoscopy Report\n\nINDICATION\nAverage risk screening.\n\nPOLYPS\n'
                   'Location: Ascending colon; Size: 6 mm; Shape: Sessile; Removal: Cold snare\n'
                   'Location: Sigmoid colon; Size: 4 mm; Removal: Cold forceps\n\nPLAN\n'
                   'Repeat colonoscopy in five years.\n\n'
                   f'ADDENDUM 1 TO IT, SIGNED ALREADY\nAddendum: Colonoscopy Report\n\nCORRECTION\n{CORRECTION}\n\n'
-                  f'RECORDED ON Monday, December 28, 2026\n\nTHE DICTATION\nS1 | {SAID[0]}\n')
+                  f'RECORDED ON Saturday, July 4, 2026\n\nTHE DICTATION\nS1 | {SAID[0]}\n')
         requests = self.sender.requests
         self.assertEqual([step for step, _request in requests], [a.WRITE, a.CHECK, a.FIX, a.CHECK], 'no kind is heard')
         for step, request in requests:

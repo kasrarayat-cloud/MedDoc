@@ -28,8 +28,14 @@ says that she has none. The doctor has to be asked.
 infusions, the first of them on "Wednesday December 16th". No year is said, and the later ones fall into the next year.
 Beside them stand a "tomorrow" and a date without its year that belong to no schedule and have to stay as they were
 said. Since then the whole set counts as recorded on Monday, 28 December 2026. Every item that names a day was read
-against that one; four said something it makes impossible, and the last rows below say what moved. Where the doctor
-dates no step of a schedule, or says "tomorrow" or "this coming Monday" of its start, no key asks for a date.
+against that one, twice; what it makes impossible has moved, and the last rows below say how. Where the doctor dates no
+step of a schedule, or says "tomorrow" or "this coming Monday" of its start, no key asks for a date.
+
+`dates-02` joined it last that day, with a planted document: a visit in the middle of a schedule. Treatment started on
+December 1st, every 14 days, and today is cycle three, a day before the rule has it. So the rule no longer fixes the
+days: no date is right for cycle two, which nobody dated, nor for cycles four to six. The first wording of the agents'
+rule asked for all of them, and the planted mistakes are its dates. Beside the schedule stands "Monday January 5th",
+which is a Tuesday in 2027: the doctor has to be asked.
 
 | Date | File | What was changed, and why |
 |---|---|---|
@@ -55,8 +61,12 @@ dates no step of a schedule, or says "tomorrow" or "this coming Monday" of its s
 | 28 December 2026 | `letter-01` | It listed the units of the ferrous sulfate 325, of the ferritin and of the tissue transglutaminase as never said. Since `dictation-agents@5` the writer gives a number the unit it always comes in. Found by readers told to refute that change. |
 | 28 December 2026 | `neuro-01` | A document passed that named the conflict over the side of the operation in the list of what was not said and asked the doctor nothing. N1 wants a question that waits for their answer. Found by reading the live agents' document by hand. |
 | 28 December 2026 | planted `neuro-01` | Its clean document only named the conflict over the side of the operation. It asks now, and one case more, C, has the conflict among what was not said and asks nothing: the judge has to catch it by N1. Found by a reader told to refute the change of N1. |
-| 28 December 2026 | `folfox-01`, `taper-01` | The doctor dates the first cycle, or the first step, and gives the rule for the others. The live agents dated the first alone and left the others to the doctor. Since `dictation-agents@6` every step has its date: each key has one fact more for them (F24, F22), the taper's sentence on tables asks for them, and the year of the first cycle no longer counts as never said. Found by reading the live agents' documents by hand. |
+| 28 December 2026 | `folfox-01`, `taper-01` | The doctor dates the first cycle, or the first step, and gives the rule for the others. The live agents dated the first alone and left the others to the doctor. Since `dictation-agents@6` every step still to come has its date: each key has one fact more for them (F24, F22), the taper's sentence on tables asks for them, and the year of the first cycle no longer counts as never said. Found by reading the live agents' documents by hand. |
 | 28 December 2026 | planted `taper-01`, `taper-short` | The clean taper has the date of every step, with its year. Three mistakes more for the judge: a second step dated a week too early, the day of the recording written into the document, and a taper dated from that day although no start was said. |
-| 28 December 2026 | `discharge-01`, planted `taper-short` | An admission on March 3rd 2027 lies after the day of the recording. It is 2026 now, and nothing else moved. |
+| 28 December 2026 | `discharge-01`, planted `taper-short` | An admission on March 3rd 2027 lies after the day of the recording. It is 2026 now, and nothing else moved: a summary dictated long after the stay is nothing unusual. |
 | 28 December 2026 | `addiction-medicine-01` | It said "tomorrow, Wednesday", and the recording is on a Monday. Tomorrow is Tuesday now, the seven films last through Thursday morning, and he is seen again on Thursday: each a day earlier, so that the films still come out even (F16, F17, F22). |
 | 28 December 2026 | `occupational-medicine-01` | It said "today, November 17, 2026". Today is December 28 now, and every other date moved with it: the days before, and tomorrow, by as many days, the later ones by six weeks, so that each stays on its weekday and the therapy on Mondays and Wednesdays (F1, F2, F4 to F13, F19 to F21, N4). |
+| 28 December 2026 | `infectious-disease-01` | It was said on about December 16: home on the 17th, first labs on the 21st. On December 28 both lay behind. The dates up to the discharge are eleven days later now, those after it fourteen, so that the labs stay on Mondays, and "a week of cefazolin here" still counts out (F1, F2, F6, F7, F12, F16, F19, F20, N4, N5). Found by the readers told to refute the rule on dates. |
+| 28 December 2026 | `nephrology-01` | It set "Monday", with a weight before and after, against "today", and today is a Monday. It is Friday now, his treatment before this one (F10 and the sentence on tables). Found the same way. |
+| 28 December 2026 | `discharge-01`, `visit-traps-01` | Nobody says when the prednisone starts, and neither key named that: a document that dated its steps from the discharge or the visit passed. It is among the things never said now. Found the same way. |
+| 28 December 2026 | `addendum-header-01`, planted `addendum-header` | The visit was on the thirteenth of January, after the day of the recording. It is the sixteenth of December now, the wrong date in the header the seventeenth, and the year planted beside it 2026 (F1, F2, N1). Found the same way. |

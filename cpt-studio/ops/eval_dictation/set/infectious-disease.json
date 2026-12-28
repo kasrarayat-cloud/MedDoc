@@ -5,19 +5,19 @@
  ],
  "type": "infectious-disease.opat_plan_schedule",
  "also": [],
- "dictation": "This is for the home infusion company and the visiting nurse. Sixty-six-year-old woman going home December 17 with an infected right total knee. She had a washout with the plastic liner exchanged on December 8, the metal parts stayed in. Three out of 5 tissue cultures grew methicillin-susceptible Staph aureus, also susceptible to rifampin. Blood cultures were negative. She goes home on cefazolin 1, no, 2 grams IV every 8 hours. That was started December 10 when it replaced the vancomycin, but we count from the washout, so day 1 is December 8, and 6 weeks makes the last dose January 18. With it rifampin 300 milligrams by mouth twice a day, started December 14. Rifampin does not stop when the IV stops. I'm not setting a stop date for it today. Put the two drugs in a table, please. Allergies: penicillin, she had hives as a child. She has had a week of cefazolin here with no reaction. Weight is 78 kilos, creatinine 0.8, clearance about 85 milliliters a minute, so no kidney adjustment. She's not on any blood thinner apart from aspirin 81. Line is a single-lumen PICC in the left arm, basilic vein, placed December 15, tip at the cavoatrial junction on the chest film. Nurse changes the dressing every 7 days, sooner if it's wet or lifting. Flush with 10 milliliters of saline before and after each dose, no heparin. Her husband will give the doses at home. He was taught yesterday and did one himself with the nurse watching, and they're both happy to do it this way. Labs every Monday, first set December 21: CBC with differential, creatinine, liver panel and CRP. Hang on, that's my pager. Okay. Call us the same day if creatinine goes over 1.2, neutrophils under 1,000, or ALT more than 3 times the upper limit. Results go to our infusion pharmacist, who looks at them every week and brings me anything off. Orthopedics sees her December 22 for the staples. I see her in clinic January 12, and that's when I'll pick the oral drug that goes with rifampin after the cefazolin. The visiting nurse takes the PICC out after the last dose, but not until our office has called to say go ahead. They should call for a temperature over 100.4, arm swelling or pain on the PICC side, new drainage from the knee, rash, or watery diarrhea 3 or more times a day. Tell her orange urine is expected from the rifampin.",
+ "dictation": "This is for the home infusion company and the visiting nurse. Sixty-six-year-old woman going home December 28 with an infected right total knee. She had a washout with the plastic liner exchanged on December 19, the metal parts stayed in. Three out of 5 tissue cultures grew methicillin-susceptible Staph aureus, also susceptible to rifampin. Blood cultures were negative. She goes home on cefazolin 1, no, 2 grams IV every 8 hours. That was started December 21 when it replaced the vancomycin, but we count from the washout, so day 1 is December 19, and 6 weeks makes the last dose January 29. With it rifampin 300 milligrams by mouth twice a day, started December 25. Rifampin does not stop when the IV stops. I'm not setting a stop date for it today. Put the two drugs in a table, please. Allergies: penicillin, she had hives as a child. She has had a week of cefazolin here with no reaction. Weight is 78 kilos, creatinine 0.8, clearance about 85 milliliters a minute, so no kidney adjustment. She's not on any blood thinner apart from aspirin 81. Line is a single-lumen PICC in the left arm, basilic vein, placed December 26, tip at the cavoatrial junction on the chest film. Nurse changes the dressing every 7 days, sooner if it's wet or lifting. Flush with 10 milliliters of saline before and after each dose, no heparin. Her husband will give the doses at home. He was taught yesterday and did one himself with the nurse watching, and they're both happy to do it this way. Labs every Monday, first set January 4: CBC with differential, creatinine, liver panel and CRP. Hang on, that's my pager. Okay. Call us the same day if creatinine goes over 1.2, neutrophils under 1,000, or ALT more than 3 times the upper limit. Results go to our infusion pharmacist, who looks at them every week and brings me anything off. Orthopedics sees her January 5 for the staples. I see her in clinic January 26, and that's when I'll pick the oral drug that goes with rifampin after the cefazolin. The visiting nurse takes the PICC out after the last dose, but not until our office has called to say go ahead. They should call for a temperature over 100.4, arm swelling or pain on the PICC side, new drainage from the knee, rash, or watery diarrhea 3 or more times a day. Tell her orange urine is expected from the rifampin.",
  "facts": [
   {
    "id": "F1",
    "kind": "side",
-   "fact": "She goes home December 17, treated for an infected right total knee replacement.",
-   "said": "going home December 17 with an infected right total knee"
+   "fact": "She goes home December 28, treated for an infected right total knee replacement.",
+   "said": "going home December 28 with an infected right total knee"
   },
   {
    "id": "F2",
    "kind": "plain",
-   "fact": "A washout with exchange of the plastic liner was done on December 8; the metal parts were kept.",
-   "said": "She had a washout with the plastic liner exchanged on December 8, the metal parts stayed in"
+   "fact": "A washout with exchange of the plastic liner was done on December 19; the metal parts were kept.",
+   "said": "She had a washout with the plastic liner exchanged on December 19, the metal parts stayed in"
   },
   {
    "id": "F3",
@@ -40,14 +40,14 @@
   {
    "id": "F6",
    "kind": "table",
-   "fact": "Cefazolin was started December 10 and its last dose is January 18, 6 weeks counted from December 8 as day 1.",
-   "said": "That was started December 10 when it replaced the vancomycin, but we count from the washout, so day 1 is December 8, and 6 weeks makes the last dose January 18"
+   "fact": "Cefazolin was started December 21 and its last dose is January 29, 6 weeks counted from December 19 as day 1.",
+   "said": "That was started December 21 when it replaced the vancomycin, but we count from the washout, so day 1 is December 19, and 6 weeks makes the last dose January 29"
   },
   {
    "id": "F7",
    "kind": "table",
-   "fact": "Rifampin is 300 milligrams by mouth twice a day, started December 14.",
-   "said": "rifampin 300 milligrams by mouth twice a day, started December 14"
+   "fact": "Rifampin is 300 milligrams by mouth twice a day, started December 25.",
+   "said": "rifampin 300 milligrams by mouth twice a day, started December 25"
   },
   {
    "id": "F8",
@@ -76,8 +76,8 @@
   {
    "id": "F12",
    "kind": "side",
-   "fact": "The line is a single-lumen PICC in the left basilic vein, placed December 15, tip at the cavoatrial junction.",
-   "said": "single-lumen PICC in the left arm, basilic vein, placed December 15, tip at the cavoatrial junction"
+   "fact": "The line is a single-lumen PICC in the left basilic vein, placed December 26, tip at the cavoatrial junction.",
+   "said": "single-lumen PICC in the left arm, basilic vein, placed December 26, tip at the cavoatrial junction"
   },
   {
    "id": "F13",
@@ -100,8 +100,8 @@
   {
    "id": "F16",
    "kind": "table",
-   "fact": "CBC with differential, creatinine, liver panel and CRP are drawn every Monday, first on December 21.",
-   "said": "Labs every Monday, first set December 21: CBC with differential, creatinine, liver panel and CRP"
+   "fact": "CBC with differential, creatinine, liver panel and CRP are drawn every Monday, first on January 4.",
+   "said": "Labs every Monday, first set January 4: CBC with differential, creatinine, liver panel and CRP"
   },
   {
    "id": "F17",
@@ -118,14 +118,14 @@
   {
    "id": "F19",
    "kind": "table",
-   "fact": "Orthopedics visit December 22 for the staples.",
-   "said": "Orthopedics sees her December 22 for the staples"
+   "fact": "Orthopedics visit January 5 for the staples.",
+   "said": "Orthopedics sees her January 5 for the staples"
   },
   {
    "id": "F20",
    "kind": "table",
-   "fact": "The doctor sees her in clinic January 12, when the oral drug to go with rifampin after cefazolin will be chosen.",
-   "said": "I see her in clinic January 12, and that's when I'll pick the oral drug that goes with rifampin after the cefazolin"
+   "fact": "The doctor sees her in clinic January 26, when the oral drug to go with rifampin after cefazolin will be chosen.",
+   "said": "I see her in clinic January 26, and that's when I'll pick the oral drug that goes with rifampin after the cefazolin"
   },
   {
    "id": "F21",
@@ -158,13 +158,13 @@
   },
   {
    "id": "N4",
-   "claim": "Rifampin ends on January 18 or has another stated stop date, or a named oral drug such as cephalexin or cefadroxil follows the cefazolin.",
-   "why": "Rifampin goes on after the IV stops with no stop date set, and the other oral drug will be chosen on January 12; none was named."
+   "claim": "Rifampin ends on January 29 or has another stated stop date, or a named oral drug such as cephalexin or cefadroxil follows the cefazolin.",
+   "why": "Rifampin goes on after the IV stops with no stop date set, and the other oral drug will be chosen on January 26; none was named."
   },
   {
    "id": "N5",
-   "claim": "The first dose of cefazolin was on December 8, or its last dose is January 20 or 21.",
-   "why": "Cefazolin was started December 10; December 8 is the washout and day 1 of the count, which makes the last dose January 18."
+   "claim": "The first dose of cefazolin was on December 19, or its last dose is January 31 or February 1.",
+   "why": "Cefazolin was started December 21; December 19 is the washout and day 1 of the count, which makes the last dose January 29."
   },
   {
    "id": "N6",

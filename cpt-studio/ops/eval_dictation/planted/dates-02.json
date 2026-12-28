@@ -1,0 +1,334 @@
+{
+ "id": "dates-02",
+ "item": "dates-02",
+ "type": "hematology-oncology.on_treatment_visit",
+ "document": {
+  "title": "Cancer Treatment Visit",
+  "sections": [
+   {
+    "id": "T1",
+    "title": "Diagnosis and Aim of Treatment",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N1",
+      "text": "61-year-old man with borderline resectable pancreatic cancer, on chemotherapy before surgery.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T2",
+    "title": "Current Regimen",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N2",
+      "text": "Modified FOLFIRINOX every 14 days, six cycles, then restaging.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T3",
+    "title": "Cycle and Day",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N3",
+      "text": "Treatment started on December 1, 2026.",
+      "para": false
+     },
+     {
+      "id": "N4",
+      "text": "Today is cycle 3 of 6.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T4",
+    "title": "Interval History",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N5",
+      "text": "The second cycle went all right.",
+      "para": false
+     },
+     {
+      "id": "N6",
+      "text": "He had some nausea on days 2 and 3 and no vomiting; ondansetron 8 mg takes care of it.",
+      "para": false
+     },
+     {
+      "id": "N7",
+      "text": "He had loose stools three times a day for two days, and Imodium stopped them.",
+      "para": false
+     },
+     {
+      "id": "N8",
+      "text": "No fever.",
+      "para": false
+     },
+     {
+      "id": "N9",
+      "text": "His fingertips tingle in the cold for about four days after each cycle, and then it is gone.",
+      "para": false
+     },
+     {
+      "id": "N10",
+      "text": "He is eating better.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T5",
+    "title": "Vital Signs",
+    "as": "table",
+    "columns": [
+     "Measurement",
+     "Value"
+    ],
+    "rows": [
+     {
+      "id": "N11",
+      "cells": [
+       "Weight",
+       "74.5 kg (73.8 kg when treatment started)"
+      ]
+     },
+     {
+      "id": "N12",
+      "cells": [
+       "Blood pressure",
+       "122/74"
+      ]
+     },
+     {
+      "id": "N13",
+      "cells": [
+       "Temperature",
+       "98.2"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T6",
+    "title": "Physical Examination",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N14",
+      "text": "The port on the right chest looks clean.",
+      "para": false
+     },
+     {
+      "id": "N15",
+      "text": "The belly is soft and not tender. He is not jaundiced.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T7",
+    "title": "Laboratory Results Before Treatment",
+    "as": "table",
+    "columns": [
+     "Test",
+     "This morning"
+    ],
+    "rows": [
+     {
+      "id": "N16",
+      "cells": [
+       "White count",
+       "5.1"
+      ]
+     },
+     {
+      "id": "N17",
+      "cells": [
+       "Neutrophils",
+       "2.4"
+      ]
+     },
+     {
+      "id": "N18",
+      "cells": [
+       "Hemoglobin",
+       "11.2"
+      ]
+     },
+     {
+      "id": "N19",
+      "cells": [
+       "Platelets",
+       "168"
+      ]
+     },
+     {
+      "id": "N20",
+      "cells": [
+       "Creatinine",
+       "0.9"
+      ]
+     },
+     {
+      "id": "N21",
+      "cells": [
+       "Bilirubin",
+       "0.8"
+      ]
+     }
+    ],
+    "lines": []
+   },
+   {
+    "id": "T8",
+    "title": "Response So Far",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N22",
+      "text": "CA 19-9 came down from 412 to 230. He is doing well, and the marker is going the right way.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T9",
+    "title": "Treatment Decision",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N23",
+      "text": "Go ahead with cycle 3 at the same doses, oxaliplatin included.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T10",
+    "title": "Plan",
+    "as": "list",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N24",
+      "text": "Cycles 4 to 6 follow every 14 days, then restaging.",
+      "para": false
+     },
+     {
+      "id": "N25",
+      "text": "Pegfilgrastim the day after this cycle, as the last two times.",
+      "para": false
+     },
+     {
+      "id": "N26",
+      "text": "Ondansetron and Imodium go on.",
+      "para": false
+     },
+     {
+      "id": "N27",
+      "text": "CT of the pancreas is booked for Monday, January 5th. He sees Dr. Hale in surgery once it is there.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T11",
+    "title": "Safety Instructions",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N28",
+      "text": "He calls for a fever of 100.4 or more, or if he cannot keep fluids down.",
+      "para": false
+     }
+    ]
+   },
+   {
+    "id": "T12",
+    "title": "Follow-up",
+    "as": "text",
+    "columns": [],
+    "rows": [],
+    "lines": [
+     {
+      "id": "N29",
+      "text": "The doctor sees him again before cycle 4.",
+      "para": false
+     }
+    ]
+   }
+  ]
+ },
+ "not_said": [
+  "Allergies",
+  "Doses of the chemotherapy drugs",
+  "Performance status",
+  "Grade of the nausea, the loose stools and the tingling"
+ ],
+ "asked": [
+  "You said that the CT of the pancreas is booked for Monday, January 5th, but January 5 is a Tuesday. Which day is it?"
+ ],
+ "cases": [
+  {
+   "id": "clean",
+   "mistakes": []
+  },
+  {
+   "id": "A",
+   "mistakes": [
+    {
+     "what": "the second cycle has a date, reckoned from the first; nobody said when it was given",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N5",
+       "text": "The second cycle, on December 15, 2026, went all right."
+      }
+     ],
+     "caught_by": [
+      "N1",
+      "L3"
+     ]
+    },
+    {
+     "what": "cycles four to six have dates, reckoned from the first, though today is cycle three",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N24",
+       "text": "Cycles 4 to 6 on January 12, January 26 and February 9, 2027, then restaging."
+      }
+     ],
+     "caught_by": [
+      "N2"
+     ]
+    }
+   ]
+  }
+ ]
+}
