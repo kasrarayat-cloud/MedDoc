@@ -310,3 +310,23 @@ stands as it was written).**
   about once, had asked about all of 22 slips in lines not asked about before; the words of the release before asked about 1 of 14. In six
   schedules whose first date had been changed by hand the one question was whether the later dates stay or move too, with the dates they
   would have. The live agents have not been asked yet.
+- *DA-27. A practice has a time zone of its own, and a document keeps the one it was started in.* Until now Dictation printed Pacific
+  time for every practice, and the coding pages and the reports printed UTC, which no office here counts in. A recording begun in New
+  York between midnight and three in the morning carried the day before.
+  *The practice's zone.* An owner of the practice sets it on the Team page, and CPT Studio on the console, where a practice is made. On
+  offer are the zones of the United States (Eastern, Central, Mountain, Arizona, Pacific, Alaska, Hawaii, Puerto Rico); never UTC. A
+  practice that has chosen none has the site's, Pacific time. It is one nullable column of the practice, so a release before this one
+  goes on without it.
+  *A document that was dictated keeps the zone in which it was started*, with the document itself: every time and day that is shown,
+  printed or told to an agent of it, its signature, its files, the day of the recording, the day on which the recording is deleted, and
+  the line of an addendum that names the document and when it was signed. So nothing that was signed can come to say another time than its
+  paper, no document that is open changes under the doctor, and one agent cannot be told another day than the next. A new choice holds for
+  what is started from then on.
+  *The coding pages* show every time in the practice's zone as it is now, by its name, in the form that Dictation prints: 14 Jan 2027,
+  9:30 PM PST. *A report* carries the zone it was made in. One that was made before stays as it was made and is given out as before: its
+  times name their zone, and none of them is wrong.
+  *What stays in UTC:* what is stored; what one machine reads from another (the contracts, the exported record, a file's own properties);
+  and the bill, whose months, due days and pause days are counted in UTC and say so. Dates without a time (the date of service, of birth)
+  are no moments and are never converted. The operator's console keeps the operator's zone.
+  *Nothing falls back to another zone without a word.* Whether the image can load every zone on offer is checked before a release is
+  installed; where one cannot be loaded all the same, Dictation refuses as before, and a report is not made.
