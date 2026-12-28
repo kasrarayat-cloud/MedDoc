@@ -1,0 +1,45 @@
+name: cpt-studio-scan
+
+# Which packages of the image that serves wait for an update, asked every week of Debian's security archive and of PyPI.
+# GitHub cannot see that image: docs/foundation/live-packages.txt lists its packages, committed whenever another image
+# comes to serve (cpt-studio/ops/INSTALL.md, "The image's Debian packages and its Python"), and read once by the pull
+# request that brings it. A red run's last lines name what waits, or say why it cannot be told. What waits on live is no
+# fault of a pull request: there it is named, and the run ends well.
+# A workflow of its own, because the group of cpt-studio.yml cancels a run that is under way. Of a pull request, opened
+# and synchronize alone: any other activity type turns an API call into a run (AGENTS.md, "a third door").
+on:
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - '.github/workflows/cpt-studio-scan.yml'
+      - 'scripts/ci/cpt-studio-packages.sh'
+      - 'docs/foundation/live-packages.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpt-studio-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    name: Packages of the image that serves
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the pinned pip_audit
+        run: python -m pip install -r cpt-studio/requirements-dev.txt
+      - name: Ask Debian and PyPI  # 0 nothing waits, 1 something does, 2 it cannot be told
+        run: |
+          code=0
+          bash scripts/ci/cpt-studio-packages.sh check docs/foundation/live-packages.txt || code=$?
+          if [ "$code" = 1 ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then code=0; fi
+          exit "$code"

@@ -7,17 +7,25 @@
 #
 #   docker build -f deploy/Dockerfile --build-arg REVISION=<40-char sha> -t cpt-studio:<sha12> .
 #
-# Base pinned by digest: python:3.12-slim-bookworm (Python 3.12.15, linux/amd64),
-# resolved 2026-10-23. Move it deliberately: pull, record the new digest here,
+# Base pinned by digest: python:3.12-slim-bookworm (Python 3.12.16, linux/amd64),
+# resolved 2026-12-28. Move it deliberately: pull, record the new digest here,
 # rebuild, and rerun the suite inside the image.
-FROM python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+# The day whose updates of Debian the RUN below takes. Docker keeps that step's layer while nothing above it or in it
+# changes, so a later release takes newer updates by moving this day (ops/INSTALL.md, The image's Debian packages and
+# its Python).
+ARG DEBIAN_UPDATES=2026-12-28
 
 # Word documents only: LibreOffice Writer converts an uploaded DOCX to PDF in a bounded child
 # (`soffice --headless --convert-to pdf`), and the PDF is what the coding step sends; DejaVu is the one font
 # family it renders with. No OCR, and no local PDF reading but one: the bulk upload's date of service, read from an
 # uploaded PDF's text by pypdf (requirements.txt) in a bounded child of the worker (studio/dates.py). The original
 # file itself is read by the coding service.
-RUN apt-get update \
+# --error-on=any: apt-get update otherwise ends well though it fetched nothing, and the build would take no update.
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update --error-on=any \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends libreoffice-writer-nogui fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
@@ -42,7 +50,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# pip goes as soon as it has installed these: nothing that runs in the image calls it, and the one that the base brings
+# (25.0.1) has six advisories. Its wheel stays in Python's ensurepip/_bundled, not installed; nothing calls that either.
+RUN pip install --no-cache-dir -r requirements.txt && pip uninstall -y pip
 
 COPY . .
 # collectstatic imports settings, which require a secret. This value exists for

@@ -1299,6 +1299,29 @@ the stage is not provably this installer's and `rollback-vhost` refuses. `verify
 Let's Encrypt lineages only; this domain's own lineage may already be in the
 reinstall's preflight baseline.
 
+## The image's Debian packages and its Python
+
+An image keeps the packages it was built with: the base, by its digest, brings Python, and Debian's updates are those of
+the day that `deploy/Dockerfile` names (`ARG DEBIAN_UPDATES`). Docker keeps that layer too, so an install takes no newer
+update by itself.
+
+- **What the weekly check says.** `.github/workflows/cpt-studio-scan.yml` asks Debian's security archive and PyPI about
+  the packages of the image that serves. Green: nothing waits. Red with "These wait": each package is named with the
+  version installed and the one that mends it. Red with "Cannot tell": nobody answered, or the list is not whole. That
+  is not "nothing waits"; run it again. (On a pull request what waits is named and the run is green: it waits on live.)
+- **To take what waits.** For a `deb` line set `DEBIAN_UPDATES` to the day it is, for a `py` line move the pin in
+  `requirements.txt`. The value must differ from the one that stands there, or docker keeps the old layer: what Debian
+  publishes later on the same day is taken with a second value, such as `2026-12-28.2`. Run the suite inside the new
+  image (**Local build and tests**) and install it as any revision; once the phase `image` has built it, and before
+  `app`, ask `check` about its list.
+- **What the check does not see.** Python itself: at each release compare the digest in the `FROM` line with the base's
+  newest (`docker buildx imagetools inspect python:3.12-slim-bookworm`). And the end of Debian 12: it gets no more
+  updates after June 2028, and an archive that has stopped answers like one with nothing new, so the base has to be a
+  newer Debian before then.
+- **After every install, `switch-back` and `rollback-app`** commit, with the act's report, the list of the image that
+  now serves; GitHub cannot see it, and the list of an image that no longer serves would stay green:
+  `bash scripts/ci/cpt-studio-packages.sh list cpt-studio:<sha12> > docs/foundation/live-packages.txt`.
+
 ## Release 3's features: on, off, and a specialty added (FEATURES-SPEC 9.9)
 
 Release 3 (FEATURES-SPEC R3-1) adds four settings, release 4.1 a fifth, `CMS_FACTS` (D-R41-5), the specialty
@@ -2046,6 +2069,8 @@ outside it) and the swap say the same of a close of theirs that raised or was
 interrupted (DECISIONS D247, F4); a `rollback-app` whose database refused
 before its close started says the close was not started, and that nothing was
 closed or set back. The availability record runs from B2 to the end.
+Afterwards commit the package list of the image that now serves (**The image's
+Debian packages and its Python**).
 To come back to this revision, run `app` again.
 
 Releases 1 to 5.1 want a container's memory + swap equal to its memory, not one

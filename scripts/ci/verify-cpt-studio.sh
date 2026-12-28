@@ -833,6 +833,21 @@ release3_pins=(
   # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it
   tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped
   tests.test_suite_parts.RealSuiteTests.test_every_test_found_is_in_exactly_one_part
+  # which packages of an image wait for an update (cpt-studio-packages.sh): a list is whole or not printed, and read with
+  # no network; what waits is named; a question that nobody answered is never "nothing waits"; the advisories set aside
+  # are those of this script's own audit; and the workflow that asks every week cancels nothing and is red for what waits
+  tests.test_system_packages.ListTests.test_it_names_the_image_and_its_revision_and_then_every_package_installed_in_order
+  tests.test_system_packages.ListTests.test_the_image_is_read_with_no_network_no_secret_and_nothing_mounted
+  tests.test_system_packages.ListTests.test_a_list_that_is_not_whole_is_not_printed
+  tests.test_system_packages.CheckTests.test_nothing_waits_is_said_of_a_list_that_debian_and_pypi_were_asked_about_whole
+  tests.test_system_packages.CheckTests.test_a_newer_version_in_the_security_archive_is_named_with_what_is_installed_and_what_mends_it
+  tests.test_system_packages.CheckTests.test_an_advisory_about_a_python_package_is_named_once_with_the_version_that_mends_it
+  tests.test_system_packages.CheckTests.test_the_advisories_set_aside_are_those_of_the_gate_s_own_audit_and_no_other
+  tests.test_system_packages.CheckTests.test_a_question_that_nobody_answered_is_never_nothing_waits
+  tests.test_system_packages.CheckTests.test_a_list_whose_form_is_wrong_is_refused_before_anybody_is_asked
+  tests.test_system_packages.CheckTests.test_used_in_another_way_it_says_how_it_is_used
+  tests.test_system_packages.WorkflowTests.test_it_asks_every_week_about_the_image_that_serves_and_cancels_nothing
+  tests.test_system_packages.WorkflowTests.test_what_waits_is_red_but_on_a_pull_request_and_what_cannot_be_told_is_red_there_too
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -993,5 +1008,6 @@ cd "$repo_root"
 # One advisory is set aside, by name; any other fails this step as before (D1266). CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9,
 # published 2026-12-22): ImageMath's integer divide and modulo crash in every Pillow before 13.1.0, which is not released
 # yet. Nothing here imports ImageMath. tests/test_r46_formats.py (PinTests) holds that, and holds this line to the pin
-# pillow==13.0.0: the exception goes when 13.1.0 is pinned. .github/workflows/test.yml says the same of the rebuild.
+# pillow==13.0.0: the exception goes when 13.1.0 is pinned. .github/workflows/test.yml says the same of the rebuild, and
+# cpt-studio-packages.sh, which asks about the image that serves, reads its exceptions from this line.
 "$python" -m pip_audit --ignore-vuln CVE-2026-137940 -r cpt-studio/requirements.txt -r cpt-studio/requirements-dev.txt

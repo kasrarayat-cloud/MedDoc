@@ -1,0 +1,262 @@
+# cpt-studio:cda5653b3bc9 revision cda5653b3bc947fe679d36ff99b57f85b4aefd66 sha256:bb3273da2bd25a028f0fbd1c83d9494e3895ec31e2cce97e0a399118258df7c9 221 deb 40 py
+deb adduser 3.134
+deb apt 2.6.1
+deb base-files 12.4+deb12u15
+deb base-passwd 3.6.1
+deb bash 5.2.15-2+b13
+deb bsdutils 1:2.38.1-5+deb12u3
+deb ca-certificates 20250419~deb12u2
+deb coreutils 9.1-1
+deb dash 0.5.12-2
+deb debconf 1.5.82
+deb debian-archive-keyring 2023.3+deb12u2
+deb debianutils 5.7-0.5~deb12u1
+deb diffutils 1:3.8-4
+deb dirmngr 2.2.40-1.1+deb12u2
+deb dpkg 1.21.23
+deb e2fsprogs 1.47.0-2+b2
+deb findutils 4.9.0-4
+deb fontconfig 2.14.1-4
+deb fontconfig-config 2.14.1-4
+deb fonts-dejavu-core 2.37-6
+deb fonts-opensymbol 4:102.12+LibO7.4.7-1+deb12u14
+deb gcc-12-base 12.2.0-14+deb12u1
+deb gnupg 2.2.40-1.1+deb12u2
+deb gnupg-l10n 2.2.40-1.1+deb12u2
+deb gnupg-utils 2.2.40-1.1+deb12u2
+deb gpg 2.2.40-1.1+deb12u2
+deb gpg-agent 2.2.40-1.1+deb12u2
+deb gpg-wks-client 2.2.40-1.1+deb12u2
+deb gpg-wks-server 2.2.40-1.1+deb12u2
+deb gpgconf 2.2.40-1.1+deb12u2
+deb gpgsm 2.2.40-1.1+deb12u2
+deb gpgv 2.2.40-1.1+deb12u2
+deb grep 3.8-5
+deb gzip 1.12-1
+deb hostname 3.23+nmu1
+deb init-system-helpers 1.65.2+deb12u1
+deb libabsl20220623 20220623.1-1+deb12u2
+deb libabw-0.1-1 0.1.3-1
+deb libacl1 2.3.1-3
+deb libapt-pkg6.0 2.6.1
+deb libassuan0 2.5.5-5
+deb libattr1 1:2.5.1-4
+deb libaudit-common 1:3.0.9-1
+deb libaudit1 1:3.0.9-1
+deb libblkid1 2.38.1-5+deb12u3
+deb libboost-filesystem1.74.0 1.74.0+ds1-21
+deb libboost-iostreams1.74.0 1.74.0+ds1-21
+deb libboost-locale1.74.0 1.74.0+ds1-21
+deb libboost-thread1.74.0 1.74.0+ds1-21
+deb libbrotli1 1.0.9-2+deb12u1
+deb libbsd0 0.11.7-2
+deb libbz2-1.0 1.0.8-5+b1
+deb libc-bin 2.36-9+deb12u14
+deb libc6 2.36-9+deb12u14
+deb libcairo2 1.16.0-7
+deb libcap-ng0 0.8.3-1+b3
+deb libcap2 1:2.66-4+deb12u3+b1
+deb libclucene-contribs1v5 2.3.3.4+dfsg-1.1
+deb libclucene-core1v5 2.3.3.4+dfsg-1.1
+deb libcom-err2 1.47.0-2+b2
+deb libcrypt1 1:4.4.33-2
+deb libcurl3-gnutls 7.88.1-10+deb12u15
+deb libdb5.3 5.3.28+dfsg2-1
+deb libdconf1 0.40.0-4
+deb libdebconfclient0 0.270
+deb libdeflate0 1.14-1
+deb libe-book-0.1-1 0.1.3-2+b2
+deb libeot0 0.01-5+deb12u1
+deb libepubgen-0.1-1 0.1.1-1
+deb libetonyek-0.1-1 0.1.10-3+b1
+deb libexpat1 2.5.0-1+deb12u5
+deb libext2fs2 1.47.0-2+b2
+deb libexttextcat-2.0-0 3.4.5-1
+deb libexttextcat-data 3.4.5-1
+deb libffi8 3.4.4-1
+deb libfontconfig1 2.14.1-4
+deb libfreetype6 2.12.1+dfsg-5+deb12u4
+deb libgcc-s1 12.2.0-14+deb12u1
+deb libgcrypt20 1.10.1-3+deb12u1
+deb libgdbm6 1.23-3
+deb libglib2.0-0 2.74.6-2+deb12u9
+deb libgmp10 2:6.2.1+dfsg1-1.1
+deb libgnutls30 3.7.9-2+deb12u7
+deb libgpg-error0 1.46-1
+deb libgpgme11 1.18.0-3+deb12u1
+deb libgpgmepp6 1.18.0-3+deb12u1
+deb libgraphite2-3 1.3.14-1+deb12u1
+deb libgssapi-krb5-2 1.20.1-2+deb12u5
+deb libharfbuzz-icu0 6.0.0+dfsg-3
+deb libharfbuzz0b 6.0.0+dfsg-3
+deb libhogweed6 3.8.1-2
+deb libhunspell-1.7-0 1.7.1-1
+deb libhyphen0 2.8.8-7
+deb libicu72 72.1-3+deb12u1
+deb libidn2-0 2.3.3-1+b1
+deb libjbig0 2.1-6.1
+deb libjpeg62-turbo 1:2.1.5-2
+deb libk5crypto3 1.20.1-2+deb12u5
+deb libkeyutils1 1.6.3-2
+deb libkrb5-3 1.20.1-2+deb12u5
+deb libkrb5support0 1.20.1-2+deb12u5
+deb libksba8 1.6.3-2
+deb liblangtag-common 0.6.4-2
+deb liblangtag1 0.6.4-2
+deb liblcms2-2 2.14-2+deb12u1
+deb libldap-2.5-0 2.5.13+dfsg-5
+deb liblerc4 4.0.0+ds-2
+deb libltdl7 2.4.7-7~deb12u1
+deb liblz4-1 1.9.4-1
+deb liblzma5 5.4.1-1+deb12u2
+deb libmd0 1.0.4-2
+deb libmhash2 0.9.9.9-9
+deb libmount1 2.38.1-5+deb12u3
+deb libmwaw-0.3-3 0.3.21-1
+deb libmythes-1.2-0 2:1.2.5-1
+deb libncursesw6 6.4-4
+deb libnettle8 3.8.1-2
+deb libnghttp2-14 1.52.0-1+deb12u3
+deb libnpth0 1.6-3
+deb libnsl2 1.3.0-2
+deb libnspr4 2:4.35-1
+deb libnss3 2:3.87.1-1+deb12u4
+deb libnumbertext-1.0-0 1.0.11-1
+deb libnumbertext-data 1.0.11-1
+deb libodfgen-0.1-1 0.1.8-2
+deb libopenjp2-7 2.5.0-2+deb12u3
+deb liborcus-0.17-0 0.17.2-2+b2
+deb liborcus-parser-0.17-0 0.17.2-2+b2
+deb libp11-kit0 0.24.1-2
+deb libpam-modules 1.5.2-6+deb12u2
+deb libpam-modules-bin 1.5.2-6+deb12u2
+deb libpam-runtime 1.5.2-6+deb12u2
+deb libpam0g 1.5.2-6+deb12u2
+deb libpcre2-8-0 10.42-1+deb12u2
+deb libpixman-1-0 0.42.2-1
+deb libpng16-16 1.6.39-2+deb12u6
+deb libpoppler126 22.12.0-2+deb12u3
+deb libpsl5 0.21.2-1
+deb libraptor2-0 2.0.15-4+deb12u1
+deb librasqal3 0.9.33-2
+deb librdf0 1.0.17-3
+deb libreadline8 8.2-1.3
+deb libreoffice-base-core 4:7.4.7-1+deb12u14
+deb libreoffice-common 4:7.4.7-1+deb12u14
+deb libreoffice-core-nogui 4:7.4.7-1+deb12u14
+deb libreoffice-style-colibre 4:7.4.7-1+deb12u14
+deb libreoffice-writer-nogui 4:7.4.7-1+deb12u14
+deb librevenge-0.0-0 0.0.5-3
+deb librtmp1 2.4+20151223.gitfa8646d.1-2+b2
+deb libsasl2-2 2.1.28+dfsg-10+deb12u1
+deb libsasl2-modules-db 2.1.28+dfsg-10+deb12u1
+deb libseccomp2 2.5.4-1+deb12u1
+deb libselinux1 3.4-1+b6
+deb libsemanage-common 3.4-1
+deb libsemanage2 3.4-1+b5
+deb libsepol2 3.4-2.1
+deb libsmartcols1 2.38.1-5+deb12u3
+deb libsqlite3-0 3.40.1-2+deb12u2
+deb libss2 1.47.0-2+b2
+deb libssh2-1 1.10.0-3+deb12u1
+deb libssl3 3.0.22-1~deb12u1
+deb libstaroffice-0.0-0 0.0.7-1
+deb libstdc++6 12.2.0-14+deb12u1
+deb libsystemd0 252.39-1~deb12u2
+deb libtasn1-6 4.19.0-2+deb12u1
+deb libtiff6 4.5.0-6+deb12u4
+deb libtinfo6 6.4-4
+deb libtirpc-common 1.3.3+ds-1
+deb libtirpc3 1.3.3+ds-1
+deb libudev1 252.39-1~deb12u2
+deb libunistring2 1.0-2
+deb libuno-cppu3 4:7.4.7-1+deb12u14
+deb libuno-cppuhelpergcc3-3 4:7.4.7-1+deb12u14
+deb libuno-purpenvhelpergcc3-3 4:7.4.7-1+deb12u14
+deb libuno-sal3 4:7.4.7-1+deb12u14
+deb libuno-salhelpergcc3-3 4:7.4.7-1+deb12u14
+deb libuuid1 2.38.1-5+deb12u3
+deb libwebp7 1.2.4-0.2+deb12u1
+deb libwpd-0.10-10 0.10.3-2+b1
+deb libwpg-0.3-3 0.3.3-1
+deb libwps-0.4-4 0.4.13-1
+deb libx11-6 2:1.8.4-2+deb12u2
+deb libx11-data 2:1.8.4-2+deb12u2
+deb libxau6 1:1.0.9-1
+deb libxcb-render0 1.15-1
+deb libxcb-shm0 1.15-1
+deb libxcb1 1.15-1
+deb libxdmcp6 1:1.1.2-3
+deb libxext6 2:1.3.4-1+b1
+deb libxml2 2.9.14+dfsg-1.3~deb12u6
+deb libxmlsec1 1.2.37-2
+deb libxmlsec1-nss 1.2.37-2
+deb libxrender1 1:0.9.10-1.1
+deb libxslt1.1 1.1.35-1+deb12u4
+deb libxxhash0 0.8.1-1
+deb libyajl2 2.1.0-3+deb12u2
+deb libzstd1 1.5.4+dfsg2-5
+deb login 1:4.13+dfsg1-1+deb12u2
+deb logsave 1.47.0-2+b2
+deb mawk 1.3.4.20200120-3.1
+deb mount 2.38.1-5+deb12u3
+deb ncurses-base 6.4-4
+deb ncurses-bin 6.4-4
+deb netbase 6.4
+deb openssl 3.0.22-1~deb12u1
+deb passwd 1:4.13+dfsg1-1+deb12u2
+deb perl-base 5.36.0-7+deb12u4
+deb pinentry-curses 1.2.1-1
+deb readline-common 8.2-1.3
+deb sed 4.9-1+deb12u1
+deb sensible-utils 0.0.17+nmu1
+deb sysvinit-utils 3.06-4
+deb tar 1.34+dfsg-1.2+deb12u1
+deb tzdata 2026c-0+deb12u1
+deb ucf 3.0043+nmu1+deb12u1
+deb uno-libs-private 4:7.4.7-1+deb12u14
+deb ure 4:7.4.7-1+deb12u14
+deb usr-is-merged 37~deb12u1
+deb util-linux 2.38.1-5+deb12u3
+deb util-linux-extra 2.38.1-5+deb12u3
+deb zlib1g 1:1.2.13.dfsg-1
+py Django==5.2.20
+py annotated-types==0.8.0
+py anthropic==2.11.0
+py anyio==4.16.0
+py argon2-cffi-bindings==26.1.0
+py argon2-cffi==25.1.0
+py asgiref==3.12.1
+py cbor2==6.2.1
+py cffi==2.1.1
+py charset-normalizer==3.5.1
+py cryptography==50.0.1
+py docstring_parser==0.18.0
+py gunicorn==23.0.0
+py h11==0.16.0
+py httpcore2==2.16.2
+py httpx2==2.16.2
+py idna==3.19
+py jiter==0.19.0
+py opentelemetry-api==1.45.2
+py packaging==26.3
+py pillow==13.0.0
+py pillow_heif==1.9.0
+py pip==25.0.1
+py psycopg-binary==3.3.5
+py psycopg==3.3.5
+py pyOpenSSL==26.4.0
+py pyasn1==0.6.5
+py pyasn1_modules==0.4.2
+py pycparser==3.0
+py pydantic==2.14.4
+py pydantic_core==2.50.5
+py pypdf==7.4.2
+py reportlab==4.5.1
+py sniffio==1.3.1
+py sqlparse==0.6.1
+py truststore==0.10.5
+py typing-inspection==0.4.5
+py typing_extensions==4.16.0
+py webauthn==3.0.1
+py whitenoise==6.12.0
