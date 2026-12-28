@@ -3,7 +3,8 @@ walk, blue/green and plans parts): one round of measurements of ONE tree, run th
 
     cd <tree>/cpt-studio && $PY -B manage.py test <this folder> --pattern bench_run.py --noinput
 
-with the test recipe's environment (test-env.sh, CPT_STUDIO_TEST_DB_SUFFIX, CPT_STUDIO_STATE_DIR, TMPDIR) and:
+with the test recipe's environment (test-env.sh, CPT_STUDIO_TEST_DB_SUFFIX, CPT_STUDIO_STATE_DIR, TMPDIR), a made-up
+CPT_STUDIO_FILES_KEK (32 random bytes, base64: a tree that seals its stored files starts nothing without one) and:
 - BENCH_TAG    the tree's name in the outputs (A, B, A2 ...), BENCH_ROUND its round number;
 - BENCH_OUT    an absolute folder outside every tree: the round's output file, raw logs and the lock live there;
 - BENCH_PARTS  a comma list from PARTS below;

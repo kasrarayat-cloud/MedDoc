@@ -613,7 +613,7 @@ def open_word_package() -> bytes:
     return buffer.getvalue()
 
 
-class UploadCheckTests(SimpleTestCase):
+class UploadCheckTests(TestCase):  # what the store writes is sealed with its practice's own key, a row
     """storage.media_type_for: each new suffix with bytes of its format, its own media type; bytes of another format, a
     plain sentence; a PDF, DOCX or TXT checked as before release 4.6."""
 
@@ -687,7 +687,7 @@ class UploadCheckTests(SimpleTestCase):
         # carry, in either case, and a converted view's: stored, matched by release 4.5's pattern and read back
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-        practice = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f'
+        practice = f.workspace().pk
         names = [*storage.ALLOWED_SUFFIXES, *(suffix.upper() for suffix in storage.ALLOWED_SUFFIXES), '']
         with override_settings(ORIGINALS_DIR=str(folder)):
             for suffix in names:

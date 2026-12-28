@@ -29,9 +29,10 @@ THE TRANSCRIPTION JOB (SPEC 3.4's send discipline, step by step): the dictation 
 only: dictation.speech.client.live_gate); the WAV built from the stored segments in index order, each opened by its
 own format through dictation.audio_store (never by the switch), and its length re-measured from its samples against
 the uploads' total the server counted (`storage` when they differ: a browser's figure is never used), then stored and
-the segment files removed after the WAV's row commits; under 100 ms `document`, over DICTATION_MAX_SECONDS `too_long`,
-nothing sent; the request built (pure); a succeeded run of the same request reused, never resent; a readable rate (else
-`unavailable`) and the worst case from the samples; a send slot taken without waiting; the run RESERVED before any send
+the segment files removed after the WAV's row commits, `unavailable` while the recording's key cannot be had; under
+100 ms `document`, over DICTATION_MAX_SECONDS `too_long`, nothing sent; the request built (pure); a succeeded run of
+the same request reused, never resent; a readable rate (else `unavailable`) and the worst case from the samples; a
+send slot taken without waiting; the run RESERVED before any send
 (dictation.jobs.reserve_run: the ceiling, the reconcile rule and the holds, under the dictation's lock); then the
 dictation's lock taken again, the dictation and the run read again, and `sending` written under it with the
 `dictation.speech_sending` row (dictation.jobs.mark_sending, V1-D-22); ONE send; any exception after the send began is
@@ -99,7 +100,7 @@ from django.db import IntegrityError, close_old_connections, connection, transac
 from django.db.models import Case, OuterRef, Q, Subquery, Value, When
 from django.utils import timezone
 
-from studio import audit, legal_hold, security_events
+from studio import audit, file_crypto, legal_hold, security_events
 from studio import jobs as house_jobs
 from studio import models as house
 
@@ -140,6 +141,27 @@ IN_FLIGHT_RESERVED = 'The worker stopped before sending.'
 
 class StorageProblem(Exception):
     """The stored audio could not be read back unchanged, or does not match its uploads: the stage fails `storage`."""
+
+
+class KeyAway(StorageProblem):
+    """The recording can be neither opened nor stored now, for want of its key: the stage fails `unavailable`, for
+    nothing is wrong with the recording, and it need not be recorded again."""
+
+
+def _problem(error) -> StorageProblem:
+    """What the store's refusal ends the stage with."""
+    away = isinstance(error, file_crypto.KeyUnavailable) or getattr(error, 'reason', '') == 'no_key'
+    return (KeyAway if away else StorageProblem)(audio_store.why(error))
+
+
+def _no_recording(dictation, problem):
+    """The stage's end where its recording cannot be opened or stored. The log says why: to the doctor, a key that is
+    away reads as a speech service that is switched off does. A dictation discarded meanwhile took its files and their
+    key with it: nothing is wrong, and nothing is told."""
+    if not dm.Dictation.objects.filter(pk=dictation.pk).exists():
+        raise jobs.StageCancelled('The dictation was discarded while it was transcribed.') from None
+    log.error('dictation %s: its recording could not be opened or stored (%s)', dictation.pk, problem)
+    _fail(dictation, jobs.UNAVAILABLE if isinstance(problem, KeyAway) else jobs.STORAGE)
 
 
 # --- the jobs this process runs, never swept (studio/jobs.py `_live`) -------------------------------------------------
@@ -370,7 +392,7 @@ def _stored_wav(dictation, expected) -> tuple:
         data = audio_store.read_wav(dictation, dictation.wav_name, dictation.wav_sha256)
         info = audio.read_wav(data)
     except (audio_store.StoreRefused, audio.AudioRefused, OSError) as exc:
-        raise StorageProblem(type(exc).__name__) from None
+        raise _problem(exc) from None
     if info.data_bytes != expected:
         raise StorageProblem('the stored WAV does not hold the uploads\' total')
     return bytes(data), info
@@ -381,7 +403,7 @@ def _stored_piece(dictation, segment) -> bytes:
     try:
         data = audio_store.read_segment(dictation, segment.stored_name, segment.sha256)
     except (audio_store.StoreRefused, OSError) as exc:
-        raise StorageProblem(type(exc).__name__) from None
+        raise _problem(exc) from None
     if len(data) != segment.size:
         raise StorageProblem('a segment does not hold its recorded size')
     return bytes(data)
@@ -414,8 +436,8 @@ def _the_wav(dictation, *, now):
         else:
             try:
                 stored = audio_store.store_wav(locked, wav)
-            except (audio_store.StoreRefused, OSError) as exc:
-                raise StorageProblem(type(exc).__name__) from None
+            except (audio_store.StoreRefused, file_crypto.FileCryptoError, OSError) as exc:
+                raise _problem(exc) from None
             if stored.sha256 != contract.sha256_hex(wav) or stored.size != len(wav):
                 raise StorageProblem('the stored WAV does not read back as written')
             dm.Dictation.objects.filter(pk=locked.pk).update(wav_name=stored.name, wav_sha256=stored.sha256,
@@ -426,8 +448,8 @@ def _the_wav(dictation, *, now):
     for segment in segments:  # the WAV's row has committed: only now the segment files go (their rows stay)
         try:
             audio_store.remove_file(dictation, segment.stored_name)
-        except Exception as exc:  # noqa: BLE001 - logged by type; the store's orphan sweep removes it later
-            log.warning('a segment file of dictation %s could not be removed (%s); the orphan sweep removes it',
+        except Exception as exc:  # noqa: BLE001 - logged by type; its row names it still, so no orphan sweep takes it
+            log.warning('a segment file of dictation %s could not be removed (%s): it goes with the dictation\'s audio',
                         dictation.pk, type(exc).__name__)
             continue
         dm.AudioSegment.objects.filter(pk=segment.pk).update(removed_at=now)
@@ -465,14 +487,14 @@ def stage_transcribe(job, *, now):
     if visit.is_visit(dictation):
         try:
             return _transcribe_visit(job, dictation, engine, requester, now=now)
-        except (StorageProblem, audio.AudioRefused):
-            _fail(dictation, jobs.STORAGE)
+        except (StorageProblem, audio.AudioRefused) as problem:
+            _no_recording(dictation, problem)
     try:
         wav, info = _the_wav(dictation, now=now)
     except jobs.DictationGone:
         raise jobs.StageCancelled('The dictation was discarded before it was transcribed; nothing was sent.') from None
-    except StorageProblem:
-        _fail(dictation, jobs.STORAGE)
+    except StorageProblem as problem:
+        _no_recording(dictation, problem)
     if info.frames < audio.MIN_FRAMES:
         _fail(dictation, jobs.DOCUMENT)
     if info.frames > int(settings.DICTATION_MAX_SECONDS) * audio.RATE:

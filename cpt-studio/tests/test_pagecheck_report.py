@@ -25,6 +25,7 @@ from unittest import mock
 from django.test import TestCase
 
 from studio import audit, customer, exports, jobs, models, pagecheck, physician_report, physician_xlsx, state
+from tests.support import coding as f
 from tests.support import rounds as r
 from tests.test_exports import counters
 from tests.test_physician_report_r3 import (ROUND_ICD10, T0, USER, decided, encounter_double, flat, listed_reports,
@@ -467,7 +468,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
                 self.assertEqual(models.ExportArtifact.objects.count(), made_count + 1)
                 self.assertNotEqual(counters(), counted)  # counted once, as every report made is
                 self.assertEqual(recorded_state(made['id'])['quotes'], mark)
-                text = flat(models.ExportArtifact.objects.get(pk=made['id']).content)
+                text = flat(f.report_bytes(made['id']))
                 self.assertIn(f'{physician_report.REVIEW_QUOTE} · ', text)
                 self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('draft', False)])
                 again, answer = self.post(enc)
@@ -507,7 +508,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
                                                'D2': None})
         status, made = self.post(enc)
         self.assertEqual(status, 201)
-        text = flat(models.ExportArtifact.objects.get(pk=made['id']).content)
+        text = flat(f.report_bytes(made['id']))
         self.assertIn('A typed diagnosis quote.', text)  # the diagnoses are printed (release 3's content)
         self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 1', text)  # D1's quote, the coding review's own
         self.assertNotIn(noted, text)

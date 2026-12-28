@@ -127,9 +127,11 @@ APPROVED_NOT_YET = 'The approved export is not available yet.'
 ROUND_REQUIRED = 'Name the coding review the export is made from.'
 FORMAT_REQUIRED = 'Choose a draft or an approved PDF report, or the approved Excel file.'
 PDF_NOT_MADE = 'The PDF could not be made. Nothing was saved. Try again.'
-# One sentence for every Excel refusal (D-X-14): a shape the writer cannot carry, or a cell over the limit, refuses the
-# same saved state every time, so the sentence never invites a retry; the approved PDF is the way to the same codes.
+# One sentence for every refusal by the Excel writer (D-X-14): a shape it cannot carry or a cell over the limit refuses
+# the same saved state every time, so the sentence never invites a retry; the approved PDF is the way to the same codes.
 XLSX_NOT_MADE = 'The Excel file could not be made for this coding review. Nothing was saved. The approved PDF lists the same codes.'
+# While the key of the stored files is away no report of either format can be kept; both can once it is back.
+NOT_MADE_NOW = 'The file cannot be made right now. Nothing was saved. Try again later.'
 REPORT_CHANGED = 'A stored report no longer matches its recorded sha256.'
 
 
@@ -663,14 +665,14 @@ def _record(export_id) -> str:
 
 def _kept(workspace_id, export_id, content, fmt) -> bytes:
     """``content`` as the row keeps it: sealed for this report while files are sealed, itself while they are not. Without
-    a key nothing is stored: NotMade, the answer to any file that could not be made."""
+    a key nothing is stored: NotMade, which says to try again later."""
     if not file_crypto.enabled():
         return content
     try:
         return seal_record(workspace_id, _record(export_id), content)
     except StoreKeyUnavailable as exc:
         logger.error('%s report of practice %s not stored: %s', fmt, workspace_id, type(exc).__name__)
-        raise NotMade(XLSX_NOT_MADE if fmt == XLSX else PDF_NOT_MADE) from None
+        raise NotMade(NOT_MADE_NOW) from None
 
 
 def _as_made(workspace_id, export) -> tuple:
@@ -693,10 +695,10 @@ def stored_bytes(workspace_id, export) -> bytes:
 
 def seal_in_place(workspace_id, export, *, write=True) -> bool:
     """Seal one of the practice's stored exports that is still plain: True when it was, False for one sealed already;
-    OriginalCorrupted, and the row left as it is, when its bytes are not the recorded ones. ``export`` is its row as
-    studio.sealing locked it. The row takes the sealed bytes only if, read back from it, they open to the very same file:
-    the write and that check are one transaction, so the row holds the old bytes or the new ones, and both read. With
-    ``write`` False it only answers."""
+    OriginalCorrupted, and the row left as it is, when its bytes are not the recorded ones. ``export`` is its row, an
+    ExportArtifact or one of the engine before (ReportArtifact), as studio.sealing locked it. The row takes the sealed
+    bytes only if, read back from it, they open to the very same file: the write and that check are one transaction, so
+    the row holds the old bytes or the new ones, and both read. With ``write`` False it only answers."""
     content, sealed = _as_made(workspace_id, export)
     if sealed:
         return False
@@ -705,8 +707,8 @@ def seal_in_place(workspace_id, export, *, write=True) -> bool:
     blob = seal_record(workspace_id, _record(export.pk), content)
     with transaction.atomic():
         # past the immutable manager, on purpose: the report stays the one it was, only how its row keeps it changes
-        db_models.QuerySet(Export).filter(pk=export.pk).update(content=blob)
-        if _as_made(workspace_id, Export.objects.get(pk=export.pk)) != (content, True):
+        db_models.QuerySet(type(export)).filter(pk=export.pk).update(content=blob)
+        if _as_made(workspace_id, type(export).objects.get(pk=export.pk)) != (content, True):
             raise OriginalCorrupted(REPORT_CHANGED)
     return True
 

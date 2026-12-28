@@ -1,6 +1,6 @@
-"""Stored files sealed (F1; studio.storage and studio.exports over studio.file_crypto), built and switched off.
+"""Stored files sealed (F1; studio.storage and studio.exports over studio.file_crypto).
 
-- Off, the store is what it was: the upload's own bytes on the disk, no key made, no key asked for.
+- Off, as a release before this one has it, the store holds the upload's own bytes, no key made, no key asked for.
 - On, an original and a converted PDF are sealed before anything is written, for their practice and their own name; a
   key that fails leaves no file, and is an OSError - "try again" - for every caller.
 - A read asks the file, never the switch: the recorded sha256 first, then the format. Without its key a sealed file
@@ -100,7 +100,7 @@ class SwitchedOffTests(StoreCase):
 
     def setUp(self):
         super().setUp()
-        self.kek(None)  # as every install is today: no key anywhere
+        self.kek(None)  # as every install was: no key anywhere
 
     def test_the_upload_s_own_bytes_are_stored_and_read_with_no_key_and_no_statement(self):
         with self.assertNumQueries(0), mock.patch.object(file_crypto, 'seal') as seal:

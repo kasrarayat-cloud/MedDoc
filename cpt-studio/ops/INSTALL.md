@@ -20,7 +20,7 @@ run the next. Nothing here was executed by the session that wrote it.
 | files | volume `cpt-studio-files` at `/var/lib/cpt-studio` (originals, reference copies) |
 | secrets | `/etc/cpt-studio/` root 0700: `app.env`, `db.env` (root 0600), `initial-credentials.json` (root 0600), `operator-enrolment.json` (root 0600, the platform operator's single-use setup code, valid 30 minutes: **operators** and **manage**; release 1, A6). No operator password is written to a file: an `operator-credentials.json` an earlier install wrote is left untouched, and deleting it is the owner's decision (D12). The Fable coding build (DECISIONS D351-D353) neither reads Corti's source nor writes Corti's copy: a `corti-credentials.env` an earlier install wrote is left as it is, and only a `switch-back` to an earlier pair given `--provider-mode live` mounts it |
 | coding credential | the coder's (every model of **The model of each coding send**; CPT Studio's existing Anthropic credential): `/etc/cpt-studio/anthropic-credentials.env`, 10150:10150 0400, copied from `/etc/cpt-studio-provider-sources/anthropic.env` (root 0600 in a root 0700 directory, `ANTHROPIC_API_KEY` and an optional `ANTHROPIC_WORKSPACE_ID`) when the owner placed it; never part of the two-file set above. The only credentials file an `app` requires (`--coding-mode live`) or mounts: read-only into the WORKER alone at `/run/cpt-studio/anthropic-credentials.env` (the web is given the mode and the path, never the file); no access check. Astra's `openai.env` is no longer read or copied; an `openai-credentials.env` an earlier install wrote is left as it is, for a `switch-back` to an earlier pair that runs Astra. An earlier `/etc/cpt-studio/gemini.env` is no longer copied or mounted: it is left untouched and reported (`preflight`, `secrets`), deleting it being the owner's decision |
-| stored files' key | `/etc/cpt-studio/files-kek.env`, 10150:10150 0400: made once, on this host, by `files-key` (F1). Where it is there the web and the worker each mount it, read-only, at `/run/cpt-studio/files-kek.env`; the converter never does. Where it is not, every container starts without it, and nothing can be sealed (**The key of the stored files**) |
+| stored files' key | `/etc/cpt-studio/files-kek.env`, 10150:10150 0400: made once, on this host, by `files-key` (F1). The web and the worker each mount it, read-only, at `/run/cpt-studio/files-kek.env`; the converter never does. Where it is not there, `app` starts nothing: this release seals what it stores (**The key of the stored files**) |
 | passages | the CMS passage files the revision commits under `studio/reference/data/`, imported into `PassageSource`/`ReferencePassage` |
 | agent login | `/home/claude/.cpt-studio/agent-credentials.json` (0600, agent account only) - only when `provision` is given `--agent-username` (release 1, A6: a review agent is opt-in) |
 | operator accounts | `platform-operator` (human) alone (release 1, A6): no workspace membership, an operator grant (`manage grant_operator` with `--by`, `--review-by` and the declaration as `--authorization-ref`), an unusable password until its holder sets one with the setup code on admin.quillmd.com. No automated account is an operator: `ops-agent` (an earlier install's) is revoked by a ruled act, and its login file is left untouched - deleting it is the owner's decision (D11) |
@@ -89,7 +89,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
 | 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eleven files the sixteen entries of `CMS_FACTS_FILES` pin, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction an entry; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
 | 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
-| 4d | `files-key` | — | the key of the stored files (F1), made once: `/etc/cpt-studio/files-kek.env`; the receipt holds its fingerprint, never the key. After `db`; the next `app` gives it to the web and the worker. Only a release that seals files needs it (**The key of the stored files**, below) |
+| 4d | `files-key` | — | the key of the stored files (F1), made once: `/etc/cpt-studio/files-kek.env`; the receipt holds its fingerprint, never the key. After `db`; the next `app` gives it to the web and the worker, and refuses while there is none (**The key of the stored files**, below) |
 | 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given) and `--speech-mode` and `--note-mode` (each `disabled` or `live`; release 4.2: always explicit too, refused when not given; `live` each under its own `--speech-authorization-ref` / `--note-authorization-ref`, the speech key's installed copy mounted read-only into the worker alone): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
@@ -392,8 +392,11 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   image, as the containers will, and must come to the same fingerprint. Where the
   file is there already the phase refuses, leaves the key as it is and names its
   fingerprint, that of a safe copy put back by hand too (**The key of the stored
-  files**, below). A run that died after the link left the key a second name: the
-  phase takes that name away, and touches no byte of the key.
+  files**, below), and tells what `app` tells of the practices' own keys. A
+  directory or a symbolic link in its place is refused too, and
+  is to be moved aside: no `chown` or `chmod` makes the key's file of it. A run
+  that died after the link left the key a second name: the phase takes that name
+  away, and touches no byte of the key.
 - **app** (live mode) first checks the coder's credentials
   (`--coding-mode live`) before anything changes: its copy in `/etc/cpt-studio/` must be
   the 10150:10150 0400 file the secrets phase writes (a missing source leaves
@@ -491,18 +494,22 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   **The key of the stored files** (F1): a `/etc/cpt-studio/files-kek.env` that is
   not the 10150:10150 0400 file `files-key` makes is refused before anything
   changes, with the two commands that make it one (`chown 10150:10150` and
-  `chmod 0400`). After the counts, and before anything is started or stopped,
-  `app` reads in this revision's image what stands sealed and whether the host's
-  file holds a key at all. It refuses while something stands sealed and the host
-  has no key, or one that does not open every practice's own, and while the
-  host's file holds none and a practice has a file key or this revision seals.
+  `chmod 0400`); a directory or a symbolic link there is to be moved aside (`mv`),
+  and the key's file put in its place. After the counts, and before anything is
+  started or stopped, `app` reads in this revision's image what stands sealed and
+  whether the host's file holds a key at all. It refuses while something stands
+  sealed and the host has no key, or one that opens no practice's own, and while
+  the host's file holds none and something stands sealed or this revision seals.
+  Practices whose own key is damaged beside others that open, and a database that
+  holds no practice's key beside sealed files, are never a refusal: the line the
+  phase prints says so after `FOR THE OWNER:`, however the phase ends, and the
+  receipt keeps it as `told`.
   A revision that seals what it stores (`FILES_ENCRYPTION` `'on'` in its
   `cptstudio/settings.py`) is also refused until the host has the key and the web
   and the worker it replaces read sealed files and were started with it: when a
   replacement fails, that pair serves again, over what the new web sealed
   meanwhile. The new web and worker are then both given the key, read-only (the
-  receipt's `files_key`). On a host without one, nothing here changes how they
-  start.
+  receipt's `files_key`).
   **Blue/green** (the site stays served throughout; the receipt's `steps` time
   each step): **S1** the incoming web `cpt-studio-web-next` starts on the idle
   port and must answer `/health/` = `{status ok, service cpt-studio, data_mode
@@ -1788,17 +1795,33 @@ the owner's path is a fix forward (a revision with disposal, by its `app`). A
 
 **No way back to a revision that cannot read a sealed file while one stands**
 (F1; **The key of the stored files**). A revision whose tree has no
-`studio/sealing.py` reads only plain originals and reports. While any original,
+`studio/sealing.py` (every one before release 6.2, a5a5b77aa) reads only plain
+originals and reports. While any original,
 converted PDF or report is stored sealed - told by the stored bytes themselves,
 in this revision's image - `switch-back` and `rollback-app` refuse such a
 revision, starting and stopping nothing, as they do one without disposal: its
 members could open none of those files, and nothing could be coded from them.
-The way on is a fix forward. A `switch-back` is refused too, as `app` is, while
-something is sealed and the host does not have the key that opens it. The earlier
-pair is given the host's key when its revision reads sealed files, or when any
-practice has a file key: an earlier revision with Dictation reads Dictation's own
-sealed files. Only then is the host's file judged, its owner and mode as by
-`app`: whatever stands there, a pair that is given no key starts without it.
+The way on is a fix forward. A `switch-back` and a `rollback-app` are refused too,
+as `app` is, while something is sealed and the host does not have the key that
+opens it (the containers they stop may hold the last copy of it); and, sealed or
+not, to a revision that seals what it stores while the host has no key
+(`rollback-app`: to a parked pair that was started with one): its web could take
+no upload, and its worker would not start. The earlier pair is
+given the host's key when its revision reads sealed files, or when any practice
+has a file key: an earlier revision with Dictation reads Dictation's own sealed
+files. Only then is the host's file judged, its owner and mode as by `app`:
+whatever stands there, a pair that is given no key starts without it.
+
+**Sealed files after a switch-back to a release that reads them and seals none**
+(F1; releases 6.2 to 6.10). With the host's key, which it is given, the earlier
+pair opens, converts, codes, downloads, exports and deletes what lies sealed as
+it does a plain file. What comes in while it serves it stores plain: an upload
+and its converted PDF, a report, a signed file, a recording. Under releases 6.6
+to 6.10 a visit that is being recorded at the switch goes on: the pieces it has
+lie sealed, the later ones plain, and it is written down whole. No file is lost
+by it. Once a release that seals is back, step 6 of **The key of the stored
+files** seals what came in meanwhile. (Tried with the images of releases 6.7 and
+6.8 themselves, on a made-up site.)
 
 **Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
 refutation round 1, rollback-1). Once the release after release 4, which ships
@@ -2225,7 +2248,7 @@ the earlier image only for what that pair reads of its own.
 | `CREDENTIALS_CHECK`, `PARTICIPANT_CREDENTIALS_CHECKS`, `INTERPRETER_CREDENTIALS_CHECK` | the previous pair's | `switch-back` with that mode live | kept: Corti, the participants and the interpreter exist only there; never run in this revision's image (`app` starts them disabled) |
 | `CODING_CREDENTIALS_CHECK` | this revision's | `app --coding-mode live` | kept |
 | `CONVERSION_GATE` | the image just built | `image` | new: the conversion gate |
-| `SEALED_FILES` | this revision's | `app`, before the switch; `switch-back`; a way back to a revision without `studio/sealing.py`; `files-key` on a host without a key | not of that build (F1): whether an original or a report is stored sealed, how many practices have a file key, how many of those the host's key does not open, and whether the host's file holds a key at all |
+| `SEALED_FILES` | this revision's | `app`, before the switch; `switch-back`; `rollback-app`; `files-key` | not of that build (F1): whether an original or a report is stored sealed, how many practices have a file key, how many of those the host's key does not open, and whether the host's file holds a key at all |
 | `FILES_KEY_READ` | this revision's | `files-key` | not of that build (F1): the fingerprint of the key the application reads |
 | `LICENSE_NOTE_FIX`, `OPERATOR_ACCOUNTS`, `OPERATOR_CHECK` | this revision's | `license-note`, `operators` | kept |
 | `INSTALLED_STATES`, `REAPPLY_REVERTED`, `UPDATE_PENDING` | - | - | removed: 057a7d39's derivation and design v2's update put-back need the earlier pipeline's modules, and this revision's close sets nothing back |
@@ -2257,10 +2280,14 @@ verify and vhost phases refuse. Its `rollback-app` and a fresh `app` do NOT read
 the coupling: run in the after state they can leave quillmd-cpt claiming both
 hosts for a port nothing answers. **Never run any phase of an earlier
 revision's installer while admin.quillmd.com is moved.** Every older revision
-stays installable, by more steps first: switch back revision by revision,
-newest first, each with its own installer (`switch-back`), until the web the
-moving `ingress` found serves; then that revision's `ingress-rollback` (the
-receipt holding the stage is that revision's); then the older installer. A
+stays installable (once a file stands sealed, back to release 6.2 and no
+further: **Switching back**), by more steps first: switch back revision by
+revision, newest first, each with its own installer (`switch-back`), until the
+web the moving `ingress` found serves; then that revision's `ingress-rollback`
+(the receipt holding the stage is that revision's); then the older installer. The
+`app` of the releases before this one, from 6.2 on, refuses while one practice's
+row in `studio_filekey` is damaged, and calls the host's key the wrong one: the
+key is right, and the row is put back first (**The key of the stored files**). A
 later revision's `ingress-rollback` refuses and names that way. This revision's
 own `rollback-app` refuses while admin is moved. (DECISIONS D396 records why
 this is not taken to the owner as a class-b loss: nothing a person uses stops
@@ -2674,7 +2701,7 @@ the database**).
 
 ## The key of the stored files
 
-CPT Studio can keep every stored file sealed (encrypted; F1, the owner's D16):
+CPT Studio keeps every stored file sealed (encrypted; F1, the owner's D16):
 the originals and their converted PDFs, the reports in the database, and
 Dictation's recordings and signed files. Each practice's files are sealed with
 a key of its own, which the database keeps wrapped by one key that is never in
@@ -2682,19 +2709,36 @@ the database: the file `/etc/cpt-studio/files-kek.env` on this host. Whoever
 has a copy of the database and of the files volume, and not that key, can open
 none of the sealed files.
 
-**Files are not sealed yet.** `FILES_ENCRYPTION` in `cptstudio/settings.py` is
-`'off'`: with the key on the host or without it, everything is stored and read
-as before. A later release turns it on, once the owner has a safe copy of the
-key.
+**This release seals.** `FILES_ENCRYPTION` in `cptstudio/settings.py` is `'on'`:
+whatever is stored is sealed. What an earlier release stored stays as it is, and
+is read so, until step 6 seals it. It is installed only once the owner has a safe
+copy of the key: from its first upload on, files stand sealed that nothing but
+that key opens.
 
 **What is lost without the key:** everything that was sealed, for good. With
-its file gone and no safe copy, no sealed original, converted PDF, report,
-recording or signed file opens again - not from the database, not from any
-backup, not by anybody. Nor is any install or any way back possible from then on
-while a practice has a file key: `app`, `switch-back` and `files-key` all refuse.
-What was never sealed is served by the pair that runs, and by no other; a way on
-is a later release's, made for it. That is why the safe copy comes before the
-sealing.
+its file gone, no safe copy and no container left that was started with it, no
+sealed original, converted PDF, report, recording or signed file opens again -
+not from the database, not from any backup, not by anybody. Nor is any install or
+any way back possible from then on while a practice has a file key: `app`,
+`switch-back`, `rollback-app` and `files-key` all refuse. What was never sealed
+is served by the pair that runs, and by no other; a way on is a later release's,
+made for it. That is why the safe copy comes before the sealing.
+
+**Its file is gone and no safe copy is at hand:** do not stop, restart or
+replace the web or the worker, and do not restart the server. Both still have the
+key they were started with, and lose it when they stop. The owner, as root in a
+terminal of their own, takes it back from the web without showing it, or from
+`cpt-studio-worker` where the web is the one that is down (`docker cp` does not
+find it there):
+
+```bash
+(umask 077; docker exec cpt-studio-web cat /run/cpt-studio/files-kek.env > copy.new \
+  && mv copy.new copy.env)
+```
+
+Then `copy.env` is checked, put in its place and removed as a safe copy is (**A
+restored database, or another server**, below), and the safe copy that was
+missing is taken (step 2).
 
 The steps, in this order:
 
@@ -2707,11 +2751,14 @@ The steps, in this order:
    this host: `cat /etc/cpt-studio/files-kek.env`. The one line it shows,
    `CPT_STUDIO_FILES_KEK=` and 44 characters, goes whole into two places that
    are neither on this server nor with its backups: a password manager, say,
-   and a printed sheet in a safe. Then clear the screen. The line never goes
-   through an agent, a chat, an e-mail, a ticket or a log: with it and a
-   backup, anybody can read every file.
+   and a printed sheet in a safe. The fingerprint of step 1 is kept beside each:
+   on another server it alone tells the right copy from a wrong one before the
+   database is there. Then clear the screen. The line never goes through an
+   agent, a chat, an e-mail, a ticket or a log: with it and a backup, anybody can
+   read every file.
 3. **The owner checks the safe copy** against the fingerprint, on a computer of
-   their own and without showing it: the copied line in a file `copy.env`, then
+   their own and without showing it: the copied line in a file `copy.env` (how it
+   gets there: **A restored database, or another server**, below), then
 
    ```bash
    (printf 'cpt-studio-files-kek:'; sed -n 's/^CPT_STUDIO_FILES_KEK=//p' copy.env | base64 -d) \
@@ -2719,29 +2766,72 @@ The steps, in this order:
    ```
 
    (on a Mac, `shasum -a 256` in the place of `sha256sum`). It prints the
-   fingerprint of step 1. Anything else, or an error: the copy is not the key,
+   fingerprint of step 1, and `grep -c . copy.env` prints `1`: the file holds that
+   one line and no other. Anything else, or an error: the copy is not the key,
    and is taken again. Then delete `copy.env`.
-4. **Give the site the key:** the next `app` does. For a pair started before
-   the key was made that is the serving revision's own, run again: `preflight`,
-   then `app` with the arguments of its last run.
-5. **Install the release that seals**, whose `FILES_ENCRYPTION` is `'on'`. Its
-   `app` refuses until steps 1 and 4 are done, and cannot know of steps 2 and 3:
-   its declaration says that they are. From then on whatever is stored is
-   sealed. What was stored before stays as it is, and both are read.
+4. **Give the pair that serves the key**, before the one that seals replaces it:
+   where it was started before the key was made, `app` of its own revision is run
+   again, `preflight` first, with the arguments of its last run. A fresh server
+   has no such pair.
+5. **Install this release.** Its `app` refuses until steps 1 and 4 are done, and
+   cannot know of steps 2 and 3: its declaration says that they are. From then on
+   whatever is stored is sealed. What was stored before stays as it is, and both
+   are read.
 6. **Seal what is stored already:** `--command seal-stored-files --by <person>`
    counts what is still plain and writes nothing; with `--write` it seals it
    (`--workspace-id <id>`: one practice alone; `--limit <files>`: at most so
    many in this run). It can be stopped at any point and run again: a file's
    old bytes stay until the sealed ones were read back, opened and found to be
-   the same file, so every file is whole and readable at every moment. A file
-   that is missing, that cannot be read now, or whose bytes are not the recorded
-   ones is left as it is, and the act fails naming the id of its row. Everything
-   of a practice under a legal hold is left too, and counted: a run after its
-   release seals it. Nothing is sealed while the pair that serves could not read a
-   sealed file, or while an install or a switch-back is in progress: the act
-   refuses.
-7. **Back up the database at once**, and the files volume with it. The
-   practices' own keys are made in the database when the first of their files
+   the same file, so every file is whole and readable at every moment. A run
+   whose time is up ends with the installer's words alone (`did not finish
+   within`): what was sealed stays sealed, nothing is lost, and the same command
+   is run again for the rest. A file that is missing, that no key opens, that
+   cannot be read now, or whose bytes are not the recorded ones is left as it is,
+   and the act fails naming the id of its row. What is still plain of a practice
+   under a legal hold is left too, and counted: a run after its release seals it.
+   A practice whose own key is damaged beside others that open (its row in
+   `studio_filekey`) is left out whole: the act names it, seals what is stored of
+   the others, and fails; it is run again once that row is back from a database
+   backup. Nothing is sealed with a key that opens no practice's own, while the
+   pair that serves could not read a sealed file, or while an install or a
+   switch-back is in progress: the act refuses.
+
+   Run it soon after step 5. The first file that a practice stores from then on
+   waits while all that it had stored is read: about a second for 300 documents,
+   and one more for each hour of recorded visits. The web cuts off what takes two
+   minutes, and a practice with that much stores nothing until this act has run
+   with `--write`.
+
+   `segment <id>: missing`, in every run, need not be a loss: a worker killed
+   while it removes the pieces of a recording it has joined and stored leaves a
+   row that names a piece that is gone. Whether the recording is stored:
+
+   ```bash
+   docker exec cpt-studio-db psql -U cptstudio -d cptstudio -XAtc \
+     "select wav_name > '' from dictation_dictation d
+      join dictation_audiosegment s on s.dictation_id = d.id where s.id = <id>"
+   ```
+
+   `t`: it is, and it is whole: a run that reaches its end has read it too, and
+   names one that does not read (`recording of dictation <id>`). The piece's line
+   goes when the dictation's audio is deleted. `f`: the piece is lost, unless this
+   database was restored and the volume stayed as it is (**Restoring the
+   database**, step 6).
+7. **Back up the database at once**, and the files volume after it, and again
+   after every later `--write` and after the first file a practice stores: each
+   can make a key that no earlier backup holds. Take the two while no dictation is
+   being recorded or written: of one that the worker joins between them, neither
+   holds the whole.
+
+   ```bash
+   (umask 077; docker exec cpt-studio-db pg_dump -U cptstudio -d cptstudio -Fc > cptstudio.new \
+     && mv cptstudio.new cptstudio.dump)
+   ```
+
+   One that fails leaves the dump of the time before as it was; one that was
+   stopped by hand is run again before anything else.
+
+   The practices' own keys are made in the database when the first of their files
    is sealed: a database restored from a backup older than they are does not
    open what was sealed since, not even with the right key. A disposal planned
    before step 6 is planned again: the files it lists have changed.
@@ -2754,8 +2844,10 @@ changed. Only where the host has none is the safe copy put back, as root and in
 this order:
 
 - first the copied line goes into a file `copy.env` that only root can read, and
-  the command of step 3 is run on it: it must print the fingerprint of step 1.
-  Anything else, or an error: the copy is not the key, and is taken again;
+  stays in no shell's history: `(umask 077; cat > copy.env)`, paste the line,
+  Enter, then Ctrl-D. Then the command of step 3 is run on it: it must print the
+  fingerprint of step 1, and `grep -c . copy.env` must print `1`. Anything else,
+  or an error: the copy is not the key, and is taken again;
 - then the copy is put in its place (`secrets` makes the folder), over no key
   that stands there:
 
@@ -2765,15 +2857,116 @@ this order:
   ```
 
 - then `files-key` is run: it refuses, since a key is there now, and names the
-  same fingerprint again;
+  same fingerprint again. Where it says that the file holds no key, that file is
+  moved aside and the copy, mended to its one line, is put in its place;
 - last `shred -u copy.env`: no copy of the key stays on this server.
 
-A file there that holds another key, or none, opens none of these files: it is
-moved aside first (`mv`, never `shred`), and then the host has none. Never make a
-new key for files that are sealed already. `files-key` refuses to while the
-database holds a practice's key and the host has none, but it cannot know of a
-database that is restored after it; `app` and `switch-back` refuse a key that
-does not open every practice's own, starting and stopping nothing.
+A file there that holds another key, or none, opens none of these files, and
+neither does a directory or a symbolic link: it is moved aside first (`mv`, never
+`shred`), and then the host has none. Never make a new key for files that are
+sealed already. `files-key` refuses to while the host has none and an original, a
+converted PDF, a report or a practice's own key says that something stands
+sealed; where that is Dictation's files alone it does not see it, and it cannot
+know of what is restored after it. `app`, `switch-back` and `rollback-app` refuse
+a key that opens no practice's own, starting and stopping nothing: it is another
+key than the files were sealed with, and the safe copy is put back; or, when it
+has the fingerprint of step 1, the practices' rows in `studio_filekey` are
+damaged, and are put back from a database backup. One that opens some of them and
+not the others is the right key and is not refused: the phase tells the owner how
+many practices' rows are damaged, and their stored files open in no release until
+those rows are put back from a database backup. It tells it in the line it prints,
+after `FOR THE OWNER:`, however it ends, and its receipt keeps it as `told`.
+
+**Files stand sealed and the database holds no practice's key:** it is from
+before they were sealed. The same phases, and `files-key`, tell the owner so, and
+refuse nothing for it. Those files open in no release until the rows of
+`studio_filekey` and `dictation_recordingkey` are put back from the newest
+database there is. The command is below. A second key would open none of them:
+this release makes none, and stores nothing new for their practices until then.
+The releases before it, from 6.2 on, make none either: they open none of those
+files, and store plain what comes in while they serve. See first that the key on
+this host has the fingerprint of step 1: with no row left, nothing else tells it
+from another one. One practice whose row alone is gone is in the same state, and
+no phase tells of it: step 6 does, naming its files, and the worker's weekly check
+of the originals, in the security events alone. Where the rows are gone for good,
+so is what they sealed: such a practice stores again once nothing of it lies
+sealed any more (`dispose` destroys a document with its files), and its people can
+go on in a new one, with new logins (`provision`).
+
+**The rows put back.** As root, beside the newest dump there is, here
+`newest.dump`: step 7's, or one taken by the same command of the database that a
+restore is about to replace, where it still answers:
+
+```bash
+(set -o pipefail; {
+  echo 'create temp table studio_filekey (like public.studio_filekey);
+    create temp table dictation_recordingkey (like public.dictation_recordingkey);'
+  docker exec -i cpt-studio-db pg_restore --data-only --table=studio_filekey \
+    --table=dictation_recordingkey -f - < newest.dump | sed 's/^COPY public\./COPY pg_temp./' &&
+  echo 'with back as (insert into public.studio_filekey
+      select * from pg_temp.studio_filekey where workspace_id in (select id from public.studio_workspace)
+      and workspace_id not in (select workspace_id from public.studio_disposalevent
+        where scope = $$workspace$$ and stage = $$committed$$)
+      on conflict (workspace_id) do nothing returning 1)
+    select $$practice keys put back: $$ || count(*) from back;
+    with back as (insert into public.dictation_recordingkey (dictation_id, wrapped_key, created_at)
+      select k.dictation_id, k.wrapped_key, k.created_at from pg_temp.dictation_recordingkey k
+      join public.dictation_dictation d on d.id = k.dictation_id where d.audio_deleted_at is null
+      on conflict (dictation_id) do nothing returning 1)
+    select $$recording keys put back: $$ || count(*) from back;'
+} | docker exec -i cpt-studio-db psql -U cptstudio -d cptstudio -XAtq1 -v ON_ERROR_STOP=1 -f -)
+```
+
+It ends with two lines, `practice keys put back: <n>` and `recording keys put
+back: <n>`; run again, both say `0`. Step 6's command without `--write` then
+says of no file any more that `no key opens it`. Where the first run says `0`
+twice, the dump holds no key that is missing here: if step 6 still says so of a
+file, first see whether a row that stands is damaged (below); if none is, the
+dump is from before that file's key, and a newer one is taken. Without those two
+lines it was an error, and nothing was changed, or it was interrupted, and is run
+again. Where it says that `dictation_recordingkey` does not exist, the database is
+from before that table: the command is run again once the migrations are applied,
+by the dry run of step 4 of **Restoring the database** and before its `--execute`,
+or by `app`.
+
+Only what is missing is put back: no row that stands is written over, and none
+comes back for a practice or a dictation that this database does not have or knows
+to be destroyed, nor for a recording whose sound it knows to be deleted. A
+recording that was deleted after this database was backed up is there again, and
+gets its key back until the worker's sweep deletes both.
+
+Before the first row is deleted, take a dump of the database as it is, by step 7's
+command with `before.dump` in the place of `cptstudio.dump`, and keep it: it alone
+has the row again if that was good. A damaged row is deleted first, by the id of
+its practice, which step 6 names; then the command puts it back from a dump made
+before the damage (a row stays the same until its practice is destroyed):
+
+```bash
+docker exec cpt-studio-db psql -U cptstudio -d cptstudio -c \
+  "delete from studio_filekey where workspace_id = '<id>'"
+```
+
+Where step 6 says of all that is stored of one recording, and of nothing else of
+its practice, that `no key opens it`, the damaged row is the recording's own. No
+row is deleted for a file that is `missing` or that `cannot be read or sealed
+now`: neither says that a row is damaged. The recording's row is deleted by the id
+of one of its pieces (`segment <id>`), or of the dictation (`recording of
+dictation <id>`), and put back by the same command. Where step 6 still says so of
+the same files afterwards, the row may have been good: the command puts it back
+from `before.dump`.
+
+```bash
+docker exec cpt-studio-db psql -U cptstudio -d cptstudio -c \
+  "delete from dictation_recordingkey where dictation_id::text = '<id>' or dictation_id =
+     (select dictation_id from dictation_audiosegment where id::text = '<id>')"
+```
+
+**A pair reads the key it was started with**, whatever has come into its place
+since. A file written over where it lies (`cp` onto it, an editor) is another
+matter: the pair reads the new bytes at once. So a file there is moved aside,
+never written over. After a safe copy was put back, `app` of the pair's own
+revision is run again, `preflight` first, with the arguments of its last run; a
+stopped pair is started. Nothing is uploaded until then.
 
 **Who holds it.** The web and the worker, read-only, from the `app` that
 follows the making; and the one-shots that open stored files, those of
@@ -2786,8 +2979,10 @@ sealed (`CPT_STUDIO_FILES_KEY_NOT_GIVEN`), since the application's own check
 A practice's disposal destroys the practice's own key, last of all: what a
 backup of the files volume still holds of it, sealed, then opens only with a
 database backup from before the disposal. No way leads back to a revision that
-cannot read what is sealed (**Switching back**). What sealing does not reach is
-under **Known limits**.
+cannot read what is sealed (**Switching back**). One that reads it and seals
+nothing itself stores plain what comes in while it serves: step 6 is run again
+once a release that seals is back. What sealing does not reach is under **Known
+limits**.
 
 ## Disposal, returns and the ledger (release 1, D1, D2)
 
@@ -2935,8 +3130,13 @@ them (the one taken before an install), `legal-hold` and the replay apply them
 themselves, while no pair runs - `app` would start one with them. One sequence
 serves both kinds of host (refutation round 3, installer-0):
 
-1. Stop the pair, never remove it, before the restore, so nothing runs on the
-   restored copy: as root, first `docker stop cpt-studio-worker`, then
+1. Where files are sealed, see that this host has their key before a pair is
+   stopped that may hold the last copy of it: the command of step 3 of **The key
+   of the stored files**, run as root on `/etc/cpt-studio/files-kek.env`, prints
+   the fingerprint kept beside the safe copy. If it does not, put the key back
+   first (the same section). Then stop the pair, never remove it, before the
+   restore, so nothing runs on the restored copy: as root, first
+   `docker stop cpt-studio-worker`, then
    `docker stop cpt-studio-web` - each waits its own stop timeout, the one the
    installer starts the container with (**What gets installed**; the worker
    finishes the stage it is in and claims nothing new). After an install or a
@@ -2944,10 +3144,43 @@ serves both kinds of host (refutation round 3, installer-0):
    `cpt-studio-web-next`, `cpt-studio-web-previous` and
    `cpt-studio-worker-previous`. A fresh server has no pair (neither
    `cpt-studio-web` nor `cpt-studio-worker`) and nothing to stop.
-2. Restore the database, and the files volume from the same backup. Where files
-   are sealed, the key that sealed them must be on this host before the next
-   steps: on another server, put back from the owner's safe copy and checked by
-   `files-key`, never made anew (**The key of the stored files**).
+
+   Last, while the database that is about to be replaced still answers, take a
+   dump of it, as root: it alone has the newest keys of sealed files. (That of a
+   fresh server is empty: none is taken.)
+
+   ```bash
+   (umask 077; rm -f newest.new
+    docker exec cpt-studio-db pg_dump -U cptstudio -d cptstudio -Fc > newest.new \
+      && ln newest.new newest.dump && rm newest.new)
+   ```
+
+   `File exists` (on a newer system `Already exists`) says that there is a
+   `newest.dump`: one of this same restore, begun again before a pair was
+   started, stays; any other is moved aside, and the command is run again. So it
+   is with `newest.tar` in step 2.
+2. First copy the files volume aside as it is now, whole and as root, and keep
+   that copy with `newest.dump`: it alone holds what was stored since the backup.
+   The pair of step 5 deletes every file that the restored database does not name:
+   at its worker's first pass the recordings made or joined since, and within a
+   day, or at once, the documents; the newest of them go last. (A fresh server
+   has none to copy.)
+
+   ```bash
+   (umask 077; rm -f files.new
+    tar --numeric-owner -cf files.new \
+      -C "$(docker volume inspect -f '{{.Mountpoint}}' cpt-studio-files)" . \
+      && ln files.new newest.tar && rm files.new)
+   ```
+
+   Then restore the database, and the files volume from the same backup. Where the
+   volume stays as it is, the database opens no file whose key was made since
+   that backup: put the rows of `studio_filekey` and `dictation_recordingkey`
+   back from `newest.dump`, or from the newest dump there is, before a pair is
+   started (**The key of the stored files** has the command). Where files are
+   sealed, the key that sealed them must be on this host before the next steps:
+   on another server, put back from the owner's safe copy and checked by
+   `files-key`, never made anew (the same section).
 3. Wait two minutes after the worker stopped (on a fresh server, after the
    backup was taken): the restored database holds the worker's last beat.
 4. Set or release again, in their order, the legal holds of the time since the
@@ -2976,6 +3209,14 @@ serves both kinds of host (refutation round 3, installer-0):
    order: `ingress` writes the HTTPS stage, which opens the site (the HTTP
    stage only redirects). `https-vhost` republishes a stage that is already
    live and refuses on a fresh server (refutation round 4, installer-2).
+6. Where files are sealed, `--command seal-stored-files --by <person>`, without
+   `--write`, must say of no file that `no key opens it`: where it does, the rows
+   of step 2 are not all back, and no dump is thrown away before they are. Nor
+   that it `cannot be read or sealed now`: where it does, the files came back with
+   another owner or mode, or the disk does not give them. `missing` is not the
+   rows' matter: where the volume stayed as it is, that file was deleted since the
+   backup, or its recording joined. What it counts as still plain is from a backup
+   older than its sealing: it is sealed again with `--write`, and backed up.
 
 The ledger's MAC is keyed by the application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
 must keep the same secret key: with another key the ledger cannot be verified,
@@ -2998,8 +3239,10 @@ ctx=$(mktemp -d) && git archive HEAD cpt-studio | tar -x -C "$ctx" \
   && docker build -f "$ctx/cpt-studio/deploy/Dockerfile" -t cpt-studio:dev-build "$ctx/cpt-studio"
 ```
 
-The Django suite inside the image needs a disposable PostgreSQL:
-`docker run --rm --network host --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env-file <0600 file with CPT_STUDIO_SECRET_KEY and CPT_STUDIO_DB_PASSWORD> -e CPT_STUDIO_DB_HOST=127.0.0.1 -e CPT_STUDIO_DB_PORT=<port> -e CPT_STUDIO_TEST_DB_SUFFIX=<unique> -e CPT_STUDIO_STATE_DIR=/tmp/state cpt-studio:dev-build manage test tests --noinput`.
+The Django suite inside the image needs a disposable PostgreSQL, and a made-up
+key for the files it stores (`CPT_STUDIO_FILES_KEK`, 32 random bytes in base64,
+made for that run: never a site's own key):
+`docker run --rm --network host --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env-file <0600 file with CPT_STUDIO_SECRET_KEY, CPT_STUDIO_DB_PASSWORD and CPT_STUDIO_FILES_KEK> -e CPT_STUDIO_DB_HOST=127.0.0.1 -e CPT_STUDIO_DB_PORT=<port> -e CPT_STUDIO_TEST_DB_SUFFIX=<unique> -e CPT_STUDIO_STATE_DIR=/tmp/state cpt-studio:dev-build manage test tests --noinput`.
 `exec` on `/tmp` is for the tests only (a test may run a stand-in executable
 from a temporary directory). The installed containers keep `/tmp` `noexec`;
 LibreOffice runs from `/usr/bin` and `/usr/lib/libreoffice`.
@@ -3449,13 +3692,15 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   host's unencrypted swap file under pressure (no swap, or encrypted swap, is
   the new server's). Acceptable only because the service is
   synthetic-only; real data would need an encrypted volume first. Sealing the
-  stored files (F1, not on yet: **The key of the stored files**) covers the files
-  and the reports, never the database's other rows: a document's text and its
-  codes stay as they are.
+  stored files (F1: **The key of the stored files**) covers the files and the
+  reports, never the database's other rows: a document's text and its codes, and
+  the written-out talk of a recorded visit, stay as they are.
 - Sealing what is stored already (`seal-stored-files`) does not reach a file's old
   bytes in the disk's freed blocks, a report's in the database's freed pages and
   its log, nor any backup or snapshot made before. Nor does the destruction of a
-  practice's own key reach the backups that hold it.
+  practice's own key, or of a recording's, reach the database's log and the
+  backups that hold it. The bytes of a deleted recording's key also stay in the
+  database's freed pages until a later row is written over them.
 - The key of the stored files cannot be changed: nothing here wraps the practices'
   own keys again with another one.
 - gunicorn runs no Django system checks, so F1's key check, `studio.E101`, would

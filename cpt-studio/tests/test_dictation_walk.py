@@ -81,8 +81,7 @@ class LiveDictation(LiveServerTestCase):
             (cls.root / name).mkdir()
         cls._settings = override_settings(
             STATIC_ROOT=cls.root / 'static', ORIGINALS_DIR=cls.root / 'originals', STATE_DIR=str(cls.root / 'state'),
-            DICTATION='on', SYNTHETIC_ONLY=True, SPEECH_MODE='replay', SPEECH_REPLAY_DIR=str(cls.root / 'speech'),
-            FILES_ENCRYPTION='off', FILES_KEK_FILE='')
+            DICTATION='on', SYNTHETIC_ONLY=True, SPEECH_MODE='replay', SPEECH_REPLAY_DIR=str(cls.root / 'speech'))
         cls._settings.enable()
         synthetic_wav(cls.root / 'voice.wav')
         call_command('collectstatic', interactive=False, verbosity=0)

@@ -4,11 +4,14 @@
   original's is; only one that is not the file signed is a changed file.
 - A signature and an upload that are both the practice's first sealed file, at the same moment, both end well; so does a
   signature that is sent again once the key is gone.
+- A note coded again with its addenda: their files are sealed like any other's, and the text that is coded, a column of
+  its revision as every paste's is, is read without a key.
 
 Through the real routes and stores. Synthetic data only; every key is made here and lives in the test's environment."""
 from __future__ import annotations
 
 import io
+import json
 import os
 import tempfile
 import threading
@@ -23,6 +26,8 @@ from dictation import audio_store, handoff
 from dictation import models as dm
 from studio import billing, customer, file_crypto, intake, models, storage
 from tests import dictation_support as ds
+from tests import test_dictation_coded_again as again
+from tests.support import rounds as r
 from tests.test_dictation_review import NAME, ReviewCase
 from tests.test_sealed_files import PDF, Sealing, kek_text
 
@@ -106,6 +111,74 @@ class SignedFileTests(ReviewCase):
         self.kek(None)
         self.assertEqual(self.sign(self.signature.dictation, self.shown, **self.as_drawn).status_code, 200)
         self.assertEqual(dm.NoteSignature.objects.count(), 1)
+
+
+class CodedAgainTests(again.CodedAgainCase):
+    """Ruling DA-18's next round once files are sealed (dictation.handoff.code_with_addenda), through the real routes
+    and the shipped job path: a note coded and an addendum signed before, and an addendum signed since."""
+    kek, turn = Sealing.kek, Sealing.turn
+
+    def setUp(self):
+        super().setUp()
+        self.kek(kek_text())
+        self.turn('off')
+
+    def act(self, *args) -> str:
+        out = io.StringIO()
+        call_command('seal_stored_files', *args, stdout=out)
+        return out.getvalue()
+
+    def report(self, document, number) -> bytes:
+        """The draft report of the document's round ``number``, made and downloaded."""
+        answer = self.client.post(f'/api/encounters/{document.pk}/reports', json.dumps(
+            {'kind': 'draft', 'fmt': 'pdf', 'round': number}), content_type='application/json')
+        self.assertEqual(answer.status_code, 201, answer.content[:300])
+        return self.client.get(answer.json()['download_url']).content
+
+    def test_the_files_are_sealed_and_the_page_the_coder_and_a_retry_read_the_joined_text(self):
+        note = self.signed()
+        document = note.link.revision.encounter
+        self.code(document)
+        self.report(document, 1)
+        older = self.signed(self.addendum(note))
+        self.turn('on')
+        newer = self.signed(self.addendum(note))
+        rows = dm.NoteFile.objects.select_related('signature__dictation').order_by('pk')
+        folder = audio_store.practice_folder(self.practice.pk)
+        paths = {row.pk: folder / str(row.signature.dictation_id) / row.stored_name for row in rows}
+
+        def sealed() -> set:
+            return {row.signature.dictation for row in rows.all() if file_crypto.is_sealed(paths[row.pk].read_bytes())}
+        read = {row.pk: customer.signed_file(row.signature, row.fmt)[1] for row in rows}
+        self.assertEqual(({row.signature.dictation for row in rows}, sealed()), ({note, older, newer}, {newer}))
+        self.assertIn('Still plain: 5 (originals 0, converted PDFs 0, reports 1, recording segments 0, recordings 0, '
+                      'signed files 4). Sealed already: 2.', self.act())
+        self.assertIn('Sealed now: 5 (', self.act('--write', '--by', 'Synthetic Operator'))
+        self.assertEqual(sealed(), {note, older, newer})
+        self.assertEqual({row.pk: customer.signed_file(row.signature, row.fmt)[1] for row in rows.all()}, read)
+        # the text that is coded is no stored file: nothing of the way to its codes asks for the key
+        right, stored = os.environ[file_crypto.KEK_NAME], set(folder.rglob('*'))
+        self.kek(None)
+        joined = '\n\n'.join(one.signature.text for one in (note, older, newer))
+
+        def assertRead():
+            for request in self.code(document):
+                self.assertIn(json.dumps(joined), json.dumps(request))
+            self.assertEqual(self.client.get(f'/api/encounters/{document.pk}/original?view=1').content.decode(), joined)
+        revision = self.pressed(document, [older, newer]).revision
+        self.assertEqual((revision.kind, revision.pasted_text, revision.source_file), ('paste', joined, None))
+        assertRead()
+        again.ended(document, models.CodingRound.FAILED, failure_kind='provider')
+        self.assertEqual(self.client.post(f'/api/encounters/{document.pk}/retry', '{}',
+                                          content_type='application/json').status_code, 201)
+        assertRead()
+        self.kek(right)
+        self.assertEqual((set(folder.rglob('*')), models.SourceFile.objects.count()), (stored, 0))
+        # and its report, which is stored, is sealed and opens, as the one of the note alone is by now
+        self.assertIn('Dictated note with its addenda · revision 2', r.pdf_words(self.report(document, 3)))
+        self.assertEqual([file_crypto.is_sealed(bytes(row.content)) for row in models.ExportArtifact.objects.all()],
+                         [True, True])
+        self.assertIn('Still plain: 0 (', self.act())
 
 
 @override_settings(DICTATION='on', SYNTHETIC_ONLY=True, BILLING='record')

@@ -120,7 +120,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `deploy/` | the image, its container roles (`entrypoint.sh`), gunicorn's settings (`gunicorn.conf.py`), the nginx vhosts |
 | `studio/models.py`, `studio/migrations/` | the data model (4); migrations 0001-0021 (release 2's 0019-0021 add indexes only, for the paged lists, a round's runs and the sweeps: R2-23) |
 | `studio/intake.py`, `studio/storage.py` | creating an encounter from an upload or a paste; the immutable original store (5.1) |
-| `studio/file_crypto.py`, `studio/sealing.py` | stored files sealed, off today (5.1): the keys and the sealed format; the act that seals what is stored already |
+| `studio/file_crypto.py`, `studio/sealing.py` | stored files sealed (5.1): the keys and the sealed format; the act that seals what was stored before |
 | `studio/jobs.py`, `studio/management/commands/run_worker.py` | the job runner, the worker and the coding stage (5.2) |
 | `studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js` | the bulk upload: a batch's files, each one's date of service read before its round 1, the person's dates (5.13) |
 | `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the specialty check's texts and, before them, the date's question (5.3a); the Word package and its conversion, `docx_package.py` (5.12) |
@@ -145,7 +145,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 Tenancy and accounts: `Category`, `Workspace` (`synthetic_only`), `User` (`actor_kind` human or agent), `Membership`
 (owner, reviewer or viewer; owners and reviewers may change things), `LoginAttempt` (the sign-in throttle),
 `OperatorGrant` / `OperatorRevocation` (append-only; the only way into `/ops/`), `FileKey` (a practice's own key for its
-stored files, wrapped; one from the first file sealed on, so none today: 5.1).
+stored files, wrapped; made when the first of them is sealed: 5.1).
 
 The document: `Encounter` (title, `user_values` holding the practice's `service_date` and `insurance`, the derived
 `state`, the member's Stop, the upload's `client_key`), `SourceFile` (the original's name, media type, size, sha256 and
@@ -189,14 +189,14 @@ at most 15 MiB - from release 4.6 (R46-F; 5.12a) also an old Word, RTF or OpenDo
 (`studio/fable/formats.py`); a paste at most 400,000 characters. `storage.store_original` writes each original once under `ORIGINALS_DIR/<workspace>/` (random name, 0600,
 exclusive create) and verifies its sha256 on every read, so a changed file is refused rather than served.
 
-**Sealed files (F1, the owner's D16; built, wired everywhere, and off).** `FILES_ENCRYPTION` (`cptstudio/settings.py`) is
-`'off'`, and while it is, every file is stored and served as it always was. Once a release turns it on, each file is
-stored sealed (AES-256-GCM, `studio/file_crypto.py`) with its practice's own key and for its own name, so that it opens
-neither in another practice nor in another file's place: the originals and the converted PDFs here, the reports (5.8),
-and Dictation's signed files and recordings (5.14; a recording with a key of its own, itself sealed with the practice's).
+**Sealed files (F1, the owner's D16).** `FILES_ENCRYPTION` (`cptstudio/settings.py`) is `'on'`: each file is stored
+sealed (AES-256-GCM, `studio/file_crypto.py`) with its practice's own key and for its own name, so that it opens neither
+in another practice nor in another file's place: the originals and the converted PDFs here, the reports (5.8), and
+Dictation's signed files and recordings (5.14; a recording with a key of its own, itself sealed with the practice's).
 The practice's key is in the database, wrapped by one that is not: the installer makes that one once, as a protected file
-on the host, and mounts it into the web and the worker alone (`ops/INSTALL.md`, The key of the stored files). The
-database and the files volume together open nothing without it, and its loss is the loss of every sealed file.
+on the host, and mounts it into the web, the worker and its own one-shots that open stored files, and into nothing else
+(`ops/INSTALL.md`, The key of the stored files). The database and the files volume together open nothing without it,
+and its loss is the loss of every sealed file.
 
 - *The stored bytes say what they are, never the switch.* A read compares the recorded sha256 first: bytes that match it
   are the file, whatever they begin with. Then it knows the sealed format, opens it, and compares what it held. So plain
@@ -205,13 +205,16 @@ database and the files volume together open nothing without it, and its loss is 
 - *A key that cannot be had is no changed file.* It is an `OSError` (`storage.StoreKeyUnavailable`), as a disk that does
   not answer is: nothing is stored, or the file cannot be read now. A changed byte, or another file's sealed bytes, is
   `OriginalCorrupted`, as a changed plain file is.
+- *A key is made once*, with the first file it seals, for a practice and for a recording. Where its row is gone from the
+  database while a file it sealed lies there, or one that cannot be read now, no second is made, which would open none
+  of them: nothing is stored for that practice, or of that recording, until the row is back (`sealing.key_is_lost`).
 - *What was stored before* stays plain, and is read so, until a ruled act seals it (`studio/sealing.py`; the installer's
   `seal-stored-files`): one file at a time, under the lock every deletion takes and that of the row it belongs to. The
   key is committed before anything is sealed with it; the sealed copy is written beside the file, synced, read back,
   opened and compared with the recorded sha256; then it takes the file's name in one rename. So the name holds the old
   file or the new one at every moment, and both read: the act can be stopped or killed anywhere, and run again. A file
-  it cannot vouch for - missing, unreadable, or not the recorded bytes - is left and named, and nothing of a practice
-  under a legal hold is touched.
+  it cannot vouch for - missing, sealed with a key that is gone or damaged, unreadable, or not the recorded bytes - is
+  left and named, and nothing of a practice under a legal hold is touched.
 - *A practice's disposal destroys its key last* (`studio/disposal.py`), once its rows are committed as deleted and none of
   its files is left: the wrapped key is overwritten and its row says when. What a backup of the volume still holds of the
   practice then opens only with a backup of the database from before. One document's disposal leaves the key.
@@ -715,9 +718,9 @@ is made again on its next request, once. Every other report's state is what it w
 `exports.stored_bytes` is the one reader of a stored report, for the download, the record bundle and a practice's
 export: each gives the file as it was made, compared with the sha256 its row records, as a stored file is. One that is
 not that file any more is refused (its download answers 409), and no request is answered with it: an older whole copy
-is, or the report is made again. Once stored files are sealed (5.1; off today) the bytes stand sealed in the row, for
-that report alone, and the sha256 stays the file's own: one that does not open is refused in the same way, and a report
-that cannot be sealed is not made (503, nothing stored).
+is, or the report is made again. The bytes stand sealed in the row (5.1), for that report alone, and the sha256 stays
+the file's own: one that does not open is refused in the same way, and a report that cannot be sealed is not made (503,
+nothing stored).
 
 The physician PDF is made from the snapshot every customer export has been made from (`exports.snapshot`):
 `studio/physician_report.py` chooses its words from that snapshot (a draft: every line with its status, decision and
@@ -1291,10 +1294,10 @@ until `dictation/owed.py` is empty.
   days after the signature); the talk in `TranscriptVersion.text`, in the speech service's stored answers
   (`DictationRun.response_bytes`) and, whole, in the stored request of every agent's send (`DictationRun.request_body`:
   five for a note, two more for each change asked for); the names of the voices, what was heard for the header, findings
-  and what was not said in the agents' answers (`NoteDraft.answer`, `response_bytes`) and in `NoteEdit.op`. No address
-  gives out a stored request or answer. All of it but the sound stays as long as the note, and a Discard, the sweep of an
-  unsigned one and a disposal take all of it (`dictation/sweeps.py`, `studio/disposal.py`). Beside it stand the copies
-  at the two companies (`owed.VISIT`) and the server's backups.
+  and what was not said in the agents' answers (`NoteDraft.answer`, `response_bytes`) and in `NoteEdit.op`. Of all this
+  the sound alone is sealed (5.1). No address gives out a stored request or answer. All of it but the sound stays as
+  long as the note, and a Discard, the sweep of an unsigned one and a disposal take all of it (`dictation/sweeps.py`,
+  `studio/disposal.py`). Beside it stand the copies at the two companies (`owed.VISIT`) and the server's backups.
 - *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
   document this is (only when the doctor chose no type), WRITE it, CHECK every line against what was said, FIX what
   the check found, then CHECK once more. FIX answers the whole document anew, what it names as not said too, and is told
@@ -1393,10 +1396,10 @@ until `dictation/owed.py` is empty.
   their records are kept, and no Discard is offered. Whatever deletes takes one lock first, shared with every other
   deletion, and the act that sets a hold takes it alone: a hold is answered once the deletions under way have ended, and
   the next one reads it. Only a request already sent for the vendor's copy is not called back.
-- *Deleted, and gone* (`dictation/recording_key.py`): once stored files are sealed (`FILES_ENCRYPTION`, off today), each
-  recording has a key of its own, kept wrapped by its practice's. The key goes in the transaction that deletes the
-  recording, so what is left of the file on the disk opens no more. A signed document's files stay sealed with the
-  practice's key.
+- *Deleted, and gone* (`dictation/recording_key.py`): a recording is sealed (5.1) with a key of its own, kept wrapped by
+  its practice's. The key goes in the transaction that deletes the
+  recording, so what is left of the file on the disk opens no more (where the key's own bytes last longer:
+  ops/INSTALL.md, Known limits). A signed document's files stay sealed with the practice's key.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, one visit, and each practice since the start. A dictation
   discarded, or deleted unsigned at its window, still counts: the audit row that its deletion leaves keeps what each send

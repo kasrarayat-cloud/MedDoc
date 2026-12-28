@@ -615,7 +615,7 @@ class WhereItIsPrintedTests(r.CustomerCase, TestCase):
         self.assertEqual(listed_reports(client, enc), [('draft', False)])
         status, made = asked(enc)
         self.assertEqual((status, listed_reports(client, enc)), (201, [('draft', True), ('draft', False)]))
-        self.assertIn(self.SENTENCE, r.pdf_words(models.ExportArtifact.objects.get(pk=made).content))
+        self.assertIn(self.SENTENCE, r.pdf_words(f.report_bytes(made)))
         self.assertRegex(recorded_state(made)['would_report'], r'^would-report-[0-9a-f]{32}$')
         self.assertEqual(asked(enc), (200, made))  # answered again: current
         with mock.patch.object(customer, 'WOULD_REPORT', 'A later release says {answer}.'):

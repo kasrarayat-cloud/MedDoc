@@ -33,6 +33,7 @@ class KeyCase(TestCase):
     def setUp(self):
         self.ws, self.other_ws = f.workspace(), f.workspace('Another synthetic practice')
         self.kek = kek_text()
+        self.enterContext(override_settings(FILES_KEK_FILE=''))  # this key, never the one the tests were started with
         patcher = mock.patch.dict(os.environ, {file_crypto.KEK_NAME: self.kek})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -116,6 +117,59 @@ class KeyHandlingTests(KeyCase):
             with self.assertRaises(file_crypto.KeyUnavailable):
                 file_crypto.seal(self.ws.pk, DATA, AAD)
 
+    def test_a_first_key_is_made_only_under_the_key_that_opens_the_keys_there_are(self):
+        file_crypto.seal(self.ws.pk, DATA, AAD)
+        with mock.patch.dict(os.environ, {file_crypto.KEK_NAME: kek_text()}):
+            with self.assertRaises(file_crypto.KeyUnavailable):
+                file_crypto.seal(self.other_ws.pk, DATA, AAD)
+        self.assertFalse(models.FileKey.objects.filter(workspace_id=self.other_ws.pk).exists())
+        sealed = file_crypto.seal(self.other_ws.pk, DATA, AAD)  # the right key back: as if nothing had been
+        self.assertEqual(file_crypto.open_sealed(self.other_ws.pk, sealed, AAD), DATA)
+
+    def test_a_first_key_is_made_beside_a_damaged_one_and_beside_none_that_opens(self):
+        """The site's key is the one that opens any of the keys there are, whichever of their rows is asked first."""
+        spaces = [f.workspace(f'Synthetic {number}') for number in range(3)]
+        for ws in spaces:
+            file_crypto.seal(ws.pk, DATA, AAD)
+        rows = [(models.FileKey.objects.filter(pk=row.pk), bytes(row.wrapped_key))
+                for row in models.FileKey.objects.order_by('pk')]
+
+        def damage(*which):
+            for number, (row, whole) in enumerate(rows):
+                row.update(wrapped_key=whole[:-1] + bytes([whole[-1] ^ (number in which)]))
+        for which in ((0,), (2,), (0, 1), (1, 2)):
+            with self.subTest(damaged=which):
+                damage(*which)
+                new = f.workspace('Synthetic, with no key yet')
+                self.assertEqual(file_crypto.open_sealed(new.pk, file_crypto.seal(new.pk, DATA, AAD), AAD), DATA)
+                models.FileKey.objects.filter(workspace_id=new.pk).delete()
+                with mock.patch.dict(os.environ, {file_crypto.KEK_NAME: kek_text()}), \
+                        self.assertRaises(file_crypto.KeyUnavailable):  # another key opens none of them, damaged or not
+                    file_crypto.seal(new.pk, DATA, AAD)
+        damage(0, 1, 2)
+        with self.assertRaises(file_crypto.KeyUnavailable):  # none tells it from another key: none is made
+            file_crypto.seal(self.other_ws.pk, DATA, AAD)
+        self.assertEqual(models.FileKey.objects.count(), 3)
+
+    def test_a_practice_whose_own_key_is_fine_beside_a_damaged_and_a_destroyed_one(self):
+        """Another practice's key is asked for a first one alone: a damaged row, whichever of them it is, holds up no
+        file of a practice that has its own."""
+        spaces = [f.workspace(f'Synthetic {number}') for number in range(4)]
+        sealed = {ws.pk: file_crypto.seal(ws.pk, DATA, AAD) for ws in spaces}
+        rows = list(models.FileKey.objects.order_by('pk'))
+        for damaged in (rows[0], rows[-1]):
+            row, whole = models.FileKey.objects.filter(pk=damaged.pk), bytes(damaged.wrapped_key)
+            row.update(wrapped_key=whole[:-1] + bytes([whole[-1] ^ 1]))
+            with self.assertRaises(file_crypto.KeyUnavailable):
+                file_crypto.seal(damaged.workspace_id, DATA, AAD)
+            for ws in spaces:
+                if ws.pk != damaged.workspace_id:
+                    self.assertEqual(file_crypto.open_sealed(ws.pk, sealed[ws.pk], AAD), DATA)
+                    self.assertEqual(file_crypto.open_sealed(ws.pk, file_crypto.seal(ws.pk, DATA, AAD), AAD), DATA)
+            row.update(wrapped_key=whole)
+        models.FileKey.objects.filter(pk=rows[0].pk).update(wrapped_key=b'\x00' * 60, destroyed_at=timezone.now())
+        file_crypto.seal(self.ws.pk, DATA, AAD)
+
     def test_a_destroyed_key_seals_and_opens_nothing(self):
         sealed = file_crypto.seal(self.ws.pk, DATA, AAD)
         models.FileKey.objects.filter(workspace_id=self.ws.pk).update(wrapped_key=b'\x00' * 60,
@@ -124,6 +178,7 @@ class KeyHandlingTests(KeyCase):
                     lambda: file_crypto.seal(self.ws.pk, DATA, AAD)):
             with self.assertRaisesMessage(file_crypto.KeyUnavailable, 'destroyed'):
                 act()
+        file_crypto.seal(self.other_ws.pk, DATA, AAD)  # and holds up no other practice's first
 
     def test_a_data_key_is_bound_to_its_practice(self):
         file_crypto.seal(self.ws.pk, DATA, AAD)
@@ -135,6 +190,7 @@ class KeyHandlingTests(KeyCase):
 
 class KeySourceTests(TestCase):
     def setUp(self):
+        self.enterContext(override_settings(FILES_KEK_FILE=''))
         folder = tempfile.TemporaryDirectory(prefix='lane1_kek_')
         self.addCleanup(folder.cleanup)
         self.tmp = Path(folder.name)
@@ -188,8 +244,9 @@ class SystemCheckTests(TestCase):
     def test_off_needs_no_key_and_on_needs_a_usable_one(self):
         with mock.patch.dict(os.environ):
             os.environ.pop(file_crypto.KEK_NAME, None)
-            self.assertEqual(file_crypto.check_files_key(), [])  # today: off
-            with override_settings(FILES_ENCRYPTION='on'):
+            with override_settings(FILES_ENCRYPTION='off', FILES_KEK_FILE=''):
+                self.assertEqual(file_crypto.check_files_key(), [])
+            with override_settings(FILES_ENCRYPTION='on', FILES_KEK_FILE=''):
                 found = file_crypto.check_files_key()
                 self.assertEqual([error.id for error in found], ['studio.E101'])
                 self.assertTrue(found[0].is_serious())

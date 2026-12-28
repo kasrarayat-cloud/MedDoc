@@ -14,6 +14,7 @@ worker's tick in studio.jobs).
 Synthetic data only, on originals and temporary folders of the tests' own; nothing reaches the network."""
 from __future__ import annotations
 
+import hashlib
 import io
 import itertools
 import os
@@ -179,7 +180,8 @@ class StoreCleanUpTests(OriginalsCase, TestCase):
         ws = f.workspace()
         name, digest, size = storage.store_original(ws.pk, f.PDF_BYTES, 'synthetic.pdf')
         self.assertEqual(stored_files(self.root), [name])
-        self.assertEqual(storage.file_digest(storage.stored_path(name)), (size, digest))
+        self.assertEqual((size, digest), (len(f.PDF_BYTES), hashlib.sha256(f.PDF_BYTES).hexdigest()))  # the file's own
+        self.assertEqual(f.file_bytes(ws.pk, name, digest), f.PDF_BYTES)
 
 
 class UploadCleanUpTests(OriginalsCase, TestCase):

@@ -44,7 +44,7 @@ from dataclasses import dataclass
 from django.conf import settings
 
 from .. import converter_server
-from ..storage import ALLOWED_SUFFIXES, OriginalCorrupted, read_original
+from ..storage import ALLOWED_SUFFIXES, OriginalCorrupted, StoreKeyUnavailable, read_original
 from . import BUSY, CONVERT, DOCUMENT, STORAGE, conversion, docx_package, formats, pictures
 from .docx_package import (  # noqa: F401 - re-exported (E3): callers and tests keep these names
     CONTENT_TYPES_NS, CONTENT_TYPES_PART, CONVERT_MEMORY_BYTES, CONVERT_SECONDS, MAX_PACKAGE_BYTES, MAX_PACKAGE_PARTS,
@@ -95,6 +95,10 @@ PICTURE_REFUSED_TEXT = {
 }
 BUSY_TEXT = 'The coding service is busy. Try again in a few minutes.'  # studio.jobs.FAILURE_TEXT[BUSY], word for word
 STORAGE_TEXT = 'The stored document could not be read back unchanged.'
+# Only the key of the stored files cannot be had: what a page or a download answers at that moment, and what a round
+# that failed so keeps, which is still read once the key is back, or where the document itself opens
+NOT_NOW_TEXT = 'The stored document cannot be opened right now. Try again later.'
+NOT_THIS_TIME_TEXT = "This document's files could not be opened or saved this time. Try again later."
 EMPTY_TEXT = 'The document is empty.'
 NOT_UTF8_TEXT = 'The text file could not be read. Save it as UTF-8 text and upload it again.'
 UNSUPPORTED_TEXT = 'This kind of document cannot be coded.'
@@ -108,6 +112,12 @@ REFUSED_TEXT = {'pdf': 'This PDF could not be read. It may be password-protected
                 'rtf': 'The RTF file could not be read.',
                 'odt': 'The OpenDocument file could not be read.',
                 'image': 'The photo or scan could not be read.'}
+
+
+def storage_text(error) -> str:
+    """What a page or a download answers for a stored file that could not be read, by what stopped it: while only its
+    key cannot be had, nothing is said against the file."""
+    return NOT_NOW_TEXT if isinstance(error, StoreKeyUnavailable) else STORAGE_TEXT
 
 
 class DocumentError(Exception):
@@ -158,7 +168,8 @@ def prepare(revision, *, converter=None, reader=read_original) -> Document:
     try:
         data = reader(source)
     except (OriginalCorrupted, OSError) as exc:
-        raise DocumentError(STORAGE, STORAGE_TEXT, type(exc).__name__) from None
+        text = NOT_THIS_TIME_TEXT if isinstance(exc, StoreKeyUnavailable) else STORAGE_TEXT
+        raise DocumentError(STORAGE, text, type(exc).__name__) from None
     title = source.original_name or 'document'  # E4, a neutral title (OWNER DECISION D17), is release 1b: kept as is
     if source.media_type == PDF:
         return _pdf_document('pdf', title, data, source.sha256)

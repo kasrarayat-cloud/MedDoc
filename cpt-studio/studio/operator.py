@@ -66,6 +66,7 @@ from .fable import pricing
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 from .fable import specialty as fable_specialty
+from .fable.document import storage_text
 from .reference.importers import ANESTHESIA_BASE_UNITS, HCPCS_CODES, HCPCS_MODIFIERS, MUE, PTP
 from .storage import OriginalCorrupted
 
@@ -1038,9 +1039,8 @@ def original(request, encounter_id):
                                           recorded=True)
     except customer.OriginalOnly:
         return HttpResponse(customer.ORIGINAL_ONLY, status=409, content_type=TEXT_PLAIN)
-    except (OriginalCorrupted, OSError):
-        return HttpResponse('The stored original no longer matches its recorded sha256 or cannot be read.',
-                            status=409, content_type=TEXT_PLAIN)
+    except (OriginalCorrupted, OSError) as unread:
+        return HttpResponse(storage_text(unread), status=409, content_type=TEXT_PLAIN)
     if found is None:
         raise Http404()
     _record(request, read_audit.OPS_ORIGINAL, encounter, filters={'format': found.fmt})

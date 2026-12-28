@@ -50,8 +50,7 @@ class DisposalCase(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.state = Path(self.tmp.name) / 'state'
-        override = override_settings(STATE_DIR=self.state, ORIGINALS_DIR=self.state / 'originals',
-                                     FILES_ENCRYPTION='off', FILES_KEK_FILE='')
+        override = override_settings(STATE_DIR=self.state, ORIGINALS_DIR=self.state / 'originals')
         override.enable()
         self.addCleanup(override.disable)
         idle = mock.patch.object(disposal, 'switch_in_progress', return_value='')
@@ -527,9 +526,13 @@ class VendorCopyCountTests(DisposalCase):
 class ReplayTests(DisposalCase):
     def test_a_replay_destroys_a_restored_dictation_again(self):
         self.signed()
+        keys = list(models.FileKey.objects.values_list('pk', 'wrapped_key'))
         self.dispose_practice()
         ledger = disposal.ledger_lines()
-        # a restore from a backup older than the disposal brings a dictation, its files and its name back
+        # a restore from a backup older than the disposal brings a dictation, its files and its name back, and the
+        # practice's own key as it was
+        for pk, wrapped in keys:
+            models.FileKey.objects.filter(pk=pk).update(wrapped_key=wrapped, destroyed_at=None)
         restored = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED)
         self.files_for(restored)
         ds.print_name(self.membership, 'Dr Restored Synthetic')
@@ -545,6 +548,7 @@ class ReplayTests(DisposalCase):
         for name in (dm.PrintName, dm.PracticeDetails):
             self.assertFalse(name.objects.filter(membership__workspace=self.ws).exists())
         self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())
+        self.assertFalse(models.FileKey.objects.filter(workspace_id=self.ws.pk, destroyed_at=None).exists())
 
     def restored(self, encounter):
         """What a backup older than its disposal brings back of a document that was dictated: its dictation."""
