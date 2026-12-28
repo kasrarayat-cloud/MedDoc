@@ -496,6 +496,21 @@ class TheCheckersFindingsTests(ReviewCase):
             a.loop()
         self.assertIn('- Deleted under Polyps: Location: Sigmoid colon', sender.read_by(a.CHECK)[0])
 
+    def test_a_finding_the_doctor_answered_by_typing_is_told_as_settled_once(self):
+        """Else the next check would ask once more: what they typed may still not be what they dictated. A line changed for
+        another reason answers nothing, and one that was taken out is told as deleted alone."""
+        dictation = self.found(a.WRONG_SIZE, self.ADDED, self.NO_FIX)
+        row = ['Ascending colon', '16 mm', 'Sessile', 'Cold snare']
+        self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'High risk screening.'},
+                 {'op': 'line', 'id': 'N2', 'cells': [row[0], '26 mm', *row[2:]], 'finding': 'F1'},
+                 {'op': 'line', 'id': 'N2', 'cells': [row[0], '9 mm', *row[2:]]}, {'op': 'remove', 'id': 'N4'})
+        with a.answering({a.CHECK: [a.NOTHING_WRONG]}) as sender:
+            self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
+            a.loop()
+        told = sender.read_by(a.CHECK)[0].partition('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n')[2].splitlines()
+        self.assertEqual(told, [f"- Typed anew after it was pointed out: {a.WRONG_SIZE['note']}",
+                                '- Deleted under Plan: Repeat colonoscopy in five years.'])
+
     def test_a_note_no_check_was_made_of_waits_for_the_doctors_own_comparison(self):
         dictation = self.in_review(checks=('No.', 'No.'))
         shown = self.review(dictation)
@@ -661,6 +676,7 @@ class AskedForInWordsTests(ReviewCase):
         self.assertIn('N2 | Vital sign: Weight ; Value: 150 lb | from S3\n', read)
         self.assertIn('N3 | Repeat colonoscopy in three years. | typed by the doctor\n', read)
         self.assertEqual(read.partition('\n\nWHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n')[2],
+                         f"- Typed anew after it was pointed out: {doubt['note']}\n"
                          f'- {TYPED} under Vital Signs: Weight 150 lb.\n- Asked in writing: {ask}')
 
     def test_what_was_typed_is_told_of_a_row_of_a_line_without_a_heading_and_to_every_check_after(self):

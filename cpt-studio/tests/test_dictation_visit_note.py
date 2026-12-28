@@ -82,7 +82,7 @@ GOLDEN = {
 }
 # what the three agents after HEAR are told since dictation-agents@6, and the words it stands between, as
 # tests.test_dictation_addendum has a dictation's: which steps of a schedule have a date where the doctor dated one, and a
-# weekday that does not fit its date
+# weekday that does not fit its date. Since @7: that a line the doctor typed may be a slip of the hand
 WRITTEN = [('write the rule alone.\n',
             '- Where the doctor gave the date of one step of such a schedule, every other step still to come gets its date '
             'too, reckoned from that one, wherever there can be no doubt about the day; such a date counts as said. A step '
@@ -111,7 +111,12 @@ SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
      ' A dose that was said'),
     ('a number that cannot be right;',
      ' a weekday that does not fit its date (where other dates were reckoned from it, say that too);',
-     " an interpreter's words")]}
+     " an interpreter's words"),
+    ('of the note, report that as "unclear".',
+     ' So too where a line they typed looks like a slip of the hand: it says something else than was said in the talk, which '
+     'would harm if it were a mistake, and nothing shows that they meant it (a dose ten times the one that was said, the other '
+     'side, a drug whose name is nearly the same, a "no" that is gone). What may as well be a change of mind is theirs, and '
+     'what they were asked about once is settled: do not ask.', '\n\nReport only real differences')]}
 
 
 class WordsTests(SimpleTestCase):
@@ -122,7 +127,7 @@ class WordsTests(SimpleTestCase):
         self.assertEqual({step: ds.sha(agent.visit) for step, agent in steps.AGENTS.items()}, {
             a.HEAR: 'd40c9416d1a37fb4035871a6632f3863c0676836c35bfb95219e87c742c6196c',
             a.WRITE: '6bcbf10f0fb8104e31a005c05fceb9c2ec5d3ec89c27a8dfc7fcce35c4fe098f',
-            a.CHECK: '1bad85f7cdcb644d8ac105550497a8afafba9d5cdbee02a6a7143c3c465d9868',
+            a.CHECK: 'ab03a5783face1b0ce69e659d24482818478f922632017a7538e478f7388511c',
             a.FIX: 'a7820149a1e7acebe206ef5a1b55058e522bb995f511e1a491b9206e33101b38'})
         self.assertEqual((ds.sha(visit_words.HEARD), ds.sha(visit_words.HEARD_CHECK)), (
             '62b7c10303e932456fd2711c7b2bb5e12a18e076a82442c8f33f0bc7cc7b2ac9',
@@ -232,7 +237,7 @@ class RequestsTests(VisitCase, AddendumCase):
                 for name, typed in ds.TYPED.items():
                     if (name, step) != ('insurance', a.HEAR):  # "commercial" is a word of the library's own
                         self.assertNotIn(typed, text, name)
-        self.assertEqual({run.adapter_version for run in made.runs.all()}, {'dictation-agents@6'})
+        self.assertEqual({run.adapter_version for run in made.runs.all()}, {'dictation-agents@7'})
         self.assertEqual({run.text_sha256 for run in made.runs.all()}, {made.transcripts.get().sha256})
 
     def test_every_agent_but_the_one_that_hears_is_told_the_day_of_the_visit(self):

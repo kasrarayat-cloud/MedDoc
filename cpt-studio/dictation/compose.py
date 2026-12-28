@@ -325,6 +325,8 @@ def _changed(current, note, line, *, answers='', columns=False) -> None:
         about = bool(line) and one['line'] == line
         if about and (one['id'] == answers or not (line in left or line in titles or line == notes.TITLE)):
             one['answered'] = 'edited'
+            if one['id'] == answers:  # else what they took out is told above
+                current.decided.append(f"Typed anew after it was pointed out: {one['note']}")
         elif (one['do'] in PUTS_IN
               or about and not (columns and one['do'] == notes.REPLACE)  # a new heading may still replace the one over new columns
               or columns and one['section'] == line and isinstance(one['fix'], list)):  # cells made for the titles as they were

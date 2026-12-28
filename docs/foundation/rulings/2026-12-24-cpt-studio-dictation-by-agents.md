@@ -276,23 +276,32 @@ stands as it was written).**
   one zone that the site is set to (`DICTATION_PRINT_TIME_ZONE`, Pacific time), the same in which the times on a signed document are
   printed; where that zone cannot be loaded the agents are told no day. So a recording begun in New York between midnight and three in the
   morning carries the day before. A zone for each practice is not built.
-- *DA-26. What the doctor changes by hand after a check, that check has not read: the page says so and offers another.* The second reader
-  reads the document as it stands at that moment. When the doctor changed a line afterwards, the page went on saying "Checked against your
-  words.", and offered no new check: one could be had only by asking for some change in writing. Now the server tells the page whether
-  the document was changed by hand after the check that stands. The page then says "Checked against your words before you changed it.",
-  and beside Sign, once nothing else is open there, "You changed it after the check." with "Check again", which has the document read
-  once more as it stands, for about a cent.
+- *DA-26. What the doctor changes by hand after a check, that check has not read: the page says so and offers another, which asks
+  about a slip of the hand.* The second reader reads the document as it stands at that moment. When the doctor changed a line
+  afterwards, the page went on saying "Checked against your words.", and offered no new check: one could be had only by asking for
+  some change in writing. Now the server tells the page whether the document was changed by hand after the check that stands. The
+  page then says "Checked against your words before you changed it.", and beside Sign, once nothing else is open there, "You
+  changed it after the check." with "Check again", which has the document read once more as it stands, for about a cent.
   *What counts as a change by hand* is what alters what the second reader is given: a line, a title, a heading or a column's title typed
   anew, a line added, deleted or put under a new heading. A field of the typed header does not (it is sent to no agent), nor does a line
   saved as it was, nor "Use the correction" or "Keep it as it is" beside a finding: that is the doctor's answer to the reader's own words.
+  What was changed and then changed back still counts: one offer too many.
   *It is an offer and no condition.* The doctor may sign what they typed without another check, as before: they answer for it, and most
   changes by hand need none. Nothing is sent without their pressing it. The check asked for this way changes nothing by itself: what it
-  finds is shown to the doctor, and no corrector is sent for. It is not offered where it cannot be had: while something sent before
-  waits for somebody to look at it, or where the limit for this document is reached.
-  *What it is good for.* DA-25 left open that a first date changed by hand does not move the others. The agent that checks sees that.
-  No code compares a date, and nothing that an agent is told has moved.
-  *Tried without a send.* On 28 December 2026 fresh readers answered the app's own checking request for 15 made-up documents, their
-  answers written down before: in six the first date of a schedule had been changed by hand, and each time the one finding was the
-  question whether the later dates stay or move too, with the dates they would have; six changes without consequences for anything else
-  drew no finding; and three doubts that the doctor had settled by typing, whose line a request in writing had changed since, were not
-  asked once more. The live agents have not been asked yet.
+  finds is shown to the doctor, and no corrector is sent for. Where it gets no answer, the check that stands goes on to stand, the
+  doctor can sign as before, and the page says beside Sign that the document was not checked again, and why. It is not offered where
+  it cannot be had: while something sent before waits for somebody to look at it, where the limit for this document is reached, or
+  while the service does not respond.
+  *A slip of the hand is asked about.* The reader was told never to report what the doctor typed as wrong, so 250 mg typed for a
+  dictated 25 mg would have stood under "Checked against your words." Now the reader asks about a line they typed that says something
+  else than was dictated, would harm if it were a mistake, and by nothing shows that it was meant: as a question to the doctor, never
+  as a correction. What may as well be a change of mind is theirs and is not asked about. A question is asked once: that they kept a
+  line although it was pointed out, or typed it anew after it was, is told to every later check. For this the words of the second
+  reader have one sentence more, for a dictation and for a visit (`dictation-agents@7`). No code compares a dose, a side or a date.
+  *What it is good for besides.* DA-25 left open that a first date changed by hand does not move the others. The agent that checks sees
+  that.
+  *Tried without a send.* On 28 December 2026 fresh readers answered the app's own checking requests for made-up documents, the right
+  answers written down before. Of 22 slips, a wrong dose, unit, side, drug, result, quantity or a "no" that was gone, each drew
+  its one question; with the words of the release before, 1 of 14 did. Of 25 changes that a doctor makes on purpose, none was asked
+  about, nor were 4 slips that had been asked about once and settled. In six schedules whose first date had been changed by hand the
+  one question was whether the later dates stay or move too, with the dates they would have. The live agents have not been asked yet.

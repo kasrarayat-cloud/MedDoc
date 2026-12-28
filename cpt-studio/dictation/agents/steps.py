@@ -58,7 +58,7 @@ from . import instructions, note, visit_words
 log = logging.getLogger(__name__)
 
 Job, Run = DictationJob, DictationRun
-VERSION = 'dictation-agents@6'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
+VERSION = 'dictation-agents@7'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
 BUSY_SECONDS = 15  # the wait before a busy vendor is asked once more
 VISIT_ROOM = 16_000  # the least a visit's writer and corrector may use: how long they think of one was never measured
 OPUS = 'claude-opus-5-6'
