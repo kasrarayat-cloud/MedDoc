@@ -1,11 +1,11 @@
 # The accuracy test of Dictation's agents
 
-Sixty made-up dictations and five made-up visits, each with a key: the facts its document must hold, the claims it
+Sixty-one made-up dictations and five made-up visits, each with a key: the facts its document must hold, the claims it
 must not make, what was never said. A run sends each through the app's own four agents, with exactly the requests the
 app makes. Then a fifth agent, the judge, reads the finished document against what was said and the key, and says of
 every entry how it stands. Code carries, stores and counts. No rule of ours reads a document.
 
-Four of the dictations are addenda, dictated to a document that is signed already. That document stands in the item, and
+Five of the dictations are addenda, dictated to a document that is signed already. That document stands in the item, and
 the agents and the judge read the dictation beside it, as in the app. No kind is heard for an addendum. One dictation,
 `units-01`, says nearly every dose and measurement without its unit, as doctors do, and one that may be of either of two.
 
@@ -86,7 +86,7 @@ They take the app's road for a visit, a quarter of an hour at a time and the voi
 lines. The judge is given who truly spoke, and the ear holds both against each other, voices included. Only here the
 document ends when the engine leaves a part unanswered; the app asks again and then goes on without that part.
 
-To measure the engine take people's voices, or a vendor's (about $5 for the 60 dictations; nothing here makes one). A
+To measure the engine take people's voices, or a vendor's (about $5 for the 61 dictations; nothing here makes one). A
 computer's voices made on this host, one for each person, cost nothing and are good for trying the road:
 
 ```bash
@@ -125,7 +125,7 @@ Estimates from the token counts of the paid test of 24 December 2026. How long t
 For a visit nothing was sent so far: those figures are reckoned from the lengths of the requests and answers in the
 trial of release 6.6, with 2,000 to 4,000 tokens of thought for each note written or checked.
 
-| | the 60 dictations | the five visits, reckoned |
+| | the 61 dictations | the five visits, reckoned |
 |---|---|---|
 | the four agents | $6.80, and up to $13 if every document had to be corrected | $0.75 to $1.15, and up to $2.15 |
 | the judge; nothing by hand | about $5 ($3.50 to $8) | $0.65 to $1.05 |

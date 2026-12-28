@@ -21,6 +21,8 @@ added by hand: the kind of each other fact, and the lists of what was never said
 
 On 28 December 2026 `units-01` joined it, written for the agents' rule on numbers said without their units: a day on the
 ward in which nearly every dose and measurement is said so, and a weight that may be pounds or kilograms.
+`addendum-allergy-01` joined it the same day: the signed note lists a penicillin allergy, and the doctor starts amoxicillin and
+says that she has none. The doctor has to be asked.
 
 | Date | File | What was changed, and why |
 |---|---|---|

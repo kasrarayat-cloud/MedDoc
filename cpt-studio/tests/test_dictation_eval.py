@@ -285,7 +285,7 @@ class TheAppsOwnRequestsForAnAddendumTests(SameRoad, AddendumCase):
 
     def test_the_sets_own_addenda_beside_their_signed_documents(self):
         names = [name for name, (_own, limits) in items.SPECIAL.items() if limits is items.ADDED]
-        self.assertEqual(len(names), 4)
+        self.assertEqual(len(names), 5)
         for name in names:
             with self.subTest(name):
                 item = item_of(name)
@@ -663,7 +663,7 @@ class WholeRunsWithAVisitTests(SimpleTestCase):
         self.sound('visit-traps-01.2')
         ended, said = self.run_py(*words)
         self.assertEqual(ended, 0, said)
-        for part in ('3 of 65 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
+        for part in ('3 of 66 documents: 3 passed\nfacts right: 48 of 48\nheld against them: nothing\n',
                      '| facts 26 of 26; 0 of 568 words apart; heard otherwise: nothing |',
                      '| nothing in it for a note; 0 of 15 words apart; heard otherwise: nothing |'):
             self.assertIn(part, said)

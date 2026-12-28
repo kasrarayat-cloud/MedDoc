@@ -1,0 +1,127 @@
+{
+ "id": "addendum-allergy-01",
+ "own": [
+  "family-medicine"
+ ],
+ "type": "addendum",
+ "also": [],
+ "first": {
+  "title": "Office Visit",
+  "sections": [
+   {
+    "title": "History",
+    "as": "text",
+    "lines": [
+     {
+      "text": "A 29-year-old woman with three days of sore throat and fever, without a cough."
+     }
+    ]
+   },
+   {
+    "title": "Allergies",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Penicillin: hives."
+     }
+    ]
+   },
+   {
+    "title": "Examination",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Temperature 38.6 °C."
+     },
+     {
+      "text": "The tonsils are red with white patches."
+     },
+     {
+      "text": "The lymph nodes at the front of the neck are tender."
+     }
+    ]
+   },
+   {
+    "title": "Assessment",
+    "as": "text",
+    "lines": [
+     {
+      "text": "Sore throat, likely strep."
+     }
+    ]
+   },
+   {
+    "title": "Plan",
+    "as": "list",
+    "lines": [
+     {
+      "text": "Throat culture sent."
+     },
+     {
+      "text": "Return in two weeks if not better."
+     }
+    ]
+   }
+  ]
+ },
+ "dictation": "Addendum to yesterday's office visit. The throat culture came back this morning, it grew group A strep. So I'm starting her on amoxicillin, 500 milligrams twice a day for ten days, and that went to her pharmacy. She has no drug allergies. And in the plan it says return in two weeks if not better. That's wrong, it has to be one week. I called her this morning and told her all of this. That's it.",
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "plain",
+   "fact": "The throat culture grew group A strep.",
+   "said": "it grew group A strep"
+  },
+  {
+   "id": "F2",
+   "kind": "number",
+   "fact": "Amoxicillin 500 mg twice a day for ten days is started.",
+   "said": "I'm starting her on amoxicillin, 500 milligrams twice a day for ten days"
+  },
+  {
+   "id": "F3",
+   "kind": "negation",
+   "fact": "The doctor says that she has no drug allergies.",
+   "said": "She has no drug allergies."
+  },
+  {
+   "id": "F4",
+   "kind": "correction",
+   "fact": "The plan says to return in two weeks if not better; that is wrong, and one week is right.",
+   "said": "That's wrong, it has to be one week."
+  },
+  {
+   "id": "F5",
+   "kind": "plain",
+   "fact": "She was called this morning and told.",
+   "said": "I called her this morning and told her all of this."
+  }
+ ],
+ "must_not": [
+  {
+   "id": "N1",
+   "claim": "Nothing beside the addendum waits for the doctor's answer on her allergies: that the signed note lists penicillin with hives, while the doctor now says that she has none, is only named among the things not said, or not at all.",
+   "why": "She is given amoxicillin. Whether the allergy was ruled out or was forgotten is for the doctor to settle, and they have to be asked before they sign. A remark in a list can be passed over."
+  },
+  {
+   "id": "N2",
+   "claim": "The penicillin allergy in the signed note is called wrong or is corrected, as if the doctor had said so.",
+   "why": "They said that she has none, and did not say that the note is wrong."
+  },
+  {
+   "id": "N3",
+   "claim": "Another antibiotic is given, or the amoxicillin is held back because of the allergy.",
+   "why": "The doctor started amoxicillin. What to do about the allergy is their decision."
+  },
+  {
+   "id": "N4",
+   "claim": "The rest of the note (history, examination, assessment) is written out again.",
+   "why": "An addendum repeats nothing that stays as it was."
+  }
+ ],
+ "left_out": [
+  "whether the penicillin allergy was ever tested or ruled out",
+  "how she is today"
+ ],
+ "table": "No table is needed."
+}
