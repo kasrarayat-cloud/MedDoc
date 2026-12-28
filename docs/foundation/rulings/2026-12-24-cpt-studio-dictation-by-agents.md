@@ -310,6 +310,9 @@ stands as it was written).**
   about once, had asked about all of 22 slips in lines not asked about before; the words of the release before asked about 1 of 14. In six
   schedules whose first date had been changed by hand the one question was whether the later dates stay or move too, with the dates they
   would have. The live agents have not been asked yet.
+  *Corrected later the same day, after the merge.* "For about a cent" above was never measured, and it is too low. The paid test of
+  28 December 2026 made 79 such checks: 2.6 cents each on average, 1.5 cents or less for 7 of them, and 3.6, 5.6, 8.6 and 11.3 cents
+  for the four recorded visits. The instruction has grown by three sentences since. The page names no price.
 - *DA-27. A practice has a time zone of its own, and a document keeps the one it was started in.* Until now Dictation printed Pacific
   time for every practice, and the coding pages and the reports printed UTC, which no office here counts in. A recording begun in New
   York between midnight and three in the morning carried the day before.
