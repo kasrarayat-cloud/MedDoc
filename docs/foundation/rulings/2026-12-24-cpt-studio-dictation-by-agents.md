@@ -218,3 +218,6 @@ stands as it was written).**
   leaves in doubt (it contradicts what stands without saying that this is a correction, corrects what stands nowhere, or leaves open which
   place is meant) counts as such a doubt too, in so many words: a reader who took the sentence alone would have had to pass over it.
   Decided by the session.
+  *Both seen with the live agents the same day*, on sixteen made-up documents: every bare number got its unit, and the two that could
+  have been either of two units were left open and named. The operation on the other side was asked in three runs of three, and so was an
+  addendum that starts amoxicillin and says "no drug allergies" for a patient whose signed note lists penicillin.

@@ -103,9 +103,8 @@ for f in cpt-studio/ops/eval_dictation/set/*.json; do
 done
 ```
 
-**One recording, listened to.** Nobody has seen yet what the speech engine answers when it tells voices apart. This
-sends one recording of at most a quarter of an hour to it, as the app sends a part of a visit, and to nobody else. A
-quarter of an hour costs about five cents:
+**One recording, listened to.** This sends one recording of at most a quarter of an hour to the speech engine, as the app
+sends a part of a visit, and to nobody else. A quarter of an hour costs about five cents:
 
 ```bash
 $run listen ~/eval/some.wav ~/eval/listen --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
@@ -115,19 +114,24 @@ It prints in numbers what the app builds on: whether the answer's items rebuild 
 a space inside, what length it names beside ours, how many voices it tells apart and how many lines the app makes of
 it. The answer itself stays in the folder, `listen.speech.json`. `--dry` reads a scripted answer.
 
+The first one was heard on 28 December 2026, `day1_consultation01` of the consultations below, 458 seconds long. The
+answer's items rebuilt its text, every word had a voice, and the app made 240 lines of it. Doctor and patient were told
+apart; one single word before their talk went to a third voice.
+
 Real voices to listen to are the 57 acted consultations of PriMock57 (https://github.com/babylonhealth/primock57), under
 the licence CC BY 4.0: whoever passes a recording on names its authors. Doctor and patient are two files there. This
 puts them into one: `ffmpeg -i <doctor> -i <patient> -filter_complex amix=normalize=0,volume=0.7 some.wav`.
 
 ## What it costs
 
-Estimates from the token counts of the paid test of 24 December 2026. How long the judge thinks is not measured yet.
-For a visit nothing was sent so far: those figures are reckoned from the lengths of the requests and answers in the
-trial of release 6.6, with 2,000 to 4,000 tokens of thought for each note written or checked.
+The agents' figures are those of 28 December 2026, when the live agents wrote the whole set for the first time: 59
+dictations for $6.05, each for 3 to 27 cents and most for about 10, and the five visits for $1.02, the longest for 38
+cents. The second reader had nothing corrected in any of them, so what a correction costs is an estimate. So are the
+other figures: the judges worked by hand, and no dictation was sent as sound.
 
-| | the 61 dictations | the five visits, reckoned |
+| | the 61 dictations | the five visits |
 |---|---|---|
-| the four agents | $6.80, and up to $13 if every document had to be corrected | $0.75 to $1.15, and up to $2.15 |
+| the four agents | $6.25, and up to $13 if every document had to be corrected | $1.02, and up to $2.15 |
 | the judge; nothing by hand | about $5 ($3.50 to $8) | $0.65 to $1.05 |
 | the judge, planted mistakes | about $2 | about $1 |
 | voices: the speech engine | $0.53 for 2.6 hours | $0.13 for 40 minutes |
