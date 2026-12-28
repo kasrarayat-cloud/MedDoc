@@ -2163,6 +2163,23 @@ class ConversionTests(SimpleTestCase):
         self.assertEqual(Path(word[-1]).name, 'document.docx')
         self.assertEqual(list(self.folder.iterdir()), [stand_in])
 
+    def test_a_file_that_libreoffice_aborts_on_by_chance_is_converted_at_its_second_start_with_the_same_filter(self):
+        stand_in = self.folder / 'soffice-stand-in'
+        stand_in.write_text(SOFFICE_STAND_IN.replace('{python}', sys.executable).replace(
+            'import json, sys\n', 'import json, os, sys\nmark = sys.argv[0] + ".started"\n'
+                                  'if not os.path.exists(mark):\n    open(mark, "w").close()\n    sys.exit(134)\n'),
+                            encoding='utf-8')
+        stand_in.chmod(0o700)
+        with mock.patch.object(docx_package, 'SOFFICE', str(stand_in)), \
+                self.assertLogs('studio.fable.docx_package', 'WARNING') as told:  # by the parent, not by its child
+            pdf = conversion.convert_in_child(odt(), formats.ODT)  # the real child and soffice_file
+        self.assertEqual(len(told.records), 1)
+        args = json.loads(pdf[len(b'%PDF-1.4 '):pdf.index(b'\n%%EOF')])
+        self.assertEqual((args[args.index('--convert-to') - 1], Path(args[-1]).name, Path(args[-1]).parent.name),
+                         ('--infilter=writer8', 'document.odt', 'again'))
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()),
+                         ['soffice-stand-in', 'soffice-stand-in.started'])
+
 
 class Running:
     """A ConverterServer on a socket in a temporary folder (tests.test_converter_server's, with an office runner)."""
