@@ -652,6 +652,9 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         made_from = customer.report_state(locked.pk, round_, fmt, kind)
         added = customer.addenda(locked) if locked.dictated else []
         coded = customer.addenda_coded(locked) if locked.dictated and round_.revision.number > 1 else []
+        if any(one['signed'] is None for one in (*added, *coded)):  # DA-27: none is stored that leaves the time out
+            logger.error('no report made of document %s: the time zone of an addendum cannot be loaded', locked.pk)
+            raise NotMade(NOT_MADE_NOW)
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
         made_from['offers'] = snap['release_3']['offers']

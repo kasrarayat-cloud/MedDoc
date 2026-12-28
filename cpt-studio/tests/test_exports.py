@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+import zoneinfo
 from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
@@ -1107,21 +1108,29 @@ class AddendumTests(ExportCase):
                               'without it.', words)
                 self.assertEqual('codes in this report' in words, bool(diagnoses))
 
-    def test_the_day_of_the_latest_approval_is_the_practice_s_as_the_time_of_an_addendum_is(self):
+    def test_the_day_of_the_latest_approval_is_the_practice_s_and_names_its_zone_beside_an_addendum(self):
         """An approval of 5:10 PM in the practice's zone is of the next day in UTC. Told so, an addendum signed at 9:00 PM
-        of the same evening would read as if it had come before it (DA-27)."""
+        of the same evening would read as if it had come before it (DA-27). In a zone further east than the addendum's the
+        approval before it can be of the next day all the same: so the day says whose it is."""
         evening = datetime(2026, 12, 15, 1, 10, tzinfo=dt_timezone.utc)
-        with mock.patch.object(timezone, 'now', return_value=evening):
-            self.enc, self.round = self.document(pdf=False)
-        self.note = self.dictated(self.enc)
-        dictation_support.addendum_to(self.note, evening + timedelta(hours=3, minutes=50))
-        for pair, shown in ((('approved', 'pdf'), '14 Dec 2026 Approved code Not approved, not listed Latest approval '),
-                            (('approved', 'xlsx'), 'Latest approval 14 Dec 2026 ')):
-            with self.subTest(report=pair):
-                words = self.words(self.made(pair, 201))
-                self.assertIn('An addendum to this note was signed on 14 Dec 2026, 9:00 PM PST.', words)
-                self.assertIn(shown, words)
-                self.assertNotIn('UTC', words)
+        signed = evening + timedelta(hours=3, minutes=50)
+        for zone, approved, day, letters in (
+                ('America/Los_Angeles', evening, '14 Dec 2026', 'PST'),
+                ('America/New_York', evening, '14 Dec 2026', 'EST'),
+                ('America/Puerto_Rico', signed - timedelta(minutes=20), '15 Dec 2026', 'AST')):
+            zones.change(self.ws, zone)
+            with mock.patch.object(timezone, 'now', return_value=approved):
+                self.enc, self.round = self.document(pdf=False)
+            added = dictation_support.addendum_to(self.dictated(self.enc), signed)
+            dictation_models.Dictation.objects.filter(pk=added.pk).update(time_zone='America/Los_Angeles')
+            for pair, shown in (
+                    (('approved', 'pdf'), f'{day} Approved code Not approved, not listed Latest approval ({letters}) '),
+                    (('approved', 'xlsx'), f'Latest approval ({letters}) {day} ')):
+                with self.subTest(report=pair, zone=zone):
+                    words = self.words(self.made(pair, 201))
+                    self.assertIn('An addendum to this note was signed on 14 Dec 2026, 9:00 PM PST.', words)
+                    self.assertIn(shown, words)
+                    self.assertNotIn('UTC', words)
 
     def test_the_sentence_names_each_time_once_and_none_while_one_cannot_be_told(self):
         first, second, third = (f'{day} Jan 2027, 11:00 PM PST' for day in (14, 15, 16))
@@ -1235,6 +1244,29 @@ class PracticeZoneTests(ExportCase):
             self.assertEqual(tables_now(), before)
             self.assertEqual(self.made(('draft', 'pdf'), 200)['id'], draft['id'])
         self.made(('approved', 'pdf'), 201)  # once it can be loaded
+
+    def test_while_the_zone_of_an_addendum_cannot_be_loaded_no_report_is_made_without_its_time(self):
+        """The practice's own can be: a report made then would be stored, and be current, without the time for good."""
+        self.enc, self.round = self.document(pdf=False)
+        added = dictation_support.addendum_to(self.dictated(self.enc), AddendumTests.SIGNED[0])
+        dictation_models.Dictation.objects.filter(pk=added.pk).update(time_zone='America/Puerto_Rico')
+        load, told = zoneinfo.ZoneInfo, customer.addenda(self.enc)[0]['signed']
+        self.assertTrue(told.endswith(' AST'))
+
+        def loaded(name):
+            if name == 'America/Puerto_Rico':
+                raise OSError('no such file')
+            return load(name)
+        for pair in self.PAIRS:
+            with self.subTest(report=pair):
+                with mock.patch('dictation.printzone.zoneinfo.ZoneInfo', side_effect=loaded), self.assertLogs(
+                        'studio.exports', 'ERROR') as logs:
+                    refused = self.export(*pair)
+                self.assertEqual((refused.status_code, refused.json()['error']), (503, exports.NOT_MADE_NOW))
+                self.assertEqual(logs.output, [f'ERROR:studio.exports:no report made of document {self.enc.pk}: the time '
+                                               'zone of an addendum cannot be loaded'])
+                self.assertFalse(Export.objects.filter(kind=pair[0], fmt=pair[1]).exists())
+                self.assertIn(f'An addendum to this note was signed on {told}. ', self.words(self.made(pair, 201)))
 
 
 class LimitTests(ExportCase):

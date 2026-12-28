@@ -401,9 +401,12 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     if kind == APPROVED:
         latest = max((decision.created_at for decision in decided), default=None)
         left_out = max(all_lines - len(items), 0)
+        # beside an addendum's time, told in that one's own zone, the day says which zone's it is
+        beside = latest and (snap.get('addenda') or snap.get('addenda_coded'))
+        in_zone = f' ({printzone.local(latest, zone).tzname()})' if beside else ''
         metrics = ((f'{len(items):02d}', _plural(len(items), 'Approved code', 'Approved codes')),
                    (f'{left_out:02d}', 'Not approved, not listed'),
-                   (printzone.day(latest, zone) if latest else '—', 'Latest approval'))
+                   (printzone.day(latest, zone) if latest else '—', f'Latest approval{in_zone}'))
         approved_dx = f' · {len(dx)} {_plural(len(dx), "diagnosis", "diagnoses")} approved' if dx else ''
         record = [pdf.LabelledValue('Approved by', _reviewers(decided)),
                   pdf.LabelledValue('Approval record', f'{len(items)} {_plural(len(items), "code", "codes")} approved'

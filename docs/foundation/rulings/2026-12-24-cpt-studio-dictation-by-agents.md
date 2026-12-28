@@ -324,8 +324,9 @@ stands as it was written).**
   paper, no document that is open changes under the doctor, and one agent cannot be told another day than the next. A new choice holds for
   what is started from then on.
   *The coding pages* show every time in the practice's zone as it is now, by its name, in the form that Dictation prints: 14 Jan 2027,
-  9:30 PM PST. *A report* carries the zone it was made in. One that was made before stays as it was made and is given out as before: its
-  times name their zone, and none of them is wrong.
+  9:30 PM PST. *A report* carries the zone it was made in. One that was made before stays as it was made and downloads as before: its
+  times name their zone, and none of them is wrong. Asked for again, a PDF still current is given out as it is; an Excel file is made
+  anew in the practice's zone, as after every change of its writer (EXCEL-SPEC D-X-29), and the older one stays listed beside it.
   *What stays in UTC:* what is stored; what one machine reads from another (the contracts, the exported record, a file's own properties);
   and the bill, whose months, due days and pause days are counted in UTC and say so. Dates without a time (the date of service, of birth)
   are no moments and are never converted. The operator's console keeps the operator's zone.

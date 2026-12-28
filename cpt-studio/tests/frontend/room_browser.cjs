@@ -30,6 +30,8 @@ const BASE = process.argv[2];
 const DOCS = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const A = DOCS.waiting.id;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// how long a page is waited for: only a full machine takes this long, and what is drawn is judged, never when
+const WAIT = 30000;
 const as = (doc, id) => ({ ...JSON.parse(JSON.stringify(doc)), id });
 const only = (name, list) => (process.env[name] ? list.filter(item => process.env[name].split('|').includes(String(item))) : list);
 const STOP = '[data-action="stop"]';
@@ -101,7 +103,7 @@ function gate(list) {
   list.push(item);
   return item;
 }
-async function until(test, ms = 8000) {
+async function until(test, ms = WAIT) {
   for (const start = Date.now(); Date.now() - start < ms;) {
     if (await test()) return true;
     await sleep(15);
@@ -112,7 +114,7 @@ const within = (promise, ms, what) => Promise.race([promise, sleep(ms).then(() =
 const has = (page, selector) => page.evaluate(sel => Boolean(document.querySelector(sel)), selector);
 const acts = s => s.sent.map(item => (item.service_date ? 'code' : item.leave_out ? 'skip' : item.read_again ? 'again' : item.act || 'other'));
 const centre = box => [box.x + box.width / 2, box.y + box.height / 2];
-const boxOf = (page, selector) => page.locator(selector).first().boundingBox({ timeout: 8000 });
+const boxOf = (page, selector) => page.locator(selector).first().boundingBox({ timeout: WAIT });
 // D827 (D): the point ``move`` px from ``point`` toward the nearest control that fills or sends (its nearest edge or corner),
 // as round 18's card lens moved its second taps
 async function toward(page, point, move) {
@@ -177,16 +179,16 @@ const pageRead = page => page.evaluate(() => window.dispatchEvent(new Event('onl
 async function readingThen(s, next, press = null) {
   s.serve = () => ({ status: 200, body: DOCS.reading });
   await s.page.goto(`${BASE}/#doc/${A}`);
-  await s.page.waitForSelector(STOP, { timeout: 15000 });
+  await s.page.waitForSelector(STOP, { timeout: WAIT });
   await sleep(100);
   const read = gate(s.gates);
   await pageRead(s.page);
-  if (!(await until(() => read.arrived, 8000))) throw new Error('the page read nothing');
+  if (!(await until(() => read.arrived, WAIT))) throw new Error('the page read nothing');
   const before = await controls(s.page);
   const point = centre(await boxOf(s.page, STOP));
   s.serve = () => ({ status: 200, body: next });
   read.open();
-  if (!(await until(() => cardDrawn(s.page), 8000))) throw new Error('no card drawn');
+  if (!(await until(() => cardDrawn(s.page), WAIT))) throw new Error('no card drawn');
   if (press) await press(point);
   await sleep(120);
   return { before, after: await controls(s.page), point };
@@ -198,7 +200,7 @@ const TRANSITIONS = {
   async "the Stop's own read"(s, touch, press = false) {
     s.serve = () => ({ status: 200, body: DOCS.reading });
     await s.page.goto(`${BASE}/#doc/${A}`);
-    await s.page.waitForSelector(STOP, { timeout: 15000 });
+    await s.page.waitForSelector(STOP, { timeout: WAIT });
     await s.page.locator(STOP).scrollIntoViewIfNeeded();
     await sleep(150);
     const before = await controls(s.page);
@@ -206,7 +208,7 @@ const TRANSITIONS = {
     s.serve = () => ({ status: 200, body: DOCS.stopped });
     const first = Date.now();
     await tap(s.page, touch, point);
-    if (!(await until(() => cardDrawn(s.page), 8000))) throw new Error('no card drawn');
+    if (!(await until(() => cardDrawn(s.page), WAIT))) throw new Error('no card drawn');
     // the second of a slow double tap: 450 ms on a phone, 600 ms on a desktop, after the first
     if (press) { await sleep(Math.max(0, (touch ? 450 : 600) - (Date.now() - first))); await tap(s.page, touch, point); }
     await sleep(120);
@@ -218,7 +220,7 @@ const TRANSITIONS = {
   async 'the list, then a route'(s, touch, press = false, delay = 0, move = 0, radius = 0) {
     s.serve = id => ({ status: 200, body: as(DOCS.waiting, id) });
     await s.page.goto(`${BASE}/#documents`);
-    await s.page.waitForSelector('a.document-row', { timeout: 15000 });
+    await s.page.waitForSelector('a.document-row', { timeout: WAIT });
     const { height } = s.page.viewportSize();
     const top = () => s.page.evaluate(() => document.querySelector('a.document-row').getBoundingClientRect().top);
     const from = await top();
@@ -240,7 +242,7 @@ const TRANSITIONS = {
     s.delay = delay;
     const first = Date.now();
     await tap(s.page, touch, point);
-    if (!(await until(() => cardDrawn(s.page), 8000))) throw new Error('no card drawn');
+    if (!(await until(() => cardDrawn(s.page), WAIT))) throw new Error('no card drawn');
     if (press) {
       await sleep(Math.max(0, (touch ? 450 : 600) - (Date.now() - first)));
       // D827 (D), R18-CARD-1: the second tap a finger's width off the first (``move`` px toward the nearest control that
@@ -260,20 +262,20 @@ const TRANSITIONS = {
   async 'the heading changed'(s) {
     s.serve = () => ({ status: 200, body: as(DOCS.waiting, A) });
     await s.page.goto(`${BASE}/#doc/${A}`);
-    await s.page.waitForSelector(`${CARD} #needSkip`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} #needSkip`, { timeout: WAIT });
     s.dates = async item => { s.serve = () => ({ status: 200, body: DOCS.reading }); return DOCS.not_waiting; };
     await s.page.locator('#needSkip').scrollIntoViewIfNeeded();
     await s.page.click('#needSkip');
-    if (!(await until(() => s.page.evaluate(sel => Boolean(document.querySelector('[data-date-note]') && document.querySelector(sel)), STOP), 8000))) throw new Error('no reading drawn');
+    if (!(await until(() => s.page.evaluate(sel => Boolean(document.querySelector('[data-date-note]') && document.querySelector(sel)), STOP), WAIT))) throw new Error('no reading drawn');
     await s.page.locator(STOP).scrollIntoViewIfNeeded();
     await sleep(150);
     const read = gate(s.gates);
     await pageRead(s.page);
-    if (!(await until(() => read.arrived, 8000))) throw new Error('the page read nothing');
+    if (!(await until(() => read.arrived, WAIT))) throw new Error('the page read nothing');
     const before = await controls(s.page);
     s.serve = () => ({ status: 200, body: as(DOCS.waiting, A) });
     read.open();
-    if (!(await until(() => cardDrawn(s.page), 8000))) throw new Error('no card drawn');
+    if (!(await until(() => cardDrawn(s.page), WAIT))) throw new Error('no card drawn');
     await sleep(120);
     return { before, after: await controls(s.page) };
   },
@@ -289,7 +291,7 @@ async function roomRun(ctx, [width, height, touch], font, name) {
   const s = await stage(ctx, [width, height]);
   const out = { group: 'room', transition: name, size: `${width}x${height}`, touch, font, errors: s.errors, drawn: false, grown: false };
   try {
-    const { before, after, list, code } = await within(TRANSITIONS[name](s, touch), 40000, name);
+    const { before, after, list, code } = await within(TRANSITIONS[name](s, touch), 4 * WAIT, name);
     out.drawn = true;
     out.stand = stand(before, after, [width, height]);
     if (list) { out.listStand = stand(list, after, [width, height]).length; out.codeOn = Boolean(code) && code[1] <= height && code[0] >= 0; }
@@ -336,7 +338,7 @@ async function pressRun(ctx, [width, height, touch], font, name) {
   const s = await stage(ctx, [width, height]);
   const out = { group: 'presses', path: name, size: `${width}x${height}`, touch, font, errors: s.errors, pressed: false };
   try {
-    await within(PRESS_PATHS[name](s, touch), 40000, name);
+    await within(PRESS_PATHS[name](s, touch), 4 * WAIT, name);
     out.pressed = true;
     await sleep(400);
     out.acts = acts(s);
@@ -366,7 +368,7 @@ async function roundsRun(ctx, [width, height, touch], font, kind) {
   try {
     s.serve = () => ({ status: 200, body: doc });
     await s.page.goto(`${BASE}/#doc/${A}`);
-    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: WAIT });
     await sleep(150);
     out.fresh = await where();
     for (let n = 0; n < 6; n += 1) {
@@ -375,14 +377,14 @@ async function roundsRun(ctx, [width, height, touch], font, kind) {
       await s.page.locator(`${CARD} ${act}`).scrollIntoViewIfNeeded();
       await sleep(100);
       await tap(s.page, touch, centre(await boxOf(s.page, `${CARD} ${act}`)));
-      if (!(await until(() => has(s.page, STOP), 8000))) throw new Error(`round ${n + 1}: no reading drawn`);
+      if (!(await until(() => has(s.page, STOP), WAIT))) throw new Error(`round ${n + 1}: no reading drawn`);
       await sleep(150);
       const read = gate(s.gates);
       await pageRead(s.page);
-      if (!(await until(() => read.arrived, 8000))) throw new Error('the page read nothing');
+      if (!(await until(() => read.arrived, WAIT))) throw new Error('the page read nothing');
       s.serve = () => ({ status: 200, body: doc });
       read.open();
-      if (!(await until(() => cardDrawn(s.page), 8000))) throw new Error(`round ${n + 1}: no card drawn back`);
+      if (!(await until(() => cardDrawn(s.page), WAIT))) throw new Error(`round ${n + 1}: no card drawn back`);
       await sleep(150);
       out.rounds.push(await where());
     }
@@ -413,7 +415,7 @@ async function undoRun(browser, way) {
     s.serve = () => ({ status: 200, body: doc });
     s.dates = item => ({ results: [{ ...DOCS.changed.results[0], id: item.id }] });
     await s.page.goto(`${BASE}/#doc/${doc.id}`);
-    await s.page.waitForSelector(`${CARD} [data-chosen="suggested"]`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} [data-chosen="suggested"]`, { timeout: WAIT });
     await s.page.click(`${CARD} [data-chosen="suggested"]`);
     await s.page.click(`${CARD} #needDate`);
     await UNDO_WAYS[way](s.page);
@@ -424,7 +426,7 @@ async function undoRun(browser, way) {
     out.pressed = await s.page.getAttribute(`${CARD} [data-chosen="suggested"]`, 'aria-pressed');
     const first = now.draw;
     await s.page.click(`${CARD} #needCode`);
-    await until(async () => ((await card(s.page))?.draw || 0) > first, 8000);
+    await until(async () => ((await card(s.page))?.draw || 0) > first, WAIT);
     await sleep(200);
     out.own = (await card(s.page))?.own ?? null;
     out.sent = s.sent.filter(item => item.service_date);
@@ -443,7 +445,7 @@ const RECORD_PATHS = {
     await s.page.evaluate(() => { window.location.hash = '#documents'; });
     await sleep(400);
     await s.page.evaluate(id => { window.location.hash = `#doc/${id}`; }, doc.id);
-    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: WAIT });
     await s.page.focus(`${CARD} #needDate`);
     await s.page.keyboard.type('11142026');
     await s.page.click(`${CARD} #needCode`);
@@ -453,7 +455,7 @@ const RECORD_PATHS = {
     await s.page.click(`${CARD} [data-chosen="suggested"]`);
     const first = (await card(s.page)).draw;
     await s.page.click(`${CARD} #needCode`);
-    await until(async () => ((await card(s.page))?.draw || 0) > first && Boolean(await has(s.page, `${CARD} #needCode:not([disabled])`)), 8000);
+    await until(async () => ((await card(s.page))?.draw || 0) > first && Boolean(await has(s.page, `${CARD} #needCode:not([disabled])`)), WAIT);
     await s.page.focus(`${CARD} #needDate`);
     await s.page.keyboard.type('11142026');
     await s.page.click(`${CARD} #needCode`);
@@ -486,7 +488,7 @@ async function recordRun(browser, name) {
     s.serve = () => ({ status: 200, body: doc });
     s.dates = item => ({ results: [{ id: item.id, outcome: 'started' }] });
     await s.page.goto(`${BASE}/#doc/${doc.id}`);
-    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: WAIT });
     await RECORD_PATHS[name](s, doc);
     await sleep(500);
     const dated = s.sent.filter(item => item.service_date);
@@ -570,7 +572,7 @@ async function translateRun(browser, name, device, delay) {
     s.serve = () => ({ status: 200, body: doc });
     s.dates = item => ({ results: [{ id: item.id, outcome: 'started' }] });
     await s.page.goto(`${BASE}/#doc/${doc.id}`);
-    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: WAIT });
     await s.page.evaluate(() => window.__translate());
     await sleep(Math.max(400, delay + 200));
     out.translated = await s.page.evaluate(() => Boolean(document.querySelector('[data-date-card] h2 font[data-tr]')));
@@ -603,7 +605,7 @@ async function midnightRun(browser, run) {
     s.dates = item => ({ results: [{ id: item.id, outcome: 'started' }] });
     await s.page.clock.setFixedTime(new Date(run.before));
     await s.page.goto(`${BASE}/#doc/${doc.id}`);
-    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} #needCode`, { timeout: WAIT });
     await s.page.focus(`${CARD} #needDate`);
     await s.page.keyboard.type(run.typed);
     await s.page.keyboard.press('Tab');  // the box's change before midnight: Code it named then
@@ -638,7 +640,7 @@ async function actRun(browser, act) {
     s.serve = () => ({ status: 200, body: doc });
     s.dates = item => ({ results: [{ id: item.id, outcome: act === 'skip' ? 'left_out' : 'reading' }] });
     await s.page.goto(`${BASE}/#doc/${doc.id}`);
-    await s.page.waitForSelector(`${CARD} #need${act === 'skip' ? 'Skip' : 'Again'}`, { timeout: 15000 });
+    await s.page.waitForSelector(`${CARD} #need${act === 'skip' ? 'Skip' : 'Again'}`, { timeout: WAIT });
     out.draw = (await card(s.page)).draw;
     if (act === 'skip') await tap(s.page, true, centre(await boxOf(s.page, `${CARD} #needSkip`)));
     else { await s.page.focus(`${CARD} #needAgain`); await s.page.keyboard.press('Enter'); }

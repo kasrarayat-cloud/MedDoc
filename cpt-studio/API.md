@@ -1053,13 +1053,15 @@ downloads a round its member did not see); `409` with `details.blockers` when th
 "The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made, and "The Excel file could not be
 made for this coding review. Nothing was saved. The approved PDF lists the same codes." when the Excel file cannot be
 (the same saved state refuses it again, so it invites no retry), and "The file cannot be made right now. Nothing was
-saved. Try again later." for either while the key of the stored files is away or the practice's time zone cannot be
-loaded: nothing is stored and no audit row is written.
+saved. Try again later." for either while the key of the stored files is away, or the time zone of the practice or of an
+addendum the report tells of cannot be loaded: nothing is stored and no audit row is written.
 
 Every time in a report is in the zone the practice has when the report is made, and names it: "14 Jan 2027, 9:30 PM PST"
 (DA-27; an addendum's is told as the addendum itself tells it, and what programs read of a file is UTC). The report's
 `export.created` row keeps the zone's name (`zone`). A stored report stays in its zone, those from before DA-27 in UTC:
-when the practice chooses another, none becomes earlier and none is made again.
+when the practice chooses another, none becomes earlier and none is made again. An Excel file from before DA-27 stays
+listed and downloads as it was, and a request for it makes a new one, as after every change of its writer (EXCEL-SPEC
+D-X-29).
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
@@ -1089,11 +1091,13 @@ the latest round offers of the answers found only with the answer step on for th
 - Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, on the first
   page, whenever they were approved: "An addendum to this note was signed on 14 Jan 2027, 9:30 PM PST. The codes in this
   report were made without it." - or, where it lists no code, "The coding review was made without it." Several are said in
-  one sentence, each time once; no time is named while one of them cannot be told.
+  one sentence, each time once.
 - A report of a coding review that read the note with its addenda says so in the same place: "The codes in this report
   were made from the note and its addendum signed on 14 Jan 2027, 9:30 PM PST." Then follows the sentence above for one
   signed since. Its review scope names the source "Dictated note with its addendum · revision 2" and the coding review
   "Review 2, with the addendum".
+- Beside either sentence the day of the latest approval names the report's zone, "Latest approval (EST)": the
+  addendum's time is told in the addendum's own, so an approval of that evening is not read as one of the day after.
 - Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
   order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
   evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked
