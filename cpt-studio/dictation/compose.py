@@ -52,7 +52,8 @@ _ISO = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 @dataclass
 class Current:
     """A draft as it stands now. ``revision`` counts its acts; ``checked`` is '' before a check, else 'done' or
-    'failed'; ``asked`` a change the doctor asked for that made no newer draft; ``decided`` what the doctor decided about
+    'failed'; ``typed`` whether the doctor changed the note by hand after that check, which so has not read all that
+    stands; ``asked`` a change the doctor asked for that made no newer draft; ``decided`` what the doctor decided about
     the note against the dictation or a finding, in the sentences the agents are told; ``last`` the highest number a
     finding of this draft has had: a newer check numbers what it raises on from it, so an answer to an older finding, from
     a page that still shows it, is never one to another. ``adds_to``: an addendum's first document (first_document)."""
@@ -68,6 +69,7 @@ class Current:
     decided: list = field(default_factory=list)
     checked: str = ''
     compared: bool = False
+    typed: bool = False
     asked: str = ''
     last: int = 0
     revision: int = 0
@@ -214,7 +216,7 @@ def apply(current, op) -> None:
     if act not in ('check', 'ask'):
         current.asked = ''  # the doctor went on without it
     if act == 'check':
-        current.checked, current.compared = op['state'] if op['state'] != 'carried' else '', False
+        current.checked, current.compared, current.typed = op['state'] if op['state'] != 'carried' else '', False, False
         current.findings = [dict(one, answered='') for one in op['findings']]
         current.last = max([current.last, *(int(one['id'][1:]) for one in op['findings'])])
         current.decided = list(op['decided'])
@@ -246,11 +248,13 @@ def apply(current, op) -> None:
         current.asked = op['text']
     elif act == 'part':
         _parted(current, notes.edited(current.note, op, number))
+        current.typed = True
     else:
         note = notes.edited(current.note, op, number)
         if notes.told(note) != notes.told(current.note):  # what is saved as it was answers nothing, and stays whose it was
             _changed(current, note, {'title': notes.TITLE, 'heading': op.get('section'), 'columns': op.get('section')}
                      .get(act, op.get('id', '')), answers=op.get('finding', ''), columns=act == 'columns')
+            current.typed = True
     current.revision = number
 
 
@@ -594,7 +598,7 @@ def review_payload(dictation) -> dict | None:
         'by_hand': draft.answer.get('by_hand') is True,
         **({'voices': {one: remark(said) for one, said in current.voices.items()}} if whole else {}),
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
-        'check': {'state': current.checked, 'compared': current.compared,
+        'check': {'state': current.checked, 'compared': current.compared, 'typed': current.typed,
                   'findings': [_finding(current, one, remark, whole) for one in current.findings]},
         'open': still, 'can_sign': not still, 'passkey': asks, 'letterhead': letterhead(dictation.workspace, details),
         'shown_sha256': '' if still else note_text.shown_digest(composition(current, name),

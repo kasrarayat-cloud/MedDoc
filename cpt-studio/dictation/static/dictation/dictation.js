@@ -2073,6 +2073,9 @@ const whyStopped = (detail, step) => (atLimit(detail, step) ? either(detail, LIM
 // Why no new document can be asked for, or ''.
 const notAgain = detail => (sendWaits(detail) ? WAITS_TEXT : atLimit(detail, 'write_note') ? whyStopped(detail, 'write_note') : '');
 
+// Whether the doctor changed the document by hand after the check that stands, which so has not read all of it.
+const changedSince = review => review.check?.state === 'done' && review.check.typed === true;
+
 // What the check against the doctor's words left for the doctor to decide, or that nothing is left.
 function checkView(detail) {
   const review = detail.review;
@@ -2093,7 +2096,7 @@ function checkView(detail) {
         + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol>`
         + (made && !waits && !atLimit(detail, 'fix_note') && open.some(finding => finding.earlier && finding.kind !== 'unclear')
           ? `<p>Something here was found before the last change. ${button('correct', 'Have it corrected', { look: 'link' })}</p>` : '') + '</section>'
-      : made ? `<p class="quiet" id="checkDone" tabindex="-1">${either(detail, 'Checked against your words.', AI_WROTE_TEXT)}</p>`
+      : made ? `<p class="quiet" id="checkDone" tabindex="-1">${either(detail, `Checked against your words${changedSince(review) ? ' before you changed it' : ''}.`, AI_WROTE_TEXT)}</p>`
       : review.check?.compared ? `<p class="quiet" id="checkDone" tabindex="-1">You compared it with ${words} yourself.</p>` : '');
 }
 
@@ -2307,8 +2310,10 @@ function barView(shell, detail) {
   const review = detail.review;
   const open = openItems(review, detail);
   const calm = !page.editing && !page.rewriting;  // one primary button in view: an open editor's or panel's own comes first
+  const checkable = !open.length && changedSince(review) && !sendWaits(detail) && !atLimit(detail, 'check_note');
   return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review, notAgain(detail), detail) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
+    + (checkable ? `<div class="still-open" id="changedSince"><p>You changed it after the check.</p>${button('check-again', 'Check again', { look: 'link' })}</div>` : '')
     + '<div class="actions">' + (detail.audio && !isVisit(detail) ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
     + (review.passkey === 'use' ? button('passkeys', 'Your passkeys', { look: 'link' }) : '')

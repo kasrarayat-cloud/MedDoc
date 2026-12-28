@@ -47,7 +47,7 @@ function needsYou() {
       letterhead: { practice: 'Synthetic Practice',
         lines: ['100 Synthetic Way', 'Phone: (555) 010-0100 \u00b7 Fax: (555) 010-0101'] },
       by_hand: false, not_said: ['Withdrawal time'], changed: null, asked: '',
-      check: { state: 'done', compared: false, findings: [
+      check: { state: 'done', compared: false, typed: false, findings: [
         findingOf('F1', 'changed', 'T2', 'N4', 'The polyp was said to be 6 mm; the row says 16 mm.', ['S2'], 'replace', ['Ascending colon', '6 mm', 'Cold snare']),
         findingOf('F2', 'added', 'T3', 'N7', 'Omeprazole was not said.', [], 'remove', ''),
         findingOf('F3', 'missing', 'T3', '', 'You said Doctor Rivera sent her; the document does not say it.', ['S4'], 'add', 'Referred by Dr. Rivera.'),

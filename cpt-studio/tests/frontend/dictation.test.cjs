@@ -5217,7 +5217,7 @@ test('what the check found is listed with his own words, a Play, the correction 
 
 test('a correction says what it does and where: the title, a heading, a line moved or added; without one the place can be changed by hand', async () => {
   const card = async (finding, more = {}) => {
-    const flow = await opened(signable({ can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false, findings: [finding] }, ...more }));
+    const flow = await opened(signable({ can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false, typed: false, findings: [finding] }, ...more }));
     const drawn = flow.one('#finding-F1');
     return { flow, fix: textsOf([...drawn.all('.fix p'), ...drawn.all('.fix td')]), choices: textsOf(drawn.all('.choices button')), to: drawn.one(doing('goto'))?.attr('data-to') };
   };
@@ -5297,7 +5297,7 @@ test('a correction says what it does and where: the title, a heading, a line mov
 });
 
 test('findings made before a correction that could not be checked again say so, beside the notice that the check is missing', async () => {
-  const flow = await opened(signable({ can_sign: false, shown_sha256: '', open: { findings: ['F1', 'F2'], check: ['failed'] }, check: { state: 'failed', compared: false, findings: [
+  const flow = await opened(signable({ can_sign: false, shown_sha256: '', open: { findings: ['F1', 'F2'], check: ['failed'] }, check: { state: 'failed', compared: false, typed: false, findings: [
     findingOf('F1', 'changed', 'T1', 'N1', 'Another word was said.', ['S1'], 'replace', 'Screening.', { earlier: true }),
     findingOf('F2', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '')] } }));
   assert.ok(flow.one('#checkBox'));
@@ -5307,12 +5307,43 @@ test('findings made before a correction that could not be checked again say so, 
   D.endAll('test');
 });
 
+test('a line changed by hand after the check: the page says that the check came before it, and offers another one beside Sign, where one can be made', async () => {
+  const done = (check = {}, more = {}) => ({ ...signable({ check: { state: 'done', compared: false, typed: true, findings: [], ...check }, open: {},
+    can_sign: true, shown_sha256: DIGEST }), ...more });
+  const said = detail => { const root = dom(D.reviewView(detail, SHELL)); return ['#checkDone', '#changedSince'].map(part => root.one(part) && root.one(part).text); };
+  const [before, offer] = ['Checked against your words before you changed it.', 'You changed it after the check.Check again'];
+  assert.deepEqual(said(done()), [before, offer]);
+  assert.deepEqual(said(done({ typed: false })), ['Checked against your words.', null]);
+  assert.deepEqual(said(done({ typed: undefined })), ['Checked against your words.', null], 'a server of the release before says nothing of it');
+  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: true } })), [before, null], 'nothing can be sent while a send waits');
+  assert.deepEqual(said(done({}, { failure_kind: 'ceiling', processing: { job: { kind: 'check_note', state: 'failed' }, waits: false, responding: true } })), [before, null],
+    'nor where the limit is reached');
+  assert.deepEqual(said(done({ state: 'failed', compared: true })), ['You compared it with your words yourself.', null], 'what the doctor compared is the doctor\'s');
+  const asked = done({ findings: [findingOf('F1', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '')] });
+  Object.assign(asked.review, { open: { findings: ['F1'] }, can_sign: false });
+  assert.deepEqual(said(asked), [null, null], 'first what there is to answer');
+  const missing = done();
+  Object.assign(missing.review, { open: { fields: ['patient'] }, can_sign: false });
+  assert.deepEqual(said(missing), [before, null], 'and what there is to fill in');
+  const flow = await opened(done());
+  press(flow, '#line-N1');
+  type(flow, 'edit0', 'Being typed.');
+  press(flow, doing('check-again'));
+  assert.deepEqual([flow.said(), sent()], [D.EDIT_OPEN_TEXT, []], 'what is being typed is saved first');
+  press(flow, doing('cancel-edit'));
+  flow.answer = () => ({ status: 200, body: { state: 'writing' } });
+  press(flow, doing('check-again'));
+  await settle(20);
+  assert.deepEqual(sent(), [['check-again', { draft: 2 }]]);
+  D.endAll('test');
+});
+
 test('what was found before the last change goes to the agent that corrects, with one press under the list: not while a send waits, nor for a doubt', async () => {
   const correct = doing('correct');
   const missing = (more = {}) => findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true, ...more });
   const doubt = (more = {}) => findingOf('F2', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '', more);
   const drawn = (findings, check = {}, waits = false) => dom(D.reviewView({ ...signable({ can_sign: false, open: { findings: ['F1', 'F2'] },
-    check: { state: 'done', compared: false, findings, ...check } }), processing: { max_seconds: 900, tries: 1, waits } }, SHELL));
+    check: { state: 'done', compared: false, typed: false, findings, ...check } }), processing: { max_seconds: 900, tries: 1, waits } }, SHELL));
   const all = [missing(), doubt()];
   assert.match(drawn(all).one('.check-list').text, /Something here was found before the last change\. Have it corrected$/);
   for (const [name, root] of [['as the check found it', drawn([missing({ earlier: false }), doubt()])], ['a send waits', drawn(all, {}, true)],
@@ -5321,7 +5352,7 @@ test('what was found before the last change goes to the agent that corrects, wit
     assert.equal(root.one(correct), null, name);
     assert.doesNotMatch(root.text, /Something here was found/, name);
   }
-  const flow = await opened(signable({ can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false, findings: [missing()] } }));
+  const flow = await opened(signable({ can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false, typed: false, findings: [missing()] } }));
   assert.equal(flow.one('.fix'), null, 'it is told in its own words, without a correction');
   assert.deepEqual(textsOf(flow.all('.choices button')), ['Keep it as it is', 'Show it']);
   press(flow, '#line-N1');
@@ -5345,7 +5376,7 @@ test('what was found before the last change goes to the agent that corrects, wit
 test('a check or a change that was not made says why, where that helps, and the one that reached the limit is not offered again', async () => {
   const drawn = (kind, step, review, waits = false) => dom(D.reviewView({ ...signable(review), failure_kind: kind,
     processing: { job: { kind: step, state: 'failed' }, waits, responding: true } }, SHELL));
-  const unchecked = { can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, findings: [] } };
+  const unchecked = { can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, typed: false, findings: [] } };
   const earlier = { can_sign: false, open: { findings: ['F1'] }, asked: D.CORRECT_TEXT, check: { state: 'done', compared: false,
     findings: [findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true })] } };
   const names = ['Check again', 'Ask for it again', 'Have it corrected', 'Make the change', 'Write it as another kind', 'Write it again'];
@@ -5380,7 +5411,7 @@ test('a check or a change that was not made says why, where that helps, and the 
 });
 
 test('a document that reached the limit when it was asked for anew is not offered to be written again, only by hand', async () => {
-  const done = { check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
+  const done = { check: { state: 'done', compared: false, typed: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
   for (const [failure_kind, offered, said] of [['busy', ['Write it as another kind', 'Write it again'],
       'You can also write it yourself: the words you confirmed become the document, and you go on from there.'],
     ['ceiling', ['Write it again'], 'This dictation has reached its limit, so it cannot be written again for you. You can write it yourself.']]) {
@@ -5398,7 +5429,7 @@ test('a document that reached the limit when it was asked for anew is not offere
 test('a change sent whose answer was lost leaves its box once a document was made with it, and only then', async () => {
   const words = 'Take the omeprazole line out';
   const made = { asked: words, title: false, lines: ['N6'], gone: [], moved: false };
-  const checked = { check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
+  const checked = { check: { state: 'done', compared: false, typed: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
   // one that came back is sent again, and one that was made is asked for once more
   for (const before of [{ asked: words, changed: null }, { asked: '', changed: made }]) {
     for (const reads of ['while it is made', 'once it was made', 'though it never arrived']) {
@@ -5433,7 +5464,7 @@ test('a change sent whose answer was lost leaves its box once a document was mad
 test('a change that came back leaves its box once it is made after all, from another window or by a request that came late', async () => {
   const words = 'Take the omeprazole line out';
   for (const late of [false, true]) {
-    const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+    const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, typed: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
     const { review } = flow.detail;
     if (late) {  // sent again: the connection drops, and the dictation is read before that request arrives
       flow.answer = () => 'offline';
@@ -5466,7 +5497,7 @@ test('a change that came back leaves its box once it is made after all, from ano
 
 test('a change that came back stays in its box when the edit that lets go of it arrives after the dictation was read', async () => {
   const words = 'Take the omeprazole line out';
-  const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+  const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, typed: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
   flow.answer = () => 'offline';
   press(flow, doing('edit', { what: 'line', id: 'N4' }));
   type(flow, 'edit0', 'Other words');
@@ -5482,7 +5513,7 @@ test('a change that came back stays in its box when the edit that lets go of it 
 
 test('a change asked for that could not be made stays in its box whatever the doctor does next, and Sign waits for it', async () => {
   const asked = 'Take the omeprazole line out';
-  const failed = signable({ asked, check: { state: 'done', compared: false, findings: [findingOf('F1', 'unclear', 'N4', '', 'Which dose?', ['S3'], '', '')] } });
+  const failed = signable({ asked, check: { state: 'done', compared: false, typed: false, findings: [findingOf('F1', 'unclear', 'N4', '', 'Which dose?', ['S3'], '', '')] } });
   const acts = [['finding', flow => press(flow, doing('keep-line'))], ['line', flow => {
     press(flow, doing('edit', { what: 'line', id: 'N4' }));
     type(flow, 'edit0', 'Other words');
@@ -5497,7 +5528,7 @@ test('a change asked for that could not be made stays in its box whatever the do
       flow.answer = () => {
         // taken: the server lets go of it (an edit) or makes it anew (sent again); refused: the document was changed in another window
         Object.assign(flow.detail.review, { asked: '', changed: resent && !outdated ? { asked, title: false, lines: ['N4'], gone: [], moved: false } : null,
-          check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
+          check: { state: 'done', compared: false, typed: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
         return outdated ? { status: 409, body: { error: 'The document changed.', error_code: 'changed' } } : { status: 200, body: {} };
       };
       make(flow);
@@ -5527,7 +5558,7 @@ test('a change asked for that could not be made stays in its box when what was f
     if (typed !== undefined) type(flow, 'askText', typed);
     flow.answer = () => {
       Object.assign(flow.detail.review, { asked: '', changed: { asked: D.CORRECT_TEXT, title: false, lines: ['N6'], gone: [], moved: false },
-        check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
+        check: { state: 'done', compared: false, typed: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
       return { status: 200, body: { state: 'writing' } };
     };
     press(flow, doing('correct'));
@@ -5659,13 +5690,13 @@ test('a change asked for goes in his own words; what came of it is marked and wh
 });
 
 test('a document not checked against his words says so and offers both ways on', async () => {
-  const flow = await opened(signable({ can_sign: false, shown_sha256: '', open: { check: ['failed'] }, check: { state: 'failed', compared: false, findings: [] } }));
+  const flow = await opened(signable({ can_sign: false, shown_sha256: '', open: { check: ['failed'] }, check: { state: 'failed', compared: false, typed: false, findings: [] } }));
   assert.match(flow.one('#checkBox').text, /Not checked against your words/);
   assert.deepEqual(textsOf(flow.all('#checkBox button')), ['Check again', 'I compared it myself']);
   press(flow, doing('check-again'));
   await settle(20);
   flow.answer = () => {
-    Object.assign(flow.detail.review, { check: { state: 'failed', compared: true, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
+    Object.assign(flow.detail.review, { check: { state: 'failed', compared: true, typed: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
     return { status: 200, body: {} };
   };
   press(flow, doing('compared'));
@@ -5732,7 +5763,7 @@ test('what still keeps the document from being signed is listed, and each item l
   const flow = await opened(signable({ can_sign: false, shown_sha256: '', open: { fields: ['date_of_birth'], findings: ['F1', 'F2'], check: ['failed'], name: ['unset'],
     problems: [{ code: 'character', part: 'line', section: 'T1', line: 'N1', what: 'GRINNING FACE' },
       { code: 'too_wide', part: 'line', section: 'T2', line: 'N4', what: 'Pneumonoultramicroscopic' }] },
-  check: { state: '', compared: false, findings: needsYou().review.check.findings } }));
+  check: { state: '', compared: false, typed: false, findings: needsYou().review.check.findings } }));
   assert.notEqual(flow.one('#signButton').attr('disabled'), null);
   assert.deepEqual(textsOf(flow.all('#stillOpen li')), ['Date of birth', '2 things to check', 'The check against your words',
     '2 places cannot be printed', 'Your name as it prints']);
@@ -7585,7 +7616,7 @@ test('whatever stopped the writer, the doctor can write the document from the wo
   const flow = await opened(failed('ceiling'));
   flow.answer = () => {
     Object.assign(flow.detail, { state: 'review', failure_kind: '', review: signable({ by_hand: true, can_sign: false, shown_sha256: '',
-      open: { check: ['none'] }, check: { state: '', compared: false, findings: [] } }).review });
+      open: { check: ['none'] }, check: { state: '', compared: false, typed: false, findings: [] } }).review });
     return { status: 200, body: { state: 'review' } };
   };
   press(flow, doing('by-hand'));
@@ -7600,7 +7631,7 @@ test('whatever stopped the writer, the doctor can write the document from the wo
   await settle(20);
   assert.deepEqual(sent()[1], ['check-again', { draft: 2 }]);
   // a check that was asked for and not made is made again, in this document as in any other; a transcription that failed left no words
-  const after = signable({ by_hand: true, can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, findings: [] } });
+  const after = signable({ by_hand: true, can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, typed: false, findings: [] } });
   assert.deepEqual(textsOf(dom(D.reviewView(after, SHELL)).all('#checkBox button')), ['Check again', 'I compared it myself']);
   assert.equal(dom(D.failedView({ ...failed('failed'), transcript: { machine: null, doctor: null } }, SHELL)).one(doing('by-hand')), null);
   // a kind that was never known is chosen first, on either screen
@@ -7636,7 +7667,7 @@ test('while someone must look at a send first, nothing that would send is offere
     assert.deepEqual([root.one('.refusal').text, textsOf(root.all('.actions button')).includes('Try again')], [sentence, again], 'any other failure says its own');
   }
   for (const [by_hand, state, words] of [[true, '', 'Check it'], [false, 'failed', 'Check again']]) {
-    const box = waits => dom(D.reviewView({ ...signable({ by_hand, can_sign: false, open: { check: ['none'] }, check: { state, compared: false, findings: [] } }),
+    const box = waits => dom(D.reviewView({ ...signable({ by_hand, can_sign: false, open: { check: ['none'] }, check: { state, compared: false, typed: false, findings: [] } }),
       processing: processing(waits) }, SHELL)).one('#checkBox');
     assert.deepEqual(textsOf(box(true).all('button')), ['I compared it myself']);
     assert.match(box(true).text, /CPT Studio is still looking at an earlier step of this dictation, so the document cannot be checked for you yet\. Compare it with your words yourself, or come back later\./);
@@ -7942,7 +7973,7 @@ test('a signed document that is gone when its addendum is started is said, and n
 test('an addendum\'s title and header are drawn with nothing to change them by, and its document last', async () => {
   const named = findingOf('F9', 'unclear', '', 'title', 'Is the title right?', [], '', '');
   const detail = addendum({ open: { findings: ['F9'] }, can_sign: false,
-    check: { state: 'done', compared: false, findings: [named] } });
+    check: { state: 'done', compared: false, typed: false, findings: [named] } });
   Object.assign(detail.review.fields[2], { heard: '2027-01-15', heard_shown: '15 Jan 2027' });
   const flow = await opened(detail);
   const rows = headerOf(flow);
@@ -13586,7 +13617,7 @@ const pieceOf = part => {
 
 function finishedVisit(review = {}, more = {}) {
   const detail = signable({ type: OFFICE_VISIT, clinician: 'Clinician', adds_to: null, not_said: ['Allergies'], voices: { V1: 'doctor', V2: 'patient', V3: '' },
-    check: { state: 'done', compared: false, findings: [] },
+    check: { state: 'done', compared: false, typed: false, findings: [] },
     note: { title: 'Office Visit', sections: [
       sectionOf('T1', 'History', 'text', { lines: [lineOf('N1', 'Epigastric burning at night.', ['S2']),
         lineOf('N2', 'He takes ibuprofen daily since the summer.', ['S2', 'S3', 'S4'], { para: true }), lineOf('N3', 'No weight loss.', []),
@@ -13856,7 +13887,7 @@ test('under a line that was changed stand also the words it was changed for, and
   const page = await afterFinish(t);
   // the note with these findings of its check, and with these changes of its lines
   const shows = async (findings, changes) => {
-    page.detail = finishedVisit({ check: { state: 'done', compared: false, findings } });
+    page.detail = finishedVisit({ check: { state: 'done', compared: false, typed: false, findings } });
     const { sections } = page.detail.review.note;
     for (const line of sections.flatMap(({ lines, rows }) => [...lines, ...rows])) Object.assign(line, changes[line.id]);
     assert.deepEqual(misfits(page.detail.review, CONTRACT.types.review), []);
@@ -13943,7 +13974,7 @@ test('a row of a visit\'s table is marked as a line of its text is, and what was
 test('what was said and the names of the voices are drawn as text, whatever is in them', async t => {
   const evil = '<img src=x onerror=alert(1)>"\'`&';
   const page = await afterFinish(t, finishedVisit({ voices: { V1: evil, V2: evil, V3: evil }, open: { findings: ['F1'] },
-    check: { state: 'done', compared: false, findings: [findingOf('F1', 'unclear', 'T1', 'N1', evil, ['S2'], '', '')] } }));
+    check: { state: 'done', compared: false, typed: false, findings: [findingOf('F1', 'unclear', 'T1', 'N1', evil, ['S2'], '', '')] } }));
   page.words = () => talked({ machine_sha256: 'e'.repeat(64), lines: TALKED.lines.map(line => ({ ...line, text: evil })) });
   page.detail.transcript.machine_sha256 = 'e'.repeat(64);
   await at(`#d/${DICTATION_ID}`);
@@ -13963,7 +13994,7 @@ test('what was said and the names of the voices are drawn as text, whatever is i
 
 test('the findings of the check show what they rest on at once; the whole conversation is read once for everything that shows it', async t => {
   const finding = findingOf('F1', 'changed', 'T1', 'N2', 'Whose words are these?', ['S3', 'S4'], '', '');
-  const check = { state: 'done', compared: false, findings: [finding] };
+  const check = { state: 'done', compared: false, typed: false, findings: [finding] };
   const page = await afterFinish(t, finishedVisit({ check, open: { findings: ['F1'] }, can_sign: false }));
   await settle(20);
   assert.deepEqual(page.under('F1'), ['voice 3: He takes ibuprofen every day. Play Show in the conversation', 'Since the summer. Show in the conversation']);
@@ -14043,7 +14074,7 @@ test('a conversation on its way says so, one that cannot be had says why and is 
 test('at a finding whose quotes are asked for again there the focus stays, on its way and once they are there', async t => {
   const page = await afterFinish(t);
   const which = findingOf('F1', 'unclear', 'T1', 'N1', 'Which one?', ['S2'], '', '');
-  page.detail = finishedVisit({ check: { state: 'done', compared: false, findings: [which] }, open: { findings: ['F1'] }, can_sign: false });
+  page.detail = finishedVisit({ check: { state: 'done', compared: false, typed: false, findings: [which] }, open: { findings: ['F1'] }, can_sign: false });
   page.words = () => ({ status: 503, body: { error: 'This could not be recorded. Try again.' } });
   await at(`#d/${DICTATION_ID}`);
   page.words = () => ({ hold: true });
@@ -14187,7 +14218,7 @@ test('what the doctor reads keeps its place in the window when the note, or the 
 // a note with these doubts of its check still open: F1 at its first line, F2 at its second
 const DOUBTS = [findingOf('F1', 'unclear', 'T1', 'N1', 'Is this so?', ['S2'], '', ''), findingOf('F2', 'unclear', 'T1', 'N2', 'And this?', ['S3'], '', '')];
 const doubtful = (...ids) => finishedVisit({ open: { findings: ids }, can_sign: false,
-  check: { state: 'done', compared: false, findings: DOUBTS.filter(({ id }) => ids.includes(id)) } });
+  check: { state: 'done', compared: false, typed: false, findings: DOUBTS.filter(({ id }) => ids.includes(id)) } });
 
 test('the answer to an act leaves the doctor in the conversation if they went there meanwhile, and else takes them on', async t => {
   const page = await afterFinish(t);
@@ -14658,7 +14689,7 @@ test('a refused step over a visit\'s note says why, and that nothing more can be
   await page.act('#rewrite-again');
   assert.deepEqual(panel(), [anew, NO_MORE.write_note]);
   assert.deepEqual([page.buttons('.panel'), page.all('#rewrite-other').length], [['Keep this one'], 0]);
-  const unchecked = { check: { state: 'failed', compared: false, findings: [] }, open: { check: ['none'] }, can_sign: false };
+  const unchecked = { check: { state: 'failed', compared: false, typed: false, findings: [] }, open: { check: ['none'] }, can_sign: false };
   const not = 'Not checked against the conversationThe check of this document against the conversation was not made. ';
   assert.deepEqual(await draws('check_note', 'busy', unchecked),
     [`${not}The service was busy. Have it checked again, or compare it with the conversation yourself.Check againI compared it myself`]);
@@ -14667,7 +14698,7 @@ test('a refused step over a visit\'s note says why, and that nothing more can be
     [`${not}${D.VISIT_LIMIT_REACHED.check_note} Compare it with the conversation yourself.I compared it myself`]);
   await draws('fix_note', 'ceiling');
   assert.ok(page.one('.ask').text.endsWith(D.VISIT_LIMIT_REACHED.fix_note) && !page.buttons('.ask').includes('Make the change'));
-  await draws('check_note', '', { check: { state: 'failed', compared: true, findings: [] } });
+  await draws('check_note', '', { check: { state: 'failed', compared: true, typed: false, findings: [] } });
   assert.equal(page.one('#checkDone').text, 'You compared it with the conversation yourself.');
   page.detail = { ...needsYou(), failure_kind: 'ceiling', ...stepOf('write_note', 'failed') };
   await at(`#d/${DICTATION_ID}`);
@@ -14677,14 +14708,18 @@ test('a refused step over a visit\'s note says why, and that nothing more can be
 test('that AI wrote the note and checked it is said over it only where it was checked, with things left to check or none', async t => {
   const page = await afterFinish(t);
   const said = () => page.one('#main').text.split(D.AI_WROTE_TEXT).length - 1;
-  assert.equal(page.one('#checkDone').text, 'AI wrote this from the written-out conversation and checked it against that, not against '
-    + 'the sound. Words can be misheard or missing: read every line before you sign.');
+  const wrote = 'AI wrote this from the written-out conversation and checked it against that, not against '
+    + 'the sound. Words can be misheard or missing: read every line before you sign.';
+  assert.equal(page.one('#checkDone').text, wrote);
+  assert.equal(page.one('#changedSince'), null);
+  const changed = dom(D.reviewView(finishedVisit({ check: { state: 'done', compared: false, typed: true, findings: [] } }), SHELL));
+  assert.deepEqual([changed.one('#checkDone').text, changed.one('#changedSince').text], [wrote, 'You changed it after the check.Check again']);
   assert.equal(said(), 1);
   assert.ok(textsOf(page.all('.note')).includes('Choose any line below to see what was said for it, or to change it.'));
   assert.ok(textsOf(dom(D.reviewView(signable(), SHELL)).all('.note')).includes('Choose any line below to change it.'), 'a dictation shows nothing else');
   const findings = [findingOf('F1', 'added', 'T1', 'N3', 'This was not said.', [], 'remove', '')];
   for (const [state, open, times] of [['done', findings, 1], ['failed', findings, 0], ['failed', [], 0]]) {
-    page.detail = finishedVisit({ check: { state, compared: false, findings: open }, open: { findings: open.map(({ id }) => id) }, can_sign: false });
+    page.detail = finishedVisit({ check: { state, compared: false, typed: false, findings: open }, open: { findings: open.map(({ id }) => id) }, can_sign: false });
     await at(`#d/${DICTATION_ID}`);
     assert.equal(said(), times, `${state}, ${open.length}`);
   }
@@ -15168,7 +15203,7 @@ test('a dictation\'s Finish is out until it is answered, however long that takes
 test('opened after a visit, a dictation shows none of its words over the open points and before a Discard, nor its button once it failed', async t => {
   const page = await afterFinish(t);
   const findings = [findingOf('F1', 'added', 'T1', 'N3', 'This was not said.', [], 'remove', '')];
-  const visit = finishedVisit({ check: { state: 'done', compared: false, findings }, open: { findings: ['F1'] }, can_sign: false });
+  const visit = finishedVisit({ check: { state: 'done', compared: false, typed: false, findings }, open: { findings: ['F1'] }, can_sign: false });
   const shown = async detail => {
     page.detail = detail;
     await at(`#d/${DICTATION_ID}`);
@@ -15437,7 +15472,7 @@ async function everyVisitScreen(page) {
     }
     for (const job of ['write_note', 'check_note', 'fix_note']) {
       for (const state of ['done', 'failed']) {
-        const review = { asked: 'Move the plan up', check: { state, compared: false, findings: [] }, open: { check: ['none'] }, can_sign: false };
+        const review = { asked: 'Move the plan up', check: { state, compared: false, typed: false, findings: [] }, open: { check: ['none'] }, can_sign: false };
         await open(`review ${job} ${failure_kind} ${state}`, finishedVisit(review, { failure_kind, transcript: talk, ...stepOf(job, 'failed') }));
         await page.act('#rewrite-again');
         keep(`review ${job} ${failure_kind} ${state}, written again`);
@@ -15464,7 +15499,7 @@ async function everyVisitScreen(page) {
   keep('sign');
   page.words = () => ({ status: 503, body: { error: 'This could not be recorded. Try again.' } });
   const unclear = findingOf('F1', 'unclear', 'T1', 'N1', 'Which one?', ['S2'], '', '');
-  await open('no conversation', finishedVisit({ check: { state: 'done', compared: false, findings: [unclear] } }));
+  await open('no conversation', finishedVisit({ check: { state: 'done', compared: false, typed: false, findings: [unclear] } }));
   for (const coded of [true, false]) {
     await open('signed', finishedVisit({ type: { ...OFFICE_VISIT, coded } }, { state: 'signed', times: { started: 'now', ...SIGNED } }));
   }
