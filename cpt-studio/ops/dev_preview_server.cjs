@@ -1367,7 +1367,7 @@ function reportAnswer(doc, body) {
   }
   if (body.kind === 'draft' && doc.readiness?.draft !== true) return [409, { error: 'Nothing can be downloaded yet.', details: { blockers: doc.readiness?.blockers || [] } }];
   const id = crypto.randomUUID();
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);  // the server's UTC stamp, YYYYMMDDTHHMMSS
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);  // the form of the server's stamp, YYYYMMDDTHHMMSS
   const filename = body.fmt === 'xlsx' ? `CPT-Studio-approved-r${body.round}-${stamp}.xlsx` : `cpt-studio-preview-${body.kind}.${body.fmt}`;
   const lines = [PREVIEW_MARKER, `CPT Studio preview mock download (${body.kind}).`, 'The real download is built by the server from the saved decisions.'];
   const content = body.fmt === 'xlsx' ? previewWorkbook(doc) : syntheticPdf([lines]);
