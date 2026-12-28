@@ -276,3 +276,23 @@ stands as it was written).**
   one zone that the site is set to (`DICTATION_PRINT_TIME_ZONE`, Pacific time), the same in which the times on a signed document are
   printed; where that zone cannot be loaded the agents are told no day. So a recording begun in New York between midnight and three in the
   morning carries the day before. A zone for each practice is not built.
+- *DA-26. What the doctor changes by hand after a check, that check has not read: the page says so and offers another.* The second reader
+  reads the document as it stands at that moment. When the doctor changed a line afterwards, the page went on saying "Checked against your
+  words.", and offered no new check: one could be had only by asking for some change in writing. Now the server tells the page whether
+  the document was changed by hand after the check that stands. The page then says "Checked against your words before you changed it.",
+  and beside Sign, once nothing else is open there, "You changed it after the check." with "Check again", which has the document read
+  once more as it stands, for about a cent.
+  *What counts as a change by hand* is what alters what the second reader is given: a line, a title, a heading or a column's title typed
+  anew, a line added, deleted or put under a new heading. A field of the typed header does not (it is sent to no agent), nor does a line
+  saved as it was, nor "Use the correction" or "Keep it as it is" beside a finding: that is the doctor's answer to the reader's own words.
+  *It is an offer and no condition.* The doctor may sign what they typed without another check, as before: they answer for it, and most
+  changes by hand need none. Nothing is sent without their pressing it. The check asked for this way changes nothing by itself: what it
+  finds is shown to the doctor, and no corrector is sent for. It is not offered where it cannot be had: while something sent before
+  waits for somebody to look at it, or where the limit for this document is reached.
+  *What it is good for.* DA-25 left open that a first date changed by hand does not move the others. The agent that checks sees that.
+  No code compares a date, and nothing that an agent is told has moved.
+  *Tried without a send.* On 28 December 2026 fresh readers answered the app's own checking request for 15 made-up documents, their
+  answers written down before: in six the first date of a schedule had been changed by hand, and each time the one finding was the
+  question whether the later dates stay or move too, with the dates they would have; six changes without consequences for anything else
+  drew no finding; and three doubts that the doctor had settled by typing, whose line a request in writing had changed since, were not
+  asked once more. The live agents have not been asked yet.
