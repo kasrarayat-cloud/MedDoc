@@ -545,9 +545,10 @@ FUNDS_REQUEST_MAX_CENTS = 200000
 #   (SPEC 3.2, V1-D-24), raised only within that range from the first doctor's counts (V1-D-12 (c)).
 # - DICTATION_AUDIO_KEEP_DAYS: audio deleted this many days after the note is signed; DICTATION_UNSIGNED_KEEP_DAYS: an
 #   unsigned dictation deleted this many days after its last change (D448's recorded defaults, his to change; DS-7).
-# - DICTATION_PRINT_TIME_ZONE: the zone every printed and shown time is given in, labelled (V1-D-3): its NAME is checked
-#   here; whether the image can load its data is checked when a dictation starts, at signing and at each read
-#   (dictation.printzone), never here, so a missing zone stops only Dictation.
+# - DICTATION_PRINT_TIME_ZONE: the site's time zone: of a practice that has chosen none (studio.zones, DA-27) and of a
+#   dictation started before one could. Its NAME is checked here; whether the image can load its data is asked before an
+#   install (studio.zones.check_zones) and where a time is made (dictation.printzone, V1-D-3), never here: a missing zone
+#   stops what would print a time, not the site.
 # - DICTATION_VENDOR_DELETE: 'hold' (the default: no vendor copy is deleted without the owner's go) or 'delete'
 #   (V1-D-22).
 DICTATION = _env('DICTATION', 'off')
