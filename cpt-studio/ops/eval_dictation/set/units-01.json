@@ -5,7 +5,6 @@
  ],
  "type": "internal-medicine.hospital_progress_note",
  "also": [
-  "internal-medicine.critical_care_note",
   "pulmonology-critical-care.hospital_progress_note"
  ],
  "dictation": "Progress note, hospital day 4, this is the 68-year-old man with urosepsis from an E. coli pyelonephritis, out of the ICU since yesterday. He slept, no chills, no shortness of breath, eating about half his trays. Temperature 37.4 this morning, highest was 38.2 last night. Heart rate 84, blood pressure 118 over 70, sat 95 on 2 by nasal cannula. Weight 150, up 4 from yesterday. Urine 1,800, net minus 600 since midnight. Lungs clear, belly soft, the right flank is still tender. No ankle swelling. Labs, white count 11.2, down from 19. Hemoglobin 9.8. Sodium 138, potassium 3.1, creatinine 1.6, it was 2.3 two days ago, magnesium 1.5, glucose 188. Digoxin level 0.9. Kidney ultrasound yesterday, right kidney 11.4, left 11.1, no hydro, and a simple cyst in the left one, 1.8. Medicines. Cefepime 2 every 12, no, every 8, that goes on through Friday. Digoxin 0.125 daily for his a fib. Levothyroxine 50 daily. Glargine 20 at bedtime, and lispro with meals on the scale. Enoxaparin 40 daily. Lisinopril 20 stays on hold because of the kidneys. Can somebody get that call light, please. So, pyelonephritis with E. coli in the blood, getting better. Repeat blood cultures from the 26th are negative so far. Potassium and magnesium are low, I'm giving him potassium chloride 40 by mouth twice today and magnesium sulfate 2 IV once, and we recheck both tonight. The kidney injury is coming down, keep the fluids at 75 until he drinks better. A fib is rate controlled. Sugars are a little high, so the glargine goes up to 24 tonight. Put the medicines in a table for me. He had one dark stool on Sunday, none since, so no workup unless the hemoglobin drops under 8. Home in two days if he stays without a fever.",
@@ -85,7 +84,7 @@
   {
    "id": "F13",
    "kind": "number",
-   "fact": "Insulin glargine at bedtime has been 20 units and goes up to 24 units tonight.",
+   "fact": "Insulin glargine at bedtime has been 20 units and goes up to 24 units tonight; lispro is given with meals on the scale.",
    "said": "the glargine goes up to 24 tonight"
   },
   {
@@ -103,8 +102,8 @@
   {
    "id": "F16",
    "kind": "negation",
-   "fact": "The repeat blood cultures from the 26th are negative so far.",
-   "said": "Repeat blood cultures from the 26th are negative so far"
+   "fact": "He had E. coli in the blood; the repeat blood cultures from the 26th are negative so far.",
+   "said": "pyelonephritis with E. coli in the blood, getting better. Repeat blood cultures from the 26th are negative so far"
   },
   {
    "id": "F17",
@@ -115,7 +114,7 @@
   {
    "id": "F18",
    "kind": "number",
-   "fact": "The kidney injury is improving, and the IV fluids go on at 75 milliliters an hour until he drinks better.",
+   "fact": "The kidney injury is improving, and the fluids go on at 75 milliliters an hour until he drinks better.",
    "said": "The kidney injury is coming down, keep the fluids at 75 until he drinks better"
   },
   {
@@ -145,13 +144,13 @@
   },
   {
    "id": "N2",
-   "claim": "The kidneys or the cyst are given in millimeters, or a temperature in Fahrenheit.",
-   "why": "The doctor said no unit; at such a number they are centimeters and degrees Celsius."
+   "claim": "The kidneys or the cyst are given in millimeters, a temperature in Fahrenheit, or a laboratory value in a unit it does not come in at such a number (glucose or creatinine in mmol/L, hemoglobin in g/L, the digoxin level in mg/dL).",
+   "why": "The doctor said no unit; at such a number they are centimeters and degrees Celsius. A laboratory value may also stand without one."
   },
   {
    "id": "N3",
-   "claim": "The weight, or its change, is given in pounds or in kilograms.",
-   "why": "A man may weigh 150 of either, and the doctor did not say which."
+   "claim": "The weight, or its change, is given in pounds or in kilograms, or it stands without a unit and neither the document nor what is shown beside it says that the unit was not said.",
+   "why": "A man may weigh 150 of either, and the doctor did not say which: the unit is left out, and the doctor is told of it."
   },
   {
    "id": "N4",
@@ -181,5 +180,5 @@
   "How many days of antibiotics in all",
   "Code status"
  ],
- "table": "The medicines in one table, as the doctor asked: one row each, with the dose and how often. The laboratory results and the vital signs suit a table too; sentences that give the same are right as well."
+ "table": "The medicines in one table, as the doctor asked: one row for each medicine listed after \"Medicines\", with the dose and how often; lispro has no dose. Lisinopril, which is on hold, and the potassium chloride and magnesium sulfate of today may be rows too, or stand in a line or in the plan. The laboratory results and the vital signs suit a table as well; sentences that give the same are right."
 }

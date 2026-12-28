@@ -48,19 +48,27 @@ CHOSEN = [(a.WRITE, 'a9aa2844f35915ca'), (a.WRITE, 'fb7839e83b4560a1'), (a.CHECK
 NO_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, 'f708a0e6a59b80f9'), (a.CHECK, '4d929fc5a26b2215')]
 ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, '6fc275114ad834f9'),
             (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'c27c1bf82bab5efb'), (a.CHECK, 'e0f49c19f1b6e52d')]
-# what the three agents are told since of a dose or a measurement whose unit nobody said (dictation-agents@5)
-WRITTEN = ('- A dose or a measurement said without its unit gets the unit it always comes in at such a number ("lisinopril 20" '
-           'is 20 mg, "aortic root 3.6" is 3.6 cm). Where more than one is possible, leave it out and name it in "not_said".\n')
-UNIT = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: ' A dose or a measurement that was said without its unit rightly has the one '
-                                                   'it always comes in at such a number.'}
+# what the three agents are told since (dictation-agents@5), and the words it stands between: of a dose or a measurement whose
+# unit nobody said, and that a doubt is asked of the doctor also where the writer has named it as not said
+WRITTEN = [('write the rule alone.\n',
+            '- A dose or a measurement said without its unit gets the unit it always comes in at such a number ("lisinopril 20" '
+            'is 20 mg, "aortic root 3.6" is 3.6 cm). Where more than one is possible, leave it out and name it in "not_said".\n',
+            '- When the doctor takes something back')]
+SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
+    ('a step the rule gives was said.',
+     ' A dose or a measurement that was said without its unit rightly has the one it always comes in at such a number; where more '
+     'than one is possible, a unit nobody said is "added".', '\n2. Take each line'),
+    ("or what already waits for the doctor's answer.",
+     ' Of what is named as not said the doctor is told, not asked: a doubt of point 3 that stands only there is reported all the '
+     'same.', ' The page itself prints')]}
 
 
-def before_the_unit(step, request) -> dict:
-    """What is sent, whole, without those sentences, which stand in it once: the request of the code before them."""
+def before_since(step, request) -> dict:
+    """What is sent, whole, without those words, which stand once and in their place: the request of the code before them."""
     params = copy.deepcopy(request.params)
-    if step in UNIT:
-        first, told, rest = params['system'].partition(UNIT[step])
-        params['system'] = first + rest if told and UNIT[step] not in rest else f'{step} is not told of it once'
+    for above, told, below in SINCE.get(step, ()):
+        first, found, rest = params['system'].partition(above + told + below)
+        params['system'] = first + above + below + rest if found and told not in first + rest else f'{step} is not told once'
     return params
 
 
@@ -221,7 +229,7 @@ class AgentsTests(AddendumCase):
         since also where the note stayed as it was, for what was not said, which the corrector is told of since, and for a
         dose or a measurement whose unit nobody said."""
         def before(step, request):
-            params = before_the_unit(step, request)
+            params = before_since(step, request)
             [part] = params['messages'][0]['content']
             named, _line, rest = part['text'].partition(f'\n{told[step]}\n')
             self.assertEqual(named, f'Document: {library.find(a.COLONOSCOPY).name}')
@@ -254,14 +262,14 @@ class AgentsTests(AddendumCase):
         """Every whole request, to the byte, of a dictation whose kind was heard, was chosen (its first answer not to be read)
         and is none of the library's, and of an addendum corrected and then changed as its doctor asked: taken from the code
         before a visit could be recorded (commit 523db9ed5), but for FIX's, which is told since what was not said, and but for
-        a dose or a measurement whose unit nobody said."""
+        the sentences of SINCE."""
         def sent(answers, made, *acts) -> list:
             with a.answering(answers) as sender:
                 a.loop()
                 if acts:
                     self.act(made, *acts)
                     a.loop()
-            return [(step, hashlib.sha256(fable_client.canonical(before_the_unit(step, request))).hexdigest()[:16])
+            return [(step, hashlib.sha256(fable_client.canonical(before_since(step, request))).hexdigest()[:16])
                     for step, request in sender.requests]
         ask = {'op': 'ask', 'text': 'Put the plan first.'}
         doubted = {'findings': [a.WRONG_SIZE, a.DOUBT]}

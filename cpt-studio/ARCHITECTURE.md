@@ -1248,7 +1248,10 @@ until `dictation/owed.py` is empty.
 - *A visit recorded whole* (`Dictation.recorded_as`, `dictation/visit.py`; ruling DA-21): in place of dictating, the
   doctor may record the visit itself, everybody in the room, and the note is written from the talk. It is a dictation in
   everything this section says but what stands here. A dictation's requests are what they were, but for the correcting
-  agent's, which is told now what the document names as not said (below). Before the
+  agent's, which is told now what the document names as not said (below). (Since DA-23 the writer, the second reader and the
+  corrector of a dictation are told as well that a dose or a measurement said without its unit has the unit it always comes
+  in at such a number, and since DA-24 the second reader, as a visit's, that a doubt is asked of the doctor also where the
+  writer has named it as not said.) Before the
   first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
   without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
   (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page's memory while there is no connection. They
