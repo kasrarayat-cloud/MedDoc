@@ -407,6 +407,29 @@ class ImageCheckTests(unittest.TestCase):
                      'RUN pip install --no-cache-dir -r requirements.txt', 'rm -rf /var/lib/apt/lists/*'):
             self.assertIn(kept, dockerfile)
 
+    def test_the_dockerfile_takes_debian_s_updates_in_a_step_that_the_day_above_it_renews(self):
+        """Docker keeps the layer of a step while nothing above it and nothing in it changes: without the day no later
+        build would take an update. And `apt-get update` ends well though it fetched nothing, unless --error-on=any."""
+        dockerfile = (APP_ROOT / 'deploy' / 'Dockerfile').read_text(encoding='utf-8')
+        base, day, step = [line for line in dockerfile.replace('\\\n', ' ').splitlines()
+                           if line and not line.startswith('#')][:3]
+        self.assertRegex(base, r'^FROM python:3\.12-slim-bookworm@sha256:[0-9a-f]{64}$')
+        self.assertRegex(day, r'^ARG DEBIAN_UPDATES=\d{4}-\d\d-\d\d$')
+        self.assertEqual([' '.join(command.split()) for command in step.removeprefix('RUN ').split('&&')], [
+            'export DEBIAN_FRONTEND=noninteractive', 'apt-get update --error-on=any',
+            'apt-get upgrade -y --no-install-recommends',
+            'apt-get install -y --no-install-recommends libreoffice-writer-nogui fonts-dejavu-core',
+            'rm -rf /var/lib/apt/lists/*'])
+
+    def test_pip_leaves_the_image_in_the_step_that_used_it_and_nothing_that_runs_there_calls_it(self):
+        """The base brings pip, with advisories that no pin of requirements.txt mends."""
+        dockerfile = (APP_ROOT / 'deploy' / 'Dockerfile').read_text(encoding='utf-8')
+        self.assertEqual([line for line in dockerfile.splitlines()
+                          if re.search(r'\bpip\b', line) and not line.startswith('#')],
+                         ['RUN pip install --no-cache-dir -r requirements.txt && pip uninstall -y pip'])
+        for path in (APP_ROOT / 'deploy' / 'entrypoint.sh', APP_ROOT / 'ops' / 'install.py'):
+            self.assertNotRegex(path.read_text(encoding='utf-8'), r'\b(pip3?|ensurepip)\b', path.name)
+
 
 # --- arguments ---------------------------------------------------------------------------------------------------------
 
