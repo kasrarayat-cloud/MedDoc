@@ -206,9 +206,10 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 - `kind` is `dictated` for a document made from a note signed in Dictation Studio ("Dictated note" on the page, and to
   the search); its own page's `document.kind` stays `paste`, with that name.
 - `addendum_signed` (ruling DA-18) is on the row of a document to whose dictated note an addendum was signed that its
-  codes are made without, in every list and in the search's answers: when the newest of those was signed as Dictation
-  Studio prints it, with the time and its zone ("14 Jan 2027, 9:30 PM PST"), null while no time can be told. Every other
-  row is without the key. The page shows it outside the row's text, so no search reads it.
+  codes are made without, in every list and in the search's answers: when the newest of those was signed as its own
+  paper says it, in the time zone that addendum was started in ("14 Jan 2027, 9:30 PM PST"; ruling DA-27), null while no
+  time can be told. The document's page and its reports say the time of each in the same way. Every other row is without
+  the key. The page shows it outside the row's text, so no search reads it.
 - `opens_pdf` (R2-16) is true when the document's first stored file is a PDF of at most 1 MiB, so the page may ask for
   its view at the click. A Word document's converted view is not hinted.
 - `workspace` is the id of the practice the page was read in: the caller's active practice at that request (for a

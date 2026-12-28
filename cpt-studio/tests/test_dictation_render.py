@@ -237,14 +237,14 @@ def one_table(rows, *items, columns=SUPERFICIAL):
 
 
 def signature(*, practice=PRACTICE, username=None, display_name=None, name=NAME, typed=None, signed_at=WINTER,
-              signature_id=SIGNATURE_ID, details=None):
+              signature_id=SIGNATURE_ID, details=None, zone=''):
     """A NoteSignature not yet saved, as the sign view holds it before rendering: its dictation (in a synthetic
-    practice named ``practice``), its PrintName row (``name``), its signer, its signing time, and the practice's
-    ``details`` it prints (none unless given)."""
+    practice named ``practice``, started in ``zone``), its PrintName row (``name``), its signer, its signing time, and the
+    practice's ``details`` it prints (none unless given)."""
     workspace = ds.practice(practice)
     user, membership = ds.member(workspace, username=username, display_name=display_name)
     print_name = ds.print_name(membership, name)
-    dictation = ds.dictation(membership, state=dm.Dictation.REVIEW, typed=typed)
+    dictation = ds.dictation(membership, state=dm.Dictation.REVIEW, typed=typed, time_zone=zone)
     return dm.NoteSignature(id=signature_id, dictation=dictation, print_name=print_name, signed_by=user,
                             signed_at=signed_at, shown_sha256='0' * 64,
                             practice_details=ds.practice_details(membership, **details) if details else None)
@@ -462,6 +462,22 @@ class PrintZoneTests(RenderCase):
         self.assertEqual(pdf_metadata(pdf)['/CreationDate'], "D:20270714213000-07'00'")
         self.assert_no_utc(pdf, docx, text)
 
+    def test_a_note_of_new_york_prints_that_day_and_est_in_each_file_and_no_zones_name(self):
+        document = note_document.build(composition(), signature(signed_at=ds.NIGHT, zone=ds.NEW_YORK))
+        expected = f'Electronically signed by {NAME} on 15 Jan 2027 at 1:00 AM EST'
+        pdf, docx, text = rendered(document)
+        printed, word = squeeze(' '.join(pdf_pages(pdf))), docx_read(docx)
+        self.assertEqual(text.split('\n')[-1], expected)
+        self.assertIn(expected, printed)
+        self.assertIn(expected, word['body'])
+        self.assertIn('signed 15 Jan 2027', pdf_pages(pdf)[0])
+        for footer in (word['footer'], word['first_footer']):
+            self.assertIn('signed 15 Jan 2027.', footer[0])
+        self.assertEqual(pdf_metadata(pdf)['/CreationDate'], "D:20270115010000-05'00'")
+        self.assert_no_utc(pdf, docx, text)
+        for made in (printed, text, *docx_parts(docx).values(), repr(document)):  # the pinned digests are of the repr
+            self.assertNotIn('New_York', made)
+
     def test_the_stored_moment_is_utc_and_still_prints_pacific(self):
         # the database hands the sign view a UTC time: the print is the print zone's, never the value's own date
         stored = WINTER.astimezone(zoneinfo.ZoneInfo('UTC'))
@@ -487,11 +503,16 @@ class PrintZoneTests(RenderCase):
                         self.assertRaises(printzone.ZoneUnavailable):
                     renderer.render(made)
 
+    def test_a_zone_that_cannot_be_loaded_prints_nothing_in_the_sites(self):
+        with self.assertRaises(printzone.ZoneUnavailable):
+            note_document.build(composition(), signature(zone='Nowhere/Synthetic_Zone'))
+
     def test_a_document_whose_time_was_made_otherwise_is_refused(self):
         made = note_document.build(composition(), signature())
         utc_line = f'Electronically signed by {NAME} on 15 Jan 2027 at 5:30 AM UTC'
         for changed in (dataclasses.replace(made, signature_line=utc_line),
-                        dataclasses.replace(made, signed_day='15 Jan 2027')):
+                        dataclasses.replace(made, signed_day='15 Jan 2027'),
+                        dataclasses.replace(made, zone=ds.NEW_YORK)):
             for renderer in (note_pdf, note_docx, note_text):
                 with self.subTest(renderer=renderer.VERSION), self.assertRaises(note_document.NotPrintable):
                     renderer.render(changed)

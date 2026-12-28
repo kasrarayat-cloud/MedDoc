@@ -184,6 +184,14 @@ class TheCodedDocumentTests(HandOffCase):
                                                                   self.name.name, self.user.username]
         self.assertFalse([value for value in typed if value and value in title])
 
+    def test_the_titles_day_is_the_one_its_text_was_signed_on_in_its_own_zone(self):
+        night = ds.dictation(self.membership, state=dm.Dictation.REVIEW, typed=STARTED, time_zone=ds.NEW_YORK)
+        with transaction.atomic():
+            signature, text = self.signed(dictation=night, signed_at=ds.NIGHT)
+            revision = self.hand_off(signature, text, dictation=night)
+        self.assertEqual(text.split('\n')[-1], f'Electronically signed by {self.name.name} on 15 Jan 2027 at 1:00 AM EST')
+        self.assertEqual(revision.encounter.title, 'Colonoscopy Report, signed 15 Jan 2027')
+
     def test_the_date_of_service_and_insurance_are_the_compositions_never_the_typed_form_as_started(self):
         with transaction.atomic():
             signature, text = self.signed()

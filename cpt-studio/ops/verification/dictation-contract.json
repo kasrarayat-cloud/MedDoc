@@ -1,6 +1,6 @@
 {
   "schema": "dictation-api-contract@1",
-  "about": "Dictation Studio's API as lane A ships it (SPEC 3.2-3.3 and 3.10 as revision 5 amends them: no dictation-settings route; POST /api/dictation-print-name added; the two files as literal routes; V1-D-24's four capture headers; V1-D-3's print-zone times). Lane P's page builds against this file; tests/test_dictation_api.py holds every answer of dictation/views.py to it, every route of dictation/urls.py to the routes listed here, and every sentence here to the constant views.py answers. Types use ops/scan_customer.py's shape language (a scalar name, '?' for nullable, {keys}, {items}, {enum}, {ref}). A key the server adds, or a sentence it changes, fails those tests until this file is consciously extended. Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence of the note or the name to print. Text reaches the page only through the recorded reads (GET /api/dictations, GET /api/dictations/<id> and, of a recorded visit, GET /api/dictations/<id>/words).",
+  "about": "Dictation Studio's API as lane A ships it (SPEC 3.2-3.3 and 3.10 as revision 5 amends them: no dictation-settings route; POST /api/dictation-print-name added; the two files as literal routes; V1-D-24's four capture headers; V1-D-3's times, each in the zone its dictation was started in: DA-27). Lane P's page builds against this file; tests/test_dictation_api.py holds every answer of dictation/views.py to it, every route of dictation/urls.py to the routes listed here, and every sentence here to the constant views.py answers. Types use ops/scan_customer.py's shape language (a scalar name, '?' for nullable, {keys}, {items}, {enum}, {ref}). A key the server adds, or a sentence it changes, fails those tests until this file is consciously extended. Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence of the note or the name to print. Text reaches the page only through the recorded reads (GET /api/dictations, GET /api/dictations/<id> and, of a recorded visit, GET /api/dictations/<id>/words).",
   "client_contract": {
     "header": "X-CPT-Studio-Client",
     "value": "the customer page's build value (studio/client_contract.py VERSION); dictation.js holds its own copy (VERSION_COPIES, lane P)",
@@ -15,7 +15,7 @@
     "signed_out": {"status": 401, "answer": {"error": "Sign in to continue."}},
     "rate_limited": {"status": 429, "keys": {"error": {"enum": ["rate_limited"]}, "retry_after": "integer"}, "header": "Retry-After"},
     "not_recorded": {"status": 503, "answer": {"error": "This could not be recorded, so nothing was shown.", "details": {}}},
-    "zone_unavailable": {"status": 503, "answer": {"error": "Times cannot be shown in the practice's time zone right now, so nothing was changed. Try again later.", "details": {}}, "note": "V1-D-3: a start, the list, the detail and the passkeys (their list, and keeping one) refuse with this sentence and carry no time while the print zone's data cannot be loaded (dictation.printzone.ZoneUnavailable); nothing is written and no read row is written, since nothing is shown"},
+    "zone_unavailable": {"status": 503, "answer": {"error": "Times cannot be shown in the practice's time zone right now, so nothing was changed. Try again later.", "details": {}}, "note": "V1-D-3: a start, the list, the detail and the passkeys (their list, and keeping one) refuse with this sentence and carry no time while the zone's data cannot be loaded (dictation.printzone.ZoneUnavailable: that of any dictation shown; for a start and the passkeys the practice's); nothing is written and no read row is written, since nothing is shown"},
     "method_not_allowed": {"status": 405, "note": "Django's own empty answer, inside the gate"},
     "not_json": {"status": 400, "answers": ["Send the request as JSON.", "The request body is not valid JSON.", "The request body must be a JSON object."], "note": "the house's own sentences (studio.api._payload) for a JSON route's body that is not a JSON object"}
   },
@@ -58,18 +58,18 @@
     "note_file": {"keys": {"id": "string", "fmt": {"enum": ["pdf", "docx"]}, "sha256": "string", "size": "integer"}}
   },
   "times": {
-    "zone": "settings.DICTATION_PRINT_TIME_ZONE (America/Los_Angeles), through dictation.printzone only: never TIME_ZONE, the process clock's zone, the browser's zone or a UTC formatter; no answer holds 'UTC' or '+00:00'",
+    "zone": "the zone the dictation was started in, whatever its practice chooses later (Dictation.time_zone; DA-27); an addendum's own times in the addendum's, those of the document it adds to in that document's; the passkeys', which belong to no dictation, in the practice's as it is now (studio.zones.name_of: the one it chose, else the site's, settings.DICTATION_PRINT_TIME_ZONE, America/Los_Angeles). Through dictation.printzone only: never TIME_ZONE, the process clock's zone, the browser's zone or a UTC formatter; no answer holds 'UTC' or '+00:00', or the name of a zone's data (America/Los_Angeles)",
     "started": "printzone.stamp(created_at): '14 Jan 2027, 9:30 PM PST' ('PDT' in summer)",
     "signed": "'Signed ' + printzone.stamp(signed_at): 'Signed 14 Jan 2027, 9:30 PM PST'; null while unsigned",
     "deletion": {
-      "unsigned": "'Deleted on <day month> if not signed', the print-zone date of last_change_at plus DICTATION_UNSIGNED_KEEP_DAYS of elapsed time: 'Deleted on 13 Feb if not signed'",
-      "signed, recording kept": "'The recording is deleted on <day month year>', the print-zone date of signed_at plus DICTATION_AUDIO_KEEP_DAYS of elapsed time: 'The recording is deleted on 13 Feb 2027'",
-      "signed, recording deleted": "'The recording was deleted on <day month year>', the print-zone date of audio_deleted_at",
+      "unsigned": "'Deleted on <day month> if not signed', the zone's date of last_change_at plus DICTATION_UNSIGNED_KEEP_DAYS of elapsed time: 'Deleted on 13 Feb if not signed'",
+      "signed, recording kept": "'The recording is deleted on <day month year>', the zone's date of signed_at plus DICTATION_AUDIO_KEEP_DAYS of elapsed time: 'The recording is deleted on 13 Feb 2027'",
+      "signed, recording deleted": "'The recording was deleted on <day month year>', the zone's date of audio_deleted_at",
       "the practice under a legal hold": "'Kept for now: your practice must keep all its records', in place of the first two: nothing is deleted while the hold stands"
     },
     "last_sound": "in a visit's detail alone, while it is recording and once a piece of it is stored: printzone.stamp of the moment the last sound the server has was recorded (dictation.visit.last_sound: a piece may come long after its sound), so a page that did not record it can say until when there is sound",
     "last_sound_ago": "in a visit's detail alone, while it is recording: how many whole seconds ago by the server's clock its last sound was recorded, or, while no piece is stored, it was started; what a page that goes on with a visit it did not record names as lost before its first piece (X-Dictation-Gap)",
-    "example": "a note signed at 21:30 America/Los_Angeles on 14 Jan 2027 (05:30 UTC on 15 Jan) reads 'Signed 14 Jan 2027, 9:30 PM PST' and 'The recording is deleted on 13 Feb 2027'; the stored value's own UTC date would give 14 Feb"
+    "example": "a note started in America/Los_Angeles and signed at 21:30 on 14 Jan 2027 (05:30 UTC on 15 Jan) reads 'Signed 14 Jan 2027, 9:30 PM PST' and 'The recording is deleted on 13 Feb 2027'; the stored value's own UTC date would give 14 Feb"
   },
   "capture_headers": {
     "X-Dictation-Segment": {"route": "segments", "required": true, "pattern": "^[1-9][0-9]{0,2}$", "meaning": "the segment's index, from 1, digits only (no sign, no leading zero); one above limits.recording_pieces is refused, recording_full"},

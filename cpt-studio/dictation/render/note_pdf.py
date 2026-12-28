@@ -1,7 +1,7 @@
 """The PDF of a signed note, note-pdf@5.
 
-render(document) gives the PDF's bytes, drawn from the note document alone (note_document.verified first: with the print
-zone unavailable no bytes are returned). ReportLab, pinned (requirements.txt), on the physician PDF's own fonts and
+render(document) gives the PDF's bytes, drawn from the note document alone (note_document.verified first: with its zone
+unavailable no bytes are returned). ReportLab, pinned (requirements.txt), on the physician PDF's own fonts and
 helpers, imported and never edited: register_fonts, markup (which escapes every string for paragraph markup and draws
 what the body font lacks in the fallback font), and the font names. Every printed string passed the printable rule in
 note_document, so markup's filters change nothing in it and the PDF prints exactly the signed words.
@@ -24,9 +24,9 @@ note_document, so markup's filters change nothing in it and the PDF prints exact
   a page, which then prints across pages, every word in its order - a row too tall for a page never stops a Sign.
 - From page 2, a running header: the identity lines, then the title and the date of service. It is wrapped, never
   shortened: a long name prints whole.
-- The footer of every page: the note's reference, its version and the print zone's date of the signing; "Synthetic data
+- The footer of every page: the note's reference, its version and its zone's date of the signing; "Synthetic data
   - Not for clinical use" while the practice is synthetic-only; the mark "QuillMD Dictation Studio"; "Page n of N".
-- Deterministic: ReportLab's invariant mode, and the PDF's own date is the signing moment in the print zone with its
+- Deterministic: ReportLab's invariant mode, and the PDF's own date is the signing moment in the note's zone with its
   offset ("D:20270114213000-08'00'"), never the clock and never UTC; its /ID is seeded by that moment too, never by
   SOURCE_DATE_EPOCH. Metadata: title "Clinical note", author, creator and producer "QuillMD Dictation Studio", no patient
   data.
@@ -179,10 +179,10 @@ class _Pages:
         canv.restoreState()
 
 
-def _pdf_date(signed_at) -> TimeStamp:
-    """ReportLab's timestamp of the signing moment in the print zone, with that zone's own offset: the PDF's
-    CreationDate and ModDate read "D:20270114213000-08'00'"."""
-    moment = printzone.local(signed_at)
+def _pdf_date(signed_at, zone) -> TimeStamp:
+    """ReportLab's timestamp of the signing moment in ``zone``, with that zone's own offset: the PDF's CreationDate and
+    ModDate read "D:20270114213000-08'00'"."""
+    moment = printzone.local(signed_at, zone)
     minutes = int(moment.utcoffset().total_seconds()) // 60
     sign = -1 if minutes < 0 else 1
     stamp = TimeStamp(invariant=True)
@@ -350,7 +350,7 @@ def _build(document, total) -> tuple:
                   rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(id='first', frames=[first], onPage=_Pages(document, styles, total, False)),
                           PageTemplate(id='later', frames=[later], onPage=_Pages(document, styles, total, True))])
-    doc.build(_story(document, styles), canvasmaker=_canvas_maker(_pdf_date(document.signed_at)))
+    doc.build(_story(document, styles), canvasmaker=_canvas_maker(_pdf_date(document.signed_at, document.zone)))
     return buffer.getvalue(), doc.page
 
 

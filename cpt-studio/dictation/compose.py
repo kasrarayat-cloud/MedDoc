@@ -370,9 +370,17 @@ def own_title(dictation) -> str:
 
 
 def named(signature) -> str:
-    """A signed document as an addendum's printed line names it: its title, its reference and when it was signed."""
-    when = printzone.stamp(signature.signed_at)
+    """A signed document as an addendum's printed line names it: its title, its reference and when it was signed, as that
+    document itself says it (in its own zone, whatever the addendum's is)."""
+    when = printzone.stamp(signature.signed_at, signature.dictation.time_zone)
     return f'{signed_title(signature)}, {note_document.reference(signature.pk)}, signed {when}'
+
+
+def said_to_add_to(signature) -> str:
+    """The document that a signed addendum's own header names (named), as it was printed; '' where it names none: a release
+    that knew no addendum signed it."""
+    lead, (_title, *header) = note_document.printed_line(ADDS_TO, ''), signature.text.split('\n\n', 1)[0].split('\n')
+    return next((line.removeprefix(lead) for line in header if line.startswith(lead)), '')
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------
@@ -589,7 +597,7 @@ def review_payload(dictation) -> dict | None:
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
     remark = _remark(current, signed_beside(dictation))
     details, whole = practice_details(dictation.workspace_id), visit.is_visit(dictation)
-    day = printzone.local(dictation.created_at).date().isoformat() if whole else ''
+    day = printzone.local(dictation.created_at, dictation.time_zone).date().isoformat() if whole else ''
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,
         'revision': current.revision,

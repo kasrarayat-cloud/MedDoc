@@ -19,7 +19,7 @@ from django.db.models import QuerySet
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.utils import timezone as clock
 
-from dictation import export, handoff, printzone
+from dictation import export, handoff
 from dictation import models as dm
 from studio import api, billing, console, customer, decisions, disposal, jobs, physician_report, record_bundle, state
 from studio import models as house
@@ -105,7 +105,9 @@ class TheNextRoundTests(CodedAgainCase):
         note = self.signed()
         document = note.link.revision.encounter
         self.code(document)
+        self.chosen(ds.NEW_YORK)
         addendum = self.signed(self.addendum(note))
+        self.chosen(None)
         before = customer.document_json(document)
         shown = self.page(document)
         self.assertIs(shown['document']['can_code_addenda'], True)
@@ -139,7 +141,7 @@ class TheNextRoundTests(CodedAgainCase):
         self.assertEqual((before['view_conversion'], now['view_conversion'], now['converted'], now['size']),
                          (None, str(revision.pk), False, len(text.encode())))
         self.assertEqual((now['name'], now['kind'], now['view_url']), (before['name'], 'paste', before['view_url']))
-        self.assertEqual(now['addenda_coded'], [{'id': str(addendum.pk), 'signed': printzone.stamp(addendum.signed_at)}])
+        self.assertEqual(now['addenda_coded'], [{'id': str(addendum.pk), 'signed': ds.signed_when(addendum)}])
 
     def test_every_signed_addendum_comes_in_oldest_first_and_none_that_is_not_signed(self):
         document, note, [first, second] = coded(self.membership, FIRST, SECOND)
@@ -415,15 +417,15 @@ class ToldOnceCodedTests(CodedAgainCase):
 
     def test_of_one_signed_later_alone_and_it_comes_in_beside_the_first(self):
         document, note, [first] = coded(self.membership, FIRST)
-        one, stamp = str(first.pk), customer.signed_stamp
-        self.assertEqual(self.told(document), ([one], [], True, stamp(first.signed_at), True))
+        one, stamp = str(first.pk), ds.signed_when
+        self.assertEqual(self.told(document), ([one], [], True, stamp(first), True))
         self.pressed(document, [first])
         self.assertEqual(self.told(document), ([], [one], None, None, False))  # from the press on, whatever comes of it
         ended(document)
         self.assertEqual(self.told(document), ([], [one], None, None, False))
         later = signed(self.membership, SECOND, 1, note)
         two = str(later.pk)
-        self.assertEqual(self.told(document), ([two], [one], True, stamp(later.signed_at), True))
+        self.assertEqual(self.told(document), ([two], [one], True, stamp(later), True))
         answer = press(self.client, document, [first, later], 2)  # it names those left out, not every one
         self.assertEqual((answer.status_code, answer.json()['error']), (409, handoff.ADDENDA_CHANGED))
         self.pressed(document, [later], 2)
@@ -441,7 +443,7 @@ class ToldOnceCodedTests(CodedAgainCase):
     def test_the_reports_say_what_their_codes_were_made_with(self):
         """And the one approved before stays as it was made, listed as an earlier one."""
         document, note, [first] = coded(self.membership, FIRST)
-        said = f'signed on {customer.signed_stamp(first.signed_at)}. The codes in this report were made without it.'
+        said = f'signed on {ds.signed_when(first)}. The codes in this report were made without it.'
 
         def approve():
             page = self.page(document)
@@ -473,7 +475,7 @@ class ToldOnceCodedTests(CodedAgainCase):
         self.assertEqual([code['decision'] for code in page['codes']], [None] * len(page['codes']))  # none carried over
         approve()
         made = f'The codes in this report were made from the note and its addendum signed on ' \
-               f'{customer.signed_stamp(first.signed_at)}.'
+               f'{ds.signed_when(first)}.'
         kinds = (('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx'))
         for kind, fmt in kinds:
             with self.subTest(report=(kind, fmt)):
@@ -493,8 +495,8 @@ class ToldOnceCodedTests(CodedAgainCase):
         Round.objects.filter(encounter=document, number=2).update(trigger=Round.ANSWERS)
         for kind, fmt in kinds:
             _pk, _data, words, made_from = report(kind, fmt)
-            self.assertIn(f'{made} An addendum to this note was signed on {customer.signed_stamp(later.signed_at)}. The '
-                          'codes in this report were made without it.', words)
+            self.assertIn(f'{made} An addendum to this note was signed on {ds.signed_when(later)}. The codes in this '
+                          'report were made without it.', words)
             self.assertEqual(made_from['addenda'], [str(later.pk)])
             self.assertNotIn('with the addendum', words)
 
@@ -515,7 +517,7 @@ class ToldOnceCodedTests(CodedAgainCase):
             self.assertNotIn(b'"addenda', plain)
             return files, record['document']['document']
         files, block = held()
-        named = [{'id': str(addendum.pk), 'signed': customer.signed_stamp(addendum.signed_at)}]
+        named = [{'id': str(addendum.pk), 'signed': ds.signed_when(addendum)}]
         self.assertEqual((block['addenda'], 'addenda_coded' in block, 'can_code_addenda' in block), (named, False, False))
         with mock.patch.object(customer, 'withdrawn_ids', return_value=frozenset({uuid.uuid4()})):
             # CPT Studio withdrew an answer it had found: the record is then read for the member by name, as a page is

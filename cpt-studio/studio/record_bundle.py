@@ -213,7 +213,7 @@ def _visit_facts(encounter) -> dict:
     dictation = customer.signed_note(encounter).dictation
     if not visit.is_visit(dictation):
         return {}
-    when = customer.signed_stamp(dictation.agreed_at)
+    when = customer.signed_stamp(dictation.agreed_at, dictation.time_zone)
     return {'recorded_as': dictation.recorded_as,
             'agreed': f'The doctor confirmed at the start{f", {when}," if when else ""} that everyone in the room then had '
                       'agreed.'}

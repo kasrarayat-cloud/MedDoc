@@ -249,7 +249,8 @@ class DetailRepeatHelperTests(DictationCase):
 
 
 class TimeTests(DictationCase):
-    """V1-D-3: every time a read shows is computed by the server in the print zone and sent as text, named."""
+    """V1-D-3: every time a read shows is computed by the server in the zone its dictation was started in (DA-27) and
+    sent as text, named."""
 
     def answers_text(self, *paths):
         return ''.join(self.client.get(path).content.decode() for path in paths)
@@ -276,6 +277,26 @@ class TimeTests(DictationCase):
         self.assertEqual(self.client.get(f'/api/dictations/{signed.pk}').json()['times']['deletion'],
                          'The recording was deleted on 13 Feb 2027')
 
+    def test_each_reads_in_the_zone_it_was_started_in_whatever_the_practice_chooses(self):
+        review, signed, older = (ds.dictation(self.membership, state=state, now=ds.NIGHT, time_zone=zone)
+                                 for state, zone in ((dm.Dictation.REVIEW, ds.NEW_YORK), (dm.Dictation.SIGNED, ds.NEW_YORK),
+                                                     (dm.Dictation.REVIEW, '')))  # '': of a release before the column
+        said = {str(review.pk): {'started': '15 Jan 2027, 1:00 AM EST', 'signed': None,
+                                 'deletion': 'Deleted on 14 Feb if not signed'},
+                str(signed.pk): {'started': '15 Jan 2027, 1:00 AM EST', 'signed': 'Signed 15 Jan 2027, 1:00 AM EST',
+                                 'deletion': 'The recording is deleted on 14 Feb 2027'},
+                str(older.pk): {'started': '14 Jan 2027, 10:00 PM PST', 'signed': None,
+                                'deletion': 'Deleted on 13 Feb if not signed'}}
+        for chosen in (None, ds.NEW_YORK, 'Pacific/Honolulu'):
+            models.Workspace.objects.filter(pk=self.ws.pk).update(time_zone=chosen)
+            with self.subTest(chosen=chosen):
+                self.assertEqual({row['id']: row['times'] for row in
+                                  self.client.get('/api/dictations').json()['dictations']}, said)
+                self.assertEqual({pk: self.client.get(f'/api/dictations/{pk}').json()['times'] for pk in said}, said)
+        dm.Dictation.objects.filter(pk=signed.pk).update(audio_deleted_at=ds.NIGHT)
+        self.assertEqual(self.client.get(f'/api/dictations/{signed.pk}').json()['times']['deletion'],
+                         'The recording was deleted on 15 Jan 2027')
+
     def test_july_reads_pdt(self):
         signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED, now=JULY, signed_at=JULY)
         times = self.client.get(f'/api/dictations/{signed.pk}').json()['times']
@@ -301,6 +322,15 @@ class TimeTests(DictationCase):
                     for refused in ('2027', 'PM', 'Jan', 'UTC'):
                         self.assertNotIn(refused, response.content.decode())
         self.assertEqual(self.records(), [])  # nothing was shown, so no read row
+
+    def test_one_in_a_zone_that_cannot_be_loaded_has_no_other_zones_time(self):
+        lost = ds.dictation(self.membership, now=JANUARY, time_zone='Nowhere/Synthetic_Zone')
+        beside = ds.dictation(self.membership, now=JANUARY)
+        for path in ('/api/dictations', f'/api/dictations/{lost.pk}'):
+            answer = self.client.get(path)
+            self.assertEqual((answer.status_code, answer.json()['error']), (503, views.SENTENCES['zone_unavailable']), path)
+        self.assertEqual(self.records(), [])
+        self.assertEqual(self.client.get(f'/api/dictations/{beside.pk}').status_code, 200)
 
 
 class SealedFileTestMixin:

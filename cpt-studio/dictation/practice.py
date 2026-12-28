@@ -39,12 +39,13 @@ def documents(workspace):
 def _row(signature, addenda) -> dict:
     """A document as the list shows it, with the document it adds to or its own addenda (views.addenda). One whose draft
     this release cannot read (compose.signed) shows its signer only: its files hold the rest."""
-    row = {'id': signature.dictation_id, 'signed': printzone.stamp(signature.signed_at),
+    row = {'id': signature.dictation_id, 'signed': printzone.stamp(signature.signed_at, signature.dictation.time_zone),
            'clinician': signature.print_name.name, 'addenda': addenda.get(signature.dictation_id)}
     first = signature.dictation.adds_to
     if first is not None:
         link = getattr(first, 'link', None)
-        row['adds_to'] = {'title': compose.signed_title(first.signature), 'signed': printzone.stamp(first.signed_at),
+        row['adds_to'] = {'title': compose.signed_title(first.signature),
+                          'signed': printzone.stamp(first.signed_at, first.time_zone),
                           'href': f'/#doc/{link.revision.encounter_id}' if link else f'/signed/{first.pk}/pdf'}
     current = compose.signed(signature)
     if current is not None:

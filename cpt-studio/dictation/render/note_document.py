@@ -1,9 +1,9 @@
 """The note document, note-document@5: the one document the three renderings draw from.
 
 build(composition, signature) makes it: note_pdf, note_docx and note_text read a NoteDocument and nothing else. It
-refuses, making nothing, when a line it would print cannot be printed exactly as signed (NotPrintable) or the print zone
-cannot be loaded (printzone.ZoneUnavailable). Each renderer checks its document again first (verified), so with the zone
-patched away no renderer returns bytes.
+refuses, making nothing, when a line it would print cannot be printed exactly as signed (NotPrintable) or its zone cannot
+be loaded (printzone.ZoneUnavailable). Each renderer checks its document again first (verified), so with the zone patched
+away no renderer returns bytes.
 
 ``composition`` is dictation.compose.composition's, made again inside the signing transaction with every act of the
 doctor's applied. It holds:
@@ -19,9 +19,10 @@ doctor's applied. It holds:
                 'numbered'. A section holds at least one row or one item; its title '' prints no heading.
 ``signature`` is the NoteSignature being signed (saved or not yet): its id (the note's reference and, in the hand-off,
 the encounter's client key), its PrintName row (the name to print: the clinician line must be it and the signature line
-is it, never the account's name), its signing time (the server's, printed in the print zone and named, "9:30 PM PST",
-never UTC), the PracticeDetails row it names, or none (the lines under the practice's name: details_lines) and its
-dictation's practice (the letterhead, Workspace.name, and whether the practice is synthetic-only).
+is it, never the account's name), its signing time (the server's, printed in the zone the dictation was started in and
+named, "9:30 PM PST", never UTC), the PracticeDetails row it names, or none (the lines under the practice's name:
+details_lines) and its dictation: that zone (Dictation.time_zone, DA-27) and its practice (the letterhead, Workspace.name,
+and whether the practice is synthetic-only).
 
 What every renderer prints, and nothing more: the letterhead; the title; the identity lines (the PDF and the Word file
 only); the header lines, each "<label>: <text>" (printed_line); each section's heading in capitals, its table, its items;
@@ -44,7 +45,7 @@ from __future__ import annotations
 import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from studio import physician_pdf
@@ -114,8 +115,9 @@ class NoteDocument:
     header: tuple  # Lines: date of service, place of service, clinician, referring clinician, addendum to (as composed)
     sections: tuple
     signature_line: str  # "Electronically signed by <name to print> on 14 Jan 2027 at 9:30 PM PST"
-    signed_day: str  # "14 Jan 2027": the print zone's date of the signing (the footers' date)
-    signed_at: datetime  # the signing moment, aware (the PDF's own date, in the print zone)
+    signed_day: str  # "14 Jan 2027": the zone's date of the signing (the footers' date)
+    signed_at: datetime  # the signing moment, aware (the PDF's own date, in the zone)
+    zone: str = field(repr=False)  # the name of the zone those times are in, as the dictation has it; never printed
     reference: str  # "DS-7Q2K9"
     note_version: int
     synthetic: bool  # Workspace.synthetic_only: the footers carry SYNTHETIC_LINE
@@ -302,22 +304,22 @@ def _name_to_print(signature) -> str:
     return name
 
 
-def _signing(signed_at) -> tuple:
-    """(the signature line's time, the print zone's date) of ``signed_at``, from printzone alone: "9:30 PM PST" and
+def _signing(signed_at, zone) -> tuple:
+    """(the signature line's time, the date) of ``signed_at`` in ``zone``, from printzone alone: "9:30 PM PST" and
     "14 Jan 2027". ZoneUnavailable when the zone cannot be loaded; a naive time is refused."""
     if not isinstance(signed_at, datetime) or signed_at.tzinfo is None or signed_at.utcoffset() is None:
         raise NotPrintable('the signing time is not an aware time')
-    day = printzone.day(signed_at)
-    stamp = printzone.stamp(signed_at)
+    day = printzone.day(signed_at, zone)
+    stamp = printzone.stamp(signed_at, zone)
     if not stamp.startswith(day + ', '):
         raise NotPrintable('the print zone gave a time this document cannot read')
     return stamp[len(day) + 2:], day
 
 
-def signature_line(name: str, signed_at: datetime) -> str:
-    """"Electronically signed by <name> on 14 Jan 2027 at 9:30 PM PST": the line the coder looks for, in the print zone
+def signature_line(name: str, signed_at: datetime, zone: str) -> str:
+    """"Electronically signed by <name> on 14 Jan 2027 at 9:30 PM PST": the line the coder looks for, its time in ``zone``
     and named."""
-    time_text, day = _signing(signed_at)
+    time_text, day = _signing(signed_at, zone)
     return f'Electronically signed by {name} on {day} at {time_text}'
 
 
@@ -347,14 +349,14 @@ def build(composition, signature) -> NoteDocument:
     clinician = next(line for line in header if line.key == 'clinician')
     if clinician.text != name:
         raise NotPrintable('the clinician line is not the name to print')
-    signed_at = getattr(signature, 'signed_at', None)
-    line = _printable(signature_line(name, signed_at), 'the signature line')
-    _, day = _signing(signed_at)
+    signed_at, zone = getattr(signature, 'signed_at', None), getattr(dictation, 'time_zone', None)
+    line = _printable(signature_line(name, signed_at, zone), 'the signature line')
+    _, day = _signing(signed_at, zone)
     service = next(line_ for line_ in header if line_.key == 'date_of_service')
     running = (_printable(SEPARATOR.join(item.printed for item in identity), 'the running header'),
                _printable(SEPARATOR.join((title, service.printed)), 'the running header'))
     return NoteDocument(version=VERSION, letterhead=letterhead, title=title, identity=identity, header=header,
-                        sections=sections, signature_line=line, signed_day=day, signed_at=signed_at,
+                        sections=sections, signature_line=line, signed_day=day, signed_at=signed_at, zone=zone,
                         reference=reference(getattr(signature, 'pk', None)), note_version=NOTE_VERSION,
                         synthetic=synthetic, running_header=running, details=details)
 
@@ -375,8 +377,8 @@ def _strings(document: NoteDocument):
 
 def verified(document) -> NoteDocument:
     """``document`` checked again before a renderer draws it: build's own type, version and shape, every string still
-    printable, and its signature line and date given again by the print zone now (so with the zone unavailable no
-    renderer returns bytes, and a document whose times were made otherwise is refused)."""
+    printable, and its signature line and date given again by its zone now (so with the zone unavailable no renderer
+    returns bytes, and a document whose times were made otherwise is refused)."""
     if not isinstance(document, NoteDocument) or document.version != VERSION:
         raise NotPrintable('not a note document of this version')
     if tuple(line.key for line in document.identity) != IDENTITY_KEYS or not document.sections:
@@ -385,7 +387,7 @@ def verified(document) -> NoteDocument:
         _whole(section)
     for text in _strings(document):
         _printable(text, 'a line of the note document')
-    time_text, day = _signing(document.signed_at)
+    time_text, day = _signing(document.signed_at, document.zone)
     if day != document.signed_day or not document.signature_line.endswith(f' on {day} at {time_text}'):
-        raise NotPrintable("the note document's time is not the print zone's")
+        raise NotPrintable("the note document's time is not its zone's")
     return document

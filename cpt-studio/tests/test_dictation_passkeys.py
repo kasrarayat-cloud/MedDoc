@@ -16,7 +16,7 @@ from django.utils import timezone
 from dictation import export, owed, passkeys, printzone, views_note, views_passkeys
 from dictation import models as dm
 from studio import models as house
-from studio import second_factor
+from studio import second_factor, zones
 from studio import views as house_views
 from studio.views import TOO_MANY_WRONG, WRONG_CURRENT, password_refusal
 from tests import dictation_agent_support as a
@@ -92,8 +92,8 @@ class SettingOneUpTests(PasskeyCase):
         row = self.rows().get()
         self.assertEqual((row.label, row.credential_id, row.rp_id), ('Office computer', phone.id, 'cpt.quillmd.com'))
         self.assertEqual(answer.json(), {'asked': 'use', 'passkeys': [
-            {'id': str(row.pk), 'label': 'Office computer', 'added': f'Set up on {printzone.day(row.created_at)}',
-             'used': 'Not used yet'}]})
+            {'id': str(row.pk), 'label': 'Office computer', 'used': 'Not used yet',
+             'added': f'Set up on {printzone.day(row.created_at, zones.name_of(self.practice))}'}]})
         self.assertEqual(answer.json(), self.client.get(URL).json())
         event = house.SecurityEvent.objects.get(event='passkey.added')
         self.assertEqual((event.actor_id, event.subject_id, event.data), (self.user.pk, self.user.pk,
@@ -114,7 +114,17 @@ class SettingOneUpTests(PasskeyCase):
         answer = self.add(device().register(answer.json()['options']))
         self.assertEqual([one['label'] for one in answer.json()['passkeys']], ['Office computer', 'Passkey'])
         row.refresh_from_db()
-        self.assertEqual(answer.json()['passkeys'][0]['used'], f'Last used {printzone.stamp(row.last_used_at)}')
+        self.assertEqual(answer.json()['passkeys'][0]['used'],
+                         f'Last used {printzone.stamp(row.last_used_at, zones.name_of(self.practice))}')
+
+    def test_its_times_are_the_practices_as_it_is_now(self):
+        _phone, row = added(self.user)
+        house.SecondFactorCredential.objects.filter(pk=row.pk).update(created_at=ds.NIGHT, last_used_at=ds.NIGHT)
+        for zone, said in ((None, ('Set up on 14 Jan 2027', 'Last used 14 Jan 2027, 10:00 PM PST')),
+                           (ds.NEW_YORK, ('Set up on 15 Jan 2027', 'Last used 15 Jan 2027, 1:00 AM EST'))):
+            house.Workspace.objects.filter(pk=self.practice.pk).update(time_zone=zone)
+            [key] = self.client.get(URL).json()['passkeys']
+            self.assertEqual((key['added'], key['used']), said)
 
     def test_two_asked_for_at_once_are_two_to_a_device(self):
         """It keeps one passkey for a site and a handle: under one handle, the second window's would take the first's place
