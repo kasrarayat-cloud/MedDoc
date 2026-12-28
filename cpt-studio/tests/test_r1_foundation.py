@@ -61,7 +61,7 @@ class PolicySettingsTests(SimpleTestCase):
             'EXPORT_LIMIT_PER_MEMBER': (10, 600), 'EXPORT_LIMIT_PER_WORKSPACE': (60, 3600),  # D8
             'UPLOAD_LIMIT_PER_MEMBER': (30, 600), 'BUNDLE_LIMIT_PER_MEMBER': (10, 600),
             'BUNDLE_MAX_BYTES': 24 * 1024 * 1024,
-            'FILES_ENCRYPTION': 'off', 'MALWARE_SCAN': 'off',  # D16, D18
+            'FILES_ENCRYPTION': 'on', 'MALWARE_SCAN': 'off',  # D16, D18
             'HEALTH_DIGEST_PREFIX': 'cpt-studio-release:',
         }
         for name, value in expected.items():
@@ -77,9 +77,9 @@ class PolicySettingsTests(SimpleTestCase):
                               CPT_STUDIO_CLAMD_SOCKET='/run/clamd/socket')
         self.assertEqual((named.CONVERTER_SOCKET, named.CONVERTER_REQUIRED, named.FILES_KEK_FILE, named.CLAMD_SOCKET),
                          ('/run/cpt-converter/socket', True, '/run/cpt-studio/files-kek.env', '/run/clamd/socket'))
-        # the two switches are constants of the release: no variable turns either on
-        switched = load_settings(CPT_STUDIO_FILES_ENCRYPTION='on', CPT_STUDIO_MALWARE_SCAN='on')
-        self.assertEqual((switched.FILES_ENCRYPTION, switched.MALWARE_SCAN), ('off', 'off'))
+        # the two switches are constants of the release: no variable turns the sealing off, nor the scan on
+        switched = load_settings(CPT_STUDIO_FILES_ENCRYPTION='off', CPT_STUDIO_MALWARE_SCAN='on')
+        self.assertEqual((switched.FILES_ENCRYPTION, switched.MALWARE_SCAN), ('on', 'off'))
 
     def test_the_session_policy_sits_directly_after_authentication(self):
         position = settings.MIDDLEWARE.index('django.contrib.auth.middleware.AuthenticationMiddleware')

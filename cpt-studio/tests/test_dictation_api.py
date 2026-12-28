@@ -176,7 +176,7 @@ def answer_problems(answer, route_name) -> list:
     return shape_problems(answer, {'keys': contract_route(route_name)['answer']['keys']})
 
 
-@override_settings(DICTATION='on', FILES_ENCRYPTION='off', FILES_KEK_FILE='')
+@override_settings(DICTATION='on')
 class DictationCase(TestCase):
     """A switched-on synthetic practice, its dictating reviewer (with a name to print) signed in, a stand-in for the
     review payload, a recorder for the sweeps' Discard and the in-memory store."""

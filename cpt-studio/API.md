@@ -1038,7 +1038,9 @@ review has changed. Reload to see the latest.", `details` empty - checked before
 downloads a round its member did not see); `409` with `details.blockers` when the export is not available yet; `503`
 "The PDF could not be made. Nothing was saved. Try again." when a PDF cannot be made, and "The Excel file could not be
 made for this coding review. Nothing was saved. The approved PDF lists the same codes." when the Excel file cannot be
-(the same saved state refuses it again, so it invites no retry): nothing is stored and no audit row is written.
+(the same saved state refuses it again, so it invites no retry), and "The file cannot be made right now. Nothing was
+saved. Try again later." for either while the key of the stored files is away: nothing is stored and no audit row is
+written.
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
@@ -1127,7 +1129,7 @@ the latest round offers of the answers found only with the answer step on for th
   the state it was made from, and a stored Excel file is reused only while that is the current writer and the state
   is the state now, so a writer fix - or the AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
-  their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
+  their format, and download exactly as they were made (`text/plain` or `text/csv`); none is made again.
 
 The approved report lists only the lines whose current decision is an approval and whose status is `ready` or
 `needs_review`, each with who approved it, their kind and when. Units or modifiers the coding review did not give read
@@ -1135,7 +1137,7 @@ The approved report lists only the lines whose current decision is an approval a
 
 ### `GET /api/encounters/<id>/original` and `?view=1`
 
-Without `view`: the upload as an attachment, exactly as stored (`404` for a paste; for a dictated note the PDF printed
+Without `view`: the upload as an attachment, exactly as it was uploaded (`404` for a paste; for a dictated note the PDF printed
 when it was signed, and with `?format=original` its Word file, for every member of the practice) - except a Word document, whose
 download is the PDF its coding review read, the file the in-page view shows (release 1, C6). The Word file itself comes
 only with `?format=original`, which the page asks for after warning that it can contain links and embedded content; a
@@ -1146,7 +1148,8 @@ Download the original file instead: it can contain links and embedded content." 
 downloads as itself, as a PDF does, and its view is the PDF made of it. With `view=1`: what the
 in-page viewer shows (the PDF or text, the pasted text, or a Word document's converted PDF), `Content-Disposition:
 inline`, `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors 'self'`. A stored file that no longer
-matches its sha256 answers `409`. Release 2 (R2-15): a PDF view of a stored file carries `ETag: "<uuid>"`, derived with
+matches its sha256 answers `409`; so does a sealed one whose key cannot be had at that moment, with a sentence that says
+only to try again later. Release 2 (R2-15): a PDF view of a stored file carries `ETag: "<uuid>"`, derived with
 the site's key from the sign-in, the document and the stored file's recorded hash - never a hash itself; a text or a
 pasted view carries none. A request naming it in `If-None-Match` (the page sends it only for a copy it holds in its
 memory; the weak form `W/"..."` matches, `*` never does) is recorded first, as shown from the page's memory, and answered
@@ -1175,7 +1178,7 @@ and CSV of earlier releases), `Cache-Control: no-store` and no hash header; `404
 export is never made again on download: one made from an earlier round, or before a later decision - or before release
 3.1's AMA line, which it then does not carry -, is served exactly as it was made and listed with `current: false`. One
 that no longer matches its sha256, or is stored sealed and does not open, answers `409`, as a stored file does
-([`ARCHITECTURE.md`](ARCHITECTURE.md) 5.1; none is sealed today).
+([`ARCHITECTURE.md`](ARCHITECTURE.md) 5.1).
 
 ### `GET /api/members` (owners only)
 

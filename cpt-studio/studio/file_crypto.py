@@ -1,5 +1,5 @@
-"""Encryption of stored files and report PDFs (release 1, F1; RELEASE-1-SPEC 3.3), built and switched off
-(settings.FILES_ENCRYPTION, OWNER DECISION D16). The storage (Lane 4) and the reports (Lane 3) call it.
+"""Encryption of stored files and report PDFs (release 1, F1; RELEASE-1-SPEC 3.3), on by settings.FILES_ENCRYPTION
+(OWNER DECISION D16). The storage (Lane 4) and the reports (Lane 3) call it.
 
     seal(workspace_id, data, aad)          ``data`` sealed with the practice's own data key (AES-256-GCM)
     open_sealed(workspace_id, blob, aad)   the data back; NotAuthentic for a changed byte, another practice or another
@@ -12,14 +12,17 @@ tag. The associated data authenticates that header, the practice's id and the ca
 storage name (a file) or the export id (a report) - so a sealed blob opens only on the record it was sealed for.
 
 Keys. Each practice has one data key (FileKey: 32 random bytes, made at its first seal), kept only wrapped: AES-256-GCM
-under the key-encryption key, with the practice's id and the key version as associated data. The key-encryption key is
+under the key-encryption key, with the practice's id and the key version as associated data. One is made only under a
+key-encryption key that opens one of the data keys there are: the site has one, and files sealed under another would
+open no more once the right one is back in its place. And none is made for a practice that had one (studio.sealing's
+key_is_lost): its row is put back, not made anew. The key-encryption key is
 CPT_STUDIO_FILES_KEK, 32 bytes in base64, read when it is needed: from the protected environment file that
 settings.FILES_KEK_FILE names (its line CPT_STUDIO_FILES_KEK=...), or from the process environment when no file is
 named. Both at once is refused as ambiguous. It is never read from or written to the database, and no message here ever
 holds it. A destroyed data key (destroyed_at: D1's crypto-erase) seals and opens nothing.
 
-Turned on, the key is required: check_files_key, a Django system check (studio.apps), refuses `manage.py check` and the
-worker's start without a usable key-encryption key.
+While files are sealed the key is required: check_files_key, a Django system check (studio.apps), refuses
+`manage.py check` and the worker's start without a usable key-encryption key.
 """
 from __future__ import annotations
 
@@ -138,6 +141,23 @@ def _wrap_aad(workspace: uuid.UUID, version: int) -> bytes:
     return WRAP_MAGIC + workspace.bytes + version.to_bytes(VERSION_BYTES, 'big')
 
 
+def _unwrapped(row, kek) -> bytes:
+    """The data key ``row`` keeps; KeyUnavailable when it was wrapped under another key-encryption key than ``kek``."""
+    wrapped = bytes(row.wrapped_key)
+    try:
+        return AESGCM(kek).decrypt(wrapped[:NONCE_BYTES], wrapped[NONCE_BYTES:],
+                                   _wrap_aad(row.workspace_id, row.key_version))
+    except (InvalidTag, ValueError):
+        raise KeyUnavailable('A practice\'s file key does not open with the key-encryption key.') from None
+
+
+def _opens(row, kek) -> bool:
+    try:
+        return bool(_unwrapped(row, kek))
+    except KeyUnavailable:
+        return False
+
+
 def _data_key(workspace: uuid.UUID, *, create: bool):
     """(key version, data key) of the practice, made and stored wrapped at its first seal when ``create``."""
     kek = key_encryption_key()
@@ -145,6 +165,13 @@ def _data_key(workspace: uuid.UUID, *, create: bool):
     if row is None:
         if not create:
             raise KeyUnavailable('This practice has no file key.')
+        standing = FileKey.objects.filter(destroyed_at__isnull=True)
+        # all of them were made under one key: one that opens any of them is it, and a row it does not open is damaged
+        if standing and not any(_opens(each, kek) for each in standing):
+            raise KeyUnavailable('The key-encryption key opens no practice\'s file key.')
+        from . import sealing  # it imports this module
+        if sealing.key_is_lost(workspace):
+            raise KeyUnavailable('This practice\'s file key is lost: files of it are sealed, or cannot be read now.')
         nonce = os.urandom(NONCE_BYTES)
         wrapped = nonce + AESGCM(kek).encrypt(nonce, os.urandom(KEY_BYTES), _wrap_aad(workspace, 1))
         # two first seals at once: the second finds the first's row and unwraps it (its own key is never used)
@@ -152,12 +179,7 @@ def _data_key(workspace: uuid.UUID, *, create: bool):
                                                defaults={'key_version': 1, 'wrapped_key': wrapped})
     if row.destroyed_at is not None:
         raise KeyUnavailable('This practice\'s file key was destroyed.')
-    wrapped = bytes(row.wrapped_key)
-    try:
-        key = AESGCM(kek).decrypt(wrapped[:NONCE_BYTES], wrapped[NONCE_BYTES:], _wrap_aad(workspace, row.key_version))
-    except (InvalidTag, ValueError):
-        raise KeyUnavailable('This practice\'s file key does not open with the key-encryption key.') from None
-    return row.key_version, key
+    return row.key_version, _unwrapped(row, kek)
 
 
 def seal(workspace_id, data, aad) -> bytes:
@@ -194,6 +216,6 @@ def check_files_key(app_configs=None, **kwargs):
     except KeyUnavailable as exc:
         return [checks.Error(f'Stored files are sealed (FILES_ENCRYPTION is on) with no usable key: {exc}',
                              hint=f'Provide {KEK_NAME} (32 bytes, base64) in the protected environment file that '
-                                  'CPT_STUDIO_FILES_KEK_FILE names, or turn FILES_ENCRYPTION off.',
+                                  'CPT_STUDIO_FILES_KEK_FILE names.',
                              id='studio.E101')]
     return []

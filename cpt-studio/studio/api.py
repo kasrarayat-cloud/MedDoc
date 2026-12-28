@@ -63,7 +63,7 @@ from dictation import handoff
 from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
 from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty
 from .access import active_membership, scoped_encounter
-from .fable.document import STORAGE_TEXT
+from .fable.document import storage_text
 from .storage import OriginalCorrupted
 
 # PostgreSQL text cannot hold NUL, and a lone surrogate cannot be encoded at all.
@@ -766,8 +766,8 @@ def download_report(request, report_id):
         raise
     try:
         content, content_type, filename = exports.download(export)
-    except (OriginalCorrupted, OSError):
-        raise ApiError(409, STORAGE_TEXT)
+    except (OriginalCorrupted, OSError) as unread:
+        raise ApiError(409, storage_text(unread))
     _recorded(request, read_audit.MEMBER_REPORT_DOWNLOAD, workspace_id=workspace_id, encounter_ids=[export.encounter_id],
               export_id=export.pk)
     response = HttpResponse(content, content_type=content_type)
@@ -856,8 +856,8 @@ def original(request, encounter_id):
                                                                      f'?format={customer.ORIGINAL}')
         if found is None:
             raise Http404()
-    except (OriginalCorrupted, OSError):
-        raise ApiError(409, STORAGE_TEXT)
+    except (OriginalCorrupted, OSError) as unread:
+        raise ApiError(409, storage_text(unread))
     _recorded(request, view, filters={'format': found.fmt}, **record)
     response = HttpResponse(found.data, content_type=found.content_type)
     response['Content-Disposition'] = f'attachment; filename="{found.filename}"'

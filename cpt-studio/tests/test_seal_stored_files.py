@@ -5,7 +5,7 @@
 - With it every kind of stored file is sealed in its place - originals, converted PDFs, reports, a dictation's segments,
   recording and signed files -, reads as before, and shows none of its words on the disk or in the database.
 - What does not match its record, is missing or cannot be read is left exactly as it is, counted and named by its row's id;
-  so is everything of a practice under a legal hold.
+  so is everything of a practice under a legal hold, and of one whose file key is damaged.
 - Killed at any point - a process ended as kill -9 ends one -, it leaves every file readable, and run again it finishes.
 
 Synthetic data only; every key is made here and lives in the test's environment."""
@@ -27,21 +27,28 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from django.conf import settings
 from django.core.management import CommandError, call_command
 from django.db import connection
+from django.db.models import QuerySet
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from dictation import audio_store, recording_key, sweeps
+from dictation import audio_store, recording_key, sweeps, worker
 from dictation import models as dm
+from dictation.speech import audio
+from dictation.speech import client as speech_client
 from studio import disposal, exports, file_crypto, legal_hold, maintenance, models, sealing, storage
+from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 from tests.support import coding as f
-from tests.test_disposal import changed_rows, installer_idle, snapshot
+from tests.test_disposal import changed_rows, installer_idle, legacy, snapshot
 from tests.test_legal_hold import another_can, hold
 from tests.test_sealed_files import LOOKALIKE, PDF, SENTENCE, Sealing, kek_text
 
 KINDS = ('original', 'converted', 'report', 'segment', 'recording', 'note')
+OLDER = 'older report'  # one of the engine before the Fable build: a table of its own, which nothing reads any more
+VACUUMED = ['studio_exportartifact', 'studio_reportartifact']
 BY = 'Synthetic Operator'  # who runs an act that writes
 Event = models.SecurityEvent
 
@@ -94,13 +101,22 @@ class StoredCase(Sealing):
                    **{kind: audio_store.practice_folder(ws.pk) / str(dictation.pk) / stored.name
                       for kind, stored in (('segment', part), ('recording', wav), ('note', printed))}})
 
+    def older_report(self, made):
+        """The row of an older report of the practice's document, as that engine kept one."""
+        legacy(made.encounter, made.user, 'sealed')
+        text, rows = b'An older export. ' + SENTENCE, models.ReportArtifact.objects.filter(encounter=made.encounter)
+        QuerySet.update(rows, content=text, sha256=hashlib.sha256(text).hexdigest())
+        return rows.get()
+
     def reads(self, made) -> dict:
-        """{kind: its bytes}, each as the app's own reader gives it."""
+        """{kind: its bytes}, each as the app's own reader gives it; an older report's, when there is one, too."""
         view = SimpleNamespace(storage_name=made.view, sha256=models.CodingRound.objects.filter(
             view_pdf_storage_name=made.view).first().view_pdf_sha256)
         segment, note = dm.AudioSegment.objects.get(pk=made.pks['segment']), dm.NoteFile.objects.get(pk=made.pks['note'])
         dictation = dm.Dictation.objects.get(pk=made.dictation.pk)
-        return {'original': storage.read_own_original(made.ws.pk, made.encounter.files.get()),
+        older = models.ReportArtifact.objects.filter(encounter=made.encounter)
+        return {**{OLDER: exports.stored_bytes(made.ws.pk, row) for row in older},
+                'original': storage.read_own_original(made.ws.pk, made.encounter.files.get()),
                 'converted': storage.read_own_original(made.ws.pk, view),
                 'report': exports.stored_bytes(made.ws.pk, models.ExportArtifact.objects.get(pk=made.pks['report'])),
                 'segment': audio_store.read_segment(dictation, segment.stored_name, segment.sha256),
@@ -173,8 +189,10 @@ class RefusedTests(StoredCase, TestCase):
         self.kek(kek_text())
         for args in ((), ('--write',)):
             refusal = self.assertUntouched(*args)
-            self.assertIn('Put the right one back', refusal)
-            self.assertIn(str(made.ws.pk), refusal)
+            for said in ('opens none of the file keys of 1 practice(s)', 'not the key their files were sealed with',
+                         'or their rows in studio_filekey are damaged', str(made.ws.pk), 'Put the right one back',
+                         'if it is the right one, put those rows back from a database backup'):
+                self.assertIn(said, refusal)
         self.assertEqual(models.FileKey.objects.count(), 1)
 
     def test_a_destroyed_practices_key_stops_nobody(self):
@@ -233,7 +251,7 @@ class SealTests(StoredCase, TestCase):
             out = self.act('--write')
         self.assertIn('Sealed now: 12 (originals 2, converted PDFs 2, reports 2, recording segments 2, recordings 2, signed '
                       'files 2). Sealed already: 0. Left under a legal hold: 0.', out)
-        vacuum.assert_called_once_with(['studio_exportartifact'])  # the old reports' pages
+        vacuum.assert_called_once_with(VACUUMED)  # the old reports' pages
         for practice, expected in ((made, reads), (other, other_reads)):
             self.assertSealed(practice, expected)
             for path in practice.paths.values():
@@ -244,11 +262,28 @@ class SealTests(StoredCase, TestCase):
                          {'studio_exportartifact', 'studio_filekey', 'studio_securityevent', 'dictation_recordingkey'})
         self.assertEqual((models.FileKey.objects.count(), dm.RecordingKey.objects.count()), (2, 2))
         event = Event.objects.get(event=sealing.EVENT)
-        self.assertEqual(event.data, {'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'failed': 0,
-                                      'more': False, 'problems': []})
+        self.assertEqual(event.data, {'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'no_key': 0,
+                                      'failed': 0, 'more': False, 'problems': [], 'damaged': []})
         self.assertEqual(event.actor_label, BY)
         self.turn('off')  # a read never asks the switch
         self.assertEqual(self.reads(made), reads)
+
+    def test_a_report_of_the_engine_before_is_sealed_too_and_nothing_else_of_its_row_changes(self):
+        made = self.practice()
+        row = self.older_report(made)
+        reads, rows = self.reads(made), snapshot()
+        self.assertIn(SENTENCE, reads[OLDER])
+        self.turn('on')
+        self.assertIn('Still plain: 7 (originals 1, converted PDFs 1, reports 2, ', self.act())
+        with mock.patch.object(disposal, '_vacuum') as vacuum:
+            self.assertIn('Sealed now: 7 (originals 1, converted PDFs 1, reports 2, ', self.act('--write'))
+        vacuum.assert_called_once_with(VACUUMED)
+        self.assertSealed(made, reads)
+        before, after = rows['studio_reportartifact'][row.pk], snapshot()['studio_reportartifact'][row.pk]
+        self.assertEqual({name for name in before if before[name] != after[name]}, {'content'})
+        self.assertTrue(file_crypto.is_sealed(bytes(after['content'])))
+        self.assertNotIn(SENTENCE, bytes(after['content']))
+        self.assertIn('Sealed already: 7.', self.act())
 
     def test_a_second_run_finds_nothing_left_and_changes_nothing(self):
         made = self.practice()
@@ -260,7 +295,7 @@ class SealTests(StoredCase, TestCase):
             self.assertIn('Still plain: 0 (', self.act())
             vacuum.assert_not_called()  # a count changes nothing
             self.assertIn('Sealed now: 0 (', self.act('--write'))
-        vacuum.assert_called_once_with(['studio_exportartifact'])  # the run that sealed them may have been stopped
+        vacuum.assert_called_once_with(VACUUMED)  # the run that sealed them may have been stopped
         self.assertEqual(self.on_disk(), before)
         self.assertSealed(made, reads)
         self.assertEqual(maintenance.verify_originals(every_file=True)['ok'], 2)  # the weekly check reads them
@@ -336,10 +371,7 @@ class SealTests(StoredCase, TestCase):
     def test_what_a_way_back_must_know_is_told_without_a_key(self):
         """studio.sealing.sealed_now, which the installer asks before it starts a pair (ops/install.py)."""
         made, none = self.practice(), {'originals': False, 'reports': False}
-        with mock.patch.object(storage, '_read_bytes', side_effect=AssertionError('no file is read')):
-            self.assertEqual(sealing.sealed_now(), none)  # no practice ever had a key
         self.turn('on')
-        storage.seal_record(made.ws.pk, 'key', b'')
         with mock.patch.object(storage, '_read_bytes', wraps=storage._read_bytes) as reads:
             self.assertEqual(sealing.sealed_now(), none)
         self.assertEqual({call.args for call in reads.call_args_list},  # a plain file is known by its first bytes
@@ -347,6 +379,7 @@ class SealTests(StoredCase, TestCase):
         self.act('--write')
         self.turn('off')
         self.kek(None)
+        models.FileKey.objects.all().delete()  # a database from before the keys: the files are sealed all the same
         self.assertEqual(sealing.sealed_now(), {'originals': True, 'reports': True})
         with mock.patch.object(storage, '_read_bytes', side_effect=PermissionError), self.assertRaises(PermissionError):
             sealing.sealed_now()  # there and unreadable: nobody can say, so nobody does
@@ -357,6 +390,38 @@ class SealTests(StoredCase, TestCase):
         with override_settings(ORIGINALS_DIR=self.state / 'lost'):  # the whole store gone, as a restore can find it
             self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': True})
             self.assertFalse((self.state / 'lost').exists())
+
+    @override_settings(DICTATION='on', SYNTHETIC_ONLY=True)
+    def test_a_visit_is_sealed_while_it_is_recorded_and_is_written_down_whole(self):
+        """Its sound stays in its pieces: two were stored before the act, which stops between them, and two come in later."""
+        take, said = speech.noise(4), []
+
+        def store_segment(dictation, data):
+            if dictation.segments.count() == 2:
+                self.turn('on')
+                said.extend((self.act(), self.act('--write', '--limit', '1')))
+            return audio_store.store_segment(dictation, data)
+        made, job = speech.recorded_visit(ds.owner(ds.practice())[1], [take], piece=32_000,
+                                          store=SimpleNamespace(store_segment=store_segment))
+        pieces = list(made.segments.order_by('index'))
+        folder = audio_store.practice_folder(made.workspace_id) / str(made.pk)
+
+        def sealed() -> list:
+            return [recording_key.is_sealed((folder / piece.stored_name).read_bytes()) for piece in pieces]
+        self.assertEqual(sealed(), [True, False, True, True])
+        service = speech.InTurn(speech.fake.load_script('visit_short'))
+        with mock.patch.object(speech_client, 'engine', return_value=service):
+            worker.run_job(worker.claim_next())
+        job.refresh_from_db()
+        self.assertEqual((job.state, [one['data'][audio.HEADER_BYTES:] == take for one in service.sent]),
+                         (job.SUCCEEDED, [True]))
+        said.append(self.act('--write'))
+        for out, counted, already in zip(said, ('Still plain: 2', 'Sealed now: 1', 'Sealed now: 1'), (0, 0, 3)):
+            segments = counted.split()[-1]
+            self.assertIn(f'{counted} (originals 0, converted PDFs 0, reports 0, recording segments {segments}, recordings '
+                          f'0, signed files 0). Sealed already: {already}.', out)
+        self.assertEqual((sealed(), b''.join(audio_store.read_segment(made, piece.stored_name, piece.sha256)
+                                             for piece in pieces) == take), ([True] * 4, True))
 
     def test_a_report_that_only_begins_as_a_sealed_one_does_is_plain(self):
         made = self.practice()
@@ -457,6 +522,47 @@ class LeftAloneTests(StoredCase, TestCase):
         self.act('--write')
         self.assertSealed(made, reads)
 
+    def test_a_key_that_changes_in_the_middle_of_a_run_replaces_no_file_of_a_practice_that_has_none(self):
+        """The site's key is asked for when a run begins. Under one that stands there later no practice is made a key:
+        its plain files would be gone, and in their place sealed ones that the right key does not open."""
+        first, second = self.practice(), self.practice()
+        reads, plain = [self.reads(made) for made in (first, second)], self.stored(second)
+        self.turn('on')
+        right, other, step = os.environ[file_crypto.KEK_NAME], kek_text(), sealing._step
+
+        def and_the_key_changes(*args):
+            outcome = step(*args)
+            os.environ[file_crypto.KEK_NAME] = other
+            return outcome
+        with mock.patch.object(sealing, '_step', and_the_key_changes):
+            out, refusal = self.refused('--write')
+        self.assertIn('Sealed now: 1 (originals 1, ', out)
+        left = [pk for made in (first, second) for kind, pk in made.pks.items() if (made, kind) != (first, 'original')]
+        self.assertEqual([str(pk) for pk in left if f'{pk}: cannot be read or sealed now' not in refusal], [])
+        self.assertEqual((self.stored(second), models.FileKey.objects.count()), (plain, 1))
+        self.kek(right)
+        self.act('--write')
+        for made, read in zip((first, second), reads):
+            self.assertSealed(made, read)
+
+    def test_a_missing_piece_of_a_recording_that_is_whole_is_told_from_a_loss_as_the_manual_says(self):
+        """A worker killed while it removes the pieces it joined leaves a row that names one that is gone."""
+        joined, lost = (self.practice() for _ in range(2))
+        dm.Dictation.objects.filter(pk=lost.dictation.pk).update(wav_name='')  # not joined yet: the piece was all of it
+        for made in (joined, lost):
+            made.paths['segment'].unlink()
+        self.turn('on')
+        for _ in range(2):  # and every run says it again
+            _, refusal = self.refused('--write')
+            self.assertEqual(refusal.count('segment '), 2)
+            self.assertNotIn('recording of dictation', refusal)
+        manual = (Path(settings.BASE_DIR) / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        [question] = re.findall(r'docker exec cpt-studio-db psql [^"]*"(select [^"]*<id>)"', manual)
+        for made, stored in ((joined, True), (lost, False)):
+            with connection.cursor() as cursor:
+                cursor.execute(question.replace('<id>', str(made.pks['segment'])))
+                self.assertEqual(cursor.fetchall(), [(stored,)])
+
     def test_a_copy_that_does_not_read_back_never_takes_the_files_place(self):
         for module, spared in ((storage, KINDS[2:]), (audio_store, KINDS[:3])):
             with self.subTest(module.__name__):
@@ -492,6 +598,26 @@ class LeftAloneTests(StoredCase, TestCase):
         self.act('--write')
         self.assertSealed(made, reads)
 
+    def test_what_is_sealed_of_a_practice_under_a_legal_hold_is_counted_so_and_what_cannot_be_read_is_named(self):
+        made = self.practice()
+        reads = self.reads(made)
+        self.turn('on')
+        self.act('--write', '--limit', '4')
+        hold(made.ws)
+        rows, files = snapshot(), self.on_disk()
+        self.assertIn('Still plain: 0 (', out := self.act())
+        self.assertIn('Sealed already: 4. Left under a legal hold: 2.', out)
+        self.assertEqual((changed_rows(rows, snapshot()), self.on_disk()), (set(), files))
+        self.assertIn('Sealed already: 4. Left under a legal hold: 2.', self.act('--write'))
+        self.assertSealed(made, reads, kinds=KINDS[:4])
+        event = Event.objects.filter(event=sealing.EVENT).latest('created_at')
+        self.assertEqual({name: event.data[name] for name in ('sealed', 'already', 'held')},
+                         {'sealed': 0, 'already': 4, 'held': 2})
+        made.paths['note'].unlink()
+        out, refusal = self.refused('--write')
+        self.assertIn('Sealed already: 4. Left under a legal hold: 1.', out)
+        self.assertIn(f'signed file {made.pks["note"]}: missing', refusal)
+
     def test_a_hold_set_while_it_runs_is_read_under_the_lock_of_the_deletions(self):
         made = self.practice()
         self.turn('on')
@@ -516,11 +642,11 @@ class LeftAloneTests(StoredCase, TestCase):
         dm.AudioSegment.objects.update(removed_at=timezone.now())
         before = self.on_disk()
         for kind, pk, lock_id in listed:
-            self.assertEqual(sealing._step(kind, made.ws.pk, pk, lock_id, True, set()), sealing.GONE)
+            self.assertEqual(sealing._step(kind, made.ws.pk, pk, lock_id, True, {}), sealing.GONE)
         self.assertEqual(self.on_disk(), before)
         for kind in sealing.KINDS:
             self.assertEqual(sealing._step(kind, made.ws.pk, 1 if kind.name == 'segment' else uuid.uuid4(), uuid.uuid4(),
-                                           True, set()), sealing.GONE)
+                                           True, {}), sealing.GONE)
         # no key for a recording, or a practice, that is not there any more
         self.assertFalse(dm.RecordingKey.objects.exists() or models.FileKey.objects.exists())
 
@@ -545,6 +671,72 @@ class LeftAloneTests(StoredCase, TestCase):
         self.assertIsNotNone(models.FileKey.objects.get(workspace_id=made.ws.pk).destroyed_at)
 
 
+class DamagedKeyTests(StoredCase, TestCase):
+    """One practice's row in studio_filekey is damaged beside another's that opens, so the site's key is the right one.
+    That practice is left out whole and named; every other is sealed, also one with no file key yet, whose first is made
+    though the damaged row is the first of all."""
+
+    def setUp(self):
+        super().setUp()
+        made, self.new = {each.ws.pk: each for each in (self.practice(), self.practice())}, self.practice()
+        self.read = {each.ws.pk: self.reads(each) for each in (*made.values(), self.new)}
+        self.turn('on')
+        for pk in made:
+            storage.seal_record(pk, 'key', b'')
+        rows = list(models.FileKey.objects.order_by('pk'))
+        self.damaged, self.fine = (made[row.workspace_id] for row in rows)
+        self.row, self.whole = models.FileKey.objects.filter(pk=rows[0].pk), bytes(rows[0].wrapped_key)
+        self.row.update(wrapped_key=self.whole[:-1] + bytes([self.whole[-1] ^ 1]))
+        self.told = ('The file keys of 1 practice(s) are damaged in the database (studio_filekey): '
+                     f'{self.damaged.ws.pk}. ')
+
+    def test_it_is_left_out_and_named_and_every_other_practice_is_sealed(self):
+        rows, files, row = snapshot(), self.on_disk(), self.row.get().wrapped_key
+        out, refusal = self.refused()
+        self.assertIn('Still plain: 12 (', out)
+        self.assertIn(self.told, out)
+        self.assertIn('a damaged file key was left out', refusal)
+        self.assertEqual((changed_rows(rows, snapshot()), self.on_disk()), (set(), files))
+        out, refusal = self.refused('--write')
+        self.assertIn('Sealed now: 12 (', out)
+        for said in (self.told, 'until those rows are put back from a database backup', 'itself is right'):
+            self.assertIn(said, out)
+        self.assertIn('a damaged file key was left out', refusal)
+        self.assertNotIn('were left as they are', refusal)
+        for made in (self.fine, self.new):
+            self.assertSealed(made, self.read[made.ws.pk])
+        # nothing of it is sealed, under its own key or another: its files, its row, and no key for its recording
+        self.assertSealed(self.damaged, self.read[self.damaged.ws.pk], kinds=())
+        self.assertEqual({path: self.on_disk()[path] for path in self.damaged.paths.values()},
+                         {path: files[path] for path in self.damaged.paths.values()})
+        self.assertEqual((self.row.get().wrapped_key, models.FileKey.objects.count()), (row, 3))
+        self.assertFalse(dm.RecordingKey.objects.filter(dictation=self.damaged.dictation).exists())
+        self.assertEqual(Event.objects.get(event=sealing.EVENT).data, {
+            'sealed': 12, 'already': 0, 'held': 0, 'changed': 0, 'missing': 0, 'no_key': 0, 'failed': 0, 'more': False,
+            'problems': [], 'damaged': [str(self.damaged.ws.pk)]})
+
+    def test_once_its_row_is_back_the_next_run_seals_it(self):
+        self.refused('--write')
+        self.row.update(wrapped_key=self.whole)
+        out = self.act('--write')
+        self.assertIn('Sealed now: 6 (', out)
+        self.assertNotIn('damaged', out)
+        for made in (self.damaged, self.fine, self.new):
+            self.assertSealed(made, self.read[made.ws.pk])
+
+    def test_a_run_for_one_practice_tells_it_too_and_fails_for_that_one_alone(self):
+        for made in (self.fine, self.new):
+            out = self.act('--write', '--workspace-id', str(made.ws.pk))
+            self.assertIn('Sealed now: 6 (', out)
+            self.assertIn(self.told, out)
+            self.assertSealed(made, self.read[made.ws.pk])
+        out, refusal = self.refused('--write', '--workspace-id', str(self.damaged.ws.pk))
+        self.assertIn('Sealed now: 0 (', out)
+        self.assertIn(self.told, out)
+        self.assertIn('a damaged file key was left out', refusal)
+        self.assertSealed(self.damaged, self.read[self.damaged.ws.pk], kinds=())
+
+
 class KilledTests(StoredCase, TransactionTestCase):
     """The act in a process of its own, ended where kill -9 would end it: nothing after that point runs, no clean-up, no
     commit. Every file still reads, and the next run finishes."""
@@ -553,6 +745,8 @@ class KilledTests(StoredCase, TransactionTestCase):
 
     def killed(self, made, *patches):
         """The act on the practice in a child process that a patch ends (die)."""
+        events = Event.objects.filter(event=sealing.EVENT)
+        recorded = events.count()
         pid = os.fork()
         if pid == 0:
             try:
@@ -568,6 +762,7 @@ class KilledTests(StoredCase, TransactionTestCase):
                 os._exit(0)  # its end when no patch ended it
         _, status = os.waitpid(pid, 0)
         self.assertEqual(os.waitstatus_to_exitcode(status), self.DEAD, 'the point was never reached')
+        self.assertEqual(events.count(), recorded)  # a run records itself last: one that is killed leaves no event
 
     @classmethod
     def die(cls, *args, **kwargs):
@@ -763,7 +958,7 @@ class KilledTests(StoredCase, TransactionTestCase):
         self.turn('on')
         with mock.patch.object(disposal, '_vacuum', wraps=disposal._vacuum) as vacuum:
             self.act('--write')
-        vacuum.assert_called_once_with(['studio_exportartifact'])
+        vacuum.assert_called_once_with(VACUUMED)
 
     def test_the_run_after_a_stopped_one_vacuums_what_that_one_sealed(self):
         """The old reports' bytes lie in the table's freed pages until then, and the stopped run had no VACUUM."""
@@ -782,7 +977,7 @@ class KilledTests(StoredCase, TransactionTestCase):
             vacuum.assert_not_called()
             self.assertSealed(made, reads, kinds=KINDS[:3])
             self.act('--write')
-        vacuum.assert_called_once_with(['studio_exportartifact'])
+        vacuum.assert_called_once_with(VACUUMED)
         self.assertSealed(made, reads)
 
 

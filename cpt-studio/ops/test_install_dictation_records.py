@@ -6,7 +6,8 @@
   counts_report; an answer without the section (an older image's) is read as before.
 - The three reads (DS-9): the switch-back record's practices holding dictation rows and the recordings that pass their
   date while switched back (a planted unknown run listed, never a refusal); the 10-minute segment read, which makes the
-  install wait (a planted fresh segment), and the expiries due in the install's window (a dictation due tomorrow).
+  install wait (a planted fresh segment), and the expiries due in the install's window (a dictation due tomorrow). What
+  stands in for a discarded dictation passes no date in either.
 - V1-D-11's grants (mutation F-15): DELETE on exactly the tables Discard and the sweeps delete from, granted to a role
   that is not a superuser, nothing to grant to one that is; the list equal to dictation.sweeps' own.
 - DS-8's dispose refusal: a step that changes rows waits while a pair before Dict-1 serves and a dictation table holds a
@@ -174,6 +175,29 @@ class PreAppReadTests(DictationRows):
         self.assertEqual(answer['overdue'], 1)
         self.assertNotIn(str(later.pk), answer['audio'] + answer['unsigned'])
         self.assertTrue(overdue.pk)
+
+
+class StandInTests(DictationRows):
+    def test_what_stands_in_for_a_discarded_dictation_is_no_recording_past_its_date(self):
+        """Neither as the app makes it, due from the start, nor as release 6.7 did under a hold, dated at the press."""
+        from dictation import sweeps
+        ds, dm = self.ds, self.dm
+        discarded = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+        ds.speech_run(discarded, state=dm.DictationRun.SENDING)
+        sweeps.discard(discarded, self.doctor)
+        made = dm.Dictation.objects.get()
+        window = {'now': self.now.isoformat(), 'start': self.now.isoformat(),
+                  'end': (self.now + timedelta(days=2)).isoformat(), 'until': (self.now + timedelta(days=2)).isoformat()}
+        for changed, a_doctors in ((made.last_change_at, ([], 1, 1)),
+                                   (self.now - timedelta(days=29), ([str(made.pk)], 0, 1))):
+            for state, counted in ((made.state, ([], 0, 0)), (dm.Dictation.REVIEW, a_doctors)):  # the second: the control
+                with self.subTest(state, days=(self.now - changed).days):
+                    dm.Dictation.objects.update(state=state, last_change_at=changed)
+                    ahead = run_in_image(install.DICTATION_EXPIRIES, window)
+                    back = run_in_image(install.DICTATION_SWITCH_BACK_READ, window)
+                    self.assertEqual((ahead['unsigned'], ahead['overdue'], back['pass_their_date']['unsigned']), counted)
+                    # its row is still one that an earlier pair's disposal does not know
+                    self.assertEqual(back['practices'][str(self.ws.pk)]['dictations'], 1)
 
 
 class GrantsTests(DictationRows):

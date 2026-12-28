@@ -199,11 +199,13 @@ def _guarded_legal_holds(image_id, env_bytes):
 # The sealing of stored files (F1): whether a revision reads sealed ones is read from its tree (install.reads_sealed_files),
 # which files stand sealed in this revision's image (install.sealed_files), and whether the host has their key by a root
 # helper (install.files_key_installed). Under the guard every revision reads them unless a test puts it in
-# PRE_SEALED_FILES_REVISIONS, none stand sealed (SEALED_FILES_ANSWER) and there is no key - every world before F1 runs as
-# it did; ops/test_install_files_key.py tests the three real ones.
+# PRE_SEALED_FILES_REVISIONS, none stand sealed (SEALED_FILES_ANSWER), there is no key, and neither this revision nor
+# any other seals what it stores (install.seals_files, install.revision_seals: read from its own settings) - every world
+# before F1 runs as it did; ops/test_install_files_key.py tests the real ones, and the phases of a release that seals.
 REAL_READS_SEALED_FILES = install.reads_sealed_files
 REAL_SEALED_FILES = install.sealed_files
 REAL_FILES_KEY_INSTALLED = install.files_key_installed
+REAL_SEALS_FILES, REAL_REVISION_SEALS = install.seals_files, install.revision_seals
 PRE_SEALED_FILES_REVISIONS = set()
 SEALED_FILES_ANSWER = {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0, 'usable': False}
 
@@ -217,6 +219,14 @@ def _guarded_sealed_files(image_id, env_bytes, *, files_key=False):
 
 
 def _guarded_files_key_installed(*, judged=True):
+    return False
+
+
+def _guarded_seals_files(source=None):
+    return source is not None and REAL_SEALS_FILES(source)
+
+
+def _guarded_revision_seals(revision):
     return False
 
 
@@ -258,7 +268,8 @@ def guard_host():
                                    has_billing=_guarded_has_billing, has_dictation=_guarded_has_dictation,
                                    has_legal_hold=_guarded_has_legal_hold, legal_holds=_guarded_legal_holds,
                                    reads_sealed_files=_guarded_reads_sealed_files, sealed_files=_guarded_sealed_files,
-                                   files_key_installed=_guarded_files_key_installed),
+                                   files_key_installed=_guarded_files_key_installed, seals_files=_guarded_seals_files,
+                                   revision_seals=_guarded_revision_seals),
                mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': str(
                    2 * install.STOP_SECONDS['worker'] + install.WORKER_PHASE_MARGIN)})]
     for patcher in patches:

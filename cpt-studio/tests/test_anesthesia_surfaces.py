@@ -407,7 +407,7 @@ class ThroughTheApiTests(BaseUnitsMixin, CodingPathCase):
         made = self.client_of(self.anes_user).post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
             {'kind': kind, 'fmt': fmt, 'round': round_.number}), content_type='application/json')
         self.assertIn(made.status_code, (200, 201), made.content)
-        return bytes(models.ExportArtifact.objects.get(pk=made.json()['id']).content)
+        return f.report_bytes(made.json()['id'])
 
     def test_the_draft_pdf_prints_the_lines_and_says_at_5(self):
         enc, round_ = self.stored(25)

@@ -1265,7 +1265,7 @@ class OwnFolderTests(CodingCase):
             second, _ = self.code_again()
         self.assertEqual(second.state, Round.DONE)
         self.assertTrue(storage.in_practice_folder(self.ws.pk, second.view_pdf_storage_name))
-        self.assertEqual(storage.stored_path(second.view_pdf_storage_name).read_bytes(), CONVERTED)
+        self.assertEqual(f.file_bytes(self.ws.pk, second.view_pdf_storage_name, second.view_pdf_sha256), CONVERTED)
 
     def test_legitimate_documents_send_and_count_the_same_bytes_as_before(self):
         # before this change prepare read the original with its default reader, storage.read_original: the requests built

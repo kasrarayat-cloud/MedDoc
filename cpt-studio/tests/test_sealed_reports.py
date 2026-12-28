@@ -1,7 +1,6 @@
-"""Stored reports sealed (F1's second half; studio.exports and studio.record_bundle over studio.file_crypto), built and
-switched off.
+"""Stored reports sealed (F1's second half; studio.exports and studio.record_bundle over studio.file_crypto).
 
-- Off, a report is stored as it was made, as ever: no key made, none asked for.
+- Off, as a release before this one has it, a report is stored as it was made: no key made, none asked for.
 - On, the database holds a report sealed for its practice and its own id; its sha256 stays the file's as it was made.
 - One reader (exports.stored_bytes) gives the download, the bundle and the practice export the same bytes, sealed or
   plain, whatever the switch says now.
@@ -27,7 +26,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from studio import customer, exports, file_crypto, models, read_audit, storage
-from studio.fable.document import STORAGE_TEXT
+from studio.fable.document import NOT_NOW_TEXT, STORAGE_TEXT
 from tests.test_bundles import BundleCase, unzip
 from tests.test_exports import Export, ExportCase
 from tests.test_sealed_files import Sealing, kek_text
@@ -92,11 +91,12 @@ class ReportCase(Sealing, ExportCase):
     def get(self, export_id, client=None):
         return (client or self.client).get(f'/api/reports/{export_id}/download')
 
-    def assertRefused(self, export_id):
-        """The member's answer for a stored file that cannot be read back: 409 with its sentence, and no read recorded."""
+    def assertRefused(self, export_id, said=STORAGE_TEXT):
+        """The member's answer for a stored file that cannot be read back: 409 with its sentence, and no read recorded.
+        NOT_NOW_TEXT while only its key cannot be had: nothing is said against the file."""
         served = Access.objects.filter(view=read_audit.MEMBER_REPORT_DOWNLOAD).count()
         answer = self.get(export_id)
-        self.assertEqual((answer.status_code, answer.json()), (409, {'error': STORAGE_TEXT, 'details': {}}))
+        self.assertEqual((answer.status_code, answer.json()), (409, {'error': said, 'details': {}}))
         self.assertEqual(Access.objects.filter(view=read_audit.MEMBER_REPORT_DOWNLOAD).count(), served)
 
 
@@ -106,7 +106,7 @@ class SwitchedOffTests(ReportCase):
 
     def setUp(self):
         super().setUp()
-        self.kek(None)  # as every install is today: no key anywhere
+        self.kek(None)  # as every install was: no key anywhere
 
     def test_every_report_is_stored_as_it_was_made_and_served_as_stored(self):
         with mock.patch.object(file_crypto, '_data_key') as key:
@@ -161,10 +161,10 @@ class SealedReportTests(ReportCase):
         keys = list(models.FileKey.objects.values())  # the document's own: it was stored sealed
         for text in (None, 'not base64!'):
             self.kek(text)
-            for kind, fmt, sentence in (('draft', 'pdf', exports.PDF_NOT_MADE), ('approved', 'xlsx', exports.XLSX_NOT_MADE)):
+            for kind, fmt in (('draft', 'pdf'), ('approved', 'xlsx')):
                 with self.subTest(kek=text, fmt=fmt), self.assertLogs('studio.exports', 'ERROR') as logged:
                     refused = self.export(kind, fmt)
-                self.assertEqual((refused.status_code, refused.json()['error']), (503, sentence))
+                self.assertEqual((refused.status_code, refused.json()['error']), (503, exports.NOT_MADE_NOW))
                 self.assertIn('StoreKeyUnavailable', logged.output[0])
         self.assertFalse(Export.objects.exists())
         self.assertEqual(list(models.FileKey.objects.values()), keys)
@@ -224,7 +224,7 @@ class SealedReportTests(ReportCase):
             with self.assertRaises(storage.StoreKeyUnavailable) as refused:
                 exports.stored_bytes(self.ws.pk, export)
             self.assertIsInstance(refused.exception, OSError)
-            self.assertRefused(row['id'])
+            self.assertRefused(row['id'], NOT_NOW_TEXT)
         for text in (None, kek_text()):
             with self.subTest(kek=text and len(text)):
                 self.kek(text)
@@ -253,7 +253,7 @@ class MixedReportTests(ReportCase):
         self.kek(None)  # a plain report never needs a key
         for pk, made in ((old.pk, OLD_TEXT), (odd.pk, lookalike)):
             self.assertEqual(self.get(pk).content, made)
-        self.assertRefused(row['id'])
+        self.assertRefused(row['id'], NOT_NOW_TEXT)
 
 
 class SealReportInPlaceTests(ReportCase):
@@ -345,10 +345,10 @@ class SealedBundleTests(Sealing, BundleCase, TestCase):
         plain = self.coded(marker='PLAIN')  # its files need no key: what refuses below is the sealed ones alone
         with mock.patch.object(exports, 'stored_bytes', side_effect=storage.StoreKeyUnavailable('synthetic')):
             refused = self.get_bundle(note)
-        self.assertEqual((refused.status_code, refused.json()['error']), (409, STORAGE_TEXT))
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, NOT_NOW_TEXT))
         self.kek(None)
         refused = self.get_bundle(note)
-        self.assertEqual((refused.status_code, refused.json()['error']), (409, STORAGE_TEXT))
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, NOT_NOW_TEXT))
         self.assertFalse(Access.objects.filter(view=read_audit.MEMBER_BUNDLE_DOWNLOAD).exists())
         self.assertEqual(self.get_bundle(plain).status_code, 200)
         with tempfile.TemporaryDirectory() as scratch:

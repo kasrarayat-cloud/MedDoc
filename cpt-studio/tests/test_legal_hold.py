@@ -17,7 +17,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from dictation import models as dm
 from dictation import sweeps, worker
 from dictation.speech import fake
-from studio import disposal, legal_hold, maintenance, models, storage
+from studio import disposal, file_crypto, legal_hold, maintenance, models, storage
 from tests import dictation_support as ds
 from tests.support import coding as f
 from tests.support import operator as ops
@@ -47,9 +47,9 @@ def another_can() -> dict:
         other.close()
 
 
-def no_hold_meanwhile(test, act, reads='is_held'):
-    """``act`` deletes: when it reads the hold (legal_hold.``reads``), nobody can set one until its transaction ends, and
-    everybody else can go on deleting."""
+def no_hold_meanwhile(test, act, reads='is_held', times=1):
+    """``act`` deletes: when it reads the hold (legal_hold.``reads``, ``times`` times), nobody can set one until its
+    transaction ends, and everybody else can go on deleting."""
     seen, real = [], getattr(legal_hold, reads)
 
     def read(*args):
@@ -60,7 +60,7 @@ def no_hold_meanwhile(test, act, reads='is_held'):
         with mock.patch.object(legal_hold, reads, read):
             act()
         transaction.set_rollback(True)  # its locks end with it
-    test.assertEqual(seen, [{'delete': True, 'set': False}])
+    test.assertEqual(seen, [{'delete': True, 'set': False}] * times)
 
 
 class MigrationTests(SimpleTestCase):
@@ -343,7 +343,8 @@ class PracticeTests(PracticeCase, TestCase):
     def test_no_hold_is_answered_while_a_practice_is_being_destroyed(self):
         self.seed()
         plan = self.close_and_plan()
-        no_hold_meanwhile(self, lambda: self.execute(plan))
+        # read for its rows, and once more for the key of its sealed files, which goes last
+        no_hold_meanwhile(self, lambda: self.execute(plan), times=1 + file_crypto.enabled())
 
     def plan(self, scope, pk):
         return self.command('--plan', scope, str(pk), '--by', 'Synthetic Operator', '--reason-file',

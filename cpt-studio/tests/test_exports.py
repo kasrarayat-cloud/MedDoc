@@ -37,7 +37,7 @@ from dictation import models as dictation_models
 from studio import (ama, api, audit, customer, decisions, exports, jobs, models, physician_report, physician_xlsx, rate,
                     state)
 from tests import dictation_support
-from tests.support import coding
+from tests.support import coding as f
 from tests.support import rounds as r
 
 Export = models.ExportArtifact
@@ -173,7 +173,7 @@ class DraftTests(ExportCase):
         self.assertNotIn('\x1b', text)
         self.assertNotIn('Claude', text)
         stored = Export.objects.get(pk=row['id'])
-        self.assertEqual(bytes(stored.content), download.content)
+        self.assertEqual(f.report_bytes(row['id']), download.content)
         self.assertEqual(stored.sha256, hashlib.sha256(download.content).hexdigest())
         self.assertNotIn('X-Content-SHA256', download)
         event = models.AuditEvent.objects.get(encounter=self.enc, event='export.created')
@@ -264,7 +264,7 @@ class ApprovedTests(ExportCase):
 class StoredAndEarlierTests(ExportCase):
     def test_a_download_serves_the_stored_bytes_and_an_earlier_rounds_export_is_marked_earlier(self):
         first = self.export('draft').json()
-        stored = bytes(Export.objects.get(pk=first['id']).content)
+        stored = f.report_bytes(first['id'])
         r.write_round(self.enc, codes=[r.row('45385', 'ready')])  # a new round (after answers)
         payload = self.client.get(f'/api/encounters/{self.enc.pk}').json()
         self.assertEqual([(report['id'], report['current']) for report in payload['reports']], [(first['id'], False)])
@@ -467,7 +467,7 @@ class ExcelTests(ExportCase):
         self.assertEqual((row['kind'], row['fmt'], row['current']), ('approved', 'xlsx', True))
         self.assertRegex(row['filename'], r'^CPT-Studio-approved-r1-\d{8}T\d{6}\.xlsx$')  # no document words
         stored = Export.objects.get(pk=row['id'])
-        content = bytes(stored.content)
+        content = f.report_bytes(row['id'])
         self.assertTrue(content.startswith(b'PK\x03\x04'))
         self.assertEqual(physician_xlsx.problems(content), ())
         self.assertEqual(stored.sha256, hashlib.sha256(content).hexdigest())
@@ -488,7 +488,7 @@ class ExcelTests(ExportCase):
         row = self.export('approved', 'xlsx').json()
         stored = Export.objects.get(pk=row['id'])
         got = self.download(row)
-        self.assertEqual(got.content, bytes(stored.content))
+        self.assertEqual(got.content, f.report_bytes(row['id']))
         self.assertEqual(got['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         self.assertEqual(got['Content-Disposition'], f'attachment; filename="{row["filename"]}"')
         self.assertIn('no-store', got['Cache-Control'])
@@ -537,7 +537,7 @@ class ExcelTests(ExportCase):
     def test_after_an_undo_and_a_rejection_the_stored_file_is_earlier_and_served_as_stored(self):
         self.approve('45385')
         row = self.export('approved', 'xlsx').json()
-        stored = bytes(Export.objects.get(pk=row['id']).content)
+        stored = f.report_bytes(row['id'])
         self.assertEqual(self.decide(self.enc, 'L1', '45385', 'revoke').status_code, 201)
         self.assertEqual(self.decide(self.enc, 'L1', '45385', 'reject').status_code, 201)
         payload = self.client.get(f'/api/encounters/{self.enc.pk}').json()
@@ -565,7 +565,7 @@ class ExcelTests(ExportCase):
         third = self.export('approved', 'xlsx')
         self.assertEqual((third.status_code, third.json()['id']), (200, first.json()['id']))
         self.approve('45380')  # a decision after every stored copy: none of them is current now
-        content = bytes(Export.objects.get(pk=first.json()['id']).content)
+        content = f.report_bytes(first.json()['id'])
         bare = Export.objects.create(  # stored after it, its state the state now - but its export.created names no writer
             encounter=self.enc, round=self.round, kind='approved', fmt='xlsx',
             filename='CPT-Studio-approved-r1-20261126T184000.xlsx', content=content,
@@ -1014,16 +1014,19 @@ class AddendumTests(ExportCase):
         def made(maker, enc, pair):
             with mock.patch.object(timezone, 'now', return_value=now), CaptureQueriesContext(connection) as asked:
                 with transaction.atomic():
-                    content = bytes(maker.create(enc, self.reviewer, *pair, round_number=1).content)
+                    row = maker.create(enc, self.reviewer, *pair, round_number=1)
+                    statements = len(asked)
+                    content = exports.stored_bytes(enc.workspace_id, row)  # as it was made: a stored report is sealed
                     transaction.set_rollback(True)
-            return hashlib.sha256(content).hexdigest(), len(asked)
+            return hashlib.sha256(content).hexdigest(), statements
         uploaded, dictated = self.document()[0], {}
         for pair in self.PAIRS:
             with self.subTest(report=pair):
-                held = made(main.module('exports'), uploaded, pair)
-                self.assertEqual(made(exports, uploaded, pair), held)
+                held, statements = made(main.module('exports'), uploaded, pair)
+                statements += 1  # the practice's key, read to seal the report: main 78d6f6b0 stored it plain
+                self.assertEqual(made(exports, uploaded, pair), (held, statements))
                 dictated[pair] = made(exports, self.enc, pair)
-                self.assertEqual(dictated[pair][1], held[1] + 2)
+                self.assertEqual(dictated[pair][1], statements + 2)
         dictation_support.addendum_to(self.note)
         self.assertEqual({pair: made(exports, self.enc, pair) for pair in self.PAIRS}, dictated)
         dictation_support.addendum_to(self.note, self.SIGNED[0])
@@ -1058,7 +1061,7 @@ class AddendumTests(ExportCase):
         added = dictation_support.addendum_to(self.note, self.SIGNED[0])
         stored = {pair: self.made(pair, 201) for pair in self.PAIRS}
         self.assertEqual(self.current(), sorted(row['id'] for row in stored.values()))
-        dictation_support.handed_over(added, coding.paste(self.enc, self.reviewer))
+        dictation_support.handed_over(added, f.paste(self.enc, self.reviewer))
         self.assertEqual(self.current(), [])
         for pair, earlier in stored.items():
             with self.subTest(report=pair):
