@@ -180,17 +180,19 @@ class TheRecordedDayTests(StepsCase):
                a.CHECK: [{'findings': [a.WRONG_SIZE]}, a.NOTHING_WRONG]}
     STEPS = [(a.HEAR, OK), (a.WRITE, OK), (a.CHECK, OK), (a.FIX, OK), (a.CHECK, OK)]
 
-    def recorded(self, moment):
-        """A dictation begun at ``moment``, whose words are confirmed now."""
+    def recorded(self, moment, zone):
+        """A dictation begun at ``moment`` in ``zone``, whose words are confirmed now."""
         made = a.confirmed(self.membership, kind=None)
-        Dictation.objects.filter(pk=made.pk).update(created_at=moment)
+        Dictation.objects.filter(pk=made.pk).update(created_at=moment, time_zone=zone)
         return Dictation.objects.get(pk=made.pk)
 
     def test_every_agent_but_the_one_that_hears_is_told_the_day_it_was_recorded_on(self):
-        """As it was where the practice is, with its weekday; the days its words were confirmed and written are no matter."""
-        for moment, day in ((datetime(2026, 12, 29, 6, tzinfo=timezone.utc), 'Monday, December 28, 2026'),
-                            (datetime(2027, 7, 4, 7, tzinfo=timezone.utc), 'Sunday, July 4, 2027')):
-            _made, sender, ran = self.run_with(self.ANSWERS, self.recorded(moment))
+        """As it was in the zone it was started in, with its weekday; the days its words were confirmed and written are no
+        matter."""
+        for moment, zone, day in ((datetime(2026, 12, 29, 6, tzinfo=timezone.utc), '', 'Monday, December 28, 2026'),
+                                  (datetime(2027, 7, 4, 7, tzinfo=timezone.utc), '', 'Sunday, July 4, 2027'),
+                                  (ds.NIGHT, ds.NEW_YORK, 'Friday, January 15, 2027')):
+            _made, sender, ran = self.run_with(self.ANSWERS, self.recorded(moment, zone))
             self.assertEqual(ran, self.STEPS)
             for number, (step, text) in enumerate(sender.sent):
                 with self.subTest(day, step=step, number=number):

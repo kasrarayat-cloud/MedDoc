@@ -4,18 +4,21 @@ included - with no password or hash; POST api/members/<id>/access {"active": fal
 this practice only, never the account's; the owner's own membership and the last active owner are refused; a person
 with no other active membership is signed out everywhere; each change writes an AuditEvent naming the owner. The shapes
 are the contract's (ops/verification/customer-contract.json: members, member_access, the session's can_manage_team), which
-Lane 2's Team panel is built against. Synthetic data only."""
+Lane 2's Team panel is built against. DA-27: the same owner sees and sets the practice's time zone there
+(api/practice-time-zone). Synthetic data only."""
 import json
 import threading
+import time
 import uuid
 from datetime import timedelta, timezone as dt_timezone
+from unittest import mock
 
 from django.contrib.sessions.models import Session
 from django.db import connection
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from studio import api, models
+from studio import api, models, zones
 from tests.support import coding as f
 from tests.support import operator as ops
 from tests.support import rounds as r
@@ -225,6 +228,180 @@ class ConcurrentOwnersTests(TransactionTestCase):
             thread.join(timeout=30)
         self.assertEqual(sorted(map(str, results.values())), ['409', 'changed'])
         self.assertEqual(Membership.objects.filter(workspace=ws, role=Membership.OWNER, active=True).count(), 1)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class TimeZoneTests(MembersCase):
+    """DA-27: an owner of the practice sees its time zone and sets it; each change of what is stored writes one row."""
+    URL = '/api/practice-time-zone'
+
+    def choose(self, client, name, shown=None):
+        body = {'workspace': str((shown or self.ws).pk), 'time_zone': name}
+        return client.post(self.URL, data=json.dumps(body), content_type='application/json')
+
+    def stored(self, workspace=None):
+        return models.Workspace.objects.get(pk=(workspace or self.ws).pk).time_zone
+
+    def rows(self):
+        return [(event.workspace_id, event.actor_id, event.encounter_id, event.data)
+                for event in models.AuditEvent.objects.filter(event='practice.time_zone').order_by('created_at')]
+
+    def test_an_owner_sees_the_zone_in_force_and_sets_another(self):
+        client = signed_in(self.owner)
+        first = client.get(self.URL)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(self.sc.shape_problems(first.json(), self.sc.CONTRACT['practice_time_zone']), [])
+        self.assertEqual(first.json(), {'time_zone': 'America/Los_Angeles', 'chosen': False,
+                                        'choices': [{'name': name, 'label': label} for name, label in zones.ZONES]})
+        changed = self.choose(client, 'America/New_York')
+        self.assertEqual((changed.status_code, changed.json()),
+                         (200, {**first.json(), 'time_zone': 'America/New_York', 'chosen': True}))
+        self.assertEqual((client.get(self.URL).json(), self.stored()), (changed.json(), 'America/New_York'))
+        for reader in (client, signed_in(self.viewer)):  # everyone's pages tell their times in it from now on
+            self.assertEqual(reader.get('/api/session').json()['workspace']['time_zone'], 'America/New_York')
+        recorded = [(self.ws.pk, self.owner.pk, None, {'from': 'America/Los_Angeles', 'to': 'America/New_York'})]
+        self.assertEqual(self.rows(), recorded)
+        again = self.choose(client, 'America/New_York')  # nothing to change: answered the same, nothing recorded
+        self.assertEqual((again.status_code, again.json(), self.rows()), (200, changed.json(), recorded))
+
+    def test_the_sites_own_zone_is_a_choice_like_any_other(self):
+        answer = self.choose(signed_in(self.owner), 'America/Los_Angeles')  # kept, should the site's ever change
+        self.assertEqual((answer.json()['time_zone'], answer.json()['chosen'], self.stored()),
+                         ('America/Los_Angeles', True, 'America/Los_Angeles'))
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_no_one_else_sees_it_there_or_sets_it(self):
+        for label, user in (('reviewer', self.reviewer), ('viewer', self.viewer), ('agent', self.agent)):
+            client = signed_in(user)
+            for answer in (client.get(self.URL), self.choose(client, 'America/New_York')):
+                with self.subTest(label):
+                    self.assertEqual((answer.status_code, answer.json()['error']), (403, api.OWNERS_ONLY))
+        Membership.objects.filter(user=self.agent).update(role=Membership.OWNER)  # an automated account sets none
+        answer = self.choose(signed_in(self.agent), 'America/New_York')
+        self.assertEqual((answer.status_code, answer.json()['error']), (403, api.OWNERS_ONLY))
+        self.assertEqual(Client(HTTP_HOST=CPT).get(self.URL).status_code, 401)
+        # the owner of another practice sets theirs, and never this one - as a reviewer here neither
+        Membership.objects.filter(user=self.outsider).update(role=Membership.OWNER)
+        for role in (None, Membership.REVIEWER):
+            if role:
+                Membership.objects.create(user=self.outsider, workspace=self.ws, role=role)
+            answer = self.choose(signed_in(self.outsider), 'America/Chicago')
+            with self.subTest(role=role):
+                self.assertEqual((answer.status_code, answer.json()['error']), (409, api.OTHER_PRACTICE))
+                self.assertEqual((self.stored(self.other_ws), self.stored(), self.rows()), (None, None, []))
+        answer = self.choose(signed_in(self.outsider), 'America/Chicago', self.other_ws)
+        self.assertEqual((answer.status_code, self.stored(self.other_ws), self.stored()), (200, 'America/Chicago', None))
+        self.assertEqual([row[0] for row in self.rows()], [self.other_ws.pk])
+
+    def test_an_open_page_never_sets_the_other_practice_of_a_person_who_owns_two(self):
+        """Such a person is in their older practice; while a page is open, access to it can end or come back."""
+        Membership.objects.create(user=self.owner, workspace=self.other_ws, role=Membership.OWNER)
+        client = signed_in(self.owner)
+        older = Membership.objects.filter(user=self.owner, workspace=self.ws)
+        for label, in_older, shown, there in (('the older one is shown, access to it ended', False, self.ws, self.other_ws),
+                                              ('the second one is shown, access to the older came back', True,
+                                               self.other_ws, self.ws)):
+            older.update(active=in_older)
+            before = self.rows()
+            with self.subTest(label):
+                answer = self.choose(client, 'America/New_York', shown)
+                self.assertEqual((answer.status_code, answer.json()['error']), (409, api.OTHER_PRACTICE))
+                self.assertEqual((self.stored(), self.stored(self.other_ws), self.rows()), (None, None, before))
+                # the page read again shows the practice the person is in, and that one is set
+                self.assertEqual(client.get('/api/session').json()['workspace']['id'], str(there.pk))
+                self.assertEqual(self.choose(client, 'America/New_York', there).status_code, 200)
+                self.assertEqual((self.stored(there), self.stored(shown)), ('America/New_York', None))
+                self.assertEqual([row[0] for row in self.rows()[len(before):]], [there.pk])
+            models.Workspace.objects.update(time_zone=None)
+        for body in ({}, {'workspace': None}, {'workspace': [str(self.ws.pk)]}, {'workspace': 'x'}):  # none named
+            with self.subTest(body=body):
+                answer = client.post(self.URL, data=json.dumps({**body, 'time_zone': 'America/New_York'}),
+                                     content_type='application/json')
+                self.assertEqual((answer.status_code, answer.json()['error']), (409, api.OTHER_PRACTICE))
+        self.assertEqual((self.stored(), self.stored(self.other_ws), len(self.rows())), (None, None, 2))
+
+    def test_a_refused_choice_is_said_and_writes_nothing(self):
+        client = signed_in(self.owner)
+        for name in ('UTC', 'Europe/Berlin', 'Eastern time', '', None, 5, ['America/New_York']):
+            with self.subTest(name=name):
+                answer = self.choose(client, name)
+                self.assertEqual((answer.status_code, answer.json()['error']), (400, zones.CHOOSE))
+        with mock.patch.object(zones, 'loads', return_value=False):
+            answer = self.choose(client, 'America/New_York')
+        self.assertEqual((answer.status_code, answer.json()['error']), (503, zones.NOT_LOADED))
+        # a request that began before the practice was closed, or before its sender stopped being an owner with access
+        for change, back, status, said in (
+                (lambda: models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now()),
+                 lambda: models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=None), 409, zones.CLOSED),
+                (lambda: Membership.objects.filter(user=self.owner).update(active=False),
+                 lambda: Membership.objects.filter(user=self.owner).update(active=True), 403, api.OWNERS_ONLY),
+                (lambda: Membership.objects.filter(user=self.owner).update(role=Membership.REVIEWER),
+                 lambda: Membership.objects.filter(user=self.owner).update(role=Membership.OWNER), 403, api.OWNERS_ONLY),
+                (lambda: User.objects.filter(pk=self.owner.pk).update(is_active=False),
+                 lambda: User.objects.filter(pk=self.owner.pk).update(is_active=True), 403, api.OWNERS_ONLY)):
+            read = Membership.objects.select_related('workspace').get(user=self.owner)
+            change()
+            with self.subTest(said=said), self.assertRaises(api.ApiError) as refused:
+                api._set_time_zone(read, 'America/New_York', self.owner)
+            self.assertEqual((refused.exception.status, refused.exception.message), (status, said))
+            back()
+        self.assertEqual((self.stored(), self.rows()), (None, []))
+
+    def test_the_csrf_check_holds_and_the_methods_are_fixed(self):
+        strict = Client(HTTP_HOST=CPT, enforce_csrf_checks=True)
+        strict.force_login(self.owner)
+        ops.mark_signed_in(strict, door='cpt')
+        self.assertEqual(self.choose(strict, 'America/New_York').status_code, 403)
+        self.assertEqual(signed_in(self.owner).put(self.URL).status_code, 405)
+        self.assertIsNone(self.stored())
+
+    def test_the_change_shows_in_the_practices_activity_in_words(self):
+        self.choose(signed_in(self.owner), 'America/New_York')
+        page = ops.admin_client(f.user('platform-operator')).get(f'/ops/activity?workspace={self.ws.pk}').content.decode()
+        self.assertIn('Time zone set by an owner', page)
+        self.assertIn('from Pacific time \u00b7 to Eastern time', page)
+        self.assertNotIn('America/', page)  # never the name of a zone's file
+
+
+class ConcurrentTimeZoneTests(TransactionTestCase):
+    """DA-27: two saves at once are taken one after the other under the practice's row lock: one of the two zones
+    stands, and a save that changed nothing leaves no row."""
+
+    def test_two_saves_at_once_leave_one_zone_and_a_row_for_each_change(self):
+        change = zones.change
+
+        def slow(workspace, name):  # each has read what stands before the other writes, but for the lock
+            time.sleep(0.3)
+            return change(workspace, name)
+        for names in (('America/New_York', 'America/Chicago'), ('America/New_York', 'America/New_York')):
+            ws = f.workspace('Synthetic concurrent practice')
+            owners = [f.member(ws, role=Membership.OWNER) for _ in names]
+            read = [Membership.objects.select_related('workspace').get(user=owner) for owner in owners]
+            barrier, errors = threading.Barrier(2), []
+
+            def save(position):
+                try:
+                    barrier.wait(timeout=10)
+                    api._set_time_zone(read[position], names[position], owners[position])
+                except Exception as exc:  # noqa: BLE001 - told below, not lost with its thread
+                    errors.append(repr(exc))
+                finally:
+                    connection.close()
+            threads = [threading.Thread(target=save, args=(position,)) for position in range(2)]
+            with self.subTest(names=names), mock.patch.object(zones, 'change', slow):
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(timeout=30)
+                self.assertEqual(errors, [])
+                told = [(event.data['from'], event.data['to']) for event in models.AuditEvent.objects.filter(
+                    workspace=ws, event='practice.time_zone').order_by('created_at')]
+                stands = models.Workspace.objects.get(pk=ws.pk).time_zone
+                self.assertEqual(sorted({to for _from, to in told}), sorted(set(names)))
+                self.assertEqual(len(told), len(set(names)))
+                # each began from what the one before it left, and the last one stands
+                self.assertEqual([was for was, _to in told], ['America/Los_Angeles', *(to for _from, to in told)][:len(told)])
+                self.assertEqual(stands, told[-1][1])
 
 
 class LastSignInTests(MembersCase):

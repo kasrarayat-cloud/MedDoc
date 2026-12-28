@@ -162,7 +162,8 @@ def encounter():
 
 def session():
     return {'user': {'id': 'u1', 'label': 'Coder1', 'initials': 'C', 'actor_kind': 'human'},
-            'workspace': {'id': 'w1', 'name': 'Gastroenterology', 'specialty': 'Gastroenterology'}, 'role': 'reviewer',
+            'workspace': {'id': 'w1', 'name': 'Gastroenterology', 'specialty': 'Gastroenterology',
+                          'time_zone': 'America/Los_Angeles'}, 'role': 'reviewer',
             'can_review': True, 'can_manage_team': False,
             'acknowledgement': 'I reviewed this code against the document.',
             'diagnosis_acknowledgement': 'I reviewed this diagnosis against the document.',

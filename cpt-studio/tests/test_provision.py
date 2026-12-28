@@ -43,6 +43,7 @@ class ProvisionTests(TestCase):
         self.assertIn('created human account owner1 (owner)', out)
         self.assertIn('created agent account agent1 (reviewer)', out)
         self.assertTrue(models.User.objects.get(username='owner1').check_password(OWNER_PASSWORD))
+        self.assertIsNone(models.Workspace.objects.get().time_zone, 'nobody chose one')
 
     def test_a_human_reviewer_is_added_to_the_existing_workspace_without_owner_arguments(self):
         self.provision_owner_and_agent()

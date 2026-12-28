@@ -37,6 +37,7 @@ urlpatterns = [
     path('api/encounters/<uuid:encounter_id>/bundle', bundle_api.encounter_bundle),  # R1: D2
     path('api/members', api.members),  # R1: C4
     path('api/members/<uuid:user_id>/access', api.member_access),  # R1: C4
+    path('api/practice-time-zone', api.practice_time_zone),  # DA-27: an owner sees and sets it
     # Release 4 (the lead's R4-1 to R4-6; lane S0's routes): billing, each view a stub answering 501 until its lane
     # replaces it (tests/test_route_coverage.py R4_ROUTES): the customer's (lane BS's studio.billing_api)
     path('api/billing', billing_api.summary),  # R4: member.billing
@@ -80,6 +81,7 @@ urlpatterns = [
     path('ops/workspaces/new', console.create_workspace),
     path('ops/workspaces/<uuid:workspace_id>', console.workspace_page),
     path('ops/workspaces/<uuid:workspace_id>/specialties', console.specialties),  # D572: add or remove a specialty
+    path('ops/workspaces/<uuid:workspace_id>/practice-time-zone', console.practice_time_zone),  # DA-27
     path('ops/spending', console.spending_page),
     path('ops/spending/export.csv', console.spending_export),  # R4: lane OP's, ops.spending
     # release 4: the console's billing (lane BS's studio.billing_console)

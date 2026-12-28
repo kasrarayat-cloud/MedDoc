@@ -574,19 +574,19 @@
     const [item] = goingShown(ui);  // one batch at a time a person (the owner's D636): the card holds one
     if (!item) return '';
     return '<section class="card bulk-going" aria-labelledby="bulkGoingTitle"><div class="section-heading"><h2 id="bulkGoingTitle" tabindex="-1">Your batch still going</h2></div><ul class="bulk-going-list">'
-      + `<li data-going="${escapeHtml(item.batch)}"><span>${escapeHtml(`Your batch${goingName(item, ui.practice)}`)}</span>`
+      + `<li data-going="${escapeHtml(item.batch)}"><span>${escapeHtml(`Your batch${goingName(item, ui.practice, ui.stamp)}`)}</span>`
       + `<span class="bulk-going-now" data-going-words="${escapeHtml(item.batch)}">${escapeHtml(goingCounts(item))}</span>`
-      + `<button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}" aria-label="${escapeHtml(`${STOP_READS_TEXT}${goingName(item, ui.practice)}`)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`
+      + `<button type="button" class="button secondary" data-bulk="stopbatch" data-batch="${escapeHtml(item.batch)}" aria-label="${escapeHtml(`${STOP_READS_TEXT}${goingName(item, ui.practice, ui.stamp)}`)}">${escapeHtml(STOP_READS_TEXT)}</button></li>`
       + '</ul></section>';
   }
 
   // A going batch named (D626 (C); REFUTE-7's R7-MONEY-2, R7-PAGE-9): its start - the day and the time to the minute,
-  // as this computer shows them - its practice when it is not this page's, and how many files it holds; never a file's
-  // title (REFUTE-8's R8-MONEY-1). The words after "batch"
-  function goingName(item, practice) {
-    const at = new Date(item.since);
-    const time = number => String(number).padStart(2, '0');
-    const when = Number.isNaN(at.getTime()) ? '' : ` of ${MONTHS[at.getMonth()]} ${at.getDate()}, ${at.getFullYear()} at ${time(at.getHours())}:${time(at.getMinutes())}`;
+  // in the practice's time zone, as the page tells every moment (DA-27: `stamp`, the registry's) - its practice when it
+  // is not this page's, and how many files it holds; never a file's title (REFUTE-8's R8-MONEY-1). The words after
+  // "batch"
+  function goingName(item, practice, stamp) {
+    const at = stamp(item.since);
+    const when = at ? ` of ${at}` : '';
     const where = item.practice && item.workspace && item.workspace !== practice ? ` in ${item.practice}` : '';
     const total = item.total || item.reading + item.coding + item.held;
     return `${when}${where} (${total} file${total === 1 ? '' : 's'})`;
@@ -870,12 +870,12 @@
   // --- browser wiring: one instance per page, its registry and browser parts given ------------------------------------
 
   function isRegistry(registry) {
-    return isObject(registry) && ['api', 'session', 'onSession', 'registerView', 'slot', 'toast']
+    return isObject(registry) && ['api', 'session', 'onSession', 'registerView', 'slot', 'toast', 'stamp']
       .every(name => typeof registry[name] === 'function');
   }
 
-  function freshUi() {
-    return { entries: [], refused: [], rows: [], listError: '', batch: '', running: null, limit: null, busy: false, started: false,
+  function freshUi(stamp) {
+    return { stamp, entries: [], refused: [], rows: [], listError: '', batch: '', running: null, limit: null, busy: false, started: false,
       stopAsked: false, stopReason: '', batchStopped: false, perFile: false, insurance: 'unknown', attested: false,
       status: '', news: '', canReview: false, billing: null, practice: '', otherPractice: false, batchPractice: '',
       batchUser: '', record: new Map(), restored: null, keptElsewhere: false, going: [], need: null };
@@ -887,7 +887,7 @@
   // ``screen``: the page itself - the focused control, and the page's main region (none in a test: no focus is moved);
   // ``frame``: the browser's requestAnimationFrame (none in a test that gives none: a write is taken as painted at once)
   function createBulk({ registry, location: address, random, setTimer, clearTimer, Form, store, wait, clock, screen, frame } = {}) {
-    const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(), slot: null, timer: null,
+    const state = { registry: isRegistry(registry) ? registry : null, ui: freshUi(registry?.stamp), slot: null, timer: null,
       reads: 0, registered: false, lastPost: null, drawn: new Map(), lost: null, dropped: false, going: new Map(),
       // ``act``: the person's act being sent, one at a time, and ``off`` the controls it put out of use (D621's fifth
       // principle); ``cards``: each document card's memory, by its document, ``keeps`` the marks given them
@@ -1252,7 +1252,7 @@
       m.billing = isObject(now?.billing) ? now.billing : null;
       const practice = text(now?.workspace?.id);
       if (m.practice && practice && practice !== m.practice) {
-        state.ui = freshUi();
+        state.ui = freshUi(m.stamp);
         return renderView(slot);
       }
       m.practice = practice || m.practice;
@@ -1472,7 +1472,7 @@
       if (state.act || !UUID.test(text(batch))) return undefined;
       const m = ui();
       const item = m.going.find(going => going.batch === batch) || state.going.get(batch);
-      const name = item ? goingName(item, m.practice) : '';
+      const name = item ? goingName(item, m.practice, m.stamp) : '';
       return act('stop', `Stopping the batch${name}…`, async () => {
         const answer = await send([{ batch, stop: true }], `The batch${name}: `);
         // R9-PAGE-5: the batch this tab kept, stopped here, is offered no more (as R8-READS-3)
@@ -2001,7 +2001,7 @@
         forget();
         const left = { practice: m.practice, canReview: m.canReview, billing: m.billing, going: m.going, need: m.need,
           status: m.status, news: m.news, running: m.running, limit: m.limit };
-        state.ui = Object.assign(freshUi(), left);
+        state.ui = Object.assign(freshUi(m.stamp), left);
         draw('top');
       } else if (action === 'show') show();
     }

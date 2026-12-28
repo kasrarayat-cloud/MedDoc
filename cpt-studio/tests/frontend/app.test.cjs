@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-30 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-31 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -229,9 +229,52 @@ test('dates are formatted from their parts, so no time zone can shift the day', 
   }
   assert.equal(app.formatDate('2026-10-21'), '21 Oct 2026');
   assert.equal(app.formatDate('2026-10-01', true), '1 October 2026');
-  assert.equal(app.formatTimestamp('2026-10-23T23:30:00Z'), '23 Oct 2026, 23:30 UTC');
-  assert.equal(app.formatTimestamp('garbage'), '');
-  assert.equal(app.formatTimestamp(null), '');
+});
+
+// Moments and the server's own words for them in every zone on offer (tests/test_frontend.py holds the file to
+// dictation.printzone and studio.zones)
+const ZONE_TIMES = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'zone-times.json'), 'utf8')).times;
+
+// What `fn` gives while the session names `zone` as its practice's.
+function inZone(zone, fn) {
+  const saved = app.state.session;
+  app.state.session = { workspace: { time_zone: zone } };
+  try {
+    return fn();
+  } finally {
+    app.state.session = saved;
+  }
+}
+
+test('DA-27: a moment is told in the practice\'s own time zone, word for word as the server prints it', () => {
+  assert.ok(ZONE_TIMES.length > 50);
+  for (const [at, zone, time, day] of ZONE_TIMES) {
+    assert.equal(inZone(zone, () => app.formatTimestamp(at)), time, `${at} in ${zone}`);
+    assert.equal(inZone(zone, () => app.formatDay(at)), zone === 'UTC' ? `${day} (UTC)` : day, `the day of ${at} in ${zone}`);
+  }
+  for (const none of ['garbage', '', null, undefined, 1790000000000]) {
+    assert.deepEqual(inZone('America/Denver', () => [app.formatTimestamp(none), app.formatDay(none)]), ['', ''], String(none));
+  }
+});
+
+test('DA-27: with no zone, or one the browser does not know, a moment is told in UTC and says so - never in the computer\'s own zone', () => {
+  const kept = process.env.TZ;
+  process.env.TZ = 'Asia/Tokyo';
+  const saved = app.state.session;
+  try {
+    assert.equal(new Date('2027-01-15T05:30:00Z').getHours(), 14, 'this computer counts in Tokyo\'s time');
+    const told = () => [app.formatTimestamp('2027-01-15T05:30:00Z'), app.formatDay('2027-01-15T05:30:00Z')];
+    for (const zone of [undefined, null, '', 7, {}, 'Nowhere/Synthetic_Zone']) {
+      assert.deepEqual(inZone(zone, told), ['15 Jan 2027, 5:30 AM UTC', '15 Jan 2027 (UTC)'], String(zone));
+    }
+    for (const session of [null, {}, { workspace: null }]) {
+      app.state.session = session;
+      assert.deepEqual(told(), ['15 Jan 2027, 5:30 AM UTC', '15 Jan 2027 (UTC)'], JSON.stringify(session));
+    }
+  } finally {
+    app.state.session = saved;
+    if (kept === undefined) delete process.env.TZ; else process.env.TZ = kept;
+  }
 });
 
 test('readCookie finds the named cookie only and survives malformed encoding', () => {
@@ -278,7 +321,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-30');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-31');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -756,7 +799,7 @@ test('the badge says Approved or Rejected once a decision stands, with who and w
   assert.deepEqual(badges, [['approved', 'Approved'], ['approved', 'Approved'], ['rejected', 'Rejected']]);
   assert.deepEqual(page.all('li.code-row').map(row => [row.attr('data-status'), row.attr('data-decision')]), [['ready', 'approve'], ['ready', 'approve'], ['ready', 'reject']]);
   const rejected = page.one('li.code-row[data-code="45380"] .code-decision');
-  assert.match(rejected.text, /^Rejected by Reviewer20 Nov 2026, 07:53 UTC · synthetic review, not clinical approvalNote: The practice codes/);
+  assert.match(rejected.text, /^Rejected by Reviewer20 Nov 2026, 7:53 AM UTC · synthetic review, not clinical approvalNote: The practice codes/);
   // the open statuses: their own labels, a hint where nothing can be approved yet
   const ready = dom(render(fixture('encounter-ready.json')));
   assert.equal(ready.one('li.code-row[data-code="43251"] .status').text, 'Not supported');
@@ -3186,7 +3229,7 @@ test('questions: a reviewer types an answer per question; a busy review or a vie
   // earlier answers are listed under the questions
   const reviewed = dom(render(fixture('encounter-reviewed.json')));
   assert.equal(reviewed.one('#answersPanel h2').text, 'Earlier answers');
-  assert.match(reviewed.one('#answersPanel .answer-item').text, /^Were both colon polyps removed.*Yes\. Both were removed.*Reviewer, 20 Nov 2026, 07:31 UTC$/s);
+  assert.match(reviewed.one('#answersPanel .answer-item').text, /^Were both colon polyps removed.*Yes\. Both were removed.*Reviewer, 20 Nov 2026, 7:31 AM UTC$/s);
 });
 
 test('documentation notes are listed as written once the review is done, and never called empty while it runs', () => {
@@ -3243,7 +3286,7 @@ test('the tally and the export dialog never claim an approval the server did not
   const reports = dom(app.exportOptions(fixture('encounter-reviewed.json'))).all('.report-item');
   assert.deepEqual(reports.map(item => [item.attr('class'), item.one('a').attr('href')]), [
     ['report-item', '/api/reports/f6100000-0000-4000-8000-000000000002/download'], ['report-item earlier', '/api/reports/f6100000-0000-4000-8000-000000000001/download']]);
-  assert.match(reports[0].one('small').text, /^Approved codes · CSV · 20 Nov 2026, 07:55 UTC$/);
+  assert.match(reports[0].one('small').text, /^Approved codes · CSV · 20 Nov 2026, 7:55 AM UTC$/);
   assert.match(reports[1].one('small').text, /Earlier: made before a later decision or coding review/);
   // whatever order the server sends is the order shown: nothing is re-sorted on the page
   const reversed = clone(fixture('encounter-reviewed.json'));
@@ -3401,17 +3444,17 @@ test('an earlier download names its format beside its kind and time; one served 
   const base = { kind: 'approved', filename: 'CPT-Studio-approved-r2-20261121T090000.pdf', generated_at: '2026-11-21T09:00:00Z',
     download_url: `/api/reports/${UUID}/download`, current: true };
   const meta = report => dom(app.reportItem(report)).one('small').text;
-  assert.equal(meta({ ...base, fmt: 'pdf' }), 'Approved codes · PDF · 21 Nov 2026, 09:00 UTC');
-  assert.equal(meta({ ...base, kind: 'draft', fmt: 'csv' }), 'Codes (draft) · CSV · 21 Nov 2026, 09:00 UTC');
-  assert.equal(meta({ ...base, fmt: 'txt' }), 'Approved codes · TXT · 21 Nov 2026, 09:00 UTC');
-  assert.equal(meta({ ...base, fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261121T090000.xlsx' }), 'Approved codes · Excel · 21 Nov 2026, 09:00 UTC');
+  assert.equal(meta({ ...base, fmt: 'pdf' }), 'Approved codes · PDF · 21 Nov 2026, 9:00 AM UTC');
+  assert.equal(meta({ ...base, kind: 'draft', fmt: 'csv' }), 'Codes (draft) · CSV · 21 Nov 2026, 9:00 AM UTC');
+  assert.equal(meta({ ...base, fmt: 'txt' }), 'Approved codes · TXT · 21 Nov 2026, 9:00 AM UTC');
+  assert.equal(meta({ ...base, fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261121T090000.xlsx' }), 'Approved codes · Excel · 21 Nov 2026, 9:00 AM UTC');
   assert.equal(meta({ ...base, fmt: 'pdf', current: false }),
-    'Approved codes · PDF · 21 Nov 2026, 09:00 UTC · Earlier: made before a later decision or coding review; it may not show the current codes');
+    'Approved codes · PDF · 21 Nov 2026, 9:00 AM UTC · Earlier: made before a later decision or coding review; it may not show the current codes');
   // an old download served without a format, or with one the page does not know, keeps its kind, time and link
   const old = { ...base, kind: 'draft', filename: 'CPT-Studio-draft-r1-20261101T080000.txt' };
-  assert.equal(meta(old), 'Codes (draft) · 21 Nov 2026, 09:00 UTC');
+  assert.equal(meta(old), 'Codes (draft) · 21 Nov 2026, 9:00 AM UTC');
   assert.deepEqual([dom(app.reportItem(old)).one('a').attr('href'), dom(app.reportItem(old)).one('a').text], [old.download_url, old.filename]);
-  for (const fmt of ['zip', 'PDF', 'constructor', '__proto__', null, 7]) assert.equal(meta({ ...base, fmt }), 'Approved codes · 21 Nov 2026, 09:00 UTC', String(fmt));
+  for (const fmt of ['zip', 'PDF', 'constructor', '__proto__', null, 7]) assert.equal(meta({ ...base, fmt }), 'Approved codes · 21 Nov 2026, 9:00 AM UTC', String(fmt));
   // in the dialog: a new PDF beside the old CSV and TXT, in the order served
   const doc = clone(fixture('encounter-reviewed.json'));
   doc.reports.unshift({ id: 'f6100000-0000-4000-8000-0000000000c1', ...base, fmt: 'pdf', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000c1/download' });
@@ -3588,7 +3631,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-30', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-31', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -4130,7 +4173,7 @@ test('Download PDF posts {kind, fmt: "pdf", round}; it is said to be prepared un
     const page = dom(element('#exportOptions').innerHTML);
     assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled, busy]) => [disabled, busy]), [[true, false], [false, false], [false, false]]);
     const first = page.one('.report-item');
-    assert.deepEqual([first.one('a').attr('href'), first.one('a').text, first.one('small').text], [report.download_url, report.filename, 'Codes (draft) · PDF · 21 Nov 2026, 09:00 UTC']);
+    assert.deepEqual([first.one('a').attr('href'), first.one('a').text, first.one('small').text], [report.download_url, report.filename, 'Codes (draft) · PDF · 21 Nov 2026, 1:00 AM PST']);
     assert.equal(page.all('.report-item').length, 3);
     assert.equal(element('#exportStatus').textContent, `Your PDF is ready. Downloading ${report.filename}.`, 'the status stays');
     assert.equal(element('#exportError').hidden, true);
@@ -4176,7 +4219,7 @@ test('Download Excel posts {kind: "approved", fmt: "xlsx", round} once, says the
     assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [kind, fmt, disabled]), [
       ['draft', 'pdf', false], ['approved', 'pdf', false], ['approved', 'xlsx', true]]);
     const item = dom(element('#exportOptions').innerHTML).one('.report-item');
-    assert.deepEqual([item.one('a').text, item.one('small').text], [report.filename, 'Approved codes · Excel · 26 Nov 2026, 18:40 UTC']);
+    assert.deepEqual([item.one('a').text, item.one('small').text], [report.filename, 'Approved codes · Excel · 26 Nov 2026, 10:40 AM PST']);
     t.mock.timers.tick(app.MADE_HOLD_MS);
     await settle(() => false);
     assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([, , disabled]) => disabled), Array(3).fill(false), 'then it is offered again');
@@ -4878,9 +4921,9 @@ test('L1-6: a download that is no longer current is described truthfully, whethe
   // the server lists a download of the latest coding review as not current once a decision is recorded after it, and one
   // of an earlier coding review likewise: one sentence holds for both
   assert.equal(words({ ...base, current: false }),
-    'Codes (draft) · PDF · 21 Nov 2026, 16:56 UTC · Earlier: made before a later decision or coding review; it may not show the current codes');
+    'Codes (draft) · PDF · 21 Nov 2026, 4:56 PM UTC · Earlier: made before a later decision or coding review; it may not show the current codes');
   assert.doesNotMatch(app.reportItem({ ...base, current: false }), /made from an earlier coding review/);
-  assert.equal(words({ ...base, current: true }), 'Codes (draft) · PDF · 21 Nov 2026, 16:56 UTC');
+  assert.equal(words({ ...base, current: true }), 'Codes (draft) · PDF · 21 Nov 2026, 4:56 PM UTC');
 });
 
 test('L1-7: the draft downloads are described by what they hold, saved decisions included; none says nothing in it is approved', () => {
@@ -6279,7 +6322,7 @@ test('C4: the owners\' Team panel lists the practice and turns a person off, aft
   assert.equal(rows.length, 3);
   assert.equal(rows[0].one('button'), null, 'nobody turns themself off');
   assert.match(rows[0].text, /Dr Owner.*Owner · Person · owner/);
-  assert.match(rows[0].text, /24 Nov 2026, 08:00 UTC/);
+  assert.match(rows[0].text, /24 Nov 2026, 8:00 AM UTC/);
   assert.deepEqual([rows[1].one('button').attr('data-member-access'), rows[1].one('button').attr('data-member')], ['off', them]);
   assert.match(rows[1].text, /Must choose a password/);
   assert.match(rows[1].text, /Never signed in/);
@@ -6309,6 +6352,115 @@ test('C4: the owners\' Team panel lists the practice and turns a person off, aft
     assert.match(element('#teamList').innerHTML, /Only the practice&#x27;s owners see the team\./);
   });
   assert.equal(app.ROUTE_TITLES.team, 'Team');
+});
+
+// GET and POST /api/practice-time-zone as the server answers them (ops/verification/customer-contract.json
+// practice_time_zone; studio.zones)
+const ZONE_CHOICES = [['America/New_York', 'Eastern time'], ['America/Chicago', 'Central time'], ['America/Los_Angeles', 'Pacific time']]
+  .map(([name, label]) => ({ name, label }));
+const zoneAnswer = (time_zone, chosen = true) => ({ time_zone, chosen, choices: ZONE_CHOICES });
+const TEAM_OF_ONE = { members: [{ id: '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f', label: 'Dr Reviewer', username: 'reviewer', role: 'reviewer', active: true,
+  actor_kind: 'human', last_sign_in: '2027-01-15T05:30:00Z', password_change_required: false }] };
+const reading = (url, body, status = 200) => ({ match: (method, asked) => method === 'GET' && asked === url, status, body });
+const savingZone = (body, status = 200) => ({ match: (method, asked) => method === 'POST' && asked === '/api/practice-time-zone', status, body });
+
+// The Team page of a signed-in owner whose practice has Pacific time, drawn; `fn` gets the page and its last serial
+function onTeamPage(answers, fn) {
+  return withSignedInPage({ answers }, async page => {
+    Object.assign(app.state, { session: { ...fixture('session.json'), role: 'owner', can_manage_team: true }, route: { name: 'team' }, routeSerial: 7 });
+    page.element('#teamZone').hidden = true;  // as teamView draws it
+    await app.showTeam(7);
+    await fn(page);
+  });
+}
+
+test('DA-27: the Team page shows an owner the practice\'s time zone in words, and sets another: the page\'s times are told in it at once', async () => {
+  const view = dom(app.teamView());
+  assert.deepEqual([view.one('#teamZone').attr('hidden'), view.one('#teamZone').attr('aria-labelledby')], ['', 'zoneTitle'], 'nothing of it until the server has answered an owner');
+  await onTeamPage([reading('/api/members', TEAM_OF_ONE), reading('/api/practice-time-zone', zoneAnswer('America/Los_Angeles', false)),
+    savingZone(zoneAnswer('America/New_York')), reading('/api/members', TEAM_OF_ONE)], async ({ calls, element }) => {
+    assert.match(element('#teamList').innerHTML, /14 Jan 2027, 9:30 PM PST/);
+    assert.equal(element('#teamZone').hidden, false);
+    const part = dom(element('#teamZone').innerHTML);
+    assert.equal(part.one('h2#zoneTitle').text, 'Time zone');
+    assert.equal(part.one('p#zoneNote').text, 'Times on the pages, on new documents and in new reports are shown in this time zone. Documents already started and reports already made keep theirs.');
+    const select = part.one('select#practiceZone');
+    assert.deepEqual([select.attr('aria-labelledby'), select.attr('aria-describedby')], ['zoneTitle', 'zoneNote']);
+    assert.deepEqual(select.all('option').map(option => [option.attr('value'), option.text, option.attr('selected')]),
+      [['America/New_York', 'Eastern time', null], ['America/Chicago', 'Central time', null], ['America/Los_Angeles', 'Pacific time', '']]);
+    assert.doesNotMatch(part.text, /America|_/, 'the name of a zone\'s file is on no page');
+    assert.deepEqual([part.one('#zoneError').attr('role'), part.one('#zoneError').attr('hidden')], ['alert', '']);
+    assert.equal(part.one('button[data-action="save-zone"]').text, 'Save');
+    const drawn = element('#teamZone').innerHTML;
+    element('#practiceZone').value = 'America/New_York';
+    click('[data-action]', { action: 'save-zone' });
+    click('[data-action]', { action: 'save-zone' });  // a second press while the first is on its way sends nothing
+    await settle(() => /EST/.test(element('#teamList').innerHTML));
+    assert.deepEqual(posted(calls), [{ url: '/api/practice-time-zone', body: { workspace: fixture('session.json').workspace.id, time_zone: 'America/New_York' } }],
+      'with the practice the page shows');
+    assert.match(element('#teamList').innerHTML, /15 Jan 2027, 12:30 AM EST/, 'the list is told in the new zone');
+    assert.equal(app.state.session.workspace.time_zone, 'America/New_York', 'and so is every page drawn from now on');
+    assert.equal(element('#toast').textContent, 'The time zone was saved.', 'said in the live region');
+    assert.equal(element('#teamZone').innerHTML, drawn, 'the choice, and the focus on it, stay');
+    assert.equal(element('#zoneError').hidden, true);
+  });
+});
+
+test('DA-27: a refused time zone is said beside the choice, and nothing of the page changes', async () => {
+  for (const [status, error] of [[400, 'Choose one of the time zones in the list.'], [403, 'Only an owner of this workspace can see and change its team.'],
+    [409, 'This practice is closed, so its time zone stays as it is.'], [503, 'This time zone cannot be used right now, so nothing was changed. Try again later.']]) {
+    await onTeamPage([reading('/api/members', TEAM_OF_ONE), reading('/api/practice-time-zone', zoneAnswer('America/Los_Angeles')), savingZone({ error, details: {} }, status)],
+      async ({ calls, element }) => {
+        const before = calls.length;
+        element('#zoneError').hidden = true;
+        element('#practiceZone').value = 'America/New_York';
+        await app.saveZone();
+        assert.deepEqual([element('#zoneError').hidden, element('#zoneError').textContent], [false, error]);
+        assert.equal(app.state.session.workspace.time_zone, 'America/Los_Angeles', String(status));
+        assert.equal(calls.length, before + 1, 'the team is not read again');
+        assert.equal(element('#toast').textContent, '');
+        // away from the page by then: said in the live region instead
+        const found = global.document.querySelector;
+        global.document.querySelector = selector => (selector === '#zoneError' ? null : found(selector));
+        global.fetch = async () => response({ status, body: { error, details: {} } });
+        await app.saveZone();
+        assert.equal(element('#toast').textContent, `The time zone was not saved. ${error}`);
+      });
+  }
+});
+
+test('DA-27: the time zone part - for an owner alone, never another zone shown as the one in force, and a failed read said', async () => {
+  await onTeamPage([reading('/api/members', { error: 'Only an owner of this workspace can see and change its team.' }, 403)], async ({ calls, element }) => {
+    assert.equal(element('#teamZone').hidden, true);
+    assert.equal(calls.filter(call => call.url === '/api/practice-time-zone').length, 0);
+  });
+  await onTeamPage([reading('/api/members', TEAM_OF_ONE), reading('/api/practice-time-zone', { error: 'Try again later.' }, 503)], async ({ element }) => {
+    assert.equal(element('#teamZone').hidden, false);
+    assert.equal(dom(element('#teamZone').innerHTML).text, 'Time zoneThe time zone could not be loaded. Try again later.');
+  });
+  const other = dom(app.zonePanel(zoneAnswer('America/Boise')));  // the site's, and not on offer
+  assert.deepEqual(other.all('option').map(option => [option.attr('value'), option.text, option.attr('selected')]),
+    [['', 'Choose a time zone', null], ...ZONE_CHOICES.map(({ name, label }) => [name, label, null])]);
+  assert.doesNotMatch(app.zonePanel({ time_zone: 'x', choices: [{ name: '"><b>', label: '<i>' }] }), /<b>|<i>/, 'every value is escaped');
+  // gone on before the choices came: nothing of them is drawn over the next page
+  const late = reading('/api/practice-time-zone', zoneAnswer('America/Los_Angeles'));
+  const { match } = late;
+  late.match = (...call) => match(...call) && Boolean(app.state.routeSerial += 1);
+  await onTeamPage([reading('/api/members', TEAM_OF_ONE), late], async ({ calls, element }) => {
+    assert.equal(calls.filter(call => call.url === '/api/practice-time-zone').length, 1);
+    assert.equal(element('#teamZone').hidden, true);
+  });
+  // an answer that comes once the person has gone on draws nothing there, yet the page's zone is the saved one
+  await onTeamPage([reading('/api/members', TEAM_OF_ONE), reading('/api/practice-time-zone', zoneAnswer('America/Los_Angeles')), savingZone(zoneAnswer('America/Chicago'))], async ({ calls, element }) => {
+    const before = calls.length;
+    element('#practiceZone').value = 'America/Chicago';
+    const saving = app.saveZone();
+    Object.assign(app.state, { route: { name: 'documents' }, routeSerial: 8 });
+    await saving;
+    assert.equal(app.state.session.workspace.time_zone, 'America/Chicago');
+    assert.equal(calls.length, before + 1, 'the team is not read for another page');
+    assert.equal(element('#toast').textContent, 'The time zone was saved.');
+  });
 });
 
 test('C4: the session shows the Team link to an owner only', async () => {
@@ -9930,10 +10082,12 @@ test('I1-3 (rollback-0): after a switch-back, release 1\'s HTML 404 to a search 
   // the search's later page meets it the same way; release 2's own JSON 404, and an HTML 404 anywhere else, are not found
   for (const [what, path, answer, said] of [['a later page of the search', app.SEARCH_URL, RELEASE_1_NOT_FOUND, app.OUTDATED_TEXT],
     ['release 2\'s own 404 to the search', app.SEARCH_URL, { status: 404, body: { error: 'Not found.' } }, 'Not found.'],
+    ['Save on the Team page after a switch-back past DA-27', '/api/practice-time-zone', RELEASE_1_NOT_FOUND, app.OUTDATED_TEXT],
+    ['this release\'s own 404 to it', '/api/practice-time-zone', { status: 404, body: { error: 'Not found.' } }, 'Not found.'],
     ['an HTML 404 to another address', '/api/encounters/x', RELEASE_1_NOT_FOUND, 'Not found, or not in your workspace.']]) {
     const outdated = said === app.OUTDATED_TEXT;
     await withPage({ elements: { updateNotice: fakeElement({ hidden: true }) }, answers: [{ match: () => true, ...answer }] }, async ({ element }) => {
-      const method = path === app.SEARCH_URL ? 'POST' : 'GET';
+      const method = path === '/api/encounters/x' ? 'GET' : 'POST';
       await assert.rejects(app.api(path, { method, json: method === 'POST' ? { text: 'x', before: 'c50' } : undefined }),
         { message: said }, what);
       assert.deepEqual([app.state.outdated, element('#updateNotice').hidden], [outdated, !outdated], what);
@@ -10881,13 +11035,19 @@ test('R3: not found in the document is said, and the question stays his', () => 
 test('R3: earlier answers: a found one with Change and Not right, a withdrawn one keeping Change, a chosen one labelled, and Send changes with no open question', () => {
   const doc = r3Doc();
   doc.questions = [];
-  const panel = dom(app.answersPanel(doc, ui(doc)));
+  const panel = dom(inZone('America/New_York', () => app.answersPanel(doc, ui(doc))));
   const [inForce, withdrawn, chosen] = panel.all('li.answer-item');
   assert.equal(inForce.one('.found-label').text, 'Found in the document');
   assert.equal(inForce.one('.found-reading').text, 'The coding review read this as: A biopsy was taken.');
   assert.deepEqual(inForce.all('button.code-quote').map(button => button.attr('data-quote')), [`answer:${R3_IN_FORCE}#0`]);
   assert.deepEqual(inForce.all('.found-actions button').map(button => button.text), ['Change', 'Not right']);
   assert.equal(withdrawn.one('.found-none').text, 'Withdrawn by CPT Studio on 22 Nov 2026. Answer this question yourself.');
+  // DA-27: the day it was in the practice's zone, though the next one had begun in UTC
+  const late = clone(doc);
+  late.answers.find(item => item.id === R3_WITHDRAWN).withdrawn = '2026-11-23T04:30:00Z';
+  for (const [zone, day] of [['America/New_York', '22 Nov 2026'], ['America/Puerto_Rico', '23 Nov 2026'], ['', '23 Nov 2026 (UTC)']]) {
+    assert.equal(dom(inZone(zone, () => app.answersPanel(late, ui(late)))).one('.found-none').text, `Withdrawn by CPT Studio on ${day}. Answer this question yourself.`);
+  }
   assert.deepEqual(withdrawn.all('.found-actions button').map(button => button.text), ['Change']);
   assert.equal(chosen.one('.found-label').text, 'Chosen between passages that say different things');
   assert.equal(chosen.one('.answer-text').text, r3Choice(R3_CECUM));
@@ -10916,8 +11076,14 @@ test('R3: earlier answers: a found one with Change and Not right, a withdrawn on
 
 test('R3: the date of service: corrected by whom and when beside the date entered, and Correct the date of service only for a reviewer while no job runs', () => {
   const doc = r3Doc();
-  const panel = dom(app.datePanel(doc, ui(doc)));
+  const panel = dom(inZone('America/New_York', () => app.datePanel(doc, ui(doc))));
   assert.equal(panel.one('p').text, 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered at upload: 5 Nov 2026).');
+  // DA-27: the day of the correction is the practice's; the dates of service are no moments and never move
+  const late = r3Doc();
+  late.service_date_corrected.at = '2026-11-22T04:30:00Z';
+  for (const [zone, day] of [['America/New_York', '21 Nov 2026'], ['America/Puerto_Rico', '22 Nov 2026'], ['', '22 Nov 2026 (UTC)']]) {
+    assert.equal(dom(inZone(zone, () => app.datePanel(late, ui(late)))).one('p').text, `Date of service corrected by Owner on ${day}: 6 Nov 2026 (entered at upload: 5 Nov 2026).`);
+  }
   assert.equal(panel.one('[data-action="correct-date"]').text, 'Correct the date of service');
   assert.equal(panel.one('#correctDate'), null, 'the field opens on the member\'s click');
   const open = dom(app.datePanel(doc, ui(doc, { dateOpen: true, date: '2026-11-07' })));
@@ -11010,7 +11176,7 @@ test('R10A-1: a read that fails while the card is held is told to the parts, nev
 
 test('R9-CARD-6 (the date panel): a bulk document\'s first date is said read from the note, or given by a person - never entered at upload', () => {
   const doc = r3Doc();
-  const said = read => dom(app.datePanel({ ...doc, date_read: read }, ui(doc))).one('p').text;
+  const said = read => dom(inZone('America/New_York', () => app.datePanel({ ...doc, date_read: read }, ui(doc)))).one('p').text;
   assert.equal(said({ source: 'agreed', quote: 'DOS 11/05/2026' }), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (read from the note: 5 Nov 2026).');
   assert.equal(said({ source: 'person' }), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered by a person: 5 Nov 2026).');
   assert.equal(said(null), 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered at upload: 5 Nov 2026).', 'a one-file upload\'s date');
@@ -11409,7 +11575,7 @@ test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with
 // the Overview's tiles and finished list, the queue's groups, the documents list's filter and sort (J7), the theme, the
 // record bundle, the upload's title, the code rows' descriptor place, the tab's title -------------------------------
 
-test('R4 (CU): the registry the billing script uses: its nine members, frozen; a view of its own, never one of the page\'s', async () => {
+test('R4 (CU): the registry the billing script uses: its ten members, frozen; a view of its own, never one of the page\'s', async () => {
   await withPage({}, async ({ element }) => {
     const nav = fakeElement({ inserted: [], insertBefore(node, before) { this.inserted.push({ node, before }); } });
     const team = fakeElement();
@@ -11422,8 +11588,10 @@ test('R4 (CU): the registry the billing script uses: its nine members, frozen; a
       app.state.route = { name: 'workspace' };
       const registry = app.registry();
       // (D630: part and refresh, the document page's part bulk.js draws and its read again)
-      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'part', 'refresh', 'registerView', 'session', 'slot', 'toast']);
+      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'part', 'refresh', 'registerView', 'session', 'slot', 'stamp', 'toast']);
       assert.ok(Object.isFrozen(registry));
+      // DA-27: a moment in the page's own words, for a view that names one
+      assert.equal(inZone('America/Chicago', () => registry.stamp('2027-01-15T05:30:00Z')), '14 Jan 2027, 11:30 PM CST');
       // the page's own routes, the document address, a bad name or no render: refused, nothing drawn
       for (const name of ['workspace', 'documents', 'queue', 'team', 'how-it-works', 'doc', 'Billing', 'bill ing', '', 'x'.repeat(40)]) {
         assert.equal(registry.registerView(name, { title: 'X', render() {} }), false, name);

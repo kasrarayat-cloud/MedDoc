@@ -70,8 +70,9 @@ class MigrationShapeTests(SimpleTestCase):
                 self.assertEqual([item.elts[1].value for item in dependencies.elts], [expected])
         leaves = sorted(path.stem for path in (ROOT / 'studio' / 'migrations').glob('0*.py'))
         # the two in a row, followed only by release 4.5's page check (tests/test_pagecheck_migration.py) and the legal
-        # hold (tests/test_legal_hold.py): one leaf
-        self.assertEqual(leaves[leaves.index(names[0]):], [*names, '0032_codinground_page_facts', '0033_legal_hold'])
+        # hold (tests/test_legal_hold.py) and a practice's time zone (tests/test_zones.py): one leaf
+        self.assertEqual(leaves[leaves.index(names[0]):], [*names, '0032_codinground_page_facts', '0033_legal_hold',
+                                                           '0034_workspace_time_zone'])
 
 
 class SwitchBackTests(TestCase):

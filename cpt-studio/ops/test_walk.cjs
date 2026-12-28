@@ -2579,7 +2579,7 @@ function reportPages(kind, bodies) {
 }
 const DRAFT_PAGES = reportPages('draft', [
   ['CPT® coding summary', 'CPT® SUGGESTIONS   Status and saved decision of each line', '01   43239', 'CPT® suggestion',
-    'Ready for approval', 'Line L1 · Modifiers: none', 'Approved by Coder1 · 20 Nov 2026, 10:06 UTC', 'UNITS', '1   Approved',
+    'Ready for approval', 'Line L1 · Modifiers: none', 'Approved by Coder1 · 20 Nov 2026, 2:06 AM PST', 'UNITS', '1   Approved',
     'Evidence 01', '02   00731', 'CPT® suggestion', 'Needs your answer', 'Line L2 · Modifiers: P2', 'UNITS', '1   Answer needed',
     'No excerpt', 'What still needs your decision', 'Question: How long was the anesthesia?', 'REVIEWER   APPROVAL RECORD',
     'Coder1   1 approved · 0 rejected'],
@@ -2592,8 +2592,8 @@ const DRAFT_PAGES = reportPages('draft', [
   ['REVIEW SCOPE', 'Report format   PDF · cpt-studio-customer-export@3', 'Prepared for a professional decision.']]);
 const APPROVED_PAGES = reportPages('approved', [
   ['Approved CPT® codes', 'APPROVED CODES   Only codes with a current saved approval', '01   43239', 'Approved code',
-    'Approved by Coder1', '20 Nov 2026, 10:06 UTC', 'Line L1 · Modifiers: none', 'UNITS', '1   Approved', 'Evidence 01',
-    'APPROVED BY   APPROVAL RECORD', 'Coder1   1 code approved · latest 20 Nov 2026, 10:06 UTC'],
+    'Approved by Coder1', '20 Nov 2026, 2:06 AM PST', 'Line L1 · Modifiers: none', 'UNITS', '1   Approved', 'Evidence 01',
+    'APPROVED BY   APPROVAL RECORD', 'Coder1   1 code approved · latest 20 Nov 2026, 2:06 AM PST'],
   ['THE REASONS, IN THE RECORD', 'Every approved code has a source.', '01   43239 / Approved by Coder1',
     '“Cold forceps biopsies were taken from the antrum.”', 'Page 1', 'Reason: EGD with biopsy is documented.', 'REVIEW SCOPE',
     'Report format   PDF · cpt-studio-customer-export@3', 'A record of saved approvals.']]);
@@ -2815,9 +2815,9 @@ test('the evidence says per document pass or fail with the reasons of every fail
 });
 
 test('the walk names the current customer build and refuses to upload unless paid requests are accepted', () => {
-  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-30' });
+  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-31' });
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
-  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-30' };"));
+  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-31' };"));
   assert.ok(source.includes('chromium.launch(browserOptions(opts.out))'));  // headless, its downloads inside --out (X1-8)
   assert.equal(walk.browserOptions(scratch()).headless, true);
   const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.' };
@@ -4406,7 +4406,7 @@ function billingBlock(fields = {}) {
 }
 
 function billingSession(block = billingBlock()) {
-  return { workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Gastroenterology', specialty: 'Gastroenterology' },
+  return { workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Gastroenterology', specialty: 'Gastroenterology', time_zone: 'America/Los_Angeles' },
     billing: block };
 }
 
@@ -4798,7 +4798,7 @@ function standInServer({ billing = billingBlock({ balance_cents: 800, available_
       request: () => ({ method: () => method, postDataJSON: () => body }) };
   };
   const session = () => ({ user: { id: 'fb000000-0000-4000-8000-000000000003', label: 'Walk Member' }, can_review: true, role: 'reviewer',
-    acknowledgement: ACK, workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Walk practice', specialty: 'Gastroenterology' },
+    acknowledgement: ACK, workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Walk practice', specialty: 'Gastroenterology', time_zone: 'America/Los_Angeles' },
     ...(noBillingKey ? {} : { billing }) });
   const billed = billing && !noBillingKey;
   const get = async to => {

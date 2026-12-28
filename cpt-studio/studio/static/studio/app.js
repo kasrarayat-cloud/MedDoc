@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-30: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-31: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-30';
+const CLIENT_VERSION = 'customer-2026-12-31';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 const CHANGED_TEXT = 'This coding review has changed, so nothing was recorded. The page now shows the latest.';
 const OFFLINE_TEXT = 'The server could not be reached. Check the connection and try again.';
@@ -249,12 +249,39 @@ function formatDate(value, long = false) {
   return `${date.day} ${long ? month : month.slice(0, 3)} ${date.year}`;
 }
 
-function formatTimestamp(value) {
+// DA-27: a moment is told in the practice's own time zone, which the session names, in the form the server prints
+// (dictation.printzone). With no name, or one this browser does not know, it is told in UTC and says so: the name is
+// given outright, since Intl takes a missing one for the computer's own zone.
+const ZONE_FORMATS = new Map();
+
+function zoneFormat(name) {
+  if (!ZONE_FORMATS.has(name)) {
+    try {
+      ZONE_FORMATS.set(name, new Intl.DateTimeFormat('en-US', { timeZone: name, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short' }));
+    } catch {
+      return zoneFormat('UTC');
+    }
+  }
+  return ZONE_FORMATS.get(name);
+}
+
+// {day: '14 Jan 2027', clock: '9:30 PM', zone: 'PST'} of a moment, or null for a value that is none.
+function momentIn(value) {
   const time = typeof value === 'string' ? Date.parse(value) : NaN;
-  if (Number.isNaN(time)) return '';
-  const date = new Date(time);
-  const clock = `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()].slice(0, 3)} ${date.getUTCFullYear()}, ${clock} UTC`;
+  if (Number.isNaN(time)) return null;
+  const part = Object.fromEntries(zoneFormat(text(state.session?.workspace?.time_zone) || 'UTC').formatToParts(time).map(item => [item.type, item.value]));
+  return { day: `${part.day} ${MONTHS[part.month - 1].slice(0, 3)} ${part.year}`, clock: `${part.hour}:${part.minute} ${part.dayPeriod}`, zone: part.timeZoneName };
+}
+
+function formatTimestamp(value) {
+  const at = momentIn(value);
+  return at ? `${at.day}, ${at.clock} ${at.zone}` : '';
+}
+
+// The day of a moment in that zone; told in UTC it says so too.
+function formatDay(value) {
+  const at = momentIn(value);
+  return at ? `${at.day}${at.zone === 'UTC' ? ' (UTC)' : ''}` : '';
 }
 
 function formatSize(bytes) {
@@ -402,6 +429,7 @@ function memberRow(member, selfId) {
   return `<div class="document-row team-row" data-member-row="${id}"><span class="doc-row-main"><span class="doc-file-icon">${icon('shield')}</span><span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(detail)}</small></span></span><span>${access}${password}</span><span class="doc-row-date">${escapeHtml(signIn)}</span><span>${action}</span></div>`;
 }
 
+const ZONE_URL = '/api/practice-time-zone';
 const TEAM_HEADER = '<div class="list-header"><span>Person</span><span>Access</span><span class="date-header">Last sign-in</span><span></span></div>';
 
 function teamList(members, selfId) {
@@ -410,7 +438,21 @@ function teamList(members, selfId) {
 }
 
 function teamView() {
-  return `<section class="view-entrance"><div class="heading-row documents-heading"><div><span class="eyebrow">YOUR PRACTICE</span><h1>Team.</h1><p>Everyone with access to this practice's documents. Turning a person off ends their access to this practice only, at their next step; their other practices are not changed. Adding people and changing roles is done by CPT Studio on the practice's request.</p></div></div><div class="document-list" id="teamList">${teamList(null, '')}</div></section>`;
+  return `<section class="view-entrance"><div class="heading-row documents-heading"><div><span class="eyebrow">YOUR PRACTICE</span><h1>Team.</h1><p>Everyone with access to this practice's documents. Turning a person off ends their access to this practice only, at their next step; their other practices are not changed. Adding people and changing roles is done by CPT Studio on the practice's request.</p></div></div><div class="review-column"><div class="document-list" id="teamList">${teamList(null, '')}</div><section class="questions-panel" id="teamZone" aria-labelledby="zoneTitle" hidden></section></div></section>`;
+}
+
+function zonePart(words, form = '') {
+  return `<div class="questions-head"><div><h2 id="zoneTitle">Time zone</h2><p id="zoneNote">${escapeHtml(words)}</p></div></div>${form}`;
+}
+
+// DA-27: the practice's time zone, for an owner to see and set: each zone in the server's words, never the name of its
+// file. A zone that is not on the list is no choice of it, so none is shown chosen.
+function zonePanel(data) {
+  const choices = objects(data?.choices).filter(item => text(item.name) && text(item.label));
+  const options = choices.map(item => `<option value="${escapeHtml(item.name)}"${item.name === data.time_zone ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('');
+  const none = choices.some(item => item.name === data.time_zone) ? '' : '<option value="">Choose a time zone</option>';
+  return zonePart('Times on the pages, on new documents and in new reports are shown in this time zone. Documents already started and reports already made keep theirs.',
+    `<p class="form-error" id="zoneError" role="alert" hidden></p><div class="questions-actions"><select class="state-filter" id="practiceZone" aria-labelledby="zoneTitle" aria-describedby="zoneNote">${none}${options}</select><button type="button" class="button primary" data-action="save-zone">Save</button></div>`);
 }
 
 // C6: a Word document downloads as the PDF the coding review read; the Word file itself only after a warning, as
@@ -1994,7 +2036,7 @@ function answersPanel(doc, ui = {}) {
     if (item.kind !== 'found' || !UUID.test(item.id ?? '')) return `${head}<p class="answer-text">${escapeHtml(text(item.answer))}</p>${tail}`;
     // a withdrawn found answer keeps Change (R3-14)
     const reading = text(item.reading);
-    const withdrawn = formatDate(String(item.withdrawn ?? '').slice(0, 10));
+    const withdrawn = formatDay(item.withdrawn);
     const can = editable && item.can_change === true;
     changeable ||= can;
     const open = can && changes.has(item.id);
@@ -2016,7 +2058,7 @@ function datePanel(doc, ui = {}) {
   const entered = formatDate(record(doc?.context).service_date) || 'not entered';
   const read = record(doc?.date_read);
   const how = !doc?.date_read ? 'entered at upload' : read.source === 'person' ? 'entered by a person' : 'read from the note';
-  const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDate(String(corrected.at ?? '').slice(0, 10)) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (${how}: ${entered}).`)}</p>` : '';
+  const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDay(corrected.at) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (${how}: ${entered}).`)}</p>` : '';
   const field = can && ui.dateOpen ? `<input type="date" id="correctDate" class="date-input" aria-label="${CORRECT_DATE}" value="${escapeHtml(ISO_DATE.test(ui.date || '') ? ui.date : '')}"><p class="date-notice">${escapeHtml(DATE_NOTICE)}</p>${sendChanges(doc, ui, 'date')}` : '';
   return `<section class="date-panel" aria-label="${CORRECT_DATE}">${said}${can ? `<button type="button" class="button secondary" data-action="correct-date" aria-expanded="${Boolean(ui.dateOpen)}">${CORRECT_DATE}</button>${field}` : ''}</section>`;
 }
@@ -2400,9 +2442,9 @@ async function api(path, { method = 'GET', json, form, poll = false, whole = fal
     if (whole) return { status: 403, body: data };
     throw new ApiError('Choose a new password to continue.', 403, data);
   }
-  // a 404 that is no JSON, to the search or to coding with the addenda, is after a switch-back the web of a release without
-  // that address (I1-3)
-  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && (path === SEARCH_URL || path.endsWith('/addenda')))) {
+  // a 404 that is no JSON, to the search, the time zone or coding with the addenda, is after a switch-back the web of a
+  // release without that address (I1-3)
+  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && (path === SEARCH_URL || path === ZONE_URL || path.endsWith('/addenda')))) {
     showUpdateNotice();
     if (whole) return { status: response.status, body: data };
     throw new ApiError(OUTDATED_TEXT, 409, data);
@@ -2669,17 +2711,53 @@ function showView(name) {
 // C4: the owners' Team panel. A reviewer or viewer who opens it is told it is the owners'; any change reads the team again.
 async function showTeam(serial) {
   $('#main').innerHTML = teamView();
+  if (await drawTeam(serial)) await drawZone(serial);
+}
+
+async function drawTeam(serial) {
   let data;
   try {
     data = await api('/api/members');
   } catch (error) {
-    if (serial !== state.routeSerial) return;
+    if (serial !== state.routeSerial) return false;
     const sentence = error.status === 403 || error.status === 404 ? 'Only the practice\'s owners see the team.' : `The team could not be loaded. ${error.message}`;
     $('#teamList').innerHTML = `${TEAM_HEADER}<p class="empty-state">${escapeHtml(sentence)}</p>`;
-    return;
+    return false;
+  }
+  if (serial !== state.routeSerial) return false;
+  $('#teamList').innerHTML = teamList(teamMembers(data), state.session?.user?.id || '');
+  return true;
+}
+
+async function drawZone(serial) {
+  let html;
+  try {
+    html = zonePanel(await api(ZONE_URL));
+  } catch (error) {
+    html = zonePart(`The time zone could not be loaded. ${error.message}`);
   }
   if (serial !== state.routeSerial) return;
-  $('#teamList').innerHTML = teamList(teamMembers(data), state.session?.user?.id || '');
+  $('#teamZone').innerHTML = html;
+  $('#teamZone').hidden = false;
+}
+
+// What the answer names is the page's zone from then on, and the team is read again and drawn in it; the choice, and the
+// focus on it, stay.
+function saveZone() {
+  return guarded('zone', async () => {
+    hideError('zoneError');
+    let answer;
+    try {
+      answer = await api(ZONE_URL, { method: 'POST', json: { workspace: state.session?.workspace?.id, time_zone: $('#practiceZone').value } });
+    } catch (error) {
+      if ($('#zoneError')) showError('zoneError', error.message);
+      else toast(`The time zone was not saved. ${error.message}`);
+      return;
+    }
+    if (state.session?.workspace) state.session.workspace.time_zone = answer.time_zone;
+    toast('The time zone was saved.');
+    if (state.route?.name === 'team') await drawTeam(state.routeSerial);
+  });
 }
 
 async function setMemberAccess(id, active, button) {
@@ -5320,7 +5398,7 @@ function confirmAsk(body, action = 'Continue') {
 
 function registry() {
   return Object.freeze({
-    api: registryApi, session: () => state.session, onSession, registerView, slot,
+    api: registryApi, session: () => state.session, onSession, registerView, slot, stamp: formatTimestamp,
     toast: message => { if (!state.leaving) toast(String(message ?? '')); }, confirm: confirmAsk,
     // D630: a document page's part another script draws, and its read again
     part: (part, news, before) => {
@@ -6133,6 +6211,7 @@ function onClick(event) {
     'stay-signed-in': () => sendActivity(),
     'idle-close': () => closeCapWarning(),
     theme: toggleTheme,
+    'save-zone': saveZone,
     bundle: () => (event.detail > 1 ? undefined : downloadBundle(action)),
   })[action.dataset.action]?.();
 }
@@ -6241,7 +6320,7 @@ function boot() {
 
 if (typeof module === 'object' && module.exports) {
   module.exports = {
-    escapeHtml, lookup, parseIsoDate, formatDate, formatTimestamp, readCookie, safeDownloadUrl, safeOriginalUrl, safeViewUrl,
+    escapeHtml, lookup, parseIsoDate, formatDate, formatTimestamp, formatDay, readCookie, safeDownloadUrl, safeOriginalUrl, safeViewUrl,
     UPLOAD_NAME, WORD_FILES,
     pollDelay, parseRoute, isClientOutdated, errorText, newClientKey, durationText, clockOffset, elapsedText, findPassage,
     canReview, stateLabel, codesOf, lineOf, roundNumber, findLine, questionsOf, answersOf, notesOf, progressPhase, isBusy,
@@ -6264,7 +6343,7 @@ if (typeof module === 'object' && module.exports) {
     continuesDrawing, keepsEdge, NUMBER_SEPARATORS, libraryWatchdog, startWorker, downloadDocument, scrollToQuote, relayoutPages,
     buildPages, frameHolds, noteFrameLoad, watchFrameInput, markInFrame, paintFrame,
     csrfCookieName, csrfValue, signedOutReason, loginAddress, idleStep, idleWarningText, rateLimitText, teamMembers, memberRow,
-    teamList, teamView, downloadLinks, showTeam, setMemberAccess, askConfirm, confirmChosen, askWordOriginal, clearScreen,
+    teamList, teamView, zonePanel, downloadLinks, showTeam, saveZone, setMemberAccess, askConfirm, confirmChosen, askWordOriginal, clearScreen,
     saveDownload, downloadRefusal, savedName, saveLinked, noteRefusedFrame, FRAME_LIMIT_TEXT, FRAME_REFUSED_TEXT,
     generateReport, readyText, startDownload,
     goToLogin, goToAccount, sendActivity, adoptDeadline, scheduleIdle, signOutIdle, receiveSession, shareSession, noteInput,

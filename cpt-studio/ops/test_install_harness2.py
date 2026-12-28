@@ -53,7 +53,9 @@ D572_MIGRATIONS = {'0030_workspace_added_specialties': 'workspace.added_specialt
 # (tests/test_pagecheck_migration.py pins its shape)
 R45_MIGRATIONS = {'0032_codinground_page_facts': 'codinground.page_facts: nullable',
                   # the legal hold: one new table (tests/test_legal_hold.py)
-                  '0033_legal_hold': 'LegalHold: a new table no older revision reads'}
+                  '0033_legal_hold': 'LegalHold: a new table no older revision reads',
+                  # a practice's time zone (tests/test_zones.py)
+                  '0034_workspace_time_zone': 'workspace.time_zone: nullable'}
 BILLING_MODELS = ('BillingAccount', 'BillableDocument', 'LedgerEntry', 'MonthlyBill', 'FundsRequest')
 NEW_TABLE = ': a new table no older revision reads'
 ON_A_NEW_TABLE = ('a constraint on a table this migration creates', 'an index (writes are not refused)')

@@ -6,7 +6,8 @@ download, the refusal of a kind or format that is not one (TXT and CSV included:
 CSV exports an earlier release stored, still listed and served exactly as stored. The approved report's Excel file
 (owner direction D437) through the same requests: the pair rule, the made and the reused file, its writer, its limits,
 what refuses it and what is logged then. A report of a dictated note to which an addendum was signed (ruling DA-18) says
-so, and is made again when one is signed after it. The PDF's layout and wording in depth have their own modules:
+so, and is made again when one is signed after it. A report is in the zone its practice has when it is made and stays in
+it (DA-27). The PDF's layout and wording in depth have their own modules:
 tests/test_physician_report.py and tests/test_physician_report_scan.py; the Excel file's, tests/test_physician_xlsx.py.
 Synthetic data only."""
 import contextlib
@@ -21,6 +22,7 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+import zoneinfo
 from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
@@ -32,17 +34,20 @@ from django.db.models import Sum
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from pypdf import PdfReader
 
 from dictation import models as dictation_models
 from studio import (ama, api, audit, customer, decisions, exports, jobs, models, physician_report, physician_xlsx, rate,
-                    state)
+                    state, zones)
 from tests import dictation_support
 from tests.support import coding as f
+from tests.support import report_times
 from tests.support import rounds as r
 
 Export = models.ExportArtifact
 ACK = decisions.ACKNOWLEDGEMENTS
-WHEN = r'\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d UTC'  # a saved time as the report prints it
+# a saved time as the report prints it for a practice that chose no zone: Pacific
+WHEN = r'\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d\d [AP]M P[SD]T'
 # a line of the report's codes table (release 3.1, R4-7: the draft's caption names the code set with its mark)
 ROW = re.compile(r'(?<!\S)\d\d (\d{5}) (?:CPT® suggestion|Approved code) ')
 ENTRY = re.compile(r'(?<!\S)\d\d (\d{5}) / ')  # a code's entry among the report's reasons
@@ -476,7 +481,7 @@ class ExcelTests(ExportCase):
         event = models.AuditEvent.objects.get(encounter=self.enc, event='export.created')
         self.assertEqual({key: value for key, value in event.data.items() if key != customer.MADE_FROM},
                          {'export': row['id'], 'round': str(self.round.pk), 'number': 1, 'kind': 'approved',
-                          'fmt': 'xlsx', 'writer': physician_xlsx.WRITER})
+                          'fmt': 'xlsx', 'zone': 'America/Los_Angeles', 'writer': physician_xlsx.WRITER})
         # release 3's state beside its writer (D-X-84; release 3.1's notice): what it was made from, as a PDF records it
         self.assertEqual(event.data[customer.MADE_FROM], {**customer.report_state(self.enc.pk), 'offers': None})
         pdf_row = self.export('approved').json()  # the approved PDF's row is as it was: no writer
@@ -550,14 +555,13 @@ class ExcelTests(ExportCase):
         self.approve('45385')
         first = self.export('approved', 'xlsx')
         self.assertEqual(first.status_code, 201)
-        # a later release's writer (amended on purpose: @3 names the anesthesia build's S6 writer, an anesthesia
-        # round's alone - this GI round's is @2 still, the lead's D1152)
-        with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@4'):
+        # a later release's writer (@4 is this GI round's now, @5 an anesthesia round's alone, the lead's D1152)
+        with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@6'):
             second = self.export('approved', 'xlsx')
             self.assertEqual(second.status_code, 201)
             self.assertNotEqual(second.json()['id'], first.json()['id'])
             row = models.AuditEvent.objects.get(event='export.created', data__export=second.json()['id'])
-            self.assertEqual(row.data['writer'], 'xlsx-writer@4')
+            self.assertEqual(row.data['writer'], 'xlsx-writer@6')
             self.assertEqual(self.export('approved', 'xlsx').json()['id'], second.json()['id'])  # its own: reused
         # back to this writer (a switch-back): the newest stored file is another writer's and is never answered; this
         # writer's own earlier file, still current by release 3's rule (every stored copy judged newest first, D-X-84),
@@ -798,6 +802,22 @@ class ReadersMeetTheWriterTests(ExportCase):
         self.assertEqual(len(self.walk_problems(content, {'codes': other})), 1)
         self.assertEqual(len(self.walk_problems(content[:len(content) // 2], {'codes': payload['codes']})), 1)
 
+    def test_the_previews_file_has_the_writers_headings(self):
+        """ops/dev_preview_server.cjs makes one of its own, which the walk's own tests read in place of the writer's."""
+        from tests.test_physician_xlsx import cells_of
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node is not installed; the preview needs it')
+        made = subprocess.run([node, '-e', 'process.stdout.write(require(process.argv[1]).previewWorkbook({}))',
+                               str(r.ROOT / 'ops' / 'dev_preview_server.cjs')], capture_output=True, timeout=60, check=False)
+        self.assertEqual(made.returncode, 0, made.stderr[-2000:])
+        cells = cells_of(made.stdout)
+        for sheet, headers in (('Approved codes', physician_xlsx.HEADERS[:physician_xlsx.code_columns(False)]),
+                               ('Approved diagnoses', physician_xlsx.DX_HEADERS)):
+            with self.subTest(sheet=sheet):
+                self.assertEqual(tuple(value for ref, (_kind, value, _style) in cells[sheet].items() if ref[1:] == '4'),
+                                 headers)
+
 
 class ReuseTests(ExportCase):
     """Release 1, C5: asking again for a report that is still current returns the stored copy (200, one export.reused
@@ -1005,9 +1025,9 @@ class AddendumTests(ExportCase):
         self.assertLess(first_page.index(self.SAID[1]), first_page.index('45385'))  # read before the codes
 
     def test_without_a_signed_addendum_a_report_is_what_it_was_by_the_same_statements(self):
-        """An uploaded document's is held to main 78d6f6b0's own modules, both at one moment. A dictated one's, which takes
-        one statement more to say that it was dictated (physician_report) and one to read its addenda, is the same once
-        its doctor has begun one. The control: once it is signed the report differs."""
+        """An uploaded document's is held to main 78d6f6b0's own modules, with DA-27's times, both at one moment. A dictated
+        one's, which takes one statement more to say that it was dictated (physician_report) and one to read its addenda,
+        is the same once its doctor has begun one. The control: once it is signed the report differs."""
         from tests.support import main_78d6f6b0 as main
         now = timezone.now()
 
@@ -1022,7 +1042,7 @@ class AddendumTests(ExportCase):
         uploaded, dictated = self.document()[0], {}
         for pair in self.PAIRS:
             with self.subTest(report=pair):
-                held, statements = made(main.module('exports'), uploaded, pair)
+                held, statements = made(main.module('exports', da27=True), uploaded, pair)
                 statements += 1  # the practice's key, read to seal the report: main 78d6f6b0 stored it plain
                 self.assertEqual(made(exports, uploaded, pair), (held, statements))
                 dictated[pair] = made(exports, self.enc, pair)
@@ -1088,27 +1108,29 @@ class AddendumTests(ExportCase):
                               'without it.', words)
                 self.assertEqual('codes in this report' in words, bool(diagnoses))
 
-    def test_beside_the_time_of_an_addendum_the_day_of_the_latest_approval_names_its_zone(self):
-        """That day is one in UTC: an approval of 5:10 PM in the practice's zone is of the next one there, and an addendum
-        signed at 9:00 PM of the same evening reads as if it had come before it."""
+    def test_the_day_of_the_latest_approval_is_the_practice_s_and_names_its_zone_beside_an_addendum(self):
+        """An approval of 5:10 PM in the practice's zone is of the next day in UTC. Told so, an addendum signed at 9:00 PM
+        of the same evening would read as if it had come before it (DA-27). In a zone further east than the addendum's the
+        approval before it can be of the next day all the same: so the day says whose it is."""
         evening = datetime(2026, 12, 15, 1, 10, tzinfo=dt_timezone.utc)
-        with mock.patch.object(timezone, 'now', return_value=evening):
-            self.enc, self.round = self.document(pdf=False)
-        self.note = self.dictated(self.enc)
-        figure = {('approved', 'pdf'): '15 Dec 2026 Approved code Not approved, not listed Latest approval',
-                  ('approved', 'xlsx'): 'Latest approval 15 Dec 2026'}
-        dictation_support.addendum_to(self.note)  # begun and not signed: no report says it
-        for pair, shown in figure.items():
-            with self.subTest(report=pair, signed=False):
-                words = self.words(self.made(pair, 201))
-                self.assertIn(shown, words)
-                self.assertNotIn('Latest approval (UTC)', words)
-        dictation_support.addendum_to(self.note, evening + timedelta(hours=3, minutes=50))
-        for pair, shown in figure.items():
-            with self.subTest(report=pair, signed=True):
-                words = self.words(self.made(pair, 201))
-                self.assertIn('An addendum to this note was signed on 14 Dec 2026, 9:00 PM PST.', words)
-                self.assertIn(shown.replace('approval', 'approval (UTC)'), words)
+        signed = evening + timedelta(hours=3, minutes=50)
+        for zone, approved, day, letters in (
+                ('America/Los_Angeles', evening, '14 Dec 2026', 'PST'),
+                ('America/New_York', evening, '14 Dec 2026', 'EST'),
+                ('America/Puerto_Rico', signed - timedelta(minutes=20), '15 Dec 2026', 'AST')):
+            zones.change(self.ws, zone)
+            with mock.patch.object(timezone, 'now', return_value=approved):
+                self.enc, self.round = self.document(pdf=False)
+            added = dictation_support.addendum_to(self.dictated(self.enc), signed)
+            dictation_models.Dictation.objects.filter(pk=added.pk).update(time_zone='America/Los_Angeles')
+            for pair, shown in (
+                    (('approved', 'pdf'), f'{day} Approved code Not approved, not listed Latest approval ({letters}) '),
+                    (('approved', 'xlsx'), f'Latest approval ({letters}) {day} ')):
+                with self.subTest(report=pair, zone=zone):
+                    words = self.words(self.made(pair, 201))
+                    self.assertIn('An addendum to this note was signed on 14 Dec 2026, 9:00 PM PST.', words)
+                    self.assertIn(shown, words)
+                    self.assertNotIn('UTC', words)
 
     def test_the_sentence_names_each_time_once_and_none_while_one_cannot_be_told(self):
         first, second, third = (f'{day} Jan 2027, 11:00 PM PST' for day in (14, 15, 16))
@@ -1129,6 +1151,122 @@ class AddendumTests(ExportCase):
                                  {'addenda_note': said.replace('codes in this report were', 'coding review was')})
         for none in ([], None):
             self.assertEqual(physician_report._addenda_fields(none, codes=True), {})
+
+
+class PracticeZoneTests(ExportCase):
+    """DA-27: a report is in the zone its practice has when it is made, and says which. It stays in that zone when the
+    practice chooses another, and is not made at all while the zone's data cannot be loaded."""
+    PAIRS = AddendumTests.PAIRS
+    WINTER = datetime(2026, 12, 15, 5, 30, 5, tzinfo=dt_timezone.utc)  # the 14th in Los Angeles, the 15th in New York
+    SUMMER = datetime(2027, 7, 1, 3, 30, tzinfo=dt_timezone.utc)  # the 30th of June in both, in daylight saving time
+    made, words, current, dictated, document = (AddendumTests.made, AddendumTests.words, AddendumTests.current,
+                                                AddendumTests.dictated, AddendumTests.document)
+
+    def made_at(self, moment, pair) -> dict:
+        """A report made at ``moment``, as the page lists it."""
+        with mock.patch.object(timezone, 'now', return_value=moment):
+            export = exports.create(models.Encounter.objects.get(pk=self.enc.pk), self.reviewer, *pair, round_number=1)
+        return {'id': str(export.pk), 'fmt': export.fmt, 'filename': export.filename,
+                'download_url': f'/api/reports/{export.pk}/download'}
+
+    def test_every_time_of_a_report_is_the_practice_s_and_names_its_zone(self):
+        """Coded and approved in winter and made in summer, in New York and for a practice that chose no zone. An addendum's
+        time is a text of its own (customer.addenda); every other one is told in the practice's zone, and in no form but
+        one, and the day of the latest approval is that zone's. The row of the report keeps the zone's name, its file is
+        named for the practice's day, and what programs read of a PDF stays UTC."""
+        for name, zone, day, stamp in (('America/Los_Angeles', report_times.PACIFIC, '14 Dec 2026', '20270630T203000'),
+                                       ('America/New_York', report_times.NEW_YORK, '15 Dec 2026', '20270630T233000')):
+            if name != 'America/Los_Angeles':
+                zones.change(self.ws, name)
+            with mock.patch.object(timezone, 'now', return_value=self.WINTER):
+                self.enc, self.round = self.document(pdf=False)
+            dictation_support.addendum_to(self.dictated(self.enc), AddendumTests.SIGNED[0])
+            addendum = customer.addenda(self.enc)[0]['signed']
+            for pair in self.PAIRS:
+                with self.subTest(zone=name, report=pair):
+                    row = self.made_at(self.SUMMER, pair)
+                    words = self.words(row)
+                    self.assertIn(f'An addendum to this note was signed on {addendum}. ', words)
+                    words = words.replace(addendum, '')
+                    self.assertEqual(set(re.findall(report_times.TIME, words)),
+                                     {report_times.told(moment, zone) for moment in (self.WINTER, self.SUMMER)})
+                    rest = re.sub(report_times.TIME, '', words)
+                    self.assertNotRegex(rest, r'UTC|\d:\d\d')
+                    self.assertEqual(re.findall(r'\d\d Dec 2026', rest), [day] if pair[0] == 'approved' else [])
+                    self.assertEqual(row['filename'], f'CPT-Studio-{pair[0]}-r1-{stamp}.{pair[1]}')
+                    self.assertEqual(models.AuditEvent.objects.get(event=customer.EXPORT_MADE, data__export=row['id'])
+                                     .data['zone'], name)
+                    if pair[1] == 'pdf':
+                        made = PdfReader(io.BytesIO(f.report_bytes(row['id']))).metadata
+                        self.assertEqual(made.creation_date, self.SUMMER)
+                        self.assertEqual(made['/CreationDate'], "D:20270701033000+00'00'")
+
+    def test_a_report_stays_in_the_zone_it_was_made_in(self):
+        """Another zone makes no stored report earlier: each is current and is answered again, as it was made. The report
+        of the next coding review is in the new one."""
+        self.approve('45385')
+        stored = {pair: self.made(pair, 201) for pair in self.PAIRS}
+        before = {pair: self.words(row) for pair, row in stored.items()}
+        zones.change(self.ws, 'America/New_York')
+        self.assertEqual(self.current(), sorted(row['id'] for row in stored.values()))
+        for pair, row in stored.items():
+            with self.subTest(report=pair):
+                again = self.made(pair, 200)
+                self.assertEqual((again['id'], self.words(again)), (row['id'], before[pair]))
+                self.assertRegex(before[pair], rf'Prepared {WHEN} by')
+        r.write_round(self.enc, codes=[r.row('45385', 'ready')])
+        self.assertEqual(self.decide(self.enc, 'L1', '45385', 'approve').status_code, 201)
+        for pair in self.PAIRS:
+            with self.subTest(report=pair, round=2):
+                words = self.words(self.made(pair, 201))
+                self.assertRegex(words, r'Prepared \d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d\d [AP]M E[SD]T by')
+                self.assertNotRegex(words, r'\bP[SD]T\b')
+
+    def test_while_the_zone_s_data_cannot_be_loaded_no_report_is_made_and_a_stored_one_is_given_out(self):
+        """The refusal says what the page says when a file cannot be made now; nothing is stored, recorded or counted."""
+        self.approve('45385')
+        draft = self.made(('draft', 'pdf'), 201)
+        before = tables_now()
+        with mock.patch('dictation.printzone.zoneinfo.ZoneInfo', side_effect=OSError('no such file')):
+            for pair in (('approved', 'pdf'), ('approved', 'xlsx')):
+                with self.subTest(report=pair):
+                    with fresh_folders(self), self.assertLogs('studio.exports', 'ERROR') as logs:
+                        refused = self.export(*pair)
+                    self.assertEqual((refused.status_code, refused.json()),
+                                     (503, {'error': 'The file cannot be made right now. Nothing was saved. Try again '
+                                                     'later.', 'details': {}}))
+                    self.assertEqual(logs.output, [f'ERROR:studio.exports:no report made for practice {self.ws.pk}: its '
+                                                   'time zone America/Los_Angeles cannot be loaded'])
+                    self.assertEqual(tables_now(), before)
+                    with self.assertLogs('studio.exports', 'ERROR'), self.assertRaisesMessage(exports.NotMade,
+                                                                                              exports.NOT_MADE_NOW):
+                        exports.create(self.enc, self.reviewer, *pair, round_number=1)  # nor once the request is counted
+            self.assertEqual(tables_now(), before)
+            self.assertEqual(self.made(('draft', 'pdf'), 200)['id'], draft['id'])
+        self.made(('approved', 'pdf'), 201)  # once it can be loaded
+
+    def test_while_the_zone_of_an_addendum_cannot_be_loaded_no_report_is_made_without_its_time(self):
+        """The practice's own can be: a report made then would be stored, and be current, without the time for good."""
+        self.enc, self.round = self.document(pdf=False)
+        added = dictation_support.addendum_to(self.dictated(self.enc), AddendumTests.SIGNED[0])
+        dictation_models.Dictation.objects.filter(pk=added.pk).update(time_zone='America/Puerto_Rico')
+        load, told = zoneinfo.ZoneInfo, customer.addenda(self.enc)[0]['signed']
+        self.assertTrue(told.endswith(' AST'))
+
+        def loaded(name):
+            if name == 'America/Puerto_Rico':
+                raise OSError('no such file')
+            return load(name)
+        for pair in self.PAIRS:
+            with self.subTest(report=pair):
+                with mock.patch('dictation.printzone.zoneinfo.ZoneInfo', side_effect=loaded), self.assertLogs(
+                        'studio.exports', 'ERROR') as logs:
+                    refused = self.export(*pair)
+                self.assertEqual((refused.status_code, refused.json()['error']), (503, exports.NOT_MADE_NOW))
+                self.assertEqual(logs.output, [f'ERROR:studio.exports:no report made of document {self.enc.pk}: the time '
+                                               'zone of an addendum cannot be loaded'])
+                self.assertFalse(Export.objects.filter(kind=pair[0], fmt=pair[1]).exists())
+                self.assertIn(f'An addendum to this note was signed on {told}. ', self.words(self.made(pair, 201)))
 
 
 class LimitTests(ExportCase):

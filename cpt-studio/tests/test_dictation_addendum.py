@@ -9,14 +9,15 @@ import hashlib
 import json
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest import mock
 
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
-from dictation import audio_store, compose, library, printzone, views, views_note
+from dictation import audio_store, compose, export, library, printzone, views, views_note
 from dictation import models as dm
 from dictation.agents import instructions, steps
 from dictation.render import note_document
@@ -158,6 +159,10 @@ class AddendumCase(review.ReviewCase):
         dictation.refresh_from_db()
         self.assertEqual(dictation.state, Dictation.REVIEW)
         return dictation
+
+    def chosen(self, zone):
+        """The practice has chosen ``zone`` (studio.zones.change)."""
+        house.Workspace.objects.filter(pk=self.practice.pk).update(time_zone=zone)
 
 
 class StartTests(AddendumCase):
@@ -429,7 +434,7 @@ class SignedAddendumTests(AddendumCase):
         dictation = self.addendum(first)
         shown = self.review(dictation)
         names = (f'Addendum to: Colonoscopy Report, {note_document.reference(signature.pk)}, signed '
-                 f'{printzone.stamp(signature.signed_at)}')
+                 f'{printzone.stamp(signature.signed_at, first.time_zone)}')
         self.assertEqual(f"{shown['adds_to']['label']}: {shown['adds_to']['text']}", names)
         self.assertEqual({field['name']: field['value'] for field in shown['fields']}, ds.TYPED)
         self.signed(dictation)
@@ -548,6 +553,76 @@ class SignedAddendumTests(AddendumCase):
 
 
 @override_settings(STORAGES=PLAIN_STATIC)
+class TheZoneItWasStartedInTests(AddendumCase):
+    """Ruling DA-27. A report of New York, signed at one in the morning there, and an addendum to it begun there too, open
+    when the practice chooses another zone."""
+    text_of = review.SignTests.text_of
+
+    def setUp(self):
+        super().setUp()
+        self.chosen(ds.NEW_YORK)
+        first = self.in_review()
+        Dictation.objects.filter(pk=first.pk).update(created_at=ds.NIGHT, time_zone=ds.NEW_YORK)
+        self.first = self.signed_at(0, first)
+        self.added = self.addendum(self.first, begun=ds.NIGHT)
+        self.names = (f'Addendum to: Colonoscopy Report, {note_document.reference(self.first.signature.pk)}, signed '
+                      '15 Jan 2027, 1:00 AM EST')
+
+    def signed_at(self, hours, dictation, shown=None):
+        """``dictation`` signed so many ``hours`` after that moment, on the page drawn now or with the digest ``shown``."""
+        with mock.patch.object(views_note, 'timezone', SimpleNamespace(now=lambda: ds.NIGHT + timedelta(hours=hours))):
+            answer = self.sign(dictation, shown)
+        self.assertEqual(answer.status_code, 200, answer.content[:300])
+        return Dictation.objects.select_related('signature').get(pk=dictation.pk)
+
+    def test_nothing_about_an_open_one_changes_and_it_signs_as_it_was_shown(self):
+        shown = self.detail(self.added)
+        self.assertEqual((shown['times']['started'], '{label}: {text}'.format(**shown['review']['adds_to'])),
+                         ('15 Jan 2027, 1:00 AM EST', self.names))
+        self.chosen('Pacific/Honolulu')
+        self.assertEqual(self.detail(self.added), shown)
+        added = self.signed_at(1, self.added, shown['review']['shown_sha256'])
+        later = self.signed_at(2, self.addendum(self.first, PATHOLOGY, begun=ds.NIGHT))  # begun since: of the new zone
+        for one, when in ((added, '15 Jan 2027 at 2:00 AM EST'), (later, '14 Jan 2027 at 10:00 PM HST')):
+            with self.subTest(when):
+                last = one.signature.text.split('\n')[-1]
+                self.assertEqual(last, f'Electronically signed by {NAME} on {when}')
+                self.assertIn(f'\n{self.names}\n', one.signature.text)  # as that document's own paper says it
+                for fmt in ('pdf', 'docx'):
+                    printed = self.text_of(one, fmt)
+                    self.assertEqual([words in printed for words in (self.names, last)], [True, True], fmt)
+                _title, *head = one.signature.text.split('\n\n', 1)[0].split('\n')  # the export keeps every line of it
+                self.assertEqual([f"{line['label']}: {line['text']}" for line in
+                                  export.record(one.signature)['note']['header']], head)
+
+    def test_each_is_told_of_in_its_own_wherever_it_is_named(self):
+        self.signed_at(1, self.added)
+        self.chosen('Pacific/Honolulu')
+        later = self.signed_at(2, self.addendum(self.first, PATHOLOGY, begun=ds.NIGHT))
+        begun = self.started(self.first)
+        Dictation.objects.filter(pk=begun.pk).update(created_at=ds.NIGHT)
+        self.chosen('America/Denver')  # in which none of them was started
+        first, last = '15 Jan 2027, 1:00 AM EST', '14 Jan 2027, 10:00 PM HST'
+        addenda = [{'id': str(self.added.pk), 'signed': '15 Jan 2027, 2:00 AM EST'}, {'id': str(later.pk), 'signed': last}]
+        for one in (self.first, later):  # the page of each names all of them
+            document = self.detail(one)['document']
+            self.assertEqual((document['signed'], document['addenda'], document['begun']),
+                             (first, addenda, [{'id': str(begun.pk), 'begun': '14 Jan 2027, 8:00 PM HST'}]))
+        rows = {row['id']: row for row in self.client.get('/api/dictations').json()['dictations']}
+        self.assertEqual(rows[str(self.first.pk)]['addenda'], addenda)
+        self.assertEqual((rows[str(later.pk)]['adds_to']['signed'], rows[str(later.pk)]['times']['signed']),
+                         (first, f'Signed {last}'))
+        colleague = ds.doctor_client(ds.viewer(self.practice)[0])
+        page = colleague.get(f'/api/encounters/{self.first.link.revision.encounter_id}').json()
+        self.assertEqual((page['title'], page['document']['addenda']), ('Colonoscopy Report, signed 15 Jan 2027', addenda))
+        [row] = colleague.get('/api/encounters').json()['encounters']
+        self.assertEqual(row['addendum_signed'], last)
+        listed = colleague.get('/signed/').content.decode()
+        self.assertEqual([listed.count(words) for words in (
+            'Signed 15 Jan 2027, 2:00 AM EST', f'Signed {last}', f'Adds to Colonoscopy Report, signed {first}')], [1, 1, 2])
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
 class WhereTheyNameEachOtherTests(AddendumCase):
     def setUp(self):
         super().setUp()
@@ -559,11 +634,11 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         signature = dm.NoteSignature.objects.get(dictation=first)
         dictation = self.addendum(first)
         document = {'id': str(first.pk), 'title': 'Colonoscopy Report',
-                    'reference': note_document.reference(signature.pk), 'signed': printzone.stamp(first.signed_at),
+                    'reference': note_document.reference(signature.pk), 'signed': ds.signed_when(first),
                     'fields': [{key: field[key] for key in ('name', 'label', 'value', 'shown')}
                                for field in self.review(dictation)['fields']], 'addenda': []}
         self.assertEqual({field['name']: field['value'] for field in document['fields']}, ds.TYPED)
-        begun = [{'id': str(dictation.pk), 'begun': printzone.stamp(dictation.created_at)}]
+        begun = [{'id': str(dictation.pk), 'begun': printzone.stamp(dictation.created_at, dictation.time_zone)}]
         self.assertEqual((self.detail(first)['document'], self.detail(dictation)['document']),
                          ({**document, 'begun': begun}, document))
         self.assertIsNone(self.detail(self.in_review())['document'], 'nothing is added to one that is not signed')
@@ -571,10 +646,10 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         def rows():
             return {row['id']: (row['template']['name'], row['adds_to'], row['addenda'])
                     for row in self.client.get('/api/dictations').json()['dictations']}
-        named = {'id': str(first.pk), 'name': 'Colonoscopy report', 'signed': printzone.stamp(first.signed_at)}
+        named = {'id': str(first.pk), 'name': 'Colonoscopy report', 'signed': ds.signed_when(first)}
         self.assertEqual((rows()[str(first.pk)][1:], rows()[str(dictation.pk)]), ((None, []), ('Addendum', named, [])))
         signed = [self.signed(dictation), self.signed(self.addendum(first, PATHOLOGY))]
-        addenda = [{'id': str(one.pk), 'signed': printzone.stamp(one.signed_at)} for one in signed]
+        addenda = [{'id': str(one.pk), 'signed': ds.signed_when(one)} for one in signed]
         self.assertEqual(rows()[str(first.pk)][1:], (None, addenda))
         for one in (first, *signed):
             self.assertEqual(self.detail(one)['document'], {**document, 'addenda': addenda})
@@ -656,13 +731,13 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         self.started(letter)  # not signed: nobody else is told of it
         with CaptureQueriesContext(connection) as asked:
             page = self.colleague.get('/signed/').content.decode()
-        few, said = len(asked), printzone.stamp
+        few = len(asked)
         encounter = dm.DictationLink.objects.get(dictation=coded).revision.encounter_id
         for link in (
                 f'<a href="/signed/{added[letter.pk].pk}/pdf">An addendum was signed on '
-                f'{said(added[letter.pk].signed_at)}</a>',
-                f'<a href="/signed/{letter.pk}/pdf">Adds to Colonoscopy Report, signed {said(letter.signed_at)}</a>',
-                f'<a href="/#doc/{encounter}">Adds to Colonoscopy Report, signed {said(coded.signed_at)}</a>'):
+                f'{ds.signed_when(added[letter.pk])}</a>',
+                f'<a href="/signed/{letter.pk}/pdf">Adds to Colonoscopy Report, signed {ds.signed_when(letter)}</a>',
+                f'<a href="/#doc/{encounter}">Adds to Colonoscopy Report, signed {ds.signed_when(coded)}</a>'):
             self.assertEqual(page.count(link), 1, link)
         self.assertEqual((page.count('Adds to'), page.count('An addendum was signed')), (2, 1))
         for one in (letter, coded):  # one statement asks for every row's
@@ -680,13 +755,14 @@ class WhereTheyNameEachOtherTests(AddendumCase):
         self.assertEqual(addenda(), [None, None], 'not signed: nobody else is told of it')
         self.assertEqual(self.colleague.get(f'/signed/{dictation.pk}/pdf').status_code, 404)
         self.signed(dictation)
-        named = [{'id': str(dictation.pk), 'signed': printzone.stamp(dictation.signed_at)}]
+        named = [{'id': str(dictation.pk), 'signed': ds.signed_when(dictation)}]
         self.assertEqual(addenda(), [named, None])
         rows = self.colleague.get('/api/encounters').json()['encounters']  # and their rows in the lists say the same
         self.assertEqual({row['id']: row.get('addendum_signed') for row in rows}, {
             str(first.link.revision.encounter_id): named[0]['signed'], str(other.link.revision.encounter_id): None})
-        with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
-            self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': None}], None])
+        Dictation.objects.filter(pk=dictation.pk).update(time_zone='Nowhere/Synthetic_Zone')  # no time can be told
+        self.assertEqual(addenda(), [[{'id': str(dictation.pk), 'signed': None}], None])
+        Dictation.objects.filter(pk=dictation.pk).update(time_zone=dictation.time_zone)
         row = dm.NoteFile.objects.get(signature__dictation=dictation, fmt='pdf')
         opened = self.colleague.get(f'/signed/{dictation.pk}/pdf')
         self.assertEqual((opened.status_code, hashlib.sha256(opened.content).hexdigest()), (200, row.sha256))

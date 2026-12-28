@@ -13,6 +13,9 @@
 // Re-aimed again by main's model words (#1590, main 78d6f6b0; the verifier's F3, the lead's D1222): main 78d6f6b0's
 // page (a diagnosis row held by the server's 'decidable' where the vendor-name filter rewrote its code), where it was
 // main 09dee0ef's.
+// DA-27: a moment is told in the practice's own time zone, where main told every one in UTC. That is the one difference
+// meant, so main's page is given this branch's words for a moment at the three places where it made its own (MOMENTS,
+// each found once in its source), and everything else of it is main's and compared as before.
 // Run: node --test tests/frontend/main_parity.test.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,14 +40,31 @@ function blobId(data) {
   return crypto.createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${data.length}\0`), data])).digest('hex');
 }
 
+// where main's page tells a moment, and what it says there instead: this branch's page (`branch`) is asked (DA-27)
+const MOMENTS = [
+  ['  const time = typeof value === \'string\' ? Date.parse(value) : NaN;\n'
+    + '  if (Number.isNaN(time)) return \'\';\n'
+    + '  const date = new Date(time);\n'
+    + '  const clock = `${String(date.getUTCHours()).padStart(2, \'0\')}:${String(date.getUTCMinutes()).padStart(2, \'0\')}`;\n'
+    + '  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()].slice(0, 3)} ${date.getUTCFullYear()}, ${clock} UTC`;\n',
+  '  return branch.formatTimestamp(value);\n'],
+  ["formatDate(String(item.withdrawn ?? '').slice(0, 10))", 'branch.formatDay(item.withdrawn)'],
+  ["formatDate(String(corrected.at ?? '').slice(0, 10))", 'branch.formatDay(corrected.at)'],
+];
+
 // main 78d6f6b0's page, loaded as node loads a CommonJS file (its own module object; this process's globals)
-function loadMain() {
+function loadMain(moments = MOMENTS) {
   const data = fs.readFileSync(MAIN_APP);
   assert.equal(blobId(data), MAIN_BLOB, "tests/fixtures/main-78d6f6b0/app.js.txt is not main 78d6f6b0's blob");
+  let source = data.toString('utf8');
+  for (const [theirs, ours] of moments) {
+    assert.equal(source.split(theirs).length, 2, `main 78d6f6b0's page does not say this once: ${theirs}`);
+    source = source.replace(theirs, () => ours);
+  }
   const holder = { exports: {} };
-  const run = vm.compileFunction(data.toString('utf8'), ['exports', 'require', 'module', '__filename', '__dirname'],
+  const run = vm.compileFunction(source, ['exports', 'require', 'module', '__filename', '__dirname', 'branch'],
     { filename: 'main-78d6f6b0 studio/static/studio/app.js' });
-  run(holder.exports, require, holder, MAIN_APP, path.dirname(MAIN_APP));
+  run(holder.exports, require, holder, MAIN_APP, path.dirname(MAIN_APP), app);
   return holder.exports;
 }
 const main = loadMain();
@@ -66,8 +86,10 @@ function ui(doc) {
   return { open: new Set(), answers: new Map(), ack: null, reconnecting: false, nowMs: Date.parse(doc?.progress?.server_time || '2026-11-20T00:00:00Z'), clock: 0 };
 }
 
-// each page's state as a member's page holds it: the session, the document, no route
+// each page's state as a member's page holds it: the session, the document, no route (this branch's page has the session
+// whichever is drawn: it tells main's moments too)
 function drawn(page, doc) {
+  app.state.session = fixture('session.json');
   Object.assign(page.state, { session: fixture('session.json'), doc, route: null });
   return page.reviewView(doc, ui(doc));
 }
@@ -91,6 +113,21 @@ test("every customer fixture's review page is main 78d6f6b0's, byte for byte (D1
     rows += (doc.codes || []).length;
   }
   assert.ok(rows >= 10, `only ${rows} code rows drawn`);
+});
+
+test("DA-27, the control: main's own page tells each moment in UTC, and this branch's tells the same ones in the practice's time zone", () => {
+  const before = loadMain([]);
+  const count = (markup, moment) => (markup.match(moment) || []).length;
+  let moments = 0;
+  for (const name of ENCOUNTERS) {
+    const doc = fixture(name);
+    const old = drawn(before, mainPayload(doc, name));
+    const ours = drawn(app, clone(doc));
+    assert.equal(count(ours, /\b\d{1,2}:\d{2} [AP]M P[SD]T\b/g), count(old, /\b\d{2}:\d{2} UTC\b/g), name);
+    assert.doesNotMatch(ours, /\bUTC\b/, name);
+    moments += count(old, /\b\d{2}:\d{2} UTC\b/g);
+  }
+  assert.ok(moments >= 10, `only ${moments} moments drawn`);
 });
 
 test("every code row and every line's review-dialog detail is main 78d6f6b0's, byte for byte (D1152)", () => {

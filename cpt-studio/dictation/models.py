@@ -61,7 +61,10 @@ class Dictation(models.Model):
     visit, doctor and patient together (VISIT), which never changes after the start. Of a visit `agreed_at` is when the
     doctor confirmed that everybody in the room was asked and said yes, and `agreed_words` the name of the wording they
     confirmed; its recording stays in its segments (no WAV is built), and its transcript is the machine's alone.
-    dictation.visit holds what is true of a visit and not of a dictation."""
+    dictation.visit holds what is true of a visit and not of a dictation.
+
+    `time_zone` is the practice's zone when it was started, by its name ('': the site's): every time and day shown,
+    printed or told to an agent of this document is given in it, whatever the practice chooses later."""
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
     CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it
@@ -87,6 +90,7 @@ class Dictation(models.Model):
     recorded_as = models.CharField(max_length=10, default=DICTATED, db_default=DICTATED)
     agreed_at = models.DateTimeField(null=True)
     agreed_words = models.CharField(max_length=40, default='', db_default='')
+    time_zone = models.CharField(max_length=64, default='', db_default='')  # migration 0013, likewise
     typed = models.JSONField(default=dict)
     state = models.CharField(max_length=20, default=RECORDING)
     failure_kind = models.CharField(max_length=30, blank=True)

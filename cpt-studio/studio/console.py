@@ -15,6 +15,7 @@ read (studio.operator.operator_view).
     GET  /ops/workspaces/<workspace>        one workspace's people, with the same acts, and the add form for it
     POST /ops/workspaces/<workspace>/specialties   D572: a specialty added to or removed from the practice (its first
                                             stays): act add|remove, specialty, requested_by
+    POST /ops/workspaces/<workspace>/practice-time-zone   DA-27: the practice's time zone: time_zone, requested_by
     GET  /ops/spending                      the coding runs' estimated cost by day, workspace and document
     GET  /ops/activity                      every audit event of every workspace, newest first (workspace and kind filters)
     GET  /ops/activity/sign-ins             every sign-in attempt, newest first
@@ -32,9 +33,10 @@ What it never does:
 
 Every act is audited in the workspace it concerns, with ids, values and counts and never a password:
 operator.member_added, operator.role_changed, operator.password_reset, operator.access_off, operator.access_on,
-operator.workspace_created, and from D572 operator.specialty_added and operator.specialty_removed. Those rows name no
-encounter, so the customer's activity (studio.customer.activity_json, an encounter's own events) never shows them.
-Adding a person, creating a workspace and changing its specialties take provisioning's own lock
+operator.workspace_created, from D572 operator.specialty_added and operator.specialty_removed, and from DA-27
+operator.workspace_time_zone. Those rows name no encounter, so the customer's activity (studio.customer.activity_json,
+an encounter's own events) never shows them.
+Adding a person, creating a workspace and changing its specialties or its time zone take provisioning's own lock
 (studio/management/commands/provision.py PROVISION_LOCK), so a console act and a provisioning run never interleave, and a
 new workspace's name is Latin letters, digits and a few marks, stored exactly as typed, follows provisioning's rules, and
 reads alike no other workspace's.
@@ -65,7 +67,7 @@ from dictation import jobs as dictation_jobs
 from dictation import passkeys, visit
 
 from . import audit, dates, jobs, legal_hold, models, paging, read_audit, security_events, session_store
-from . import specialty, spend
+from . import specialty, spend, zones
 from .fable import pricing
 from .management.commands import provision
 from .operator import _methods as methods
@@ -119,6 +121,7 @@ DONE = {
     # D572: a practice's specialties (studio.specialty.change)
     'specialty-added': specialty.ADDED_DONE,
     'specialty-removed': specialty.REMOVED_DONE,
+    'time-zone': 'The time zone was set.', 'same-time-zone': 'The time zone was already that one: nothing changed.',
     'unlocked': 'The sign-in delay was cleared. The person can sign in again at once.',
     'passkeys': 'The passkeys were removed. The person sets up a new one with their password before they sign again.',
 }
@@ -193,6 +196,9 @@ EVENT_LABELS = {
     # D572: a practice's specialties, the specialty check, and the practice's choices after a stop
     'operator.specialty_added': 'Specialty added',
     'operator.specialty_removed': 'Specialty removed',
+    # DA-27: a practice's time zone, set here or by an owner of the practice
+    'operator.workspace_time_zone': 'Time zone set',
+    'practice.time_zone': 'Time zone set by an owner',
     'specialty.checked': 'Specialty checked',
     'specialty.code_it': 'Coded after a specialty stop',
     'specialty.not_coded': 'Not coded after a specialty stop',
@@ -298,6 +304,7 @@ DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username',
 READ_DETAIL_KEYS = ('read',)
 VISIT_DETAIL_KEYS = ('recorded_as',)  # named by the rows of a visit recorded whole alone (dictation.visit)
 EVENT_DETAIL_KEYS = {
+    'operator.workspace_created': ('time_zone',),  # the zone chosen as it was made, where one was
     'dictation.started': VISIT_DETAIL_KEYS,
     'dictation.discarded': VISIT_DETAIL_KEYS,
     'dictation.expired': VISIT_DETAIL_KEYS,
@@ -426,8 +433,14 @@ def _workspace_context(workspace, **extra) -> dict:
                     legal_hold=legal_hold.is_held(workspace.pk),
                     # D572: the practice's specialties, named on the lead line, and their card - from the row as read
                     specialty_label=specialty.label(workspace), specialties=specialty.workspace_card(workspace),
+                    zone_label=zone_label(zones.name_of(workspace)), zones=zones.ZONES,  # DA-27
                     # release 4 (lane S0's slot; lane BS's fragment ops_billing_card.html): the Billing card, or None
                     billing_card=billing_console.workspace_card(workspace), **extra)
+
+
+def zone_label(name) -> str:
+    """A time zone in the words a page shows, never the name of its file (DA-27)."""
+    return zones.LABELS.get(name, name)
 
 
 def _workspace(workspace_id):
@@ -763,7 +776,8 @@ def _workspaces_context(**extra) -> dict:
         row.specialty_label = specialty.label(row)
     return _context('workspaces', workspaces=[row for row in rows if row.closed_at is None],
                     closed=[row for row in rows if row.closed_at is not None],
-                    categories=list(Category.objects.order_by('name', 'pk')), **extra)
+                    categories=list(Category.objects.order_by('name', 'pk')),
+                    zones=zones.ZONES, **extra)
 
 
 # Latin letters whose Unicode name gives no single base letter, read as the letters they stand for
@@ -903,7 +917,8 @@ def workspaces(request):
 @requires_recent_second_factor()
 def create_workspace(request):
     """A workspace for a specialty that exists (a Category row: what the page and the report show it as). Who asked for
-    it is required and recorded (release 1, C3)."""
+    it is required and recorded (release 1, C3). The form asks for the time zone (DA-27): a request without one stores
+    none, the site's."""
     try:
         requested_by = _requested_by(request)
         name = _field(request, 'name', required=True, label='The workspace name')
@@ -921,8 +936,11 @@ def create_workspace(request):
             if problem:
                 raise Refused(problem, 409)
             workspace = Workspace.objects.create(name=name, category=category)
+            zone = {'time_zone': request.POST['time_zone']} if request.POST.get('time_zone') else {}
+            if zone:
+                _set_zone(workspace, **zone)
             audit.record(workspace, 'operator.workspace_created', actor=request.user, name=name,
-                         category=category.slug, requested_by=requested_by)
+                         category=category.slug, requested_by=requested_by, **zone)
     except Refused as exc:
         return render(request, 'studio/ops_workspaces.html', _workspaces_context(error=str(exc)), status=exc.status)
     return see_other(f'/ops/workspaces/{workspace.pk}?done=created')
@@ -970,6 +988,38 @@ def specialties(request, workspace_id):
     except Refused as exc:
         return _refused(request, exc, _workspace(workspace_id))
     return see_other(f'/ops/workspaces/{workspace.pk}?done=specialty-{"added" if act == specialty.ADD else "removed"}')
+
+
+def _set_zone(workspace, time_zone) -> str:
+    """studio.zones.change, its refusal answered as every act's here: the zone ``workspace`` had."""
+    try:
+        return zones.change(workspace, time_zone)
+    except zones.ChangeRefused as exc:
+        raise Refused(exc.message, exc.status) from None
+
+
+@operator_view
+@methods('POST')
+@requires_recent_second_factor()
+def practice_time_zone(request, workspace_id):
+    """DA-27: a practice's time zone, which an owner of the practice sets too (studio.api.practice_time_zone). Who at the
+    practice asked for it is required and recorded (C3). Under the locks of ``specialties``, and refused as it is; a zone
+    the practice has chosen already writes nothing."""
+    workspace = _workspace(workspace_id)
+    name = request.POST.get('time_zone', '')
+    try:
+        requested_by = _requested_by(request)
+        with transaction.atomic():
+            _lock()
+            locked = Workspace.objects.select_for_update(no_key=True).get(pk=workspace.pk)
+            changed = locked.time_zone != name
+            before = _set_zone(locked, name)
+            if changed:
+                audit.record(locked, 'operator.workspace_time_zone', actor=request.user, requested_by=requested_by,
+                             **{'from': before, 'to': name})
+    except Refused as exc:
+        return _refused(request, exc, _workspace(workspace_id))
+    return see_other(f'/ops/workspaces/{workspace.pk}?done={"time-zone" if changed else "same-time-zone"}')
 
 
 # --- spending ----------------------------------------------------------------------------------------------------------
@@ -1344,7 +1394,7 @@ def describe(event) -> dict:
         value = data.get(key)
         if value is None or value == '' or not isinstance(value, (str, int, float)):
             continue
-        details.append(f'{key} {value}')
+        details.append(f'{key} {zone_label(value) if key in ("from", "to", "time_zone") else value}')
     # a document by its short reference, never its title (release 1, C2)
     return {'event': event, 'what': what, 'details': ' · '.join(details),
             'reference': str(event.encounter_id)[:8] if event.encounter_id else ''}

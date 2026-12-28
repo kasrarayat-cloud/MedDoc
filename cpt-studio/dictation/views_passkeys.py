@@ -15,7 +15,7 @@ from django.db import transaction
 from django.http import JsonResponse
 
 from studio import api as house_api
-from studio import audit, security_events, sessions
+from studio import audit, security_events, sessions, zones
 from studio import second_factor as factor
 from studio.operator import is_operator
 from studio.views import password_refusal
@@ -61,22 +61,23 @@ def _beside(user) -> str:
     return 'beside:' + ','.join(sorted(str(pk) for pk in rules.keys(user).values_list('pk', flat=True)))
 
 
-def _in_words(key) -> dict:
-    return {'id': str(key.pk), 'label': key.label, 'added': f'Set up on {printzone.day(key.created_at)}',
-            'used': f'Last used {printzone.stamp(key.last_used_at)}' if key.last_used_at else 'Not used yet'}
+def _in_words(key, zone) -> dict:
+    return {'id': str(key.pk), 'label': key.label, 'added': f'Set up on {printzone.day(key.created_at, zone)}',
+            'used': f'Last used {printzone.stamp(key.last_used_at, zone)}' if key.last_used_at else 'Not used yet'}
 
 
 def passkeys(request):
     """GET and POST /api/dictation-passkeys (the module)."""
+    zone = zones.name_of(request.dictation_membership.workspace)
     try:
-        printzone.zone()  # refuses first, before anything is kept, while no time can be shown
+        printzone.zone(zone)  # refuses first, before anything is kept, while no time can be shown
         if request.method == 'POST':
             _keep(request)
     except rules.Refused as why:
         raise refused(why) from None
     except printzone.ZoneUnavailable:
         raise house_api.ApiError(503, printzone.ZONE_UNAVAILABLE) from None
-    return JsonResponse({'passkeys': [_in_words(key) for key in rules.keys(request.user)],
+    return JsonResponse({'passkeys': [_in_words(key, zone) for key in rules.keys(request.user)],
                          'asked': rules.asked(request.user)})
 
 

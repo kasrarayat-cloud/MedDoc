@@ -9,7 +9,7 @@ data only."""
 from django.test import override_settings
 
 from dictation import models as dm
-from studio import customer, state
+from studio import state
 from tests import dictation_support as ds
 from tests import test_dictation_coded_again as again
 from tests import test_dictation_walk as walk
@@ -125,7 +125,7 @@ class PageBrowserTests(walk.LiveDictation):
     # --- the coded document's own page --------------------------------------------------------------------------------
     def test_a_note_is_coded_again_with_its_addendum_and_the_page_then_shows_the_text_of_both(self):
         document, _note, (addendum,) = again.coded(self.membership, again.FIRST)
-        on = customer.signed_stamp(addendum.signed_at)
+        on = ds.signed_when(addendum)
         result = self.scenario('code_again', document=str(document.pk))
         self.assertEqual(result['before'], {'meta': 'Coding review 1', 'text': again.NOTE, 'notices': [
             f'An addendum to this document was signed on {on} (PDF, Word). The codes on this page are made without it. '

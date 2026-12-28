@@ -1,4 +1,4 @@
-"""Dictation's read records, its one scope, and the reads' print-zone times (lane A owns this module; BUILD-PLAN 2.1;
+"""Dictation's read records, its one scope, and the reads' times (lane A owns this module; BUILD-PLAN 2.1;
 SPEC 3.3 and 3.10, DS-13, DS-D-36; revision 5's V1-D-3).
 
 - The four read kinds (studio.read_audit's DICTATION_* constants): the list, one dictation, a part of its recording, a
@@ -11,10 +11,11 @@ SPEC 3.3 and 3.10, DS-13, DS-D-36; revision 5's V1-D-3).
 - detail_seen_recently(): the detail writes at most one row a minute per sign-in and dictation, polled or read back after
   an act (SPEC 3.10): the house's own helper serves member.detail alone. list_seen_recently(): the list the same, for
   the same dictations shown in the same order.
-- times(): every time and date a read shows, computed here in the print zone and sent as text (V1-D-3): never from
-  TIME_ZONE, the browser or a UTC formatter. A deletion date is the print-zone date of the moment the sweep deletes (the
-  stored time plus the keep days of elapsed time), never the stored value's own date. While the zone's data cannot be
-  loaded, printzone.ZoneUnavailable rises out of here and the read answers V1-D-3's sentence with no time.
+- times(): every time and date a read shows, computed here in the zone the dictation was started in (DA-27) and sent as
+  text (V1-D-3): never from TIME_ZONE, the browser or a UTC formatter. A deletion date is that zone's date of the moment
+  the sweep deletes (the stored time plus the keep days of elapsed time), never the stored value's own date. While the
+  zone's data cannot be loaded, printzone.ZoneUnavailable rises out of here and the read answers V1-D-3's sentence with
+  no time.
 
 Ids, counts and fixed words only: nothing here writes a typed field, a transcript word, a name or a time into a record.
 """
@@ -148,19 +149,19 @@ def list_seen_recently(request, workspace_id, dictation_ids) -> bool:
 # --- the times a read shows (V1-D-3) -------------------------------------------------------------------------------
 
 def started_text(dictation) -> str:
-    """'14 Jan 2027, 9:30 PM PST': when the dictation was started, in the print zone, named."""
-    return printzone.stamp(dictation.created_at)
+    """'14 Jan 2027, 9:30 PM PST': when the dictation was started, in its own zone, named."""
+    return printzone.stamp(dictation.created_at, dictation.time_zone)
 
 
 def signed_text(dictation):
     """'Signed 14 Jan 2027, 9:30 PM PST', or None while unsigned."""
     if dictation.signed_at is None:
         return None
-    return f'Signed {printzone.stamp(dictation.signed_at)}'
+    return f'Signed {printzone.stamp(dictation.signed_at, dictation.time_zone)}'
 
 
 def deletion_text(dictation, *, held=False) -> str:
-    """The date the sweep deletes what the doctor would lose, in the print zone: an unsigned dictation whole, 30 days
+    """The date the sweep deletes what the doctor would lose, in its own zone: an unsigned dictation whole, 30 days
     (DICTATION_UNSIGNED_KEEP_DAYS) after its last change ('Deleted on 13 Feb if not signed'); a signed note's recording,
     30 days (DICTATION_AUDIO_KEEP_DAYS) after signing ('The recording is deleted on 13 Feb 2027'), or the day it was
     deleted ('The recording was deleted on 13 Feb 2027'). Each is printzone.deletion_day's date of the moment itself.
@@ -168,15 +169,16 @@ def deletion_text(dictation, *, held=False) -> str:
     if held and dictation.audio_deleted_at is None:
         return 'Kept for now: your practice must keep all its records'
     if dictation.signed_at is None:
-        day = printzone.deletion_day(dictation.last_change_at, settings.DICTATION_UNSIGNED_KEEP_DAYS)
+        day = printzone.deletion_day(dictation.last_change_at, settings.DICTATION_UNSIGNED_KEEP_DAYS,
+                                     dictation.time_zone)
         return f'Deleted on {day.rsplit(" ", 1)[0]} if not signed'
     if dictation.audio_deleted_at is not None:
-        return f'The recording was deleted on {printzone.day(dictation.audio_deleted_at)}'
-    return f'The recording is deleted on {printzone.deletion_day(dictation.signed_at, settings.DICTATION_AUDIO_KEEP_DAYS)}'
+        return f'The recording was deleted on {printzone.day(dictation.audio_deleted_at, dictation.time_zone)}'
+    day = printzone.deletion_day(dictation.signed_at, settings.DICTATION_AUDIO_KEEP_DAYS, dictation.time_zone)
+    return f'The recording is deleted on {day}'
 
 
 def times(dictation, *, held=False) -> dict:
-    """The three times a list row and the detail show; printzone.ZoneUnavailable while the zone cannot load."""
-    printzone.zone()  # refuses first, before any text is made, while the zone's data cannot be loaded
+    """The three times a list row and the detail show; printzone.ZoneUnavailable while its zone cannot load."""
     return {'started': started_text(dictation), 'signed': signed_text(dictation),
             'deletion': deletion_text(dictation, held=held)}

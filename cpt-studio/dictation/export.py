@@ -51,9 +51,10 @@ def record(signature) -> dict:
     """What ``signature`` signed, as data: the header's fields as they were typed, and what was printed. Both None where
     this release cannot read the draft (compose.signed): the files and the text hold it all the same."""
     current, link = compose.signed(signature), getattr(signature, 'link', None)
-    note, dictation = compose.composition(current, signature.print_name.name) if current else None, signature.dictation
-    if note:  # an addendum signed by a release that knew none printed no line that names its document
-        note['header'] = [line for line in note['header'] if line['key'] != 'addendum_to' or line['text'] in signature.text]
+    dictation = signature.dictation
+    # the line that names an addendum's document is the one that was printed, by whichever release; or none
+    named = compose.said_to_add_to(signature) if dictation.adds_to_id else ''
+    note = compose.composition(current, signature.print_name.name, named) if current else None
     return {'format': FORMAT, 'id': str(signature.dictation_id),
             'document': str(link.revision.encounter_id) if link else None,  # the coded one made from it, or with it
             'adds_to': str(dictation.adds_to_id) if dictation.adds_to_id else None,  # an addendum's

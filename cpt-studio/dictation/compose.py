@@ -369,9 +369,17 @@ def own_title(dictation) -> str:
 
 
 def named(signature) -> str:
-    """A signed document as an addendum's printed line names it: its title, its reference and when it was signed."""
-    when = printzone.stamp(signature.signed_at)
+    """A signed document as an addendum's printed line names it: its title, its reference and when it was signed, as that
+    document itself says it (in its own zone, whatever the addendum's is)."""
+    when = printzone.stamp(signature.signed_at, signature.dictation.time_zone)
     return f'{signed_title(signature)}, {note_document.reference(signature.pk)}, signed {when}'
+
+
+def said_to_add_to(signature) -> str:
+    """The document that a signed addendum's own header names (named), as it was printed; '' where it names none: a release
+    that knew no addendum signed it."""
+    lead, (_title, *header) = note_document.printed_line(ADDS_TO, ''), signature.text.split('\n\n', 1)[0].split('\n')
+    return next((line.removeprefix(lead) for line in header if line.startswith(lead)), '')
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------
@@ -500,9 +508,12 @@ def _printed(section) -> dict:
             'items': [' '.join(line['text'] for line in group) for group in groups]}
 
 
-def composition(current, name) -> dict:
-    """What note_document.build prints (its contract): the lines above the note, then its sections."""
+def composition(current, name, adds_to=None) -> dict:
+    """What note_document.build prints (its contract): the lines above the note, then its sections. ``adds_to``: what an
+    addendum's line says that was printed already (said_to_add_to; '' where it has none), else it is said now."""
     fields = current.fields
+    if adds_to is None:
+        adds_to = named(current.adds_to) if current.adds_to is not None else ''
 
     def line(key, label=None, text=None):
         return {'key': key, 'label': label or LABELS[key], 'text': shown(key, fields[key]) if text is None else text}
@@ -510,10 +521,9 @@ def composition(current, name) -> dict:
     def if_said(key):
         return [line(key)] if fields[key].strip() else []
 
-    adds_to = [line('addendum_to', ADDS_TO, named(current.adds_to))] if current.adds_to is not None else []
     return {'title': current.note['title'], 'identity': [line('patient'), line('date_of_birth')],
             'header': [line('date_of_service'), *if_said('place_of_service'), line('clinician', CLINICIAN, name),
-                       *if_said('referring_clinician'), *adds_to],
+                       *if_said('referring_clinician'), *([line('addendum_to', ADDS_TO, adds_to)] if adds_to else [])],
             'sections': [_printed(section) for section in current.note['sections']]}
 
 
@@ -588,7 +598,7 @@ def review_payload(dictation) -> dict | None:
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
     remark = _remark(current, signed_beside(dictation))
     details, whole = practice_details(dictation.workspace_id), visit.is_visit(dictation)
-    day = printzone.local(dictation.created_at).date().isoformat() if whole else ''
+    day = printzone.local(dictation.created_at, dictation.time_zone).date().isoformat() if whole else ''
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,
         'revision': current.revision,

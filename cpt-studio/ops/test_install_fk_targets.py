@@ -60,7 +60,9 @@ R45 = {
     '0032_codinground_page_facts': (set(), {'codinground'}, set()),
 }
 # The legal hold: one new table of plain ids, and nothing locked
-LEGAL_HOLD = {'0033_legal_hold': ({'legalhold'}, set(), set())}
+LEGAL_HOLD = {'0033_legal_hold': ({'legalhold'}, set(), set()),
+              # a practice's time zone: one nullable column, and nothing else locked
+              '0034_workspace_time_zone': (set(), {'workspace'}, set())}
 
 
 def setUpModule():

@@ -60,7 +60,8 @@ class MigrationShapeTests(SimpleTestCase):
                             and getattr(node.targets[0], 'id', None) == 'dependencies')
         self.assertEqual([item.elts[1].value for item in dependencies.elts], ['0031_codinground_specialty_check'])
         leaves = sorted(path.stem for path in (ROOT / 'studio' / 'migrations').glob('0*.py'))
-        self.assertEqual(leaves[leaves.index(NAME):], [NAME, '0033_legal_hold'])  # tests/test_legal_hold.py's
+        self.assertEqual(leaves[leaves.index(NAME):], [NAME, '0033_legal_hold',  # tests/test_legal_hold.py's
+                                                      '0034_workspace_time_zone'])  # tests/test_zones.py's
 
 
 class SwitchBackTests(TestCase):

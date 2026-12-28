@@ -100,6 +100,8 @@ NO_PHI_ROUTES = {
     'studio.api.create_report': f'{ACT} (a report is made; its content is read through download_report, recorded)',
     'studio.api.members': 'the practice\'s people - names, roles, access and last sign-in - and no document (C4)',
     'studio.api.member_access': f'{ACT} (one person\'s access in this practice; C4)',
+    'studio.api.practice_time_zone': 'the practice\'s time zone and the ones on offer, and an owner\'s act that sets it '
+                                     '(DA-27): no document',
     'studio.bulk_api.bulk_dates': f'{ACT} (a person\'s dates for the documents waiting for theirs and the files left '
                                   'out; it answers each item\'s outcome by id, never a document)',
     # the console (both hosts; it answers only on the admin host)
@@ -121,6 +123,7 @@ NO_PHI_ROUTES = {
     'studio.console.create_workspace': ACT,
     # D572: a specialty added to or removed from a practice (studio.specialty.change)
     'studio.console.specialties': f'{ACT} (a refusal answering a practice\'s page records that read first)',
+    'studio.console.practice_time_zone': f'{ACT} (a refusal answering a practice\'s page records that read first)',
     'studio.console.sign_ins': 'sign-in attempts - names of accounts, addresses and outcomes - and no document',
     'studio.second_factor_views.keys': 'the operator\'s own security keys (Lane 2, B2)',
     # the admin host's own routes

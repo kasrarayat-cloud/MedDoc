@@ -20,7 +20,8 @@ verbatim (customer.verbatim: word for word inside a passage the API cited, on it
 printed as the page shows it - as stored, never through said() - and labelled as every quotation of its line is. Which
 quotations those are is the page's own decision, made once (customer.quote_verbatim, carried by the snapshot), never
 made again here (release 4.7's repair, R47DQ-CLIN-3).
-Timestamps are UTC, in the page's convention ("21 Nov 2026, 14:02 UTC").
+Every time is printed as Dictation prints one, in the zone the report was made in (DA-27: the snapshot's 'zone'), which
+it names: "21 Nov 2026, 2:02 PM PST". The day of the latest approval is that zone's too.
 
 Making a report reads saved rows only; it writes nothing (exports.create stores the result as an ExportArtifact and
 records export.created).
@@ -35,7 +36,8 @@ withdrew which; the approved report's answers this coding review used - found, t
 answer outside the document is not part of the medical record (with the answer step off for the workspace and every
 answer typed, the practice's typed answers alone and the sentence without the choice: INT-PREP's refutation of
 2ba08eb7e, finding 2); the corrected date of service. The format is then cpt-studio-customer-export@4. A snapshot with
-nothing of it builds release 2's report exactly, @3 (U-Q4) - with release 3.1's two changes, which every report carries.
+nothing of it builds release 2's report exactly, @3 (U-Q4) - with release 3.1's two changes and DA-27's times, which every
+report carries.
 
 Release 3.1 (R4-7): the ® after "CPT" where the report names the code set - its title ("CPT® coding summary", "Approved
 CPT® codes"), the draft's heading and row caption ("CPT® suggestions", "CPT® suggestion") and its sentence for a round
@@ -52,8 +54,8 @@ reason opens with CPT Studio's own (studio.customer.code_reason, S2's R3-CLIN-5)
 a CPT Studio reason on a code line - is cpt-studio-customer-export@5; every other report is @3 or @4 exactly as before.
 All of it is an anesthesia round's alone (the lead's D1152): no line of any other round carries anesthesia details or
 base units (studio.customer.code_json) and none's reason opens with CPT Studio's (its snapshot part has no
-'studio_reasons', exports.release_3_snapshot), so a report of a live category is main 2a9ff087's byte for byte, its
-label included (tests/test_live_category_parity.py).
+'studio_reasons', exports.release_3_snapshot), so a report of a live category is main 2a9ff087's byte for byte but for
+its times (DA-27), its label included (tests/test_live_category_parity.py).
 
 Ruling DA-18: a report made once an addendum was signed to its dictated note says so above its codes, with when, and that
 its codes - or, where it lists none, its coding review - were made without it (the snapshot's 'addenda'; exports.create).
@@ -63,6 +65,8 @@ they were signed (the snapshot's 'addenda_coded'). Any other report is as before
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+
+from dictation import printzone
 
 from . import customer, decisions, models, pagecheck, specialty
 from . import physician_pdf as pdf
@@ -144,12 +148,14 @@ def _day(value: date) -> str:
     return f'{value.day} {MONTHS[value.month - 1]} {value.year}'
 
 
-def when(value) -> str | None:
-    """A saved timestamp in the page's convention, UTC named: '21 Nov 2026, 14:02 UTC'."""
+def when(value, zone) -> str | None:
+    """A saved moment in the zone named ``zone`` (the report's, DA-27): '21 Nov 2026, 2:02 PM PST'. No name is refused:
+    printzone reads that as the site's zone, so a caller that lost the practice's would print another without a word."""
     if value is None:
         return None
-    moment = value.astimezone(timezone.utc)
-    return f'{_day(moment)}, {moment:%H:%M} UTC'
+    if not zone:
+        raise ValueError('A time in a report needs the name of its zone.')
+    return printzone.stamp(value, zone)
 
 
 def service_day(value) -> str | None:
@@ -230,11 +236,11 @@ def _source_words(encounter, round_, coded=None) -> str:
     return f'{name} · revision {number}' if number else name
 
 
-def _decision_words(decision) -> str:
+def _decision_words(decision, zone) -> str:
     if decision is None:
         return NO_DECISION
     word = DECISION_WORDS.get(decision.action, decision.action)
-    return f'{word} by {_label(decision.reviewer)} · {when(decision.created_at)}'
+    return f'{word} by {_label(decision.reviewer)} · {when(decision.created_at, zone)}'
 
 
 def _modifier_words(modifiers) -> str:
@@ -327,6 +333,7 @@ def _format_version(items, shown3: bool, r3) -> str:
 def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianReport:
     """The report for ``snap`` (exports.snapshot of ``round_``); ``all_lines`` is how many code lines the round has."""
     kind = snap['kind']
+    zone = snap['zone']  # of every time below (DA-27)
     ref = _encounter_ref(encounter)
     number = snap['round']
     title = 'Untitled document' if pdf.blank(snap['title']) else snap['title']  # a title that prints no ink: none
@@ -352,7 +359,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         evidence = _evidence(item, customer.cited(item, index), text_source, noted.get(item['line']), total,
                              worded.get(item['line']), written=written)
         if kind == APPROVED:
-            details = [when(decision.created_at), f'Line {item["line"]} · {_modifier_words(item["modifiers"])}']
+            details = [when(decision.created_at, zone), f'Line {item["line"]} · {_modifier_words(item["modifiers"])}']
             if decision.reviewer_kind == models.User.AGENT:
                 details.append(AGENT_LINE)
             details += _line_words(extras.get(item['line'])) + _anesthesia_words(item)
@@ -361,7 +368,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         else:
             details = [f'Line {item["line"]} · {_modifier_words(item["modifiers"])}']
             if decision is not None:
-                details.append(_decision_words(decision))
+                details.append(_decision_words(decision, zone))
             if decision is not None and decision.action == models.CodeDecision.APPROVE \
                     and decision.reviewer_kind == models.User.AGENT:
                 details.append(AGENT_LINE)
@@ -377,7 +384,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     # release 3 (R3-17): the diagnoses, numbered on from the code rows; none unless the snapshot prints release 3
     dx = (r3.get('diagnoses') or []) if shown3 else []
     dx_rows = tuple(_diagnosis_row(item, kind, position, index, text_source, noted.get(item['line']), total,
-                                   worded.get(item['line']))
+                                   worded.get(item['line']), zone=zone)
                     for position, item in enumerate(dx, start=len(items) + 1))
     corrected = r3.get('corrected') if shown3 else None
     decided = [item['decided'] for item in items if item['decided'] is not None]
@@ -394,14 +401,16 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     if kind == APPROVED:
         latest = max((decision.created_at for decision in decided), default=None)
         left_out = max(all_lines - len(items), 0)
-        zone = ' (UTC)' if snap.get('addenda') or snap.get('addenda_coded') else ''  # beside an addendum's time
+        # beside an addendum's time, told in that one's own zone, the day says which zone's it is
+        beside = latest and (snap.get('addenda') or snap.get('addenda_coded'))
+        in_zone = f' ({printzone.local(latest, zone).tzname()})' if beside else ''
         metrics = ((f'{len(items):02d}', _plural(len(items), 'Approved code', 'Approved codes')),
                    (f'{left_out:02d}', 'Not approved, not listed'),
-                   (_day(latest.astimezone(timezone.utc)) if latest else '—', f'Latest approval{zone}'))
+                   (printzone.day(latest, zone) if latest else '—', f'Latest approval{in_zone}'))
         approved_dx = f' · {len(dx)} {_plural(len(dx), "diagnosis", "diagnoses")} approved' if dx else ''
         record = [pdf.LabelledValue('Approved by', _reviewers(decided)),
                   pdf.LabelledValue('Approval record', f'{len(items)} {_plural(len(items), "code", "codes")} approved'
-                                                       f'{approved_dx} · latest {when(latest)}' if latest else None)]
+                                                       f'{approved_dx} · latest {when(latest, zone)}' if latest else None)]
         subtitle = f'The codes approved in coding review {number}: only codes with a current approval are listed.'
         codes_heading, side = 'Approved codes', 'Only codes with a current saved approval'
         closing_title = 'A record of saved approvals.'
@@ -473,17 +482,17 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     generated = snap.get('generated_at') or ''
     as_of = datetime.strptime(generated, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc) if generated else None
     scope = (('Source document', _source_words(encounter, round_, snap.get('addenda_coded')), False),
-             ('Coding review', f'Review {number}{snap["trigger"]}, finished {when_text(snap["finished_at"])}', False),
+             ('Coding review', f'Review {number}{snap["trigger"]}, finished {when_text(snap["finished_at"], zone)}', False),
              _excerpt_scope(sourced, quoted, index),
-             ('Prepared', f'{when(as_of) or "Not recorded"} by {_named(snap["generated_by"])}', False),
-             *((_corrected_scope(corrected),) if corrected else ()),
+             ('Prepared', f'{when(as_of, zone) or "Not recorded"} by {_named(snap["generated_by"])}', False),
+             *((_corrected_scope(corrected, zone),) if corrected else ()),
              ('Report format', f'PDF · {_format_version(items, shown3, r3)}', False))
     identity = f'{title} · {ref} · Coding review {number}'
     agent_closing = ''
     if kind == APPROVED and agent_approvals:
         agent_closing = (f' {AGENT_LINE}.' if len(agent_approvals) == len(approvals) else
                          ' Approvals marked as agent-executed are synthetic reviews, not clinical approval.')
-    release_3 = _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) if shown3 else {}
+    release_3 = _release_3_sections(r3, kind, dx, dx_rows, extras, text_source, zone) if shown3 else {}
     return pdf.PhysicianReport(
         kind=pdf.APPROVED if kind == APPROVED else pdf.DRAFT,
         status_line='APPROVED CODES' if kind == APPROVED else 'DRAFT · REVIEW REQUIRED',
@@ -497,7 +506,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
         scope=scope, closing_title=closing_title,
         closing_text=closing_text + agent_closing,
         document_title=f'CPT Studio {"approved codes" if kind == APPROVED else "draft codes"} {ref} r{number}',
-        notes_title='Documentation notes', notes=notes, as_of=as_of, **release_3, **_page_check_fields(checked),
+        notes_title='Documentation notes', notes=notes, as_of=as_of, zone=zone, **release_3, **_page_check_fields(checked),
         **_addenda_fields(snap.get('addenda'), codes=bool(rows or dx_rows), coded=snap.get('addenda_coded')))
 
 
@@ -620,7 +629,7 @@ def _diagnosis_state(item) -> str:
     return 'Not supported'
 
 
-def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=None, words=None) -> pdf.CodeRow:
+def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=None, words=None, *, zone) -> pdf.CodeRow:
     """One diagnosis as a report row (R3-17): its letter and code, its official title, its line, its release, the
     official list's note in the page's own sentence (D435), its decision, and its evidence and reasons as a code row's.
     The approved report's carries who approved it; a diagnosis no decision can hold says so (D-F-51)."""
@@ -630,12 +639,12 @@ def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=No
                f'Line {item["line"]}' + (f' · ICD-10-CM {item["release"]}' if item.get('release') else ''),
                (item.get('reference') or {}).get('text') or None]
     if kind == APPROVED:
-        details.insert(0, when(decision.created_at))
+        details.insert(0, when(decision.created_at, zone))
         label, status = f'Approved by {_label(decision.reviewer)}', 'Approved'
     else:
         label, status = item['status_label'], _diagnosis_state(item)
         if decision is not None:
-            details.append(_decision_words(decision))
+            details.append(_decision_words(decision, zone))
         if not item['decidable']:
             details.append(CANNOT_APPROVE)
     if decision is not None and decision.action == models.CodeDecision.APPROVE \
@@ -660,16 +669,16 @@ def _passages(quotes, text_source, prefix='') -> tuple:
     return tuple(pdf.EvidenceItem(quote=item['text'], locator=_locator(item, text_source, prefix)) for item in quotes)
 
 
-def _acts_words(acts) -> list:
-    return [ACT_WORDS[act['action']].format(who=_named(act['by']), when=when(act['at']) or 'a time not recorded')
+def _acts_words(acts, zone) -> list:
+    return [ACT_WORDS[act['action']].format(who=_named(act['by']), when=when(act['at'], zone) or 'a time not recorded')
             for act in acts if act.get('action') in ACT_WORDS]
 
 
-def _chosen_words(entry) -> str:
+def _chosen_words(entry, zone) -> str:
     pages = entry.get('pages') or []
     where = f' (pages {", ".join(str(page) for page in pages)})' if pages else ''
-    return (f'Chosen by {_named(entry["by"])} on {when(entry["at"]) or "a time not recorded"} between passages that say '
-            f'different things{where}')
+    return (f'Chosen by {_named(entry["by"])} on {when(entry["at"], zone) or "a time not recorded"} between passages that '
+            f'say different things{where}')
 
 
 def _question(text) -> str:
@@ -680,51 +689,53 @@ def _reading(text) -> str | None:
     return f'{READ_AS} {said(text)}' if present(text) else None
 
 
-def _found_entry(entry, text_source) -> pdf.AnswerEntry:
+def _found_entry(entry, text_source, zone) -> pdf.AnswerEntry:
     """One of the draft's answers found in the document (exports._found_entries)."""
     if entry['kind'] == 'chosen':
-        return pdf.AnswerEntry(question=_question(entry['question']), lines=(_chosen_words(entry),),
+        return pdf.AnswerEntry(question=_question(entry['question']), lines=(_chosen_words(entry, zone),),
                                evidence=_passages([entry['quote']] if entry.get('quote') else [], text_source))
     state_ = entry.get('state')
     head = {customer.FOUND: FOUND_LABEL, customer.CONFLICTING: CONFLICT_LABEL,
             customer.NOT_FOUND: NOT_FOUND_LABEL}.get(state_) if entry['kind'] != 'acted' else None
-    lines = ([head] if head else []) + _acts_words(entry.get('acts') or [])
+    lines = ([head] if head else []) + _acts_words(entry.get('acts') or [], zone)
     return pdf.AnswerEntry(question=_question(entry['question']), lines=tuple(lines),
                            evidence=_passages(entry.get('quotes') or [], text_source),
                            reading=_reading(entry.get('reading')))
 
 
-def _used_entry(entry, text_source) -> pdf.AnswerEntry:
+def _used_entry(entry, text_source, zone) -> pdf.AnswerEntry:
     """One of the approved report's answers this coding review used (exports._used): a found one as its passages, each
     "Found in the document (page N)", with the reading labelled apart; a typed one with who answered and when; a chosen
     one with who chose it, when, and the pages of the passages it was chosen among."""
     if entry['kind'] == 'found':
-        lines = [ACT_WORDS['used'].format(who=_named(entry['by']), when=when(entry['at']) or 'a time not recorded')]
+        lines = [ACT_WORDS['used'].format(who=_named(entry['by']), when=when(entry['at'], zone) or 'a time not recorded')]
         if entry.get('withdrawn'):
-            lines.append(ACT_WORDS['withdrawn'].format(who=customer.OPERATOR, when=when(entry['withdrawn'])))
+            lines.append(ACT_WORDS['withdrawn'].format(who=customer.OPERATOR, when=when(entry['withdrawn'], zone)))
         return pdf.AnswerEntry(question=_question(entry['question']), lines=tuple(lines),
                                evidence=_passages(entry.get('quotes') or [], text_source, FOUND_LABEL),
                                reading=_reading(entry.get('reading')))
     if entry['kind'] == 'chosen':
-        return pdf.AnswerEntry(question=_question(entry['question']), lines=(_chosen_words(entry),),
+        return pdf.AnswerEntry(question=_question(entry['question']), lines=(_chosen_words(entry, zone),),
                                evidence=_passages([entry['quote']] if entry.get('quote') else [], text_source))
     answer = entry.get('answer') if isinstance(entry.get('answer'), str) else ''
     return pdf.AnswerEntry(question=_question(entry['question']),
                            lines=(f'Answer: {answer}',
-                                  f'Answered by {_named(entry["by"])} on {when(entry["at"]) or "a time not recorded"}'))
+                                  f'Answered by {_named(entry["by"])} on '
+                                  f'{when(entry["at"], zone) or "a time not recorded"}'))
 
 
-def _corrected_scope(corrected) -> tuple:
+def _corrected_scope(corrected, zone) -> tuple:
     """The review-scope row of a corrected date of service, in the page's sentence (spec 2.8): its first date named by
     where it came from, as the page names it - entered at upload, read from the note, or entered by a person on a batch
     file's card (exports._corrected's ``how``; REFUTE-12's R12-MERGE-3)."""
     typed = service_day(corrected.get('typed')) or 'not given'
     how = corrected.get('how') or 'entered at upload'
-    return ('Date of service', f'Corrected by {_named(corrected["by"])} on {when(corrected["at"]) or "a time not recorded"}'
-                               f': {service_day(corrected["date"])} ({how}: {typed})', True)
+    return ('Date of service', f'Corrected by {_named(corrected["by"])} on '
+                               f'{when(corrected["at"], zone) or "a time not recorded"}: {service_day(corrected["date"])} '
+                               f'({how}: {typed})', True)
 
 
-def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) -> dict:
+def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source, zone) -> dict:
     """The report's release-3 sections (PhysicianReport's fields): the Diagnoses section - when the report lists a
     diagnosis or a line's pointers - with the order sentence, and the answers section with, in the approved report, the
     addendum sentence when it lists an answer typed or chosen outside the document - the kinds the answer step gives
@@ -746,7 +757,7 @@ def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) -> dict:
             typed_only = r3.get('offers') is False  # the answer step off, every answer typed (release_3_snapshot)
             out.update(answers_title='Answers this coding review used',
                        answers_side_note=TYPED_NOTE if typed_only else USED_NOTE,
-                       answers=tuple(_used_entry(entry, text_source) for entry in used),
+                       answers=tuple(_used_entry(entry, text_source, zone) for entry in used),
                        answers_closing=(TYPED_ADDENDUM if typed_only else ADDENDUM)
                        if any(entry['kind'] in ('typed', 'chosen') for entry in used) else '')
     else:
@@ -754,7 +765,7 @@ def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) -> dict:
         if found:
             out.update(answers_title='Answers found in the document',
                        answers_side_note="The document's own words, and the coding review's reading apart",
-                       answers=tuple(_found_entry(entry, text_source) for entry in found))
+                       answers=tuple(_found_entry(entry, text_source, zone) for entry in found))
     return out
 
 
@@ -780,11 +791,11 @@ def _excerpt_scope(items, quoted, index) -> tuple:
     return ('Source excerpts', 'Exact words from the document' + (', with their pages' if paged else ''), False)
 
 
-def when_text(stamp: str) -> str:
-    """A snapshot timestamp ('2026-11-21T14:02:09Z') in the page's convention; 'not recorded' when empty."""
+def when_text(stamp: str, zone) -> str:
+    """A snapshot timestamp ('2026-11-21T14:02:09Z') as when() prints it; 'not recorded' when empty."""
     if not stamp:
         return 'not recorded'
-    return when(datetime.strptime(stamp, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)) or 'not recorded'
+    return when(datetime.strptime(stamp, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc), zone) or 'not recorded'
 
 
 def render(snap: dict, *, encounter, round_) -> bytes:

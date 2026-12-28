@@ -95,6 +95,10 @@ class Workspace(models.Model):
     # with the workspace row, so no statement reads it (customer.session_json's three, tests/test_r2_viewer.py).
     # Nullable with no database default, so release 4.1's inserts (console.create_workspace, provision) leave it NULL.
     added_specialties = models.JSONField(null=True, blank=True)
+    # DA-27 (migration 0034): the time zone the practice chose, by its name (studio.zones.ZONES); NULL: the site's
+    # (settings.DICTATION_PRINT_TIME_ZONE). Read with the workspace row (zones.name_of), as added_specialties is, and
+    # nullable with no database default for the same reason.
+    time_zone = models.CharField(max_length=64, null=True, blank=True)
 
     def __str__(self):
         return self.name

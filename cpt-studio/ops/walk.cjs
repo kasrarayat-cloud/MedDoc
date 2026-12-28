@@ -123,7 +123,7 @@ function amaLine() {
 const PLAYWRIGHT = process.env.CPT_VERIFY_PLAYWRIGHT || '/opt/meddoc-pro/node_modules/playwright';
 const EVIDENCE_SCHEMA = 'cpt-studio-walk-evidence@2';
 // studio/client_contract.py VERSION, with app.js and ops/verify_login.py (tests/test_cux_client_contract.py pins them).
-const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-30' };
+const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-31' };
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } };
 const UI_TIMEOUT_MS = 30000;
 // round 2 of lane RL (RL-r2-0-2): how long a step waits for the price line, or a Billing view with no document to name,
@@ -4261,7 +4261,7 @@ async function exportPdf(page, ctx, enc, kind, outDir) {
 // (release 3's content, release 3.1's line): columns L to N appended, the approved diagnoses on a third sheet, the AMA's
 // line above every sheet's closing marker.
 const XLSX_NAME = /^CPT-Studio-approved-r\d+-\d{8}T\d{6}\.xlsx$/;
-const XLSX_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
+const XLSX_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at', 'Review type',
   'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes'];
 const XLSX_SHEETS = ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml'];
 // One Excel file a run, and only while the run's PDFs leave room for it in the member's limit of ten reports in ten

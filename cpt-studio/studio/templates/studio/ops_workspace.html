@@ -46,6 +46,31 @@
   <p class="muted">{{ specialties.check }}</p>
 </section>
 
+{# DA-27: the zone in which the practice's people read every time; an owner of the practice sets it too, on the Team page #}
+<section class="card" aria-labelledby="time-zone-title">
+  <h2 id="time-zone-title">Time zone</h2>
+  <p>{{ zone_label }}</p>
+  {% if workspace.closed_at %}
+  <p class="muted">This practice is closed, so its time zone does not change.</p>
+  {% else %}
+  <form method="post" action="/ops/workspaces/{{ workspace.pk }}/practice-time-zone">{% csrf_token %}
+    <div class="fields">
+      <label>Set the time zone
+        <select name="time_zone" required>
+          <option value="">Choose a time zone</option>
+          {% for name, label in zones %}<option value="{{ name }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Requested by <span class="hint">Who asked for it, or a ticket reference. No patient details.</span>
+        <input type="text" name="requested_by" required maxlength="120" autocomplete="off">
+      </label>
+    </div>
+    <button type="submit">Set time zone</button>
+  </form>
+  {% endif %}
+  <p class="muted">Times on the practice's pages, on new documents and in new reports are shown in it. Documents already started and reports already made keep theirs.</p>
+</section>
+
 <h2>People</h2>
 {% include "studio/ops_people_rows.html" with back=workspace.pk hide_workspace=True %}
 

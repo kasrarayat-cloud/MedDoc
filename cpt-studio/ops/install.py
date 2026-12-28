@@ -395,10 +395,11 @@ BILLING_FIGURES = ('DOCUMENT_PRICE_CENTS',)
 # phase records in its receipt as 'dictation'. Dict-1 installed Dictation switched off ('off'); release 4.2 installs it
 # switched on ('on': the owner's "bring into live", DECISIONS D676 and D682), which opens nothing by itself - a practice
 # dictates only once its own ruled act has switched it on (manage.py dictation_access, DictationAccess), and only while
-# settings.SYNTHETIC_ONLY holds or dictation.owed.OWED is empty (dictation.access.on_for). Every printed time in the
-# owner's zone (D412, D431); no vendor copy deleted without the owner's go ('hold', V1-D-22). Each changes only by a
-# reviewed change of its constant here and an app phase under its own small declaration; ops/test_install_dictation.py
-# pins them. A switch-back's earlier pair of a revision before Dictation reads none of the three.
+# settings.SYNTHETIC_ONLY holds or dictation.owed.OWED is empty (dictation.access.on_for). The site's time zone is the
+# owner's (D412, D431), and a practice's until it chooses its own (studio/zones.py, DA-27); no vendor copy deleted
+# without the owner's go ('hold', V1-D-22). Each changes only by a reviewed change of its constant here and an app phase
+# under its own small declaration; ops/test_install_dictation.py pins them. A switch-back's earlier pair of a revision
+# before Dictation reads none of the three.
 DICTATION = 'on'
 DICTATION_PRINT_TIME_ZONE = 'America/Los_Angeles'
 DICTATION_VENDOR_DELETE = 'hold'
@@ -1581,7 +1582,7 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'billing', 'activity.csv', 'funds-request', 'method', 'export.csv', 'bonus', 'refund', 'payment',
                'credit-limit',
                # D572: a practice's specialties (the console's act) and a member's "Don't code it"
-               'specialties', 'not-coded',
+               'specialties', 'not-coded', 'practice-time-zone',
                # Dictation Studio (DS-14, D-DB-12): every fixed word of dictation/urls.py, which the test reads too
                'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript', 'words',
                'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard',
@@ -9021,8 +9022,9 @@ def phase_image(ctx) -> dict:
         raise InstallError('The built image does not carry the revision, label, user and release it must.')
     smoke = ['run', '--rm', '--pull=never', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
              '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--no-healthcheck']
+    # --deploy: with the checks that only an image about to be installed is asked (studio/zones.py: its time zones' data)
     check = docker(*smoke, '-e', 'CPT_STUDIO_SECRET_KEY=image-smoke-check-only', *files_key_not_given(), image['Id'],
-                   'manage', 'check', '--fail-level', 'ERROR', check=False, timeout=120)
+                   'manage', 'check', '--deploy', '--fail-level', 'ERROR', check=False, timeout=120)
     # Loading the WSGI application runs the middleware, which reads every static
     # file: as the image's own user on a read-only root, exactly as the web role.
     # Release 2 (R2-4, R2-5): it also warms the web - both URLconfs with every view,

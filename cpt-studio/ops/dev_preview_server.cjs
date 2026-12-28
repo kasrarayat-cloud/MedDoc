@@ -4,7 +4,7 @@
 // Serves studio/templates/studio/*.html rendered as plain HTML (only the template tags those files use are supported;
 // anything else fails loudly), the files in studio/static/studio/ (the PDF library's as its manifest lists them, with
 // exactly the headers the site sends for them, its own policy included), and a
-// mock of the customer JSON API (client contract customer-2026-12-30) backed by the hand-made customer fixtures in
+// mock of the customer JSON API (client contract customer-2026-12-31) backed by the hand-made customer fixtures in
 // tests/fixtures/customer/. Binds 127.0.0.1 on the port given as --port=N, else on the first free port in 9170-9179.
 // A decision names the coding review the page shows and a line of it, as the server takes it ({round, line, code,
 // action, acknowledgement, note}, and for an Undo the decision it undoes: {..., decision}): a round that is not the
@@ -1313,10 +1313,10 @@ const FORMAT_REQUIRED = 'Choose a draft or an approved PDF report, or the approv
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const REPORT_TYPES = { pdf: 'application/pdf', xlsx: XLSX_TYPE };
 const PREVIEW_MARKER = 'SYNTHETIC - NOT FOR BILLING';
-const SHEET_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)', 'Review type',
+const SHEET_HEADERS = ['No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at', 'Review type',
   'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes'];
 const DX_SHEET_HEADERS = ['No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
-  'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter'];
+  'Approved at', 'Review type', 'Official list note', 'Encounter'];
 
 // The preview's Excel file: the server's layout (studio/physician_xlsx.py, its second writer) - on the first sheet its
 // marker in A1, a title in A2, row 3 empty, the fourteen headers in row 4, from row 5 the document's codes whose decision
@@ -1367,7 +1367,7 @@ function reportAnswer(doc, body) {
   }
   if (body.kind === 'draft' && doc.readiness?.draft !== true) return [409, { error: 'Nothing can be downloaded yet.', details: { blockers: doc.readiness?.blockers || [] } }];
   const id = crypto.randomUUID();
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);  // the server's UTC stamp, YYYYMMDDTHHMMSS
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);  // the form of the server's stamp, YYYYMMDDTHHMMSS
   const filename = body.fmt === 'xlsx' ? `CPT-Studio-approved-r${body.round}-${stamp}.xlsx` : `cpt-studio-preview-${body.kind}.${body.fmt}`;
   const lines = [PREVIEW_MARKER, `CPT Studio preview mock download (${body.kind}).`, 'The real download is built by the server from the saved decisions.'];
   const content = body.fmt === 'xlsx' ? previewWorkbook(doc) : syntheticPdf([lines]);

@@ -71,7 +71,8 @@ class MigrationTests(SimpleTestCase):
         folder = ROOT / 'studio' / 'migrations'
         self.assertEqual(install.migration_verdict((folder / '0033_legal_hold.py').read_text(encoding='utf-8')),
                          {'safe': True, 'why': ['LegalHold: a new table no older revision reads']})
-        self.assertEqual(sorted(path.stem for path in folder.glob('0*.py'))[-1], '0033_legal_hold')
+        self.assertEqual(sorted(path.stem for path in folder.glob('0*.py'))[-2:],
+                         ['0033_legal_hold', '0034_workspace_time_zone'])  # tests/test_zones.py's
 
 
 class CommandTests(TestCase):

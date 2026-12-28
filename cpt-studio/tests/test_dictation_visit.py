@@ -284,7 +284,9 @@ class ListAndDetailTests(DictationCase):
             with self.subTest(recorded_as=one.recorded_as):
                 answer = self.detail(one)
                 self.assertEqual((answer['recorded_as'], answer['agreed']), (
-                    one.recorded_as, printzone.stamp(one.agreed_at) if one.agreed_at else None))
+                    one.recorded_as, printzone.stamp(one.agreed_at, one.time_zone) if one.agreed_at else None))
+        night = ds.visit(self.membership, now=ds.NIGHT, time_zone=ds.NEW_YORK)
+        self.assertEqual(self.detail(night)['agreed'], '15 Jan 2027, 1:00 AM EST')
 
     def test_the_detail_names_the_talk_and_where_it_stopped_and_never_reads_a_word_of_it(self):
         """The page asks for it every few seconds: what was said on an hour is another request's."""
@@ -316,7 +318,7 @@ class ListAndDetailTests(DictationCase):
                                                            'machine_sha256': words['machine_sha256']})
 
     def test_the_detail_says_when_the_last_sound_came_only_while_it_records(self):
-        made = ds.visit(self.membership)
+        made = ds.visit(self.membership, time_zone=ds.NEW_YORK)
         dm.Dictation.objects.filter(pk=made.pk).update(created_at=timezone.now() - timezone.timedelta(minutes=3))
         times = self.detail(made)['times']  # nothing of it is here: a page that opens it anew lost all since its start
         self.assertEqual(('last_sound' in times, times['last_sound_ago'] in range(180, 240)), (False, True))
@@ -327,7 +329,7 @@ class ListAndDetailTests(DictationCase):
         made.segments.filter(index=2).update(gap='lost:600')  # its sound is of ten minutes after the start, and it came now
         times = self.detail(made)['times']
         self.assertEqual((times['last_sound'], times['last_sound_ago'] in range(6590, 6660)),
-                         (printzone.stamp(begun + timezone.timedelta(minutes=10)), True))
+                         (printzone.stamp(begun + timezone.timedelta(minutes=10), made.time_zone), True))
         self.assertEqual(self.finish(made, 2, 40).status_code, 200)
         self.assertEqual(set(self.detail(made)['times']), {'started', 'signed', 'deletion'})
         alone = ds.dictation(self.membership)
@@ -829,12 +831,12 @@ class SigningTests(ReviewCase):
 
     def test_the_record_of_its_document_says_what_it_was_and_when_everyone_agreed(self):
         made = visit_in_review(self.membership)
-        made.agreed_at -= timezone.timedelta(hours=1)  # not the hour of its signature
-        made.save(update_fields=['agreed_at'])
+        made.agreed_at, made.time_zone = ds.NIGHT, ds.NEW_YORK
+        made.save(update_fields=['agreed_at', 'time_zone'])
         block = self.record(self.signed(made))
         self.assertEqual((block['recorded_as'], block['agreed']), (
-            'visit', f'The doctor confirmed at the start, {printzone.stamp(made.agreed_at)}, that everyone in the room '
-                     'then had agreed.'))
+            'visit', 'The doctor confirmed at the start, 15 Jan 2027, 1:00 AM EST, that everyone in the room then had '
+                     'agreed.'))
         with mock.patch.object(customer, 'signed_stamp', return_value=None):  # the zone's data is gone
             self.assertEqual(self.record(made)['agreed'],
                              'The doctor confirmed at the start that everyone in the room then had agreed.')

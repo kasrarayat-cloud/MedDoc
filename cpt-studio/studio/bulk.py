@@ -72,7 +72,9 @@ from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, Max
 from django.db.models.fields.json import KT
 from django.utils import timezone
 
-from . import audit, billing, dates, jobs, models, rate, state
+from dictation import printzone
+
+from . import audit, billing, dates, jobs, models, rate, state, zones
 from .fable import BUSY, DECLINED, DOCUMENT, FAILED, HOLD, STORAGE, TOO_LONG, UNAVAILABLE, UNKNOWN
 from .storage import OriginalCorrupted, StoreKeyUnavailable, read_own_original
 
@@ -361,7 +363,7 @@ BATCH_PERSON_TEXT = ('This batch was started by another person, so no file of it
 BATCH_FULL_TEXT = 'A batch takes at most {limit} files. Upload the rest as the next batch, once this one has finished.'
 # one batch at a time a person until it finishes (the owner's D636): any file of another batch while a batch of theirs -
 # named by its start, its practice and its files - is still being read or coded (REFUTE-10's R10S-2: every file)
-BATCH_RUNNING_TEXT = ('Your batch started {when} in {practice} ({files}) is still being read or coded, so no file of '
+BATCH_RUNNING_TEXT = ('Your batch{started} in {practice} ({files}) is still being read or coded, so no file of '
                       'another batch can be uploaded until it has finished.')
 # a file the practice already holds (MONEY-1): not uploaded again unless the person chooses to (the page's "Upload these
 # again anyway" sends it with again=yes)
@@ -1235,12 +1237,16 @@ def going(user) -> list:
 
 
 def running_text(found) -> str:
-    """BATCH_RUNNING_TEXT of the running batch ``found`` (running): its start as the server keeps it, in UTC to the
-    minute, its practice and its files."""
-    at = datetime.fromisoformat(found['since'].replace('Z', '+00:00')).astimezone(dt_timezone.utc)
+    """BATCH_RUNNING_TEXT of the running batch ``found`` (running): its start in the time zone of its own practice,
+    which may not be the one that is open (DA-27) - left out where that zone cannot be loaded, never told in another -,
+    its practice and its files."""
+    practice = models.Workspace.objects.only('time_zone').get(pk=found['workspace'])
+    try:
+        started = f" started {printzone.stamp(datetime.fromisoformat(found['since']), zones.name_of(practice))}"
+    except printzone.ZoneUnavailable:
+        started = ''
     files = found.get('total') or found.get('files') or 0
-    return BATCH_RUNNING_TEXT.format(when=f'{at:%b} {at.day}, {at.year} at {at:%H:%M} UTC',
-                                     practice=found.get('practice') or 'a practice of yours',
+    return BATCH_RUNNING_TEXT.format(started=started, practice=found.get('practice') or 'a practice of yours',
                                      files=f'{files} file{"" if files == 1 else "s"}')
 
 

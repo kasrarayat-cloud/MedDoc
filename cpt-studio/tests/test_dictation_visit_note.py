@@ -641,8 +641,8 @@ class ReviewTests(VisitCase):
                                   for one in section['lines'] if one['by'] == 'doctor'], [('T5', words or 'Walks every day.')])
 
     def test_the_day_a_visit_was_recorded_on_is_offered_where_nobody_typed_one(self):
-        """The day it was by the print zone (V1-D-3), whatever was said of it; offered and never filled in: Sign waits for
-        the doctor."""
+        """The day it was in the zone it was started in (V1-D-3, DA-27), whatever was said of it; offered and never filled
+        in: Sign waits for the doctor."""
         def dated(made) -> dict:
             return next(one for one in self.review(made)['fields'] if one['name'] == 'date_of_service')
         late = datetime(2027, 1, 15, 7, 30, tzinfo=timezone.utc)  # half past eleven the evening before
@@ -662,6 +662,9 @@ class ReviewTests(VisitCase):
         made = self.reviewed(typed={**ds.TYPED, 'date_of_service': ''})
         Dictation.objects.filter(pk=made.pk).update(created_at=late)
         self.assertEqual((dated(made)['heard_shown'], dated(made)['problem']), ('14 Jan 2027', 'date'))
+        Dictation.objects.filter(pk=made.pk).update(time_zone=ds.NEW_YORK)  # half past two in the morning there
+        self.assertEqual((dated(made)['heard'], dated(made)['heard_shown']), ('2027-01-15', '15 Jan 2027'))
+        Dictation.objects.filter(pk=made.pk).update(time_zone='')
         self.assertEqual((self.review(made)['open'], self.review(made)['can_sign']), ({'fields': ['date_of_service']}, False))
         self.assertEqual(self.sign(made, '0' * 64).status_code, 409)
         after = self.act(made, {'op': 'field', 'field': 'date_of_service', 'value': '2027-01-14'})

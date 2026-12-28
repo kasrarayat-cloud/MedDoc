@@ -120,7 +120,8 @@ const pdf = (name, n) => ({ name, mimeType: 'application/pdf', buffer: Buffer.fr
 function sentences() {
   const late = what => bulk.ACTS.stop.late && `The server did not answer within ${bulk.ACT_MS / 1000} seconds, so ${what} is not known. It is read again: check it before you act again.`;
   const far = { batch: BATCH(9), since: '2026-12-04T09:15:00Z', reading: 150, coding: 49, held: 1, total: 200, workspace: OTHER, practice: PRACTICE };
-  const named = `The batch${bulk.goingName(far, '')}: `;
+  const longest = () => '28 Dec 2026, 12:59 AM AKST';  // a moment at its longest in a time zone on offer (DA-27)
+  const named = `The batch${bulk.goingName(far, '', longest)}: `;
   const outcome = [
     ...['stop', 'show'].flatMap(kind => [bulk.ACTS[kind].none, bulk.ACTS[kind].offline, `${bulk.ACTS[kind].failed} ${ROLE_ELSEWHERE}`, late(bulk.ACTS[kind].late)]),
     bulk.summaryText(Array.from({ length: 200 }, () => ({ status: 'uploaded' })), false),
@@ -128,7 +129,7 @@ function sentences() {
     `${bulk.summaryText([...Array.from({ length: 199 }, () => ({ status: 'uploaded' })), { status: 'waiting' }], true)} ${bulk.DROP_WAIT}`,
     `${bulk.summaryText([...Array.from({ length: 199 }, () => ({ status: 'uploaded' })), { status: 'not_uploaded' }], false)} ${bulk.DROP_AFTER}`,
     `${bulk.STOPPING_TEXT} ${bulk.DROP_WAIT}`, bulk.NONE_CHOSEN, bulk.NOT_ATTESTED, bulk.OPEN_TEXT, bulk.OTHER_PRACTICE, bulk.OTHER_PRACTICE_BUSY,
-    `Stopping the batch${bulk.goingName(far, '')}…`, `Stopping ${NAMES[0]}…`,
+    `Stopping the batch${bulk.goingName(far, '', longest)}…`, `Stopping ${NAMES[0]}…`,
     `${named}150 stopped; 49 stopping: a step already running finishes, nothing after it starts. 1 could not be stopped: ${ROLE_ELSEWHERE} ${ACCESS}`,
     `${named}${late(bulk.ACTS.stop.late)}`, `${NAMES[0]}: 1 could not be stopped: ${WAITS}`,
     `This batch: 1 stopped. 199 could not be stopped: ${PAUSED}`,

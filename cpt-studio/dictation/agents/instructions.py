@@ -241,7 +241,7 @@ def _beside(signed) -> str:
 
 
 def recorded_on(day) -> str:
-    """The line above what was said that names the ``day`` it was recorded on, a date in the site's one time zone (printzone); '' without one."""
+    """The line above what was said that names the ``day`` it was recorded on (steps._day); '' without one."""
     return f'RECORDED ON {day:%A, %B} {day.day}, {day.year}\n\n' if day else ''
 
 
