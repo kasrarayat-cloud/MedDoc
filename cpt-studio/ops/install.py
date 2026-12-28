@@ -1675,12 +1675,15 @@ KEPT_LOG_FORMATS = {
     )),
     # the converter's own messages are Lane 5's and not yet listed: every line is counted and dropped (fail closed)
     'converter': (),
-    # the database's: how it started, stopped, recovered or failed to, while the line quotes nothing - PostgreSQL puts
-    # every name and value of a message between quotes. Never an ERROR, which answers somebody's statement; and not the
-    # checkpoints, two lines every few minutes for as long as it ran
-    'db': (re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} UTC \[\d+\] (?:LOG|WARNING|FATAL|PANIC):  '
-                      r'(?!checkpoint )[^"\'`]+'),),
+    # the database's: how it started, stopped, recovered or failed to. PostgreSQL puts every name and value of a message
+    # between double quotes, so what stands from a line's first to its last is taken out of the kept line
+    # (DB_QUOTED_RE), and a line with another kind of quote outside them is dropped. Never an ERROR, which answers
+    # somebody's statement, or a line that gives a statement; and not the checkpoints, two lines every few minutes for
+    # as long as it ran. GMT is what it writes until it has read its settings, so also why it could not
+    'db': (re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} (?:UTC|GMT) \[\d+\] (?:LOG|WARNING|FATAL|PANIC):  '
+                      r'(?!checkpoint |statement: |execute |duration: )[^"\'`]*(?:"[^\n]*"[^"\'`]*)?'),),
 }
+DB_QUOTED_RE = re.compile(r'"[^\n]*"')
 # Lines kept from a container's stderr alone (refutation round 2 of lane W): its stdout carries gunicorn's access log,
 # which writes a client's decoded path unescaped, so a line kept from either stream could be forged by a request.
 # Release 2's web writes this one to stderr when its application cannot load in gunicorn's master (cptstudio/wsgi.py).
@@ -1829,8 +1832,8 @@ def ids_only_lines(role, *streams) -> tuple:
             stamp_match = DOCKER_TIMESTAMP_RE.match(line)
             body = line[stamp_match.end():] if stamp_match else None
             if body is not None and any(pattern.fullmatch(body) for pattern in patterns):
-                kept.append(((stamp_match.group(1), (stamp_match.group(2) or '').ljust(9, '0')),
-                             STATIC_NAME_RE.sub(STATIC_TOKEN, line)))
+                line = DB_QUOTED_RE.sub('"..."', line) if role == 'db' else STATIC_NAME_RE.sub(STATIC_TOKEN, line)
+                kept.append(((stamp_match.group(1), (stamp_match.group(2) or '').ljust(9, '0')), line))
             else:
                 dropped += 1
     return [line for _, line in sorted(kept, key=lambda item: item[0])], dropped
@@ -9240,14 +9243,15 @@ def db_volume_free():
 
 def db_comes_up():
     """The database just started answers: asked five times a second, since the site waits for it, and given up as soon
-    as its container ended by itself, which its restart policy would only repeat."""
+    as its container ended by itself, which its restart policy would only repeat (and which leaves no exit code to
+    tell: by then Docker has started it again)."""
     for _ in range(300):
         if db_ready():
             return
         container = inspect('container', DB_CONTAINER) or {}
         state = container.get('State') or {}
         if container.get('RestartCount') or not state.get('Running'):
-            raise InstallError(f'{DB_CONTAINER} ended by itself after its start (exit {state.get("ExitCode")}).')
+            raise InstallError(f'{DB_CONTAINER} ended by itself after its start.')
         time.sleep(0.2)
     raise InstallError(f'{DB_CONTAINER} did not answer after its start.')
 

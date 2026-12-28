@@ -505,9 +505,12 @@ class PutBackTests(DbUpdateTest):
                       started=False)
 
     def test_a_new_one_that_ends_by_itself_is_given_up_at_once_and_one_that_never_answers_after_a_minute(self):
-        world = World(self.tmp, new={'ends': 1})
-        error = self.put_back(world, f'{DB} ended by itself after its start (exit 1)')
+        why = '2026-12-28 10:18:01.952 GMT [1] FATAL:  unrecognized configuration parameter "no_such_setting"\n'
+        world = World(self.tmp, new={'ends': 1, 'log': why})
+        error = self.put_back(world, f'{DB} ended by itself after its start.')
         self.assertLess(error.details['away_seconds'], 5)
+        kept, = self.tmp.glob('db-update-*-new-database.log')  # it is gone by now: this is what is left to go by
+        self.assertIn('FATAL:  unrecognized configuration parameter "..."\n', kept.read_text())
         world = World(self.tmp, new={'ready': False})
         error = self.put_back(world, f'{DB} did not answer after its start')
         self.assertGreater(error.details['away_seconds'], 60)
@@ -705,16 +708,26 @@ class ConstantTests(unittest.TestCase):
         for statement in (*install.DB_UNDER_WAY.values(), install.DB_BEATS):
             self.assertTrue(statement.startswith('SELECT '))
 
-    def test_a_kept_line_of_its_log_quotes_nothing_and_answers_nobody_s_statement(self):
+    def test_a_kept_line_of_its_log_loses_what_it_quotes_and_answers_nobody_s_statement(self):
         at = '2026-12-28T10:18:01.952000000Z 2026-12-28 10:18:01.952 UTC [1] '
-        kept = ['LOG:  database system is ready to accept connections', 'FATAL:  the database system is starting up',
-                'LOG:  server process (PID 41) was terminated by signal 9: Killed',
-                'WARNING:  no usable system locales were found', 'PANIC:  could not write to log file 0 at offset 8192']
-        dropped = ['ERROR:  division by zero', 'LOG:  listening on Unix socket "/run/postgresql/.s.PGSQL.5432"',
-                   'LOG:  checkpoint starting: time', 'FATAL:  password authentication failed for user "x"',
-                   "LOG:  statement: SELECT 'a name'", 'DETAIL:  Key (name)=(a name) already exists.']
-        lines, count = install.ids_only_lines('db', b'', ''.join(f'{at}{line}\n' for line in kept + dropped).encode())
-        self.assertEqual(sorted(line.removeprefix(at) for line in lines), sorted(kept))
+        kept = {line: line for line in (
+            'LOG:  database system is ready to accept connections', 'FATAL:  the database system is starting up',
+            'LOG:  server process (PID 41) was terminated by signal 9: Killed',
+            'WARNING:  no usable system locales were found', 'PANIC:  could not write to log file 0 at offset 8192')}
+        kept.update({
+            'LOG:  listening on Unix socket "/run/postgresql/.s.PGSQL.5432"': 'LOG:  listening on Unix socket "..."',
+            'FATAL:  could not open file "a \'name\'": Permission denied':
+                'FATAL:  could not open file "...": Permission denied',
+            # a value that holds quotes of its own, and two of them: from the first to the last
+            'FATAL:  password authentication failed for user "a "name" b"':
+                'FATAL:  password authentication failed for user "..."',
+            'FATAL:  database "a name" is not for "another"': 'FATAL:  database "..."'})
+        dropped = ['ERROR:  division by zero', 'LOG:  checkpoint starting: time', 'FATAL:  one "quote alone: a name',
+                   "LOG:  a 'name'", 'LOG:  statement: SELECT "a", name FROM b', 'LOG:  duration: 5.1 ms  plan: a name',
+                   'LOG:  execute s1: SELECT name', 'DETAIL:  Key (name)=(a name) already exists.', 'a name']
+        log = ''.join(f'{at}{line}\n' for line in [*kept, *dropped])
+        lines, count = install.ids_only_lines('db', b'', log.encode())
+        self.assertEqual(sorted(line.removeprefix(at) for line in lines), sorted(kept.values()))
         self.assertEqual(count, len(dropped))
 
 
