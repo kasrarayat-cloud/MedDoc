@@ -833,11 +833,20 @@ release3_pins=(
   # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it
   tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped
   tests.test_suite_parts.RealSuiteTests.test_every_test_found_is_in_exactly_one_part
+  # what --phase db-update asks the database, asked of the app's own tables: what is under way, which loops of the
+  # worker beat, and the rows of every table with those that were there before a moment
+  tests.test_db_update.DatabaseUpdateReadsTests.test_a_job_or_a_request_counts_while_it_has_not_ended_and_only_then
+  tests.test_db_update.DatabaseUpdateReadsTests.test_a_recording_counts_until_ten_minutes_after_it_was_last_heard_from
+  tests.test_db_update.DatabaseUpdateReadsTests.test_the_worker_s_loops_that_beat_since_a_moment
+  tests.test_db_update.DatabaseUpdateReadsTests.test_every_table_is_counted_and_what_was_there_before_a_moment_apart
+  tests.test_db_update.DatabaseUpdateReadsTests.test_the_server_counts_what_was_changed_and_what_was_removed_and_no_row_that_was_added
+  tests.test_db_update.DatabaseUpdateReadsTests.test_who_beats_is_who_the_installer_waits_for
   # which packages of an image wait for an update (cpt-studio-packages.sh): a list is whole or not printed, and read with
   # no network; what waits is named; a question that nobody answered is never "nothing waits"; the advisories set aside
   # are those of this script's own audit; and the workflow that asks every week cancels nothing and is red for what waits
   tests.test_system_packages.ListTests.test_it_names_the_image_and_its_revision_and_then_every_package_installed_in_order
   tests.test_system_packages.ListTests.test_the_image_is_read_with_no_network_no_secret_and_nothing_mounted
+  tests.test_system_packages.ListTests.test_an_image_that_others_make_is_named_by_its_pin_and_has_no_revision
   tests.test_system_packages.ListTests.test_a_list_that_is_not_whole_is_not_printed
   tests.test_system_packages.CheckTests.test_nothing_waits_is_said_of_a_list_that_debian_and_pypi_were_asked_about_whole
   tests.test_system_packages.CheckTests.test_a_newer_version_in_the_security_archive_is_named_with_what_is_installed_and_what_mends_it
@@ -845,9 +854,18 @@ release3_pins=(
   tests.test_system_packages.CheckTests.test_the_advisories_set_aside_are_those_of_the_gate_s_own_audit_and_no_other
   tests.test_system_packages.CheckTests.test_a_question_that_nobody_answered_is_never_nothing_waits
   tests.test_system_packages.CheckTests.test_a_list_whose_form_is_wrong_is_refused_before_anybody_is_asked
+  tests.test_system_packages.CheckTests.test_what_waits_for_an_image_s_maker_is_named_and_red_only_once_it_was_built_anew
+  tests.test_system_packages.CheckTests.test_the_registry_is_asked_only_when_it_decides_and_must_name_both_builds
+  tests.test_system_packages.CheckTests.test_the_database_s_image_is_asked_about_at_alpine_and_at_postgresql
+  tests.test_system_packages.CheckTests.test_an_older_minor_and_a_major_that_is_mended_no_more_are_named_first
+  tests.test_system_packages.CheckTests.test_a_package_of_alpine_is_named_once_with_the_newest_version_that_mended_its_source
+  tests.test_system_packages.CheckTests.test_the_helper_s_image_is_asked_about_at_the_debian_it_is_of
+  tests.test_system_packages.CheckTests.test_a_question_about_the_database_that_nobody_answered_is_never_nothing_waits
+  tests.test_system_packages.CheckTests.test_a_list_of_another_s_image_whose_form_is_wrong_is_refused_before_anybody_is_asked
   tests.test_system_packages.CheckTests.test_used_in_another_way_it_says_how_it_is_used
   tests.test_system_packages.WorkflowTests.test_it_asks_every_week_about_the_image_that_serves_and_cancels_nothing
   tests.test_system_packages.WorkflowTests.test_what_waits_is_red_but_on_a_pull_request_and_what_cannot_be_told_is_red_there_too
+  tests.test_system_packages.WorkflowTests.test_the_lists_of_the_images_that_others_make_are_those_of_the_installer_s_pins
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -915,10 +933,12 @@ require_ran "$log" 'ops unit tests'
 # two contract readers held to each other, the billing answers among them).
 # The accuracy test of Dictation's agents (ops/eval_dictation): test_eval_dictation (its cap, its ledger, how the
 # judge's answers are counted).
+# The database's container replaced on its data (--phase db-update): test_install_db_update (every refusal, the way back
+# from every failure, and never two servers on the one volume).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
     test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
     test_install_cms_facts test_install_icd10cm_tables test_install_coding_models \
-    test_walk_contract test_eval_dictation; do
+    test_walk_contract test_eval_dictation test_install_db_update; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"

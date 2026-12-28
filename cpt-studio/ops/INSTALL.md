@@ -13,7 +13,7 @@ run the next. Nothing here was executed by the session that wrote it.
 | object | value |
 |---|---|
 | image | `cpt-studio:<sha12>`, built from `git archive <revision> cpt-studio/`, label `org.opencontainers.image.revision=<revision>` |
-| database | container `cpt-studio-db` (postgres 17.11, pinned by digest), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory + swap one byte more than the memory: `no_swap`; its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
+| database | container `cpt-studio-db` (postgres 17.12, pinned by digest; another image comes in by `db-update` alone), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory + swap one byte more than the memory: `no_swap`; its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
 | web | container `cpt-studio-web`, gunicorn: four sync processes forked from one master that has loaded and warmed the application, in 1 GiB of memory without swap (`no_swap`), each keeping its own database connection (release 2, R2-5 to R2-7; **Known limits**); read-only root, uid 10150, `127.0.0.1:9150` or `127.0.0.1:9151` → 8000: a fresh host starts on 9150, and each install after it starts the incoming web `cpt-studio-web-next` on the other port and switches to it (blue/green, **app**), so the port alternates |
 | worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 70 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; release 3's document search adds two more sends to that stage, which a worker asked to stop never starts (it reads its stopping flag before each, ruling D-X-57), so the bound is what a parked worker can still run, and the stale sweep's threshold for a running coding job, `studio.jobs.CODE_STALE_SECONDS`, is never below it (release 3 raises it for a round's four sends, D-F-20); a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
 | network | `cpt-studio-net` (bridge). Web and worker reach the database as `cpt-studio-db:5432` |
@@ -90,6 +90,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eleven files the sixteen entries of `CMS_FACTS_FILES` pin, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction an entry; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
 | 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
 | 4d | `files-key` | — | the key of the stored files (F1), made once: `/etc/cpt-studio/files-kek.env`; the receipt holds its fingerprint, never the key. After `db`; the next `app` gives it to the web and the worker, and refuses while there is none (**The key of the stored files**, below) |
+| 4e | `db-update` | optional `--back` | the database's container replaced by one of the image this revision pins, on the same volume, right before `app`: the site has no database for a few seconds. `--back`: by one of the image pinned before it |
 | 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given) and `--speech-mode` and `--note-mode` (each `disabled` or `live`; release 4.2: always explicit too, refused when not given; `live` each under its own `--speech-authorization-ref` / `--note-authorization-ref`, the speech key's installed copy mounted read-only into the worker alone): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
@@ -316,7 +317,8 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   image, loopback-only, `unless-stopped`, with every capability dropped, core
   dumps off and a 128 MiB `/dev/shm` - anything else refuses before anything
   changes (recreating the container would interrupt the site: the owner's
-  call). Release 1 (A3): its memory must be 512m, its memory + swap no more than
+  call; for another image, and for that alone, it is `db-update`). Release 1
+  (A3): its memory must be 512m, its memory + swap no more than
   one byte above that, and its own cgroup (read inside it) must allow no swap.
   The web, the worker, the converter, the one-shots and the database ask for that
   one byte (`no_swap`): asked for as the same
@@ -397,6 +399,58 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   is to be moved aside: no `chown` or `chmod` makes the key's file of it. A run
   that died after the link left the key a second name: the phase takes that name
   away, and touches no byte of the key.
+- **db-update** (right before `app`, while the pair there still serves) puts the
+  database on the image this revision pins (`POSTGRES_IMAGE`), on the same data.
+  `db` and `verify` hold the container to that image and never replace it, `app`
+  refuses until it runs it, and every other phase runs with either. Between two
+  minor versions of one major the files are the same, so either server takes them
+  over from the other.
+  The site is without a database for a few seconds (the receipt's `away_seconds`;
+  one to three when it was tried): its pages answer 503 and ask to try again in 5
+  s, except the sign-in page, which goes on. The web and the worker connect again
+  by themselves, without a restart. A request sent in those seconds is lost, so
+  the phase belongs in the hours nobody uses the site.
+  It changes nothing unless: the image is here (`docker pull` it before
+  `preflight`, which asks for it too); the container is ours, runs, and is as `db`
+  starts it but for its image and its memory; its data stands on `cpt-studio-pg`
+  where the new image looks for it (an image that found none there would make an
+  empty database); no other container runs on that volume; the server is of the
+  same major and no newer; the web's `/health/` answers, and the worker's
+  process and Dictation's loop in it have written their beats within two minutes
+  (else nobody could tell afterwards whether they still do); and - read last,
+  right before the stop - nothing is under way that would lose its connection
+  (`DB_UNDER_WAY`): no coding or Dictation job queued or running, no request out
+  (its answer is paid for and could not be written down) and no recording heard
+  from in the last ten minutes. Then it goes on as follows.
+  1. What stands is written down, beside the receipts too: the version, what
+     marks this cluster and no other, the number of rows of every table and the
+     log's settings. No content.
+     The container's log is kept, ids only: of a line of PostgreSQL's, what
+     stands between its quotes is taken out.
+  2. The old container is stopped (up to 60 s), renamed
+     `cpt-studio-db-previous`, and its restart policy set to `no`: a restart of
+     the host starts one server on the volume and never two, which would destroy
+     it. One that had to be killed is told, and started again instead.
+  3. The new one is started with the same secrets file and proved: the web
+     answers; the container and its cgroup are as `db` asks; the version is the new
+     one, the cluster and the settings are the same; every row that was there still
+     is, but for as many as the server itself counts changed or removed since (the
+     site serves by then, and a sign-out removes a session), and no table holds
+     fewer in all but by as many as it counts removed; the worker's process and
+     Dictation's loop have written their beats on it, which takes up to a
+     minute; and its log holds no warning, no panic and no recovery.
+  4. Only then the old container is removed. The volume never is.
+  Whatever fails before that, an interrupt too, ends with the old image serving
+  again on the same data and the phase failed; the receipt says what was seen, and
+  the end of the new server's log lies beside it (`*-new-database.log`). An
+  interrupt during step 4 leaves the new one serving, and the receipt says so.
+  A run killed outright: **Recovery notes**. Run again after a finished one it
+  says `present`.
+  `db-update --back` puts the image pinned before it in again
+  (`POSTGRES_IMAGE_BEFORE`), by the same steps; this revision's `app` then refuses
+  until `db-update` has run once more. A `switch-back` does not need it: the
+  earlier pair runs with either image. The earlier revision's own `db` and
+  `verify` do: they hold the database to the image that revision pins.
 - **app** (live mode) first checks the coder's credentials
   (`--coding-mode live`) before anything changes: its copy in `/etc/cpt-studio/` must be
   the 10150:10150 0400 file the secrets phase writes (a missing source leaves
@@ -1267,7 +1321,9 @@ vhost exactly the after state, and neither CPT lineage counts as another.
 ## Reinstalling a new revision
 
 Commit a declaration naming the new revision, then run `preflight`, `image`,
-`app`, `passages`, `license-note`, `verify`. On a served site `app` is the
+`app`, `passages`, `license-note`, `verify`. A revision that pins another image
+of the database needs that image on the host before `preflight`, and `db-update`
+right before `app`, which refuses until then. On a served site `app` is the
 blue/green switch: the site stays up, the web moves to the other port, and the
 vhost's sha256 changes by its `proxy_pass` line (declarations no longer list
 `quillmd-cpt` under "must not change"; they name the expected sha256 instead).
@@ -1321,6 +1377,31 @@ update by itself.
 - **After every install, `switch-back` and `rollback-app`** commit, with the act's report, the list of the image that
   now serves; GitHub cannot see it, and the list of an image that no longer serves would stay green:
   `bash scripts/ci/cpt-studio-packages.sh list cpt-studio:<sha12> > docs/foundation/live-packages.txt`.
+
+## The database's image and the helper's
+
+Two images on the host are made by others, and `ops/install.py` pins them: `POSTGRES_IMAGE`, PostgreSQL's own on Alpine,
+and `HELPER_IMAGE`, Python's own on Debian 13, in which the root helper runs. The weekly check asks about them too, each
+in a job of its own, by `docs/foundation/db-packages.txt` and `docs/foundation/helper-packages.txt`.
+
+- **What the weekly check says.** What waits in these two can be taken only once their maker has built it in. So red
+  with "These wait" also means that there is something to take: a newer minor version of PostgreSQL is out (the
+  `postgresql` line, with the day it came), or the image was built anew under its tag since it was pinned. Until then
+  what waits is named and the run is green: "there is nothing to take yet". "Nothing waits" and "Cannot tell" mean what
+  they mean above. A new minor version is named from the day it is out, and its image can take some days: until its tag
+  is there, that red waits for it too.
+- **To take what waits** a release moves the pin, and its list with it: a test holds the one to the other. Pull the tag.
+  The database's goes with its digest into `POSTGRES_IMAGE`, and what stood there into `POSTGRES_IMAGE_BEFORE`; read
+  PostgreSQL's release notes of every minor version between the two for work on the data and for what forbids the way
+  back; `db-update` puts it in. The helper's goes into `HELPER_IMAGE` by its id, and its tag names a line of Python
+  (`python:3.14-slim`): under `python:3-slim` a newer build is one day another Python, which a release takes on
+  purpose, with the installer's tests on it. The list: `bash scripts/ci/cpt-studio-packages.sh list
+  <name>:<tag>@<digest>`, written into its file. The new image has to be on the host before `preflight`, which asks for
+  both. The old one stays there: the release before starts its own helper from it.
+- **After `db-update --back`** the list stays: the test holds it to the pin, which the next `app` asks for again.
+- **What the check does not see.** Python itself in the helper's image, and `gosu` in the database's, a program that is
+  no package of Alpine's: both come with a newer build. And the end of the Alpine or the Debian they stand on, which
+  then answers like one with nothing new.
 
 ## Release 3's features: on, off, and a specialty added (FEATURES-SPEC 9.9)
 
@@ -2513,6 +2594,28 @@ recomputes every state.
 
 ## Recovery notes
 
+- A `db-update` that was killed outright writes no receipt and puts nothing back.
+  Go by this too where its receipt says that the old server could not be put
+  back. The site may be without a database: then
+  `https://cpt.quillmd.com/health/` answers 503, while its sign-in page answers
+  as ever. Never run two containers on the database's volume: that destroys it.
+  1. `docker ps -a --filter name=cpt-studio-db`. Where a
+     `cpt-studio-db-previous` stands, it is the one to serve again, whatever the
+     other one does: the new one was not proved to the end. If there is a
+     `cpt-studio-db` beside it, `docker stop cpt-studio-db` (the container brings
+     its own limit, a minute) and `docker rm cpt-studio-db`: what the site wrote
+     meanwhile is on the volume and stays. Then
+     `docker rename cpt-studio-db-previous cpt-studio-db`.
+  2. In every case `docker update --restart unless-stopped cpt-studio-db` and
+     `docker start cpt-studio-db`.
+  3. `docker inspect --format '{{json .NetworkSettings.Networks}}' cpt-studio-db`
+     has to name `cpt-studio-net`: a start that failed because its port was
+     taken loses it. Then `docker network connect cpt-studio-net cpt-studio-db`.
+  4. Once `/health/` answers 200, run `db-update` again. It proves the new one
+     from the start, and refuses while a `cpt-studio-db-previous` stands. What
+     the database held before the run that was killed lies beside the receipts
+     (`db-update-*-before.log`): no table has fewer `rows` in the next receipt's
+     `before` but where somebody removed some.
 - `/etc/cpt-studio/.files-kek.env.new` is what a `files-key` that was stopped
   leaves. Run `files-key` again: it says which of two it is. Stopped before its
   key had its name, there is no `files-kek.env`, and nothing was ever sealed with
@@ -3871,7 +3974,7 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   kept. To read it, start the image by hand with the same environment.
 - Release 2's search (`POST /api/encounters/search`, R2-20) matches text in
   PostgreSQL's builtin `pg_c_utf8` collation, which PostgreSQL 17 introduced:
-  the database must stay PostgreSQL 17 or newer - on this host (17.11) and on
+  the database must stay PostgreSQL 17 or newer - on this host (17.12) and on
   the new server - and CI runs its tests on `postgres:17`.
 - Release 2's front door (R2-27): the documents' search
   (`POST /api/encounters/search`) is a read sent as a POST, so its words stay
