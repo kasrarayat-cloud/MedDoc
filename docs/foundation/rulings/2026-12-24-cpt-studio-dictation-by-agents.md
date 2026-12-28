@@ -289,19 +289,24 @@ stands as it was written).**
   *It is an offer and no condition.* The doctor may sign what they typed without another check, as before: they answer for it, and most
   changes by hand need none. Nothing is sent without their pressing it. The check asked for this way changes nothing by itself: what it
   finds is shown to the doctor, and no corrector is sent for. Where it gets no answer, the check that stands goes on to stand, the
-  doctor can sign as before, and the page says beside Sign that the document was not checked again, and why. It is not offered where
-  it cannot be had: while something sent before waits for somebody to look at it, where the limit for this document is reached, or
-  while the service does not respond.
+  doctor can sign as before, and the page brings them back beside Sign, where it says that the document was not checked again, and
+  why; who reads the conversation of a visit meanwhile is told and stays there. While it cannot be had the page says so in place of
+  the offer: something sent before waits for somebody to look at it, the last try met the limit for this document, or the service
+  does not respond.
   *A slip of the hand is asked about.* The reader was told never to report what the doctor typed as wrong, so 250 mg typed for a
-  dictated 25 mg would have stood under "Checked against your words." Now the reader asks about a line they typed that says something
-  else than was dictated, would harm if it were a mistake, and by nothing shows that it was meant: as a question to the doctor, never
-  as a correction. What may as well be a change of mind is theirs and is not asked about. A question is asked once: that they kept a
-  line although it was pointed out, or typed it anew after it was, is told to every later check. For this the words of the second
-  reader have one sentence more, for a dictation and for a visit (`dictation-agents@7`). No code compares a dose, a side or a date.
+  dictated 25 mg would have stood under "Checked against your words." Now the reader asks about what they typed, in a line, the title
+  or a heading, that says something else than was dictated, would harm if it were a mistake, and by nothing shows that it was meant: as
+  a question to the doctor, never as a correction. What may as well be a change of mind is theirs and is not asked about. What they
+  have answered is not asked again: that they kept a line although it was pointed out, or typed it anew after it was, is told to every
+  later check. But a new slip is a new question, in the same line too, for a line that is typed because of a question can be mistyped as
+  any other. For this the second reader's instruction has three sentences more, for a dictation and for a visit
+  (`dictation-agents@7`). No code compares a dose, a side or a date.
   *What it is good for besides.* DA-25 left open that a first date changed by hand does not move the others. The agent that checks sees
   that.
   *Tried without a send.* On 28 December 2026 fresh readers answered the app's own checking requests for made-up documents, the right
-  answers written down before. Of 22 slips, a wrong dose, unit, side, drug, result, quantity or a "no" that was gone, each drew
-  its one question; with the words of the release before, 1 of 14 did. Of 25 changes that a doctor makes on purpose, none was asked
-  about, nor were 4 slips that had been asked about once and settled. In six schedules whose first date had been changed by hand the
-  one question was whether the later dates stay or move too, with the dates they would have. The live agents have not been asked yet.
+  answers written down before. With the words that stand, each of 14 slips drew its question, five of them in a line that had been
+  asked about before, one in a title and one in two headings; none of 25 changes that a doctor makes on purpose was asked about, nor any
+  of 15 answers, titles and headings that were meant so. A wording before that one, which called everything settled that had been asked
+  about once, had asked about all of 22 slips in lines not asked about before; the words of the release before asked about 1 of 14. In six
+  schedules whose first date had been changed by hand the one question was whether the later dates stay or move too, with the dates they
+  would have. The live agents have not been asked yet.

@@ -5307,7 +5307,7 @@ test('findings made before a correction that could not be checked again say so, 
   D.endAll('test');
 });
 
-test('a line changed by hand after the check: the page says that the check came before it, and offers another one beside Sign, where one can be made', async () => {
+test('a line changed by hand after the check: the page says that the check came before it, and offers another one beside Sign, or why there is none now', async () => {
   const done = (check = {}, more = {}) => ({ ...signable({ check: { state: 'done', compared: false, typed: true, findings: [], ...check }, open: {},
     can_sign: true, shown_sha256: DIGEST }), ...more });
   const said = detail => { const root = dom(D.reviewView(detail, SHELL)); return ['#checkDone', '#changedSince'].map(part => root.one(part) && root.one(part).text); };
@@ -5322,11 +5322,12 @@ test('a line changed by hand after the check: the page says that the check came 
   assert.deepEqual(said(not('declined')), [before, `${since} It was not checked again.Check again`]);
   assert.deepEqual(said(not('ceiling')), [before, `${since} This dictation has reached its limit, so it cannot be checked for you.`], 'nor can it be');
   assert.deepEqual(said(not('unknown', { waits: true })), [before, `${since} It was not checked again. ${D.WAITS_TEXT}`], 'nothing can be sent while a send waits');
-  assert.deepEqual(said(not('busy', { responding: false })), [before, `${since} It was not checked again. The service was busy.`]);
+  const quiet = 'It cannot be checked again while the dictation service does not respond.';
+  assert.deepEqual(said(not('busy', { responding: false })), [before, `${since} It was not checked again. The service was busy. ${quiet}`]);
   assert.equal(dom(D.reviewView(not('busy'), SHELL)).one('#signButton').attrs.disabled, undefined, 'and Sign waits for none of it');
-  // before it is asked for: only where it can be had
-  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: true } })), [before, null]);
-  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: false, responding: false } })), [before, null], 'nothing would take it up');
+  // before it is asked for: offered only where it can be had, and why not where it cannot
+  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: true } })), [before, `${since} ${D.WAITS_TEXT}`]);
+  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: false, responding: false } })), [before, `${since} ${quiet}`], 'nothing would take it up');
   assert.deepEqual(said(done({ state: 'failed', compared: true })), ['You compared it with your words yourself.', null], 'what the doctor compared is the doctor\'s');
   const asked = done({ findings: [findingOf('F1', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '')] });
   Object.assign(asked.review, { open: { findings: ['F1'] }, can_sign: false });
@@ -5351,8 +5352,22 @@ test('a line changed by hand after the check: the page says that the check came 
   flow.detail = not('busy');
   timers.advance(5000);
   await settle(20);
-  assert.deepEqual([flow.one('#changedSince p').text, flow.focus()], [`${since} It was not checked again. The service was busy.`, 'changedSince']);
+  const busy = `${since} It was not checked again. The service was busy.`;
+  assert.deepEqual([flow.one('#changedSince p').text, flow.focus()], [busy, 'changedSince']);
   assert.notEqual(flow.status.textContent, ready);
+  D.endAll('test');
+  // it ended before the page read once more, the first read after the press being lost: the same, and nothing old is said
+  const quick = await opened(done());
+  const serves = respond;
+  respond = (url, init) => (init.method === 'POST' ? serves(url, init) : 'offline');
+  press(quick, doing('check-again'));
+  await settle(20);
+  assert.match(quick.said(), /could not be reached/);
+  respond = serves;
+  quick.detail = not('busy');
+  timers.advance(15000);
+  await settle(20);
+  assert.deepEqual([quick.one('#changedSince p').text, quick.focus(), quick.said()], [busy, 'changedSince', '']);
   D.endAll('test');
   // opened later it begins at its top, as any document
   const later = await opened(not('busy'));
@@ -14188,6 +14203,23 @@ test('the conversation stands in a place of its own, which no drawing of the not
   assert.deepEqual(names.map(name => name.filled), [1, 1, 2, 0, 1], 'and nothing is written that did not change: what the doctor marked there stays marked');
   await page.act('#conversationOpen');
   assert.deepEqual([page.conversation(), place.hidden, page.asked('/words').length], [[], true, 1]);
+});
+
+test('one more check that was not made is told to a doctor who reads the conversation meanwhile, and leaves them there', async t => {
+  const typed = { check: { state: 'done', compared: false, typed: true, findings: [] } };
+  const page = await afterFinish(t, finishedVisit(typed));
+  page.answer = () => {
+    page.detail = visitAt('writing', 'check_note');
+    return { status: 200, body: { state: 'writing' } };
+  };
+  await page.act(`#changedSince ${doing('check-again')}`);
+  await page.act('#conversationOpen');
+  page.at('#said-S3').focus();
+  page.detail = finishedVisit(typed, { failure_kind: 'busy', ...stepOf('check_note', 'failed') });
+  timers.advance(5000);
+  await settle(20);
+  const words = 'You changed it after the check. It was not checked again. The service was busy.';
+  assert.deepEqual([page.one('#changedSince p').text, page.at('#status').textContent, doc.activeElement.id], [words, words, 'said-S3']);
 });
 
 test('what the doctor reads keeps its place in the window when the note, or the quotes under it, are drawn above it', async t => {

@@ -498,12 +498,13 @@ class TheCheckersFindingsTests(ReviewCase):
 
     def test_a_finding_the_doctor_answered_by_typing_is_told_as_settled_once(self):
         """Else the next check would ask once more: what they typed may still not be what they dictated. A line changed for
-        another reason answers nothing, and one that was taken out is told as deleted alone."""
+        another reason answers nothing, and one that was taken out, by emptying its box too, is told as deleted alone."""
         dictation = self.found(a.WRONG_SIZE, self.ADDED, self.NO_FIX)
         row = ['Ascending colon', '16 mm', 'Sessile', 'Cold snare']
         self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'High risk screening.'},
                  {'op': 'line', 'id': 'N2', 'cells': [row[0], '26 mm', *row[2:]], 'finding': 'F1'},
-                 {'op': 'line', 'id': 'N2', 'cells': [row[0], '9 mm', *row[2:]]}, {'op': 'remove', 'id': 'N4'})
+                 {'op': 'line', 'id': 'N2', 'cells': [row[0], '9 mm', *row[2:]]},
+                 {'op': 'line', 'id': 'N4', 'text': '', 'finding': 'F2'})
         with a.answering({a.CHECK: [a.NOTHING_WRONG]}) as sender:
             self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
             a.loop()
