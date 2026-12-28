@@ -453,15 +453,6 @@ class TheCheckersFindingsTests(ReviewCase):
         self.assertEqual([one['note'] for one in shown['check']['findings']], ['Which stent was it?'])
         self.assertEqual((len(shown['changed']['lines']), shown['changed']['gone']), (2, ['The incision was 9 cm.']))
 
-    def test_a_check_that_was_not_made_offers_no_correction_again_that_was_not_offered_any_more(self):
-        dictation = self.found({**self.MISSING, 'fix': 'One.'}, {**self.MISSING, 'fix': 'Two.'}, answer=self.KNEES)
-        self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
-        with a.answering({a.CHECK: ['no answer', 'no answer']}):
-            self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code, 200)
-            a.loop()
-        shown = self.review(dictation)['check']
-        self.assertEqual((shown['state'], [(one['do'], one['earlier']) for one in shown['findings']]), ('failed', [('', True)]))
-
     def test_an_edit_opened_from_a_finding_answers_it_and_so_does_taking_its_line_out(self):
         dictation = self.found(a.WRONG_SIZE, self.ADDED)
         after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': ['Ascending colon', '7 mm', 'Sessile', 'Snare'], 'finding': 'F1'},
@@ -560,19 +551,35 @@ class TheCheckersFindingsTests(ReviewCase):
                 after = self.review(dictation)
                 self.assertEqual((after['check']['state'], after['check']['typed'], after['can_sign']), ('done', False, True))
 
-    def test_a_check_that_fails_keeps_what_was_found_before(self):
-        """Asked for again and not made: "I compared it myself" answers for the check, never for a finding."""
-        dictation = self.found(a.WRONG_SIZE, self.NO_FIX)
-        self.act(dictation, {'op': 'finding', 'id': 'F2', 'as': 'kept'})
-        with a.answering({a.CHECK: [a.outcome('', stop='refusal')]}):
-            self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
-            a.loop()
-        detail = self.detail(dictation)
-        shown = detail['review']
-        self.assertEqual((shown['check']['state'], shown['open']), ('failed', {'findings': ['F1'], 'check': ['failed']}))
-        self.assertEqual((detail['state'], detail['failure_kind'], detail['processing']['job']['kind']), ('review', 'declined', a.CHECK))
-        self.assertEqual(self.act(dictation, {'op': 'compared'})['open'], {'findings': ['F1']})
-        self.assertTrue(self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})['can_sign'])
+    def test_one_more_check_that_is_not_made_takes_nothing_from_the_one_the_document_has_had(self):
+        """Asked for beside Sign: a doctor who could sign before it can sign after it, and is told that it was not made. Nor
+        is a correction offered again that was not offered any more."""
+        dictation = self.found({**self.MISSING, 'fix': 'One.'}, {**self.MISSING, 'fix': 'Two.'}, answer=self.KNEES)
+        for acts, typed, open_ in (
+                ([{'op': 'finding', 'id': 'F1', 'as': 'used'}], False, {'findings': ['F2']}),
+                ([{'op': 'finding', 'id': 'F2', 'as': 'kept'}, {'op': 'line', 'id': 'N1', 'text': 'Full, free motion.'}], True, {})):
+            with self.subTest(open=open_):
+                self.act(dictation, *acts)
+                before = self.review(dictation)
+                self.assertEqual((before['check']['state'], before['check']['typed'], before['open'], before['can_sign']),
+                                 ('done', typed, open_, not open_))
+                self.assertEqual([one['do'] for one in before['check']['findings']], ['', ''])
+                with a.answering({a.CHECK: [a.outcome('', stop='refusal')]}):
+                    self.assertEqual(self.post(dictation, 'check-again', {'draft': before['draft']}).status_code, 200)
+                    a.loop()
+                detail = self.detail(dictation)
+                self.assertEqual((detail['state'], detail['failure_kind'], detail['processing']['job']['kind']),
+                                 ('review', 'declined', a.CHECK))
+                self.assertEqual(detail['review'], before)
+
+    def test_a_first_check_that_is_not_made_leaves_the_findings_that_wait(self):
+        """The corrected note was never checked: "I compared it myself" answers for the check, never for a finding."""
+        dictation = self.in_review(a.wrong_note(), checks=({'findings': [a.WRONG_SIZE, a.DOUBT]}, 'No.', 'No.'),
+                                   fixes=(a.wrong_note(),))
+        shown = self.review(dictation)
+        waiting = [one['id'] for one in shown['check']['findings']]
+        self.assertEqual((shown['check']['state'], shown['open']), ('failed', {'findings': waiting, 'check': ['failed']}))
+        self.assertEqual(self.act(dictation, {'op': 'compared'})['open'], {'findings': waiting})
 
 
 class AskedForInWordsTests(ReviewCase):

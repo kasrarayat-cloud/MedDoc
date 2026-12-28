@@ -605,6 +605,16 @@ class ReviewTests(VisitCase):
                 self.assertCountEqual([one.get('text', one.get('cells')) for section in after['note']['sections']
                                        for one in (*section['rows'], *section['lines']) if one['by'] == 'doctor'],
                                       [words, WRONG_DOSE['fix'], 'Swallows well.'])
+                # and it keeps them after one more check, beside what that one finds
+                doubt = {'kind': 'unclear', 'line': 'N1', 'said': ['S2'], 'note': 'Is this so?', 'do': '', 'section': '',
+                         'after': '', 'fix': ''}
+                with a.answering({a.CHECK: [{'findings': [doubt]}]}):
+                    self.assertEqual(self.post(made, 'check-again', {'draft': after['draft']}).status_code, 200)
+                    self.assertEqual(a.loop(), [(a.CHECK, OK)])
+                later = self.review(made)
+                self.assertEqual([(one['id'], one['answered'], one['fix']) for one in later['check']['findings']],
+                                 [('F1', 'used', words), ('F2', 'used', WRONG_DOSE['fix']), ('F4', 'edited', ''), ('F5', '', '')])
+                self.assertEqual(later['open'].get('findings'), ['F5'])
 
     def test_what_the_doctor_typed_stays_theirs_where_a_correction_moves_it(self):
         """The check is told to leave it alone; where it moves it all the same, its words are not given as the correction's:

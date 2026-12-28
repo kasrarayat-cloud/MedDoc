@@ -18,8 +18,8 @@ audit row, sent once, settled once.
 A step that gets no answer never loses what there is: without HEAR's the doctor chooses the kind; without WRITE's the
 dictation fails with its reason and can be tried again, or keeps the note it had (so too where the writer of a visit says
 that nothing in it belongs in a note); without CHECK's or FIX's the note is shown as it stands with what was found before,
-and says that it was not checked or not changed. What stopped the step is the dictation's `failure_kind` until the doctor's
-next act. An answer whose shape cannot be read, and a vendor too busy to answer, are tried once more by a second job (params
+and says that it was not checked or not changed; a check that this very note has had stands, where one more was asked for and
+not made. What stopped the step is the dictation's `failure_kind` until the doctor's next act. An answer whose shape cannot be read, and a vendor too busy to answer, are tried once more by a second job (params
 `again`: why, which the agent is told); nothing else is ever sent again by itself.
 
 A doubt CHECK raised that only the doctor can settle ("unclear") goes with the note into its next draft until it is
@@ -149,8 +149,9 @@ def _without_answer(locked, job, kind):
             locked.save(update_fields=['template_id', 'template_version', 'template_sha256'])
         elif job.kind == Job.CHECK_NOTE:
             current = compose.read(locked, draft)
-            NoteEdit.objects.create(draft=draft, op={'op': 'check', 'state': 'failed', 'findings': current.waiting(),
-                                                     'decided': current.decided})
+            if current.checked != 'done':  # one more that was asked for takes nothing from the check the note has had
+                NoteEdit.objects.create(draft=draft, op={'op': 'check', 'state': 'failed', 'findings': current.waiting(),
+                                                         'decided': current.decided})
         return _move(locked, Dictation.REVIEW, kind)
     if job.kind == Job.PICK_TYPE and kind != UNKNOWN:
         return _move(locked, Dictation.CHOOSING)

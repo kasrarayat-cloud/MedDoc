@@ -5315,9 +5315,18 @@ test('a line changed by hand after the check: the page says that the check came 
   assert.deepEqual(said(done()), [before, offer]);
   assert.deepEqual(said(done({ typed: false })), ['Checked against your words.', null]);
   assert.deepEqual(said(done({ typed: undefined })), ['Checked against your words.', null], 'a server of the release before says nothing of it');
-  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: true } })), [before, null], 'nothing can be sent while a send waits');
-  assert.deepEqual(said(done({}, { failure_kind: 'ceiling', processing: { job: { kind: 'check_note', state: 'failed' }, waits: false, responding: true } })), [before, null],
-    'nor where the limit is reached');
+  // one more was asked for and not made: the check that stands stands on, and the page says why there is no newer one
+  const not = (kind, more = {}) => done({}, { failure_kind: kind, processing: { job: { kind: 'check_note', state: 'failed' }, waits: false, responding: true, ...more } });
+  const [since, ready] = ['You changed it after the check.', 'The document is ready. Read it, then sign.'];
+  assert.deepEqual(said(not('busy')), [before, `${since} It was not checked again. The service was busy.Check again`]);
+  assert.deepEqual(said(not('declined')), [before, `${since} It was not checked again.Check again`]);
+  assert.deepEqual(said(not('ceiling')), [before, `${since} This dictation has reached its limit, so it cannot be checked for you.`], 'nor can it be');
+  assert.deepEqual(said(not('unknown', { waits: true })), [before, `${since} It was not checked again. ${D.WAITS_TEXT}`], 'nothing can be sent while a send waits');
+  assert.deepEqual(said(not('busy', { responding: false })), [before, `${since} It was not checked again. The service was busy.`]);
+  assert.equal(dom(D.reviewView(not('busy'), SHELL)).one('#signButton').attrs.disabled, undefined, 'and Sign waits for none of it');
+  // before it is asked for: only where it can be had
+  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: true } })), [before, null]);
+  assert.deepEqual(said(done({}, { processing: { max_seconds: 900, tries: 1, waits: false, responding: false } })), [before, null], 'nothing would take it up');
   assert.deepEqual(said(done({ state: 'failed', compared: true })), ['You compared it with your words yourself.', null], 'what the doctor compared is the doctor\'s');
   const asked = done({ findings: [findingOf('F1', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '')] });
   Object.assign(asked.review, { open: { findings: ['F1'] }, can_sign: false });
@@ -5331,10 +5340,24 @@ test('a line changed by hand after the check: the page says that the check came 
   press(flow, doing('check-again'));
   assert.deepEqual([flow.said(), sent()], [D.EDIT_OPEN_TEXT, []], 'what is being typed is saved first');
   press(flow, doing('cancel-edit'));
-  flow.answer = () => ({ status: 200, body: { state: 'writing' } });
+  flow.answer = () => {
+    flow.detail = { ...done(), state: 'writing', review: null, processing: { job: { kind: 'check_note', state: 'running' }, waits: false, responding: true } };
+    return { status: 200, body: { state: 'writing' } };
+  };
   press(flow, doing('check-again'));
   await settle(20);
-  assert.deepEqual(sent(), [['check-again', { draft: 2 }]]);
+  assert.deepEqual([sent(), flow.one('#statusWords').text], [[['check-again', { draft: 2 }]], 'Checking it against your words']);
+  // not made: the doctor is brought back to where they asked, and is not told that the document is ready
+  flow.detail = not('busy');
+  timers.advance(5000);
+  await settle(20);
+  assert.deepEqual([flow.one('#changedSince p').text, flow.focus()], [`${since} It was not checked again. The service was busy.`, 'changedSince']);
+  assert.notEqual(flow.status.textContent, ready);
+  D.endAll('test');
+  // opened later it begins at its top, as any document
+  const later = await opened(not('busy'));
+  assert.deepEqual([later.one('#changedSince p').text, later.screen.state.focused.includes('changedSince'), later.status.textContent],
+    [`${since} It was not checked again. The service was busy.`, false, ready]);
   D.endAll('test');
 });
 

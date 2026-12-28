@@ -217,7 +217,9 @@ def apply(current, op) -> None:
         current.asked = ''  # the doctor went on without it
     if act == 'check':
         current.checked, current.compared, current.typed = op['state'] if op['state'] != 'carried' else '', False, False
-        current.findings = [dict(one, answered='') for one in op['findings']]
+        # what the doctor used or changed of an earlier one stays known: by it the page tells AI's words from their own
+        current.findings = [*(one for one in current.findings if one['answered'] in ('used', 'edited')),
+                            *(dict(one, answered='') for one in op['findings'])]
         current.last = max([current.last, *(int(one['id'][1:]) for one in op['findings'])])
         current.decided = list(op['decided'])
     elif act == 'finding':

@@ -2302,6 +2302,20 @@ function openItems(review, detail) {
   ];
 }
 
+// Beside Sign, once nothing else is open: that the doctor changed the document after its check, and the way to another one;
+// or why the one they asked for was not made. An offer: the check that stands does not go for it, and Sign waits for neither.
+function againView(detail) {
+  const waits = sendWaits(detail), limit = atLimit(detail, 'check_note'), missed = againMissed(detail);
+  const offered = !waits && !limit && !paused(detail);
+  if (!changedSince(detail.review) || !(offered || missed)) return '';
+  const why = !missed ? [] : limit ? [whyStopped(detail, 'check_note')] : ['It was not checked again.', waits ? WAITS_TEXT : whyStopped(detail, 'check_note')];
+  return `<div class="still-open" id="changedSince" tabindex="-1"><p>${escapeHtml(['You changed it after the check.', ...why].filter(Boolean).join(' '))}</p>`
+    + `${offered ? button('check-again', 'Check again', { look: 'link' }) : ''}</div>`;
+}
+
+// Whether the last thing asked for was one more check of what the doctor changed, and it was not made.
+const againMissed = detail => changedSince(detail.review) && lastStep(detail) === 'check_note' && Boolean(text(detail.failure_kind));
+
 const wayTo = ([words, to]) => `<li>${to === PASSKEYS_PATH ? button('passkeys', words, { look: 'link' })
   : typeof to === 'string' ? button('goto', words, { look: 'link', data: { to } })
   : button('edit', words, { look: 'link', data: { what: to.what, id: to.id } })}</li>`;
@@ -2310,10 +2324,9 @@ function barView(shell, detail) {
   const review = detail.review;
   const open = openItems(review, detail);
   const calm = !page.editing && !page.rewriting;  // one primary button in view: an open editor's or panel's own comes first
-  const checkable = !open.length && changedSince(review) && !sendWaits(detail) && !atLimit(detail, 'check_note');
   return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review, notAgain(detail), detail) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
-    + (checkable ? `<div class="still-open" id="changedSince"><p>You changed it after the check.</p>${button('check-again', 'Check again', { look: 'link' })}</div>` : '')
+    + (open.length ? '' : againView(detail))
     + '<div class="actions">' + (detail.audio && !isVisit(detail) ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
     + (review.passkey === 'use' ? button('passkeys', 'Your passkeys', { look: 'link' }) : '')
@@ -5297,10 +5310,12 @@ function keepTyped(detail) {
 }
 
 function showReview(detail) {
-  if (page.screen !== 'note') announce(keptWords(detail) || READY_TEXT);
+  const missed = page.screen === 'status' && againMissed(detail);  // it was asked for beside Sign, and the answer is there
+  if (page.screen !== 'note' && !missed) announce(keptWords(detail) || READY_TEXT);
   page.screen = 'note';
   newPlayer(detail);
   draw(reviewView(detail));
+  if (missed) focusFirst(['changedSince']);
 }
 
 // The first of these places that is on the screen takes the focus, which brings it into view.
