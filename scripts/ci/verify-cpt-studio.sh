@@ -833,6 +833,12 @@ release3_pins=(
   # in exactly one of them. Here as well as in the suite, where a part left out could take these tests along with it
   tests.test_suite_parts.WorkflowTests.test_the_workflow_runs_each_part_once_and_the_rest_and_lets_none_be_skipped
   tests.test_suite_parts.RealSuiteTests.test_every_test_found_is_in_exactly_one_part
+  # what --phase db-update asks the database, asked of the app's own tables: what is under way, which loops of the
+  # worker beat, and the rows of every table with those written since
+  tests.test_db_update.DatabaseUpdateReadsTests.test_a_job_or_a_request_counts_while_it_has_not_ended_and_only_then
+  tests.test_db_update.DatabaseUpdateReadsTests.test_a_recording_counts_until_ten_minutes_after_it_was_last_heard_from
+  tests.test_db_update.DatabaseUpdateReadsTests.test_the_worker_s_loops_that_beat_since_a_moment
+  tests.test_db_update.DatabaseUpdateReadsTests.test_every_table_is_counted_and_what_was_written_since_apart
   # which packages of an image wait for an update (cpt-studio-packages.sh): a list is whole or not printed, and read with
   # no network; what waits is named; a question that nobody answered is never "nothing waits"; the advisories set aside
   # are those of this script's own audit; and the workflow that asks every week cancels nothing and is red for what waits
@@ -915,10 +921,12 @@ require_ran "$log" 'ops unit tests'
 # two contract readers held to each other, the billing answers among them).
 # The accuracy test of Dictation's agents (ops/eval_dictation): test_eval_dictation (its cap, its ledger, how the
 # judge's answers are counted).
+# The database's container replaced on its data (--phase db-update): test_install_db_update (every refusal, the way back
+# from every failure, and never two servers on the one volume).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
     test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
     test_install_cms_facts test_install_icd10cm_tables test_install_coding_models \
-    test_walk_contract test_eval_dictation; do
+    test_walk_contract test_eval_dictation test_install_db_update; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"
