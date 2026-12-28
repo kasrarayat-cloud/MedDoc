@@ -51,7 +51,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY requirements.txt ./
 # pip goes as soon as it has installed these: nothing that runs in the image calls it, and the one that the base brings
-# (25.0.1) has six advisories.
+# (25.0.1) has six advisories. Its wheel stays in Python's ensurepip/_bundled, not installed; nothing calls that either.
 RUN pip install --no-cache-dir -r requirements.txt && pip uninstall -y pip
 
 COPY . .

@@ -407,6 +407,8 @@ class ImageCheckTests(unittest.TestCase):
                      'RUN pip install --no-cache-dir -r requirements.txt', 'rm -rf /var/lib/apt/lists/*'):
             self.assertIn(kept, dockerfile)
 
+    UPDATES_DAY = r'^ARG DEBIAN_UPDATES=\d{4}-\d\d-\d\d(\.\d+)?$'
+
     def test_the_dockerfile_takes_debian_s_updates_in_a_step_that_the_day_above_it_renews(self):
         """Docker keeps the layer of a step while nothing above it and nothing in it changes: without the day no later
         build would take an update. And `apt-get update` ends well though it fetched nothing, unless --error-on=any."""
@@ -414,12 +416,20 @@ class ImageCheckTests(unittest.TestCase):
         base, day, step = [line for line in dockerfile.replace('\\\n', ' ').splitlines()
                            if line and not line.startswith('#')][:3]
         self.assertRegex(base, r'^FROM python:3\.12-slim-bookworm@sha256:[0-9a-f]{64}$')
-        self.assertRegex(day, r'^ARG DEBIAN_UPDATES=\d{4}-\d\d-\d\d$')
+        self.assertRegex(day, self.UPDATES_DAY)
         self.assertEqual([' '.join(command.split()) for command in step.removeprefix('RUN ').split('&&')], [
             'export DEBIAN_FRONTEND=noninteractive', 'apt-get update --error-on=any',
             'apt-get upgrade -y --no-install-recommends',
             'apt-get install -y --no-install-recommends libreoffice-writer-nogui fonts-dejavu-core',
             'rm -rf /var/lib/apt/lists/*'])
+
+    def test_the_manual_says_how_updates_are_taken_a_second_time_on_one_day(self):
+        """With the value that stands there docker keeps the layer, whatever Debian has published since."""
+        manual = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        section = manual.split("\n## The image's Debian packages and its Python\n", 1)[1].split('\n## ', 1)[0]
+        self.assertIn('The value must differ from the one that stands there', ' '.join(section.split()))
+        [second] = re.findall(r'`(\d{4}-\d\d-\d\d\.\d+)`', section)
+        self.assertRegex(f'ARG DEBIAN_UPDATES={second}', self.UPDATES_DAY)
 
     def test_pip_leaves_the_image_in_the_step_that_used_it_and_nothing_that_runs_there_calls_it(self):
         """The base brings pip, with advisories that no pin of requirements.txt mends."""

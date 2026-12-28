@@ -1,4 +1,4 @@
-# cpt-studio:cda5653b3bc9 revision cda5653b3bc947fe679d36ff99b57f85b4aefd66 sha256:bb3273da2bd25a028f0fbd1c83d9494e3895ec31e2cce97e0a399118258df7c9
+# cpt-studio:cda5653b3bc9 revision cda5653b3bc947fe679d36ff99b57f85b4aefd66 sha256:bb3273da2bd25a028f0fbd1c83d9494e3895ec31e2cce97e0a399118258df7c9 221 deb 40 py
 deb adduser 3.134
 deb apt 2.6.1
 deb base-files 12.4+deb12u15

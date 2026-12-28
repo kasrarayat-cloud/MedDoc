@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The packages of a CPT Studio image, and which of them wait for an update.
 #
-#   list <image>  prints them: a first line that names the image and its revision and then, sorted, "deb <package>
-#                 <version>" and "py <name>==<version>". docs/foundation/live-packages.txt is this text of the image
-#                 that serves.
+#   list <image>  prints them: a first line that names the image, its revision and how many of each kind follow and
+#                 then, sorted, "deb <package> <version>" and "py <name>==<version>". docs/foundation/live-packages.txt
+#                 is this text of the image that serves.
 #   check <list>  asks Debian's security archive and PyPI about such a text. Exit 0: nothing waits. Exit 1: something
 #                 does, each named with what is installed and what mends it.
 #
@@ -28,14 +28,16 @@ cannot() {
 }
 
 formed() {  # <list> <its name in a message>: whole, and of Debian 12, the one Debian that is asked
-  local odd
-  head -n 1 "$1" 2>"$said" | grep -qE '^# [^ ]+ revision [0-9a-f]{40} sha256:[0-9a-f]{64}$' \
-    || cannot "the first line of $2 does not name an image and its revision"
+  local odd held
+  head -n 1 "$1" 2>"$said" | grep -qE '^# [^ ]+ revision [0-9a-f]{40} sha256:[0-9a-f]{64} [0-9]+ deb [0-9]+ py$' \
+    || cannot "the first line of $2 does not name an image, its revision and how many packages follow"
   odd=$(tail -n +2 "$1" | grep -vE \
     '^(deb [a-z0-9][a-z0-9.+-]+ [0-9][A-Za-z0-9.+~:-]*|py [A-Za-z0-9][A-Za-z0-9._-]*==[0-9][A-Za-z0-9.+!-]*)$') \
     && cannot "a line of $2 is no package and its version: ${odd%%$'\n'*}"
   grep -q '^deb base-files 12\.' "$1" || cannot "$2 is not of an image of Debian 12"
   grep -q '^py ' "$1" || cannot "$2 names no Python package"
+  held="$(grep -c '^deb ' "$1") deb $(grep -c '^py ' "$1") py"
+  [[ "$(head -n 1 "$1")" == *" $held" ]] || cannot "$2 is not whole: it holds $held, and its first line says otherwise"
 }
 
 list() {  # <image>: read in containers with no network, no secret and nothing mounted
@@ -49,13 +51,15 @@ list() {  # <image>: read in containers with no network, no secret and nothing m
   "${inside[@]}" python "$image" -I -c \
     'import importlib.metadata as m; [print(f"py {d.name}=={d.version}") for d in m.distributions()]' \
     >"$work/py" 2>"$said" || cannot "the Python packages of $image cannot be read"
-  { echo "# $image revision $named"; sed -n 's/^installed //p' "$work/deb" | sort -u - "$work/py"; } >"$work/list"
+  sed -n 's/^installed //p' "$work/deb" | sort -u - "$work/py" >"$work/packages"
+  echo "# $image revision $named $(grep -c '^deb ' "$work/packages") deb $(grep -c '^py ' "$work/packages") py" \
+    | cat - "$work/packages" >"$work/list"
   formed "$work/list" "the list of $image"
   cat "$work/list"
 }
 
 check() {  # <list>
-  local names package installed fixed exceptions
+  local names package installed fixed exceptions odd
   formed "$1" "$1"
 
   # --error-on=any: apt-get update otherwise ends well though it fetched nothing.
@@ -72,6 +76,8 @@ check() {  # <list>
   done <"$work/deb" >"$work/waiting"
   grep -q '^deb openssl 0 -> ' "$work/waiting" \
     || cannot "Debian's answer does not name openssl 0, asked last and certainly old"
+  odd=$(cut -d ' ' -f 1 "$work/deb" | grep -vxFf <(awk '{ print $1 }' "$work/archive")) \
+    && cannot "Debian's archive knows no package ${odd//$'\n'/, }"
 
   # The exceptions are the gate's: read from its one audit line, never written here. pip_audit ends with 1 for an
   # advisory and for an error alike, so its table is read and not its exit code; --strict, because it otherwise passes
@@ -83,8 +89,8 @@ check() {  # <list>
     "${exceptions[@]}" -r "$work/py" >"$work/pypi" 2>"$said" || true
   grep -qE '^jinja2 +2\.4\.1 ' "$work/pypi" \
     || cannot "PyPI's answer does not name jinja2 2.4.1, asked last and certainly old"
-  awk 'NR > 2 && $1 != "jinja2" { print "py", $1, $2, "->", ($4 ? $4 : "no version yet"), "(" $3 ")" }' "$work/pypi" \
-    | sort -u >>"$work/waiting"
+  awk 'NR > 2 && ($1 " " $2) != "jinja2 2.4.1" \
+    { print "py", $1, $2, "->", ($4 ? $4 : "no version yet"), "(" $3 ")" }' "$work/pypi" | sort -u >>"$work/waiting"
 
   sed -i '/^deb openssl 0 -> /d' "$work/waiting"
   head -n 1 "$1"

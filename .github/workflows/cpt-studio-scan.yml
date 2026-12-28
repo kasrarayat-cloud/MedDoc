@@ -1,9 +1,10 @@
 name: cpt-studio-scan
 
 # Which packages of the image that serves wait for an update, asked every week of Debian's security archive and of PyPI.
-# GitHub cannot see that image: docs/foundation/live-packages.txt lists its packages, committed after each install
-# (cpt-studio/ops/INSTALL.md, "The image's Debian packages and its Python"). A red run's last lines name what waits, or
-# say why it cannot be told. What waits on live is no fault of a pull request: there it is named, and the run ends well.
+# GitHub cannot see that image: docs/foundation/live-packages.txt lists its packages, committed whenever another image
+# comes to serve (cpt-studio/ops/INSTALL.md, "The image's Debian packages and its Python"), and read once by the pull
+# request that brings it. A red run's last lines name what waits, or say why it cannot be told. What waits on live is no
+# fault of a pull request: there it is named, and the run ends well.
 # A workflow of its own, because the group of cpt-studio.yml cancels a run that is under way. Of a pull request, opened
 # and synchronize alone: any other activity type turns an API call into a run (AGENTS.md, "a third door").
 on:
@@ -15,6 +16,7 @@ on:
     paths:
       - '.github/workflows/cpt-studio-scan.yml'
       - 'scripts/ci/cpt-studio-packages.sh'
+      - 'docs/foundation/live-packages.txt'
 
 permissions:
   contents: read

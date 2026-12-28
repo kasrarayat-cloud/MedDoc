@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts' / 'ci' / 'cpt-studio-packages.sh'
 WORKFLOWS = ROOT / '.github' / 'workflows'
-HEAD = f'# cpt-studio:made revision {"a1" * 20} sha256:{"b2" * 32}'
+IMAGE = f'# cpt-studio:made revision {"a1" * 20} sha256:{"b2" * 32}'
 WAIT = "These wait. How a release takes them: cpt-studio/ops/INSTALL.md, The image's Debian packages and its Python."
 STAND_IN = '''
 import json, os, sys
@@ -64,16 +64,23 @@ CURRENT = ('deb base-files 12.4+deb12u12', 'deb libc-bin 2.36-9+deb12u15', 'deb 
            'deb openssl 3.0.22-1~deb12u2', 'py Django==5.2.9', 'py pip==26.3.1')
 MADE = {
     # what docker prints: the image and its revision, and what is read in it; with a second entry it then fails
-    'image': [HEAD.partition(' revision ')[2] + '\n'],
+    'image': [IMAGE.partition(' revision ')[2] + '\n'],
     'dpkg-query': [''.join(f'installed {line}\n' for line in reversed(CURRENT[:4])) +
                    'config-files deb libssl1.1 1.1.1n-0+deb11u5\n'],
     'python': [''.join(f'{line}\n' for line in reversed(CURRENT[4:]))],
     'container': True, 'run': ['', 'fails'],  # whether Debian's container starts, and what is said when it does not
     'fetched': True,
     'archive': {'openssl': ['3.0.22-1~deb12u2 bookworm-security', '3.0.19-1~deb12u2 bookworm'],
-                'libc6': ['2.36-9+deb12u15 bookworm-security', '2.36-9+deb12u13 bookworm']},
+                'libc6': ['2.36-9+deb12u15 bookworm-security', '2.36-9+deb12u13 bookworm'],
+                'libc-bin': ['2.36-9+deb12u15 bookworm-security'], 'base-files': ['12.4+deb12u12 bookworm']},
     'pypi': {'django': [], 'pip': [], 'jinja2': [['PYSEC-2014-8', '2.7.2'], ['PYSEC-2026-1471', '3.1.6']]},
 }
+
+
+def whole(*packages):
+    """A list as the script writes it: its first line, which counts the packages, and they."""
+    kinds = [package.split()[0] for package in packages]
+    return [f'{IMAGE} {kinds.count("deb")} deb {kinds.count("py")} py', *packages]
 
 
 @unittest.skipUnless(SCRIPT.is_file(), 'this tree holds no scripts folder')
@@ -117,7 +124,7 @@ class ScriptCase(unittest.TestCase):
 class ListTests(ScriptCase):
     def test_it_names_the_image_and_its_revision_and_then_every_package_installed_in_order(self):
         code, out, err, _ = self.run_script('list', 'cpt-studio:made')
-        self.assertEqual((code, out.splitlines()), (0, [HEAD, *CURRENT]), err)
+        self.assertEqual((code, out.splitlines()), (0, [f'{IMAGE} 4 deb 2 py', *CURRENT]), err)
         (self.folder / 'list.txt').write_text(out, encoding='utf-8')
         self.assertEqual(self.run_script('check', 'list.txt')[0], 0)  # the two modes read one form
 
@@ -134,7 +141,7 @@ class ListTests(ScriptCase):
     def test_a_list_that_is_not_whole_is_not_printed(self):
         for made, why in (
                 ({'image': ['', 'fails']}, 'there is no image cpt-studio:made here'),
-                ({'image': [f' sha256:{"b2" * 32}\n']}, 'does not name an image and its revision'),
+                ({'image': [f' sha256:{"b2" * 32}\n']}, 'does not name an image, its revision and how many'),
                 ({'dpkg-query': [*MADE['dpkg-query'], 'fails']},
                  'the Debian packages of cpt-studio:made cannot be read'),
                 ({'dpkg-query': ['']}, 'is not of an image of Debian 12'),
@@ -148,9 +155,9 @@ class ListTests(ScriptCase):
 
 class CheckTests(ScriptCase):
     def test_nothing_waits_is_said_of_a_list_that_debian_and_pypi_were_asked_about_whole(self):
-        code, out, err, calls = self.check(HEAD, *CURRENT)
+        code, out, err, calls = self.check(*whole(*CURRENT))
         self.assertEqual((code, out.splitlines()), (
-            0, [HEAD, 'Asked about 4 packages of Debian and 2 of Python.', 'Nothing waits.']), err)
+            0, [f'{IMAGE} 4 deb 2 py', 'Asked about 4 packages of Debian and 2 of Python.', 'Nothing waits.']), err)
         [asked] = [call[2:] for call in calls if call[0] == 'apt-cache']
         self.assertEqual(asked, ['base-files', 'libc-bin', 'libc6', 'openssl', 'openssl'])  # the control last
         [asked] = [call for call in calls if call[0] == 'gate-python']
@@ -158,8 +165,7 @@ class CheckTests(ScriptCase):
         self.assertTrue(cache.startswith(f'{self.folder}/tmp/'), cache)  # PyPI is asked, not an answer kept from before
 
     def test_a_newer_version_in_the_security_archive_is_named_with_what_is_installed_and_what_mends_it(self):
-        code, out, err, _ = self.check(
-            HEAD,
+        code, out, err, _ = self.check(*whole(
             'deb base-files 12.4+deb12u12',  # a newer one, but in bookworm itself: no security update
             'deb libc6 2.36-9+deb12u15',  # the archive's own
             'deb libexpat1 2.5.0-1+deb12u9',  # as text it would come after the newer one
@@ -170,7 +176,7 @@ class CheckTests(ScriptCase):
             'deb passwd 1:4.13+dfsg1-1+deb12u2',
             'deb tzdata 2026f-0+deb12u1',  # ahead of the archive
             'deb zlib1g 1:1.2.13.dfsg-1',  # two are held, the newest first
-            'py pip==26.3.1',
+            'py pip==26.3.1'),
             archive={'base-files': ['12.4+deb12u13 bookworm'],
                      'libc6': ['2.36-9+deb12u15 bookworm-security', '2.36-9+deb12u13 bookworm'],
                      'libexpat1': ['2.5.0-1+deb12u10 bookworm-security', '2.5.0-1+deb12u9 bookworm'],
@@ -183,7 +189,7 @@ class CheckTests(ScriptCase):
                      'zlib1g': ['1:1.2.13.dfsg-1+deb12u2 bookworm-security',
                                 '1:1.2.13.dfsg-1+deb12u1 bookworm-security']})
         self.assertEqual((code, out.splitlines()), (1, [
-            HEAD, 'Asked about 10 packages of Debian and 1 of Python.',
+            f'{IMAGE} 10 deb 1 py', 'Asked about 10 packages of Debian and 1 of Python.',
             'deb libexpat1 2.5.0-1+deb12u9 -> 2.5.0-1+deb12u10',
             'deb libpam-modules-bin 1.5.2-6+deb12u2 -> 1.5.2-6+deb12u3',
             'deb libtiff6 1: -> 4.5.0-6+deb12u5',
@@ -194,18 +200,20 @@ class CheckTests(ScriptCase):
         self.assertIn("\n## The image's Debian packages and its Python\n", manual)  # where the last line sends
 
     def test_an_advisory_about_a_python_package_is_named_once_with_the_version_that_mends_it(self):
-        code, out, err, _ = self.check(HEAD, *CURRENT[:4], 'py Django==5.2.9', 'py pip==25.0.1', pypi={
-            **MADE['pypi'], 'django': [['PYSEC-2026-9', '']],
-            'pip': [['PYSEC-2026-1796', '26.0'], ['PYSEC-2026-1795', '25.3'], ['PYSEC-2026-1796', '26.0']]})
+        code, out, err, _ = self.check(*whole(
+            *CURRENT[:4], 'py Django==2.4.1', 'py Jinja2==3.1.5', 'py pip==25.0.1'), pypi={
+                'django': [['PYSEC-2026-9', '']],  # the control's version
+                'jinja2': [['PYSEC-2026-1471', '3.1.6']],  # the control's name
+                'pip': [['PYSEC-2026-1796', '26.0'], ['PYSEC-2026-1795', '25.3'], ['PYSEC-2026-1796', '26.0']]})
         self.assertEqual((code, out.splitlines()[2:]), (1, [
-            'py django 5.2.9 -> no version yet (PYSEC-2026-9)', 'py pip 25.0.1 -> 25.3 (PYSEC-2026-1795)',
-            'py pip 25.0.1 -> 26.0 (PYSEC-2026-1796)', WAIT]), err)
+            'py django 2.4.1 -> no version yet (PYSEC-2026-9)', 'py jinja2 3.1.5 -> 3.1.6 (PYSEC-2026-1471)',
+            'py pip 25.0.1 -> 25.3 (PYSEC-2026-1795)', 'py pip 25.0.1 -> 26.0 (PYSEC-2026-1796)', WAIT]), err)
 
     def test_the_advisories_set_aside_are_those_of_the_gate_s_own_audit_and_no_other(self):
         [audit] = [line for line in SCRIPT.with_name('verify-cpt-studio.sh').read_text(encoding='utf-8').splitlines()
                    if '-m pip_audit' in line]
         aside = re.findall(r'--ignore-vuln[ =](\S+)', audit)
-        *_, calls = self.check(HEAD, *CURRENT)
+        *_, calls = self.check(*whole(*CURRENT))
         [asked] = [call for call in calls if call[0] == 'gate-python']
         self.assertEqual([word for word in asked if 'ignore' in word], [f'--ignore-vuln={name}' for name in aside])
         # beside another gate it sets aside what that one does
@@ -214,7 +222,7 @@ class CheckTests(ScriptCase):
                              ('"$python" -m pip_audit -r a.txt', ['CVE-1', 'CVE-2', 'CVE-3'])):
             with self.subTest(audit=audit):
                 (self.folder / 'verify-cpt-studio.sh').write_text(f'# audit\n{audit}\n', encoding='utf-8')
-                code, out, err, _ = self.check(HEAD, *CURRENT, script=script, pypi={
+                code, out, err, _ = self.check(*whole(*CURRENT), script=script, pypi={
                     **MADE['pypi'], 'pip': [['CVE-1', '27'], ['CVE-2', '27'], ['CVE-3', '27']]})
                 self.assertEqual((code, re.findall(r'CVE-\d', out)), (1, waits), err)
 
@@ -228,22 +236,32 @@ class CheckTests(ScriptCase):
                 ({'pypi': {**MADE['pypi'], 'jinja2': []}}, "PyPI's answer does not name jinja2 2.4.1"),
                 ({'pypi': {'pip': [], 'jinja2': MADE['pypi']['jinja2']}}, 'django: Dependency not found on PyPI')):
             with self.subTest(made=made):
-                self.assert_cannot_tell(self.check(HEAD, *CURRENT, **made), why)
-        self.assertEqual(self.check(HEAD, *CURRENT, env={'TMPDIR': '/nowhere'})[0], 2)  # nor is any other failure
+                self.assert_cannot_tell(self.check(*whole(*CURRENT), **made), why)
+        strange = 'deb libc6-of-nobody 1.0', 'deb libssl1.1 1.1.1n-0+deb11u5'  # apt-cache passes over what it lacks
+        self.assert_cannot_tell(self.check(*whole(*CURRENT[:3], *strange, *CURRENT[3:])),
+                                "Debian's archive knows no package libc6-of-nobody, libssl1.1.")
+        self.assertEqual(self.check(*whole(*CURRENT), env={'TMPDIR': '/nowhere'})[0], 2)  # nor is any other failure
 
     def test_a_list_whose_form_is_wrong_is_refused_before_anybody_is_asked(self):
+        unnamed = 'does not name an image, its revision and how many packages follow'
+        listed = whole(*CURRENT)
         for lines, why in (
-                ((), 'does not name an image and its revision'),
-                (CURRENT, 'does not name an image and its revision'),
-                ([f'{line}\r' for line in (HEAD, *CURRENT)], 'does not name an image and its revision'),
-                ((HEAD,), 'is not of an image of Debian 12'),
-                ((HEAD, *CURRENT[1:]), 'is not of an image of Debian 12'),
-                ((HEAD, 'deb base-files 13.8+deb13u2', *CURRENT[1:]), 'is not of an image of Debian 12'),
-                ((HEAD, *CURRENT[:4]), 'names no Python package'),
-                ((HEAD, *CURRENT, ''), 'is no package and its version: '),
-                ((HEAD, *CURRENT, 'deb zlib1g'), 'is no package and its version: deb zlib1g'),
-                ((HEAD, *CURRENT, 'deb zlib1g 1:1.2 amd64'), 'is no package and its version: deb zlib1g 1:1.2 amd64'),
-                ((HEAD, *CURRENT, 'py pillow 13.0.0'), 'is no package and its version: py pillow 13.0.0')):
+                ((), unnamed),
+                (CURRENT, unnamed),
+                ((IMAGE, *CURRENT), unnamed),
+                ([f'{line}\r' for line in listed], unnamed),
+                (listed[:1], 'is not of an image of Debian 12'),
+                (whole(*CURRENT[1:]), 'is not of an image of Debian 12'),
+                (whole('deb base-files 13.8+deb13u2', *CURRENT[1:]), 'is not of an image of Debian 12'),
+                (whole(*CURRENT[:4]), 'names no Python package'),
+                (listed[:-1], 'is not whole: it holds 4 deb 1 py, and its first line says otherwise'),  # its tail lost
+                ((*listed[:3], *listed[4:]), 'is not whole: it holds 3 deb 2 py'),
+                ((*listed[:2], listed[-1]), 'is not whole: it holds 1 deb 1 py'),  # a few lines of it
+                ((*listed, 'py six==1.17.0'), 'is not whole: it holds 4 deb 3 py'),
+                ((*listed, ''), 'is no package and its version: '),
+                ((*listed, 'deb zlib1g'), 'is no package and its version: deb zlib1g'),
+                ((*listed, 'deb zlib1g 1:1.2 amd64'), 'is no package and its version: deb zlib1g 1:1.2 amd64'),
+                ((*listed, 'py pillow 13.0.0'), 'is no package and its version: py pillow 13.0.0')):
             with self.subTest(lines=lines[-1:], count=len(lines)):
                 answer = self.check(*lines)
                 self.assert_cannot_tell(answer, why)
@@ -268,7 +286,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(settings.count(line), 1, line)
         self.assertRegex(scan, r"(?m)^    - cron: '\d+ \d+ \* \* \d'$")  # one day of the week
         self.assertEqual(re.findall(r"(?m)^      - '(.+)'$", scan),
-                         ['.github/workflows/cpt-studio-scan.yml', 'scripts/ci/cpt-studio-packages.sh'])
+                         ['.github/workflows/cpt-studio-scan.yml', 'scripts/ci/cpt-studio-packages.sh',
+                          'docs/foundation/live-packages.txt'])  # and the pull request that brings a list has it read
         self.assertNotIn('continue-on-error', scan)
         self.assertNotIn('schedule:', gate)  # its group cancels a run that is under way
 
