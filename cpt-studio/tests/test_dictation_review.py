@@ -498,7 +498,7 @@ class TheCheckersFindingsTests(ReviewCase):
 
     def test_a_finding_the_doctor_answered_by_typing_is_told_as_settled_once(self):
         """Else the next check would ask once more: what they typed may still not be what they dictated. A line changed for
-        another reason answers nothing, and one that was taken out, by emptying its box too, is told as deleted alone."""
+        another reason answers nothing, and of one that was taken out it is told so, as by emptying its box."""
         dictation = self.found(a.WRONG_SIZE, self.ADDED, self.NO_FIX)
         row = ['Ascending colon', '16 mm', 'Sessile', 'Cold snare']
         self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'High risk screening.'},
@@ -510,7 +510,8 @@ class TheCheckersFindingsTests(ReviewCase):
             a.loop()
         told = sender.read_by(a.CHECK)[0].partition('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n')[2].splitlines()
         self.assertEqual(told, [f"- Typed anew after it was pointed out: {a.WRONG_SIZE['note']}",
-                                '- Deleted under Plan: Repeat colonoscopy in five years.'])
+                                '- Deleted under Plan: Repeat colonoscopy in five years.',
+                                f"- Taken out after it was pointed out: {self.ADDED['note']}"])
 
     def test_a_note_no_check_was_made_of_waits_for_the_doctors_own_comparison(self):
         dictation = self.in_review(checks=('No.', 'No.'))

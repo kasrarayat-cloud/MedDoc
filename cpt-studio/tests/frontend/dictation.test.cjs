@@ -5322,7 +5322,7 @@ test('a line changed by hand after the check: the page says that the check came 
   assert.deepEqual(said(not('declined')), [before, `${since} It was not checked again.Check again`]);
   assert.deepEqual(said(not('ceiling')), [before, `${since} This dictation has reached its limit, so it cannot be checked for you.`], 'nor can it be');
   assert.deepEqual(said(not('unknown', { waits: true })), [before, `${since} It was not checked again. ${D.WAITS_TEXT}`], 'nothing can be sent while a send waits');
-  const quiet = 'It cannot be checked again while the dictation service does not respond.';
+  const quiet = 'It cannot be checked again now: the dictation service does not respond. Open this document again in a few minutes.';
   assert.deepEqual(said(not('busy', { responding: false })), [before, `${since} It was not checked again. The service was busy. ${quiet}`]);
   assert.equal(dom(D.reviewView(not('busy'), SHELL)).one('#signButton').attrs.disabled, undefined, 'and Sign waits for none of it');
   // before it is asked for: offered only where it can be had, and why not where it cannot
@@ -5356,19 +5356,25 @@ test('a line changed by hand after the check: the page says that the check came 
   assert.deepEqual([flow.one('#changedSince p').text, flow.focus()], [busy, 'changedSince']);
   assert.notEqual(flow.status.textContent, ready);
   D.endAll('test');
-  // it ended before the page read once more, the first read after the press being lost: the same, and nothing old is said
-  const quick = await opened(done());
-  const serves = respond;
-  respond = (url, init) => (init.method === 'POST' ? serves(url, init) : 'offline');
-  press(quick, doing('check-again'));
-  await settle(20);
-  assert.match(quick.said(), /could not be reached/);
-  respond = serves;
-  quick.detail = not('busy');
-  timers.advance(15000);
-  await settle(20);
-  assert.deepEqual([quick.one('#changedSince p').text, quick.focus(), quick.said()], [busy, 'changedSince', '']);
-  D.endAll('test');
+  // the same where the answer to the press or the first read after it is lost and the check has ended before the next one, a line
+  // opened and closed again meanwhile; a check that failed before is no answer to the press
+  for (const [lost, first] of [['the answer', done()], ['the read', done()], ['the read', not('busy')]]) {
+    const missed = await opened(first);
+    const serves = respond;
+    respond = (url, init) => (init.method === 'POST' && lost === 'the read' ? serves(url, init) : 'offline');
+    press(missed, doing('check-again'));
+    await settle(20);
+    assert.match(missed.said(), /could not be reached/);
+    press(missed, '#line-N1');
+    press(missed, doing('cancel-edit'));
+    assert.notEqual(missed.focus(), 'changedSince');
+    respond = serves;
+    missed.detail = not('busy');
+    timers.advance(15000);
+    await settle(20);
+    assert.deepEqual([missed.one('#changedSince p').text, missed.focus()], [busy, 'changedSince'], lost);
+    D.endAll('test');
+  }
   // opened later it begins at its top, as any document
   const later = await opened(not('busy'));
   assert.deepEqual([later.one('#changedSince p').text, later.screen.state.focused.includes('changedSince'), later.status.textContent],
@@ -14205,21 +14211,33 @@ test('the conversation stands in a place of its own, which no drawing of the not
   assert.deepEqual([page.conversation(), place.hidden, page.asked('/words').length], [[], true, 1]);
 });
 
-test('one more check that was not made is told to a doctor who reads the conversation meanwhile, and leaves them there', async t => {
+test('one more check that was not made is told to a doctor who reads the conversation or types meanwhile, and leaves them there', async t => {
   const typed = { check: { state: 'done', compared: false, typed: true, findings: [] } };
   const page = await afterFinish(t, finishedVisit(typed));
   page.answer = () => {
     page.detail = visitAt('writing', 'check_note');
     return { status: 200, body: { state: 'writing' } };
   };
+  const comes = async () => {
+    page.detail = finishedVisit(typed, { failure_kind: 'busy', ...stepOf('check_note', 'failed') });
+    timers.advance(15000);
+    await settle(20);
+    return [page.one('#changedSince p').text, doc.activeElement.id];
+  };
+  const words = 'You changed it after the check. It was not checked again. The service was busy.';
   await page.act(`#changedSince ${doing('check-again')}`);
   await page.act('#conversationOpen');
   page.at('#said-S3').focus();
-  page.detail = finishedVisit(typed, { failure_kind: 'busy', ...stepOf('check_note', 'failed') });
-  timers.advance(5000);
-  await settle(20);
-  const words = 'You changed it after the check. It was not checked again. The service was busy.';
-  assert.deepEqual([page.one('#changedSince p').text, page.at('#status').textContent, doc.activeElement.id], [words, words, 'said-S3']);
+  assert.deepEqual([...await comes(), page.at('#conversationError').textContent], [words, 'said-S3', words], 'told where the doctor reads');
+  // the read after the next press is lost, so the note stays on the screen, and with it the failure from before
+  const serves = respond;
+  respond = (url, init) => (init.method === 'POST' ? serves(url, init) : 'offline');
+  await page.act(`#changedSince ${doing('check-again')}`);
+  await page.act(`#main ${doing('show-said')}`);
+  assert.notEqual(doc.activeElement.id, 'changedSince', 'which is no answer to this press');
+  page.at('#askText').focus();
+  respond = serves;
+  assert.deepEqual([...await comes(), page.at('#status').textContent], [words, 'askText', words], 'nothing is typed into another place');
 });
 
 test('what the doctor reads keeps its place in the window when the note, or the quotes under it, are drawn above it', async t => {
