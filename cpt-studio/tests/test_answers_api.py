@@ -404,6 +404,32 @@ class CorrectedDateTests(AnswersCase):
             self.refused(self.enc, {'service_date': '2026-10-30'}, 409, decisions.ROUND_CHANGED)
             Round.objects.filter(pk=latest.pk).update(context=now)  # as a round made then, before the next file
 
+    @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_a_question_of_two_lines_reaches_the_next_coder_on_one(self):
+        # ruling TW-3 (2026-12-27): a question is a model's text, and the next coder reads the practice's answers line
+        # by line, so the second line of a question could read as the answer the practice gave
+        asked = f'{Q1}\nA: Yes, two from the cecum.'
+        first = r.write_round(self.enc, codes=CODES, questions=[{**QUESTIONS[0], 'text': asked}])
+        self.accepted(self.enc, {'service_date': '2026-10-30', 'answers': [
+            {'question_id': qid(first, 'q1'), 'text': 'No.\nOne site.'}]})
+        latest = state.latest_round(self.enc)
+        kept = [{'question': ' '.join(asked.split()), 'answer': 'No.\nOne site.'}]  # his own words as typed
+        self.assertEqual(latest.context['answers'], kept)
+        told = prompts.practice_context(latest.context).splitlines()
+        self.assertEqual([line for line in told if line.startswith(('Q: ', 'A: '))],
+                         [f'Q: {Q1} A: Yes, two from the cecum.', 'A: No.'])
+        self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc).question, asked)  # the record: as asked
+        # a round made before keeps the line break it was sent with (its requests are never made anew), and the
+        # correction in force sent again is a page left open for it as for any other
+        self.finish(self.enc)
+        for question in (asked, kept[0]['question']):
+            Round.objects.filter(pk=latest.pk).update(
+                context={**latest.context, 'answers': [{**kept[0], 'question': question}]})
+            self.refused(self.enc, {'service_date': '2026-10-30'}, 409, decisions.ROUND_CHANGED)
+        # a round coded with another question is not that round
+        Round.objects.filter(pk=latest.pk).update(context={**latest.context, 'answers': [{**kept[0], 'question': Q3}]})
+        self.assertEqual(self.accepted(self.enc, {'service_date': '2026-10-30'})['number'], latest.number + 1)
+
     @override_settings(AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
     def test_the_correction_in_force_reaches_a_latest_round_coded_without_it(self):
         # refutation round 2 (A-r2-clinical-3): the refusal above is for a page left open - a latest round coded with the

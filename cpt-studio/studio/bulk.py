@@ -155,7 +155,8 @@ RETRY_HELD = ('The date of service of this document is read again by itself once
 DATE_READER, DATE_VIEWER, DATE_REFEREE = dates.DATE_READER, dates.DATE_VIEWER, dates.DATE_REFEREE  # the three reads
 DATE_PURPOSES = dates.PURPOSES
 READS = {'a': DATE_READER, 'b': DATE_VIEWER, 'c': DATE_REFEREE}
-BATCH_KEY, DATE_READ_KEY = jobs.BATCH_KEY, 'date_read'  # Encounter.user_values keys of a bulk document
+BATCH_KEY, DATE_READ_KEY = jobs.BATCH_KEY, 'date_read'  # Encounter.user_values keys of a bulk document - the second
+# of a single upload's too, where its specialty check's reads settled the date nobody typed (studio.specialty)
 CARD_KEY = jobs.CARD_KEY  # ... and of one a person acted on from its own card: its work since is its own (D652 (2))
 # the largest page a browser's JSON holds exactly (Number.MAX_SAFE_INTEGER): a page above it is served as none, so the
 # card's seen comes back as it went (REFUTE-11's R11-CARD-3: every press of its card was refused 'changed', for good)
@@ -407,14 +408,16 @@ def is_bulk(encounter) -> bool:
 
 
 def first_words(encounter):
-    """Where a batch file's first date of service came from, in the page's own words (app.js datePanel) - entered by a
-    person on its card, else read from the note - or None for any other document, whose date was entered at upload: a
-    batch file carries none at upload (studio.api's BATCH_DATE) - the reports (REFUTE-12's R12-MERGE-3) and the
-    operator console (REFUTE-13's R13-MERGE-2) say it so."""
+    """Where a document's first date of service came from, in the page's own words (app.js datePanel) - entered by a
+    person on a batch file's card, else read from the note: a batch file's, which carries none at upload (studio.api's
+    BATCH_DATE), or a single upload's whose specialty check read it (studio.specialty) - or None for any other
+    document, whose date, if any, was entered at upload. The page's date_read is served by the same rule; the reports
+    (REFUTE-12's R12-MERGE-3) and the operator console (REFUTE-13's R13-MERGE-2) say these words."""
     values = getattr(encounter, 'user_values', None)
-    if not (isinstance(values, dict) and isinstance(values.get(BATCH_KEY), str)):
-        return None
+    values = values if isinstance(values, dict) else {}
     read = values.get(DATE_READ_KEY)
+    if not (isinstance(read, dict) or isinstance(values.get(BATCH_KEY), str)):
+        return None
     return 'entered by a person' if isinstance(read, dict) and read.get('source') == PERSON else 'read from the note'
 
 
@@ -1984,9 +1987,10 @@ def _item(value, keys) -> dict:
 
 
 def date_read_json(encounter, waiting=None, closed=None) -> dict:
-    """What the practice is told of a bulk document's date: once settled, where it came from (the reads that agreed,
-    a referee siding with one of them, or a person) with the words that state it; while it waits, why, and what is
-    offered - the referee's pick, or the date both reads gave, to confirm with one click (``suggested``), and the reads'
+    """What the practice is told of a bulk document's date, or of a single upload's that its specialty check read
+    (first_words): once settled, where it came from (the reads that agreed, a referee siding with one of them, or a
+    person) with the words that state it; while it waits, why, and what is offered -
+    the referee's pick, or the date both reads gave, to confirm with one click (``suggested``), and the reads'
     own dates with their words (``found``: 'a' the note's text, 'b' the pages as printed); whether the person may have
     its reads made again (``again``), and whether a read of it sent with no outcome known waits for an operator's check
     first, never sent again before (``checking``: REFUTE-4's DATE4-2). ``waiting``: awaiting_check's set for a list. A

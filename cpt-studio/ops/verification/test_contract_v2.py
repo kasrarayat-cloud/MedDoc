@@ -93,7 +93,8 @@ class ContractTests(unittest.TestCase):
             'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports', 'activity',
             # release 3 (R3-15)
             'diagnoses', 'service_date_corrected', 'can_correct_date',
-            # the bulk upload (the lead's D630): a batch's document's date - where it came from, or why it waits
+            # a batch's document's date (the lead's D630), or a single upload's that was read: where it came from, or
+            # why it waits
             'date_read']))
 
     def test_the_tools_name_the_servers_current_client_build(self):

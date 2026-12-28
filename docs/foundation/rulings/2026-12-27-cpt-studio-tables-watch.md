@@ -23,4 +23,6 @@ after, and it does not look for a file CMS has since put in another's place. Lef
 practice answered is told to the next round with its own line breaks, so a second line of it can read as the answer.
 Written on one line where the request is made (`studio/fable/prompts.py`), a round begun before whose first read is paid
 would no longer build the request that was sent, would fail with nothing sent, and a Retry would pay that read again.
-The place for it is what a new round is made with (`studio/jobs.py`, `context_snapshot` with `same_context`).
+The place for it is what a new round is made with (`studio/jobs.py`, `context_snapshot` with `same_context`). (Done there
+with the date of service that the first two reads give, `2026-12-27-cpt-studio-date-by-agents.md`: a question goes into a
+new round on one line, the practice's own words as typed; `tests/test_answers_api.py` holds it.)

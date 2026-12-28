@@ -420,7 +420,7 @@ def round_view(round_, *, content=False) -> dict:
     sha256, the counts of its codes, questions and answers, and each run's card - and, with ``content`` (release 1, C2),
     what the coding review read and wrote: the practice's values - the date of service it read, the corrected one when
     the practice corrected it (jobs.CORRECTED_DATE_KEY, the date the round was coded and its lists read for), beside the
-    one entered at upload (refutation round 2, A-r2-clinical-4) -, the answers, the codes, the questions, the reviews,
+    document's first (refutation round 2, A-r2-clinical-4) -, the answers, the codes, the questions, the reviews,
     the citations and both final answers."""
     runs = round_runs(round_)
     cost, unpriced = runs_cost(runs)
@@ -453,8 +453,8 @@ def round_view(round_, *, content=False) -> dict:
     done = round_.state == models.CodingRound.DONE
     return {**view, 'service_date': context.get('service_date'),
             'service_date_corrected': context.get(jobs.CORRECTED_DATE_KEY), 'insurance': context.get('insurance'),
-            # where that first date came from: entered at upload, or a batch file's read from the note or entered by
-            # a person - as the page and the reports say it (bulk.first_words; REFUTE-13's R13-MERGE-2)
+            # where that first date came from: entered at upload, read from the note, or entered by a person on a batch
+            # file's card - as the page and the reports say it (bulk.first_words; REFUTE-13's R13-MERGE-2)
             'first_how': bulk.first_words(round_.encounter) or 'entered at upload',
             'answers': answers,
             # modifiers the coding review did not give stay None (shown "not given", FIX-SPEC 2), never read as none

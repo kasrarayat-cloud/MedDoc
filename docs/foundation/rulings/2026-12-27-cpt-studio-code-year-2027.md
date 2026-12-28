@@ -19,6 +19,10 @@ open, and the coder then asks the doctor's office. The AMA's own content still w
 2027"; so is a round whose date nobody typed, because the document states its date, the agents read it there, and the sheet says which services it is
 for. A round dated before is asked exactly what release 6.8 asked it, byte for byte. A round with ICD-10 off stays as it was.
 
+**Added to CY-3 on 2026-12-27, the session's.** A round whose date nobody typed is no longer always one with no date: where the first two reads of
+the specialty check agree on it ([`2026-12-27-cpt-studio-date-by-agents.md`](2026-12-27-cpt-studio-date-by-agents.md)), the round has that date before
+its first coder is asked, and is told the sheet of that day, or none. Where they do not, CY-3 holds as it stands above.
+
 **CY-4. Both reads of a round are told the same.** A later pass that goes on from a paid first read tells the second read the sheet that the first one
 was told, or none if it was told none, so no round is read once by the codes of one year and once by those of another.
 

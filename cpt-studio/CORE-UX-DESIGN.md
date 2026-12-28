@@ -223,7 +223,8 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   (`tests/test_bulk_layout_browser.py`): at 320, 360, 390 and 430 px on phones, 1280x800, and 1280x800 at 300% and
   400% zoom. A member who cannot upload reads the list without its controls. Every server string is escaped.
 - The document's own page and its date (the lead's D630, the owner's D566): a batch's document whose date the readings
-  settled says on its page where the date came from - read from the note, the readings that agreed and the note's own
+  settled - and a single upload's whose specialty check read the date nobody typed - says on its page where the date
+  came from - read from the note, the readings that agreed and the note's own
   words, or entered by a person - and is corrected there at no charge; one they could not settle (the third reading
   unsure, or a reading that could not be made) waits there, for a person who reviews in its practice, in a "Needs your
   date" card (`[data-date-card]`, which `bulk.js` draws first in the review column through the registry's part, so
@@ -376,9 +377,10 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   it the date's correction, which goes into the next round. "Correct the date of service" is offered to an owner
   or a reviewer with ICD-10 on, on a document with a coding round (never an earlier review), while no job runs; the
   corrected date reads "Date of service corrected by {who} on
-  {date}: {corrected} ({how}: {typed})." - {how} "entered at upload", or a batch file's "read from the note" or
-  "entered by a person" (its `date_read.source`), as the reports and the operator console say it (REFUTE-12's
-  R12-MERGE-3, REFUTE-13's R13-MERGE-2).
+  {date}: {corrected} ({how}: {typed})." - {how} "entered at upload", "read from the note" or, on a
+  batch file's card, "entered by a person" (`date_read.source`), as the reports and the operator console say it
+  (REFUTE-12's R12-MERGE-3, REFUTE-13's R13-MERGE-2). The lists show the document with its corrected date, sort it by
+  that and find it by that.
 - Decisions: Approve opens the review dialog with the attestation; Reject asks for an optional note; Undo revokes. A
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose
