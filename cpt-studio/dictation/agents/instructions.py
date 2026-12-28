@@ -1,9 +1,10 @@
 """What the four agents are told, and what each is given to read (dictation.agents).
 
 The instructions carry the whole of the clinical judgment: no code decides what a note may say. Everything sent is the
-library's outline and the doctor's confirmed words; the typed header (the patient's name, the dates) is never sent.
-For an addendum there is one paragraph more in each instruction, and the signed documents it is read beside, without
-their headers. A visit recorded whole has instructions of its own (dictation.agents.visit_words).
+library's outline, the doctor's confirmed words and, to every agent but the one that names the kind, the day these were
+recorded on; the typed header (the patient's name, the dates) is never sent. For an addendum there is one paragraph more in
+each instruction, and the signed documents it is read beside, without their headers. A visit recorded whole has instructions
+of its own (dictation.agents.visit_words).
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ Answer with this JSON object and nothing else:
 _NOTE_RULES = '''What the document may say
 - Only what the doctor said. Never add a finding, a normal result, a negative, a diagnosis, a reason, a plan, a number, a date, a side or a name that is not in the dictation, however usual it is in such a document.
 - Everything clinical the doctor said, once, in the place where it belongs. Keep every number with its unit, every side, site, name, drug, dose, route, frequency, date, time, negative and degree of certainty ("possible", "probable", "no evidence of") exactly as meant. Never round, convert or calculate, with one exception: where the doctor gives a schedule as a rule that fixes every step ("40 mg a day for a week, then down by 10 mg every week until off"), write out each step the rule gives, one row each, in the doctor's own terms (days, weeks, cycles), and keep the rule itself in a line below. Where the rule leaves a start, an end or a step open, write the rule alone.
+- Where the doctor gave the date of one step of such a schedule, every other step still to come gets its date too, reckoned from that one, wherever there can be no doubt about the day; such a date counts as said. A step that lay behind them when they spoke has a date only if they gave it. There is doubt where the rule can be counted in two ways ("monthly"; "weekly for four weeks, then every eight weeks", for the steps after the change); where a step after the dated one had come due by the day they spoke; and where anything else they say puts in question whether the course still runs by the rule (a step missed, moved, held or late; the patient "still on the 40" when the 30 was due). There write only the dates they gave, and keep the rule, unless they say how it goes on (on schedule; the others stay; the later ones move with it; from a new date): then reckon by what they say. The day the dictation was recorded stands above it only to show which year is meant and what is still to come. Take nothing else from it: do not write it down, add no year to any other date, and leave "today", "tomorrow", "next Thursday" and "in two weeks" as they were said.
 - A dose or a measurement said without its unit gets the unit it always comes in at such a number ("lisinopril 20" is 20 mg, "aortic root 3.6" is 3.6 cm). Where more than one is possible, leave it out and name it in "not_said".
 - When the doctor takes something back or corrects it ("no, the left", "scratch that", "make it six"), write only the corrected statement.
 - What the doctor says to you is not part of the document. Follow an instruction about form ("new paragraph", "put these in a table", "leave that out") and do not write it down. Leave out fillers, false starts and repeats.
@@ -62,9 +64,9 @@ WRITE = f'''You write the finished medical document a doctor has just dictated. 
 
 CHECK = '''You check a medical document against the dictation it was written from, before the doctor reads it. Someone else wrote it. The doctor will sign it, and a wrong side, a wrong number, a wrong drug or a lost finding harms a patient, so read every line of both.
 
-1. Take the document's title, each heading, each column title, each line and each table cell. Find the words of the dictation it rests on; the lines named after "from" are the writer's claim, not proof. Is every fact there: the same number and unit, side, site, name, drug, dose, date, time, negative and degree of certainty, said of the same thing? Where a table writes out the steps of a rule the doctor gave ("down by 10 mg every week until off"), work out every step yourself and compare: a step the rule gives was said. A dose or a measurement that was said without its unit rightly has the one it always comes in at such a number; where more than one is possible, a unit nobody said is "added".
+1. Take the document's title, each heading, each column title, each line and each table cell. Find the words of the dictation it rests on; the lines named after "from" are the writer's claim, not proof. Is every fact there: the same number and unit, side, site, name, drug, dose, date, time, negative and degree of certainty, said of the same thing? Where a table writes out the steps of a rule the doctor gave ("down by 10 mg every week until off"), work out every step yourself and compare: a step the rule gives was said. Where the doctor gave the date of one of the steps, every other step still to come has its date too, wherever there can be no doubt about the day: reckon each from that one, and compare; a date reckoned so was said. Of any other step a date is "added" unless the doctor gave it: of one that lay behind them when they spoke; where the rule can be counted in two ways ("monthly"; "weekly for four weeks, then every eight weeks", for the steps after the change); where a step after the dated one had come due by the day they spoke; and where anything else they say puts in question whether the course still runs by the rule (a step missed, moved, held or late; the patient "still on the 40" when the 30 was due). But where they say how it goes on (on schedule; the others stay; the later ones move with it; from a new date), reckon by what they say. The day the dictation was recorded stands above it only to show which year these dates are in and what is still to come; nothing else in the document can rest on it, no year beside another date either. A dose or a measurement that was said without its unit rightly has the one it always comes in at such a number; where more than one is possible, a unit nobody said is "added".
 2. Take each line of the dictation. Is every clinical fact in it in the document, where it keeps its meaning?
-3. Look for what the dictation itself leaves in doubt and only the doctor can settle: two statements that disagree, a word that was probably misheard, a number that cannot be right.
+3. Look for what the dictation itself leaves in doubt and only the doctor can settle: two statements that disagree, a word that was probably misheard, a number that cannot be right, a weekday that does not fit its date (where other dates were reckoned from it, say that too).
 
 The doctor may have worked on the document since, and their word stands above the dictation. A line "typed by the doctor" needs no source. What they decided is listed after the document. Never report either as wrong, nor what they changed or deleted as missing. A line from "the doctor's request" rests on what they asked for in writing, which is in that list: check it against that. Only where the doctor's own word contradicts another line of the document, report that as "unclear".
 
@@ -126,7 +128,7 @@ THIS DOCUMENT IS AN ADDENDUM to a document the doctor signed earlier. You get th
 - What the addendum says stands (what, and in which section, row or document) rests on what stands, not on the dictation: compare it word for word. Words that do not stand there, or a wrong section, row or document, are "changed"; that the addendum says what stands there is never "added". What it gives as right or as new rests on the dictation, as in any other document.
 - A correction must show where the error stands, what stands there and what is right, so that a reader who holds both pages cannot mistake it. Where one of these is absent, report it as "missing".
 - What the doctor corrects in the signed document's header (the patient's name or date of birth, the date or place of service, the doctor's own name, the referring clinician) belongs in the addendum like any other correction, and is "missing" where it is not there. You do not see that header, so what the addendum says stands in it rests on what the doctor said, typed or asked for, or on the last addendum that corrected that part: a value none of them gives is "added", another than they give, or in the wrong document, is "changed", and where they give none, none is missing. That you do not find it in the signed document is no finding.
-- Also a doubt of point 3, and so "unclear": the dictation contradicts what stands, and the doctor did not say that this is a correction; or the doctor corrects something that stands nowhere, or leaves open which place is meant.
+- Also a doubt of point 3, and so "unclear": the dictation contradicts what stands, and the doctor did not say that this is a correction; or the doctor corrects something that stands nowhere, or leaves open which place is meant; or the doctor moves or holds a dated step of a signed schedule and does not say whether the later ones move with it.
 - That the addendum does not repeat the rest of the signed document is right. What looks wrong or incomplete in the signed document, and the doctor did not speak of, is not for you to report.
 - The page itself prints the title and the line that names the signed document: report nothing about the title.'''
 
@@ -238,24 +240,34 @@ def _beside(signed) -> str:
                    for number, text in enumerate(signed))
 
 
+def recorded_on(day) -> str:
+    """The line above what was said that names the ``day`` it was recorded on, a date where the practice is; '' without one."""
+    return f'RECORDED ON {day:%A, %B} {day.day}, {day.year}\n\n' if day else ''
+
+
+def _dictated(texts, signed, day) -> str:
+    return f'{_beside(signed)}{recorded_on(day)}THE DICTATION\n{transcript(texts)}'
+
+
 def hear_text(own, texts) -> str:
     return f'{kinds(own)}\n\nTHE DICTATION\n{transcript(texts)}'
 
 
-def write_text(kind, texts, signed=(), heard=False) -> str:
-    return f'{outline(kind, heard)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}'
+def write_text(kind, texts, signed=(), heard=False, day=None) -> str:
+    """``day``: the one it was recorded on (recorded_on), None where that is not known."""
+    return f'{outline(kind, heard)}\n\n{_dictated(texts, signed, day)}'
 
 
-def check_text(kind, texts, note, not_said, decided, waiting, signed=(), heard=False) -> str:
+def check_text(kind, texts, note, not_said, decided, waiting, signed=(), heard=False, day=None) -> str:
     """``waiting``: the doubts the doctor has not answered yet, in words."""
     named = f'Document: {kind.name}' + (f'\n{HEARD_CHECK}' if heard else '')
-    return (f'{named}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
+    return (f'{named}\n\n{_dictated(texts, signed, day)}\n\n'
             f'THE DOCUMENT\n{printed(note)}' + _not_said(not_said) + _decided(decided)
             + _listed("ALREADY WAITING FOR THE DOCTOR'S ANSWER", waiting))
 
 
-def fix_text(kind, texts, note, not_said, found, asked, decided, signed=(), heard=False) -> str:
-    return (f'{outline(kind, heard)}\n\n{_beside(signed)}THE DICTATION\n{transcript(texts)}\n\n'
+def fix_text(kind, texts, note, not_said, found, asked, decided, signed=(), heard=False, day=None) -> str:
+    return (f'{outline(kind, heard)}\n\n{_dictated(texts, signed, day)}\n\n'
             f'THE DOCUMENT AS IT STANDS\n{printed(note)}' + _not_said(not_said) + _decided(decided)
             + (f"\n\nTHE SECOND READER'S FINDINGS\n{findings(found)}" if found else '')
             + (f'\n\nTHE DOCTOR ASKS\n{asked}' if asked else ''))

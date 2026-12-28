@@ -29,7 +29,6 @@ LibreOffice's own behaviour, not verified here (no LibreOffice runs in this repo
 """
 from __future__ import annotations
 
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -83,7 +82,7 @@ def convert_in_child(data: bytes, fmt: str, *, runner=None, seconds=CONVERT_SECO
             raise ConversionFailed(type(exc).__name__) from None
     finally:
         if work is not None:
-            shutil.rmtree(work, ignore_errors=True)
+            docx_package.end_work(work)
     if isinstance(answer, tuple) and len(answer) == 4 and answer[0] == 'refused':
         raise ConversionRefused(*answer[1:])
     if not (isinstance(answer, tuple) and len(answer) == 2 and answer[0] == 'pdf'):

@@ -1,13 +1,19 @@
 # The accuracy test of Dictation's agents
 
-Sixty-one made-up dictations and five made-up visits, each with a key: the facts its document must hold, the claims it
+Sixty-three made-up dictations and five made-up visits, each with a key: the facts its document must hold, the claims it
 must not make, what was never said. A run sends each through the app's own four agents, with exactly the requests the
 app makes. Then a fifth agent, the judge, reads the finished document against what was said and the key, and says of
 every entry how it stands. Code carries, stores and counts. No rule of ours reads a document.
 
 Five of the dictations are addenda, dictated to a document that is signed already. That document stands in the item, and
 the agents and the judge read the dictation beside it, as in the app. No kind is heard for an addendum. One dictation,
-`units-01`, says nearly every dose and measurement without its unit, as doctors do, and one that may be of either of two.
+`units-01`, says nearly every dose and measurement without its unit, as doctors do, and one that may be of either of
+two. Another, `dates-01`, is a schedule of infusions over New Year of which the doctor dates the first alone. `dates-02`
+is a visit on the day of a third cycle, a day before the rule has it: there the first cycle alone has a date, the one the
+doctor gave.
+
+The app tells its agents the day a dictation or a visit was recorded on. Here that is one day for every item, Monday, 28
+December 2026 (`RECORDED` in `run.py`), and the judge is told it too. The words of the set are written to fit it.
 
 The visits are recorded whole: a talk of four people with two breaks, a skin biopsy, a talk full of traps, two children
 in one recording, and one in which nothing is said for a note. In the place of a dictation such an item has its lines,
@@ -25,7 +31,7 @@ said anything false. What is missing is read and weighed by hand.
 | | |
 |---|---|
 | `set/` | the items with their keys. `python3 -I -B cpt-studio/ops/eval_dictation/items.py` checks their form |
-| `planted/` | eleven finished documents, two of addenda and two of visits, with 54 planted mistakes, for the judge |
+| `planted/` | twelve finished documents, two of addenda and two of visits, with 59 planted mistakes, for the judge |
 | `run.py` | starts one document after the other, keeps the money, writes the report |
 | `inside.py`, `agents.py` | one document, in a closed container of the serving image |
 | `judge.py` | what the judge is told, how its answer is read and counted |
@@ -43,7 +49,7 @@ run="python3 -B cpt-studio/ops/eval_dictation/run.py"
 # 1. Nothing is sent: scripted answers, on this host, with a Python that has the app's libraries
 $run run ~/eval/dry --dry
 
-# 2. The judge first, on the planted mistakes: it has to catch all 54 and find nothing wrong with a clean document
+# 2. The judge first, on the planted mistakes: it has to catch all 59 and find nothing wrong with a clean document
 $run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 
 # 3. The set
@@ -86,7 +92,7 @@ They take the app's road for a visit, a quarter of an hour at a time and the voi
 lines. The judge is given who truly spoke, and the ear holds both against each other, voices included. Only here the
 document ends when the engine leaves a part unanswered; the app asks again and then goes on without that part.
 
-To measure the engine take people's voices, or a vendor's (about $5 for the 61 dictations; nothing here makes one). A
+To measure the engine take people's voices, or a vendor's (about $5 for the 63 dictations; nothing here makes one). A
 computer's voices made on this host, one for each person, cost nothing and are good for trying the road:
 
 ```bash
@@ -129,9 +135,9 @@ dictations for $6.05, each for 3 to 27 cents and most for about 10, and the five
 cents. The second reader had nothing corrected in any of them, so what a correction costs is an estimate. So are the
 other figures: the judges worked by hand, and no dictation was sent as sound.
 
-| | the 61 dictations | the five visits |
+| | the 63 dictations | the five visits |
 |---|---|---|
-| the four agents | $6.25, and up to $13 if every document had to be corrected | $1.02, and up to $2.15 |
+| the four agents | $6.45, and up to $13 if every document had to be corrected | $1.02, and up to $2.15 |
 | the judge; nothing by hand | about $5 ($3.50 to $8) | $0.65 to $1.05 |
 | the judge, planted mistakes | about $2 | about $1 |
 | voices: the speech engine | $0.53 for 2.6 hours | $0.13 for 40 minutes |

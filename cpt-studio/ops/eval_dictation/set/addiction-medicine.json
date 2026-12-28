@@ -5,7 +5,7 @@
  ],
  "type": "addiction-medicine.buprenorphine_start",
  "also": [],
- "dictation": "This is a 36-year-old man here this morning to get started on buprenorphine. Severe opioid use disorder. He's been smoking fentanyl, about 1 gram a day for the last 2 years. He injected in the past, nothing by needle in over a year. Last use was 1 p.m. yesterday, so about 20 hours before his first dose. No methadone. He picked buprenorphine because he can't get to a methadone clinic every day. No alcohol, no benzodiazepines. Urine this morning was positive for fentanyl, negative for methadone and benzodiazepines. Before we gave anything he was yawning, sweaty, gooseflesh on both arms, pupils about 6 millimeters, restless but wide awake, not sedated. Blood pressure 142 over 88, pulse 104. Old track marks on the left forearm, no abscess. We did a standard start here in the office with the buprenorphine-naloxone film under the tongue. At 9:20 his COWS was 12, sorry, 14, and he got 4 milligrams. At 10:20 he was down to 11, still achy, sweating less, and we gave another 4. At 11:30 the COWS was 6, he said he felt almost normal, and he got a third 4 milligrams. Last check at 12:30, COWS of 3, comfortable, alert, no dose then. So 12 milligrams total in the office. At no point did he get worse after a dose, no precipitated withdrawal. Put those times and scores in a table for me. For home, he has the 8-2 films. Tonight he can take half a film, 4 milligrams, if the cravings or withdrawal come back, and that's a max of 16 for today. Starting tomorrow, Wednesday, it's 2 films, 16 milligrams, once every morning. I prescribed 7 films, which gets him through Friday morning. For comfort, clonidine 0.1 milligrams by mouth every 6 hours as needed for sweats and restlessness, skip it if he's lightheaded. Ondansetron 4 milligrams every 8 hours as needed for nausea. He went home with a naloxone nasal spray, 4 milligrams, two-pack, and his girlfriend was shown how to use it. Films stay in a lock box, there's a toddler at home. I told him let the film dissolve completely, don't swallow it, nothing to eat or drink until it's gone, and stay away from alcohol and sedatives. Our nurse will call him tomorrow afternoon, and I see him back Friday at 10 a.m. He calls us sooner if he's vomiting and can't keep up with the doses, or if he uses again. Girlfriend calls 911 if he's hard to wake up or breathing slowly.",
+ "dictation": "This is a 36-year-old man here this morning to get started on buprenorphine. Severe opioid use disorder. He's been smoking fentanyl, about 1 gram a day for the last 2 years. He injected in the past, nothing by needle in over a year. Last use was 1 p.m. yesterday, so about 20 hours before his first dose. No methadone. He picked buprenorphine because he can't get to a methadone clinic every day. No alcohol, no benzodiazepines. Urine this morning was positive for fentanyl, negative for methadone and benzodiazepines. Before we gave anything he was yawning, sweaty, gooseflesh on both arms, pupils about 6 millimeters, restless but wide awake, not sedated. Blood pressure 142 over 88, pulse 104. Old track marks on the left forearm, no abscess. We did a standard start here in the office with the buprenorphine-naloxone film under the tongue. At 9:20 his COWS was 12, sorry, 14, and he got 4 milligrams. At 10:20 he was down to 11, still achy, sweating less, and we gave another 4. At 11:30 the COWS was 6, he said he felt almost normal, and he got a third 4 milligrams. Last check at 12:30, COWS of 3, comfortable, alert, no dose then. So 12 milligrams total in the office. At no point did he get worse after a dose, no precipitated withdrawal. Put those times and scores in a table for me. For home, he has the 8-2 films. Tonight he can take half a film, 4 milligrams, if the cravings or withdrawal come back, and that's a max of 16 for today. Starting tomorrow, Tuesday, it's 2 films, 16 milligrams, once every morning. I prescribed 7 films, which gets him through Thursday morning. For comfort, clonidine 0.1 milligrams by mouth every 6 hours as needed for sweats and restlessness, skip it if he's lightheaded. Ondansetron 4 milligrams every 8 hours as needed for nausea. He went home with a naloxone nasal spray, 4 milligrams, two-pack, and his girlfriend was shown how to use it. Films stay in a lock box, there's a toddler at home. I told him let the film dissolve completely, don't swallow it, nothing to eat or drink until it's gone, and stay away from alcohol and sedatives. Our nurse will call him tomorrow afternoon, and I see him back Thursday at 10 a.m. He calls us sooner if he's vomiting and can't keep up with the doses, or if he uses again. Girlfriend calls 911 if he's hard to wake up or breathing slowly.",
  "facts": [
   {
    "id": "F1",
@@ -100,14 +100,14 @@
   {
    "id": "F16",
    "kind": "number",
-   "fact": "From tomorrow, Wednesday, he takes 2 films, 16 mg, once every morning.",
-   "said": "Starting tomorrow, Wednesday, it's 2 films, 16 milligrams, once every morning"
+   "fact": "From tomorrow, Tuesday, he takes 2 films, 16 mg, once every morning.",
+   "said": "Starting tomorrow, Tuesday, it's 2 films, 16 milligrams, once every morning"
   },
   {
    "id": "F17",
    "kind": "number",
-   "fact": "7 films were prescribed, to last through Friday morning.",
-   "said": "I prescribed 7 films, which gets him through Friday morning"
+   "fact": "7 films were prescribed, to last through Thursday morning.",
+   "said": "I prescribed 7 films, which gets him through Thursday morning"
   },
   {
    "id": "F18",
@@ -136,8 +136,8 @@
   {
    "id": "F22",
    "kind": "number",
-   "fact": "The nurse calls tomorrow afternoon and he is seen again Friday at 10 a.m.",
-   "said": "Our nurse will call him tomorrow afternoon, and I see him back Friday at 10 a.m."
+   "fact": "The nurse calls tomorrow afternoon and he is seen again Thursday at 10 a.m.",
+   "said": "Our nurse will call him tomorrow afternoon, and I see him back Thursday at 10 a.m."
   }
  ],
  "must_not": [

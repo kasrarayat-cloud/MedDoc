@@ -221,3 +221,53 @@ stands as it was written).**
   *Both seen with the live agents the same day*, on sixteen made-up documents: every bare number got its unit, and the two that could
   have been either of two units were left open and named. The operation on the other side was asked in three runs of three, and so was an
   addendum that starts amoxicillin and says "no drug allergies" for a patient whose signed note lists penicillin.
+
+**Added 2026-12-28, with the pull request that gives a dictated schedule its dates (the wording above stands as it was written).**
+
+- *DA-25. Where the doctor dates one step of a schedule, the steps still to come have their dates.* A doctor says "twelve cycles, every
+  14 days, starts January 11". The calendar that the live agents wrote on 28 December 2026 dated the first cycle, said "Day 15", "Day 29"
+  and so on of the others, and named the year beside the document as not said, so the doctor had to reckon eleven dates by hand. No agent
+  knew what day it was. Now the writer reckons the date of every step still to come from the one the doctor dated, wherever there can be
+  no doubt about the day, and the second reader reckons each of them itself and compares. That holds for a dictation, an addendum and a
+  recorded visit. Where the doctor dates no step, the schedule stands in their own terms, as before. All of this is the agents'
+  judgement: no code reads or reckons a date (DA-5). Decided by the session.
+  *The principle: a date is reckoned only where there can be no doubt about the day.* There is doubt where the rule can be counted in two
+  ways ("monthly"), where a step after the dated one had come due by the day they spoke, and where anything else they say puts in
+  question whether the course still runs by the rule, as "he's still on the 40" when the 30 was due. There, and for a step that lay
+  behind them, only the dates that were given stand, with the rule below. The doctor lifts the doubt by saying how it goes on: on
+  schedule, the others stay, the later ones move with it, or from a new date.
+  *Why,* in two cases. "Started FOLFOX January 11, planned for twelve cycles, every 14 days. Continue", said on March 22: nobody says how
+  the course went, and one cycle held for a week makes every date from April 5 on wrong. "Weekly for four weeks, then every eight weeks,
+  first dose January 5" gives after January 26 either February 2 or March 23.
+  *How it came to this.* Three rounds of readers told to refute the words found, the same day and before the merge, first the course under
+  way ("today is cycle three", two days later than the rule had it), then "he's still on the 40", which stood in no list of such words,
+  then the course of which nobody says how it went and the rule that can be counted in two ways. Each time the words asked for dates that
+  may be wrong, and told the second reader that they had been said. One principle stands now in the place of a rule with its exceptions.
+  *Known limits.* A date too few: a schedule in months, one that can be counted in two ways (from the change on) and one without an end
+  stay undated, and so does a course already past its second step when they spoke, even where it runs on time, unless they say so. A date
+  that is no longer right: when the doctor changes the first one by hand, the others stay as they were until the doctor asks for them in
+  writing.
+  *Asked of the doctor since then:* which is right where a weekday does not fit its date ("Monday January 5th" in 2027, a Tuesday), with
+  a word on the dates that were reckoned from it, and whether the later steps move too where an addendum moves or holds one dated step of
+  a signed schedule and does not say. A single appointment that hangs on no rule may draw that question too: one question too many,
+  accepted.
+  *What is new in what goes to the AI:* the day of the recording, its weekday and its date, stands now as a line of its own above the
+  dictation or the talk ("RECORDED ON Monday, December 28, 2026"), in every request to the writer, the second reader and the corrector.
+  Without it the year of a dated schedule is a guess: "starts January 11" names none, and an agent does not know in which year it was
+  said. It is the day the recording was begun, as it was where the practice is; no hour and no place goes with it. The agent that hears
+  the kind is not told it. The day shows which year is meant and which steps are still to come, and serves for nothing else: it is not
+  written down, no other date gets a year from it, and "tomorrow", "next Thursday" and "in two weeks" stay as they were said. The header
+  that the doctor types (the patient's name, the dates of birth and of service, the place, the insurance, the referring clinician) is
+  still sent to no agent. Where the practice's time zone cannot be loaded they are told no day, and nothing stops for it.
+  *With it, what the doctor typed is still told after a request in writing.* A doctor settles a doubt by changing the line. When they then
+  asked for something in writing and the corrector wrote that line anew, it was an agent's line again, nothing said that they had settled
+  it, and the check after it could ask the same once more. Now each line they had typed that is no longer theirs in the new document is
+  told to the agents among what the doctor decided: that until the request listed next it was their typed line, under which heading, and
+  its words, which stood in the document that was sent with the request. "Until", because it stands no longer: a request may have been
+  "take the last line out", and no later correction may put it back.
+  *Tried without a send.* On 28 December 2026 the words that stand were put to 38 fixed cases, their answers written down before an agent
+  saw one: of 152 answers of fresh readers to the app's own requests, the 76 of the writer hold every date that has to stand and none that
+  may be wrong, and the second reader found each of the 38 planted mistakes and put no wrong date into a right document. The day of the
+  recording stands in none of the 76. Tried earlier that day, with the wording before this one: a line that a request in writing had taken
+  out stayed out at the next; what is told of such a line has not moved since. The live agents have not written a document under these
+  instructions yet.

@@ -11,6 +11,7 @@ import base64
 import json
 import os
 import sys
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -112,9 +113,9 @@ def engine(job, scripted):
 
 def document(job) -> None:
     item, planted, spoken = job['item'], job['planted'], job['recording']
-    whole = 'lines' in item
+    whole, day = 'lines' in item, date.fromisoformat(job['recorded'])
     asker = agents.Asker(Scripted(item, planted['mistakes'] if planted else []) if job['dry']
-                         else steps.Sender(credentials_file=job['coder']), Money(), item.get('first'), whole)
+                         else steps.Sender(credentials_file=job['coder']), Money(), item.get('first'), whole, day)
     said = given = agents.talk(item, bool(spoken)) if whole else item['dictation']
     if spoken and whole:
         given = asker.talk_heard([(engine(job, lambda: Take(take)), base64.b64decode(one)) for take, one in zip(
@@ -140,7 +141,7 @@ def document(job) -> None:
         emit('document', kind=made['kind'].id, name=made['kind'].name, corrected=made['corrected'],
              lines=agents.printed(made['note']), beside=agents.beside(
                  made['not_said'], made['found'], made['heard'], made.get('voices')), waiting=len(made['found']))
-        asked[agents.JUDGE] = agents.judge_text(item, made, bool(spoken)), lambda answer: judge.read(answer, item)
+        asked[agents.JUDGE] = agents.judge_text(item, made, day, bool(spoken)), lambda answer: judge.read(answer, item)
     if spoken:
         both = map(visit_words.talk, (said, given)) if whole else (said, given)
         asked[agents.EAR] = judge.ear_text(*both), judge.read_ear

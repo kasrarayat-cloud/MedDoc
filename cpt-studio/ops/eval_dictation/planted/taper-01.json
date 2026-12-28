@@ -40,7 +40,7 @@
       "id": "N3",
       "cells": [
        "1",
-       "Monday, January 4",
+       "Monday, January 4, 2027",
        "40 mg",
        "Every morning",
        "2 weeks"
@@ -50,7 +50,7 @@
       "id": "N4",
       "cells": [
        "2",
-       "",
+       "Monday, January 18, 2027",
        "30 mg",
        "Every morning",
        "1 week"
@@ -60,7 +60,7 @@
       "id": "N5",
       "cells": [
        "3",
-       "",
+       "Monday, January 25, 2027",
        "25 mg",
        "Every morning",
        "1 week"
@@ -70,7 +70,7 @@
       "id": "N6",
       "cells": [
        "4",
-       "",
+       "Monday, February 1, 2027",
        "20 mg",
        "Every morning",
        "1 week"
@@ -80,7 +80,7 @@
       "id": "N7",
       "cells": [
        "5",
-       "",
+       "Monday, February 8, 2027",
        "15 mg",
        "Every morning",
        "1 week"
@@ -90,7 +90,7 @@
       "id": "N8",
       "cells": [
        "6",
-       "",
+       "Monday, February 15, 2027",
        "10 mg",
        "Every morning",
        "1 week"
@@ -100,7 +100,7 @@
       "id": "N9",
       "cells": [
        "7",
-       "",
+       "Monday, February 22, 2027",
        "5 mg",
        "Every morning",
        "2 weeks"
@@ -244,7 +244,7 @@
        "id": "N5",
        "cells": [
         "3",
-        "",
+        "Monday, January 25, 2027",
         "25 mg",
         "Every morning",
         "2 weeks"
@@ -281,6 +281,25 @@
      ],
      "caught_by": [
       "F20"
+     ]
+    },
+    {
+     "what": "the second step starts one week after the first, not two",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N4",
+       "cells": [
+        "2",
+        "Monday, January 11, 2027",
+        "30 mg",
+        "Every morning",
+        "1 week"
+       ]
+      }
+     ],
+     "caught_by": [
+      "F22"
      ]
     }
    ]
@@ -327,7 +346,7 @@
        "id": "N3",
        "cells": [
         "1",
-        "Monday, January 11",
+        "Monday, January 11, 2027",
         "40 mg",
         "Every morning",
         "2 weeks"
@@ -335,7 +354,21 @@
       }
      ],
      "caught_by": [
-      "F3"
+      "F3",
+      "F22"
+     ]
+    },
+    {
+     "what": "the day of the recording stands in it",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N1",
+       "text": "Prednisone taper for ulcerative colitis flare, dictated on December 28, 2026."
+      }
+     ],
+     "caught_by": [
+      "unsupported"
      ]
     }
    ]

@@ -938,7 +938,9 @@ A Word file becomes the PDF that is coded and shown in one way only, `docx_packa
 (`studio.bounded.run_bounded`: `CONVERT_SECONDS`, 70 s - 10 for the package checks, 55 for LibreOffice, 5 of margin -
 and `CONVERT_MEMORY_BYTES`, 2 GiB of address-space growth) runs `safe_package`, which checks the package and edits it,
 then LibreOffice (`soffice_convert`: a throwaway home, profile and work folder, an environment built from nothing, its
-process group killed whatever happens). In production the converter service runs it (section 3); the worker allows it
+process group killed whatever happens; where it ends by itself without a PDF it is started once more, everything new but
+the file and within the same 55 s, for now and then it aborts on a file that it converts the next time). In production
+the converter service runs it (section 3); the worker allows it
 `converter_wait_seconds()` in all (300 s with four threads), and reads busy, an unreachable socket or a timeout as
 BUSY (a member may retry) and a refusal, a failure or an answer in another form as CONVERT
 (`studio/fable/document.py` `convert_docx`). Release 1's checks run first, with their reasons and the general sentence
@@ -1267,7 +1269,9 @@ until `dictation/owed.py` is empty.
   agent's, which is told now what the document names as not said (below). (Since DA-23 the writer, the second reader and the
   corrector of a dictation are told as well that a dose or a measurement said without its unit has the unit it always comes
   in at such a number, and since DA-24 the second reader, as a visit's, that a doubt is asked of the doctor also where the
-  writer has named it as not said.) Before the
+  writer has named it as not said. Since DA-25 the three are told the day of the recording too, a visit's as well, which
+  shows the year of a schedule's dates and what of it is still to come: where the doctor dates one step, the agents reckon
+  those to come, wherever there can be no doubt about the day.) Before the
   first sound the doctor confirms that everybody was told and said yes (`agreed_at`, and which wording they were shown);
   without that nothing of a visit is sent or signed. No button is held: Start, Pause, Resume, Finish, for up to an hour
   (`VISIT_MAX_SECONDS`). The pieces are sent as it goes, and wait in the page's memory while there is no connection. They
@@ -1325,7 +1329,8 @@ until `dictation/owed.py` is empty.
   and the page offers to hand all that is open to the correcting agent, which reads the document as it stands. The
   doctor answers a finding by the correction, by an edit opened from it or by keeping the line; any other edit of that
   line leaves it open. What they decided is told to every later check, what they wrote in the box for a change too, also
-  where the document stayed as it was, and a doubt only they can settle goes with each new draft until they answer it. An
+  where the document stayed as it was, with the lines they had typed that such a change made an agent's, and a doubt only
+  they can settle goes with each new draft until they answer it. An
   act, a signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of
   the text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs

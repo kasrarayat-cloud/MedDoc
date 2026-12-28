@@ -262,9 +262,13 @@ def changes_given(current, op) -> bool:
         op['op'] in ('title', 'field') or op.get('as') == 'used' and op.get('id') in titles)
 
 
+def told(act, section, item) -> str:
+    """A line or row the doctor took out, or had typed: ``act`` of it, as the agents are told."""
+    return f"{act}{f' under {section['title']}' if section['title'] else ''}: {notes.said(section, item)}"
+
+
 def _deleted(section, item) -> str:
-    """A line or row the doctor took out, as the agents are told of it."""
-    return f"Deleted{f' under {section['title']}' if section['title'] else ''}: {notes.said(section, item)}"
+    return told('Deleted', section, item)
 
 
 def _withdrawn(one) -> None:

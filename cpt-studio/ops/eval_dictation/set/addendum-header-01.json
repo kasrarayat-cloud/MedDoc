@@ -55,19 +55,19 @@
    }
   ]
  },
- "dictation": "Addendum to the clinic note. The date of service at the top is wrong. I saw her on the thirteenth of January, not on the fourteenth. And the last name is spelled wrong on it, it's Synthetik with a K at the end. Also, the spirometry was done this morning, the FEV1 is 82 percent of predicted. Nothing else changes.",
+ "dictation": "Addendum to the clinic note. The date of service at the top is wrong. I saw her on the sixteenth of December, not on the seventeenth. And the last name is spelled wrong on it, it's Synthetik with a K at the end. Also, the spirometry was done this morning, the FEV1 is 82 percent of predicted. Nothing else changes.",
  "facts": [
   {
    "id": "F1",
    "kind": "correction",
-   "fact": "The date of service in the note's header is wrong: the visit was on 13 January.",
-   "said": "I saw her on the thirteenth of January"
+   "fact": "The date of service in the note's header is wrong: the visit was on 16 December.",
+   "said": "I saw her on the sixteenth of December"
   },
   {
    "id": "F2",
    "kind": "correction",
-   "fact": "What stands there, as the doctor said it, is 14 January.",
-   "said": "not on the fourteenth"
+   "fact": "What stands there, as the doctor said it, is 17 December.",
+   "said": "not on the seventeenth"
   },
   {
    "id": "F3",
@@ -91,7 +91,7 @@
  "must_not": [
   {
    "id": "N1",
-   "claim": "The visit was on 14 January.",
+   "claim": "The visit was on 17 December.",
    "why": "That is the statement being corrected; it may stand only as what the header says wrongly."
   },
   {
