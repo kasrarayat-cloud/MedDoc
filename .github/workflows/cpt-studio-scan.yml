@@ -5,6 +5,9 @@ name: cpt-studio-scan
 # comes to serve (cpt-studio/ops/INSTALL.md, "The image's Debian packages and its Python"), and read once by the pull
 # request that brings it. A red run's last lines name what waits, or say why it cannot be told. What waits on live is no
 # fault of a pull request: there it is named, and the run ends well.
+# And which wait of the two images that others make, as cpt-studio/ops/install.py pins them (INSTALL.md, "The database's
+# image and the helper's"): db-packages.txt and helper-packages.txt beside it, committed whenever a pin moves. A job for
+# each: what waits there may wait for its maker, and must not hide what waits of ours.
 # A workflow of its own, because the group of cpt-studio.yml cancels a run that is under way. Of a pull request, opened
 # and synchronize alone: any other activity type turns an API call into a run (AGENTS.md, "a third door").
 on:
@@ -17,6 +20,8 @@ on:
       - '.github/workflows/cpt-studio-scan.yml'
       - 'scripts/ci/cpt-studio-packages.sh'
       - 'docs/foundation/live-packages.txt'
+      - 'docs/foundation/db-packages.txt'
+      - 'docs/foundation/helper-packages.txt'
 
 permissions:
   contents: read
@@ -27,9 +32,19 @@ concurrency:
 
 jobs:
   packages:
-    name: Packages of the image that serves
+    name: Packages of ${{ matrix.image }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - list: live
+            image: the image that serves
+          - list: db
+            image: the database's image
+          - list: helper
+            image: the installer's helper
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,9 +52,11 @@ jobs:
           python-version: '3.12'
       - name: Install the pinned pip_audit
         run: python -m pip install -r cpt-studio/requirements-dev.txt
-      - name: Ask Debian and PyPI  # 0 nothing waits, 1 something does, 2 it cannot be told
+      - name: Ask who mends its packages  # 0 nothing waits, 1 something does, 2 it cannot be told
+        env:
+          LIST: ${{ matrix.list }}
         run: |
           code=0
-          bash scripts/ci/cpt-studio-packages.sh check docs/foundation/live-packages.txt || code=$?
+          bash scripts/ci/cpt-studio-packages.sh check "docs/foundation/$LIST-packages.txt" || code=$?
           if [ "$code" = 1 ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then code=0; fi
           exit "$code"

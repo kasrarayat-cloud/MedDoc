@@ -1322,6 +1322,30 @@ update by itself.
   now serves; GitHub cannot see it, and the list of an image that no longer serves would stay green:
   `bash scripts/ci/cpt-studio-packages.sh list cpt-studio:<sha12> > docs/foundation/live-packages.txt`.
 
+## The database's image and the helper's
+
+Two images on the host are made by others, and `ops/install.py` pins them: `POSTGRES_IMAGE`, PostgreSQL's own on Alpine,
+and `HELPER_IMAGE`, Python's own on Debian 13, in which the root helper runs. The weekly check asks about them too, each
+in a job of its own, by `docs/foundation/db-packages.txt` and `docs/foundation/helper-packages.txt`. Its answers mean
+what they mean for the image that serves (above).
+
+- **What waits for the database.** A `postgresql` line: a newer minor version is out, with the day it came. An `apk`
+  line: Alpine's security database names a version of that package that mends something.
+- **Whether it can be taken.** Only once the image's maker has built it in. `docker buildx imagetools inspect
+  postgres:17.12-alpine` (the helper's: `python:3-slim`) names the digest of the newest build and pulls nothing;
+  `docker image inspect --format '{{.RepoDigests}}' <the pin>` names that of the pinned one. If they are the same there
+  is nothing to take yet, and the line stays until there is.
+- **To take it** a release moves the pin, and its list with it: a test holds the one to the other. The database's: the
+  new tag and digest go into `POSTGRES_IMAGE` and what stood there into `POSTGRES_IMAGE_BEFORE`; PostgreSQL's release
+  notes of every minor version between the two are read for work on the data and for what forbids the way back; and
+  `db-update` puts it in. The helper's: `HELPER_IMAGE` is the image's id. The list: `bash
+  scripts/ci/cpt-studio-packages.sh list <the pin>`, written into its file. The new image is pulled before `preflight`,
+  which asks for both.
+- **After `db-update --back`** commit the list of the image that serves again.
+- **What the check does not see.** Python itself in the helper's image, and `gosu` in the database's, a program that is
+  no package of Alpine's: both come with a newer build. And the end of the Alpine or the Debian they stand on, which
+  then answers like one with nothing new.
+
 ## Release 3's features: on, off, and a specialty added (FEATURES-SPEC 9.9)
 
 Release 3 (FEATURES-SPEC R3-1) adds four settings, release 4.1 a fifth, `CMS_FACTS` (D-R41-5), the specialty
