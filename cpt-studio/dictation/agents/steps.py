@@ -49,7 +49,7 @@ from studio.fable import client as fable_client
 from studio.fable import result as fable_result
 from studio.models import Membership
 
-from .. import access, compose, library, visit
+from .. import access, compose, library, printzone, visit
 from .. import jobs as dictation_jobs
 from ..models import Dictation, DictationJob, DictationRun, NoteEdit
 from ..render import note_text
@@ -58,7 +58,7 @@ from . import instructions, note, visit_words
 log = logging.getLogger(__name__)
 
 Job, Run = DictationJob, DictationRun
-VERSION = 'dictation-agents@5'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
+VERSION = 'dictation-agents@6'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
 BUSY_SECONDS = 15  # the wait before a busy vendor is asked once more
 VISIT_ROOM = 16_000  # the least a visit's writer and corrector may use: how long they think of one was never measured
 OPUS = 'claude-opus-5-6'
@@ -378,6 +378,15 @@ def _signed(dictation) -> list:
     return [note_text.without_header(text) for text in compose.signed_beside(dictation)]
 
 
+def _day(dictation):
+    """The day ``dictation`` was recorded on, in the practice's zone (printzone); None, and its agents are told no day, where
+    the zone's data cannot be loaded: nothing stops for it."""
+    try:
+        return printzone.local(dictation.created_at).date()
+    except printzone.ZoneUnavailable:
+        return None
+
+
 def _note_of(dictation, answer, lines, before=None) -> dict:
     """The note an agent answered (note.read_note), from ``lines`` or as a correction of the one ``before``
     (compose.Current), which may also name the doctor's request as a source; beside a visit's, who it took each voice for
@@ -422,7 +431,8 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
     """The note ``made`` (note.read_note) as the dictation's live draft, the older one (``before``) replaced, and its CHECK
     queued (``checks``: how many it may still have). The typed header's edits go with it and the doubts still open; and
     where it ``corrects`` the older one, what the doctor decided of that and, until the CHECK is made, what the corrector
-    was told was wrong."""
+    was told was wrong. A line the doctor had typed and their request in writing changed is the agent's now: that it was theirs
+    until then is told among what they decided, or a doubt it settled would be asked once more."""
     title = made['note']['title'] or (before.note['title'] if corrects else compose.first_title(dictation, kind))
     made['note']['title'] = compose.own_title(dictation) or title
     found, decided = before.doubts() if before is not None else [], []
@@ -430,7 +440,11 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
         found, decided = found + [dict(one, earlier=True) for one in before.wrong()], before.decided
         if before.asked:
             made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
-            decided = [*decided, f'Asked in writing: {before.asked}']  # also where the note stays: "she is new, leave it"
+            was, now = ({(section['title'], note.said(section, item)): (section, item) for section, item in note.lines(each)
+                         if item['by'] == note.DOCTOR} for each in (before.note, made['note']))
+            decided = [*decided, *(compose.told("Until the request listed next, the doctor's typed line", *was[one])
+                                   for one in was if one not in now),
+                       f'Asked in writing: {before.asked}']  # also where the note stays: "she is new, leave it"
     with _ending(job) as locked:
         draft = compose.keep(locked, made, kind, run=run_, transcript=transcript, before=before, found=found, decided=decided)
         _queue(locked, Job.CHECK_NOTE, job, draft=draft.pk, checks=checks)
@@ -442,9 +456,9 @@ def _write(job, dictation):
     transcript, lines, given = _words(dictation)
     kind, whole = compose.kind_of(dictation), visit.is_visit(dictation)
     draft = compose.live_draft(dictation)  # one asked for anew: the doctor has not settled what was said by asking for it
-    heard = compose.was_heard(dictation, kind)
-    content = (visit_words.write_text(kind, given, heard) if whole
-               else instructions.write_text(kind, given, _signed(dictation), heard))
+    last = compose.was_heard(dictation, kind), _day(dictation)
+    content = (visit_words.write_text(kind, given, *last) if whole
+               else instructions.write_text(kind, given, _signed(dictation), *last))
     run_, answer = _ask(job, dictation, transcript, content, _room(*_texts(lines)))
     if whole and answer.get('sections') == []:  # an answer it was told to give: asked again, it could give no other
         raise Stopped(dictation_jobs.NOTHING)
@@ -463,10 +477,10 @@ def _check(job, dictation):
     """``checks`` counts the checks this note may still have: with one more left, what is found goes to FIX first."""
     transcript, lines, given = _words(dictation)
     draft, current = _draft_of(job, dictation)
-    heard = compose.was_heard(dictation, current.kind)
+    last = compose.was_heard(dictation, current.kind), _day(dictation)
     read = current.note, current.not_said, current.decided, [one['note'] for one in current.doubts()]
-    content = (visit_words.check_text(current.kind, given, current.voices, *read, heard) if visit.is_visit(dictation)
-               else instructions.check_text(current.kind, given, *read, _signed(dictation), heard))
+    content = (visit_words.check_text(current.kind, given, current.voices, *read, *last) if visit.is_visit(dictation)
+               else instructions.check_text(current.kind, given, *read, _signed(dictation), *last))
     _run, answer = _ask(job, dictation, transcript, content)
     found = note.with_doubts(note.read_findings(answer, current.note, _labels(lines)), current.doubts(), current.last + 1)
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
@@ -485,11 +499,11 @@ def _check(job, dictation):
 def _fix(job, dictation):
     transcript, lines, given = _words(dictation)
     _draft, current = _draft_of(job, dictation)
-    heard = compose.was_heard(dictation, current.kind)
+    last = compose.was_heard(dictation, current.kind), _day(dictation)
     read = (current.note, current.not_said, current.wrong() + compose.print_findings(current.note), current.asked,
             current.decided)
-    content = (visit_words.fix_text(current.kind, given, current.voices, *read, heard) if visit.is_visit(dictation)
-               else instructions.fix_text(current.kind, given, *read, _signed(dictation), heard))
+    content = (visit_words.fix_text(current.kind, given, current.voices, *read, *last) if visit.is_visit(dictation)
+               else instructions.fix_text(current.kind, given, *read, _signed(dictation), *last))
     written = [note.said(section, item) for section, item in note.lines(current.note)]
     run_, answer = _ask(job, dictation, transcript, content,
                         max(_room(*_texts(lines)), _room(*written, current.asked)))

@@ -409,9 +409,24 @@ const levels = tab => tab.evaluate(async at => {
 // How often the server has taken what the page sent it: 'segments', the pieces, or 'finish'.
 const taken = (seen, what) => seen.requests.filter(({ path: at, status }) => at.endsWith(`/${what}`) && [200, 201].includes(status)).length;
 const pieces = seen => taken(seen, 'segments');
+// The server does what the next request to ``where`` asks for, and its answer is lost on the way. The route stays: one that Playwright
+// takes away after its one use ({ times: 1 }) ends the interception while the page asks again, and that request may never be told to
+// ``watch``, though the server has answered it.
+async function loses(tab, where) {
+  let lost = false;
+  await tab.route(where, async route => {
+    if (lost) { await route.continue(); return; }
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+}
+
 async function arrived(tab, seen, count, what = 'segments') {
   for (const until = Date.now() + WAIT_MS; taken(seen, what) < count; await tab.waitForTimeout(100)) {
-    if (Date.now() > until) throw new Error(`${taken(seen, what)} of ${count} ${what} arrived`);
+    if (Date.now() > until) {
+      throw new Error(`${taken(seen, what)} of ${count} ${what} arrived: ${seen.requests.slice(-12).map(({ method, path: at, status }) => `${method} ${at} ${status}`).join(', ')}`);
+    }
   }
 }
 
@@ -585,7 +600,7 @@ const SCENARIOS = {
     await told('no-connection');
     const unreached = (await tab.innerText(AT.refused)).includes('The server could not be reached');
     await tab.context().setOffline(false);
-    await tab.route('**/api/dictations', async route => { await route.fetch(); await route.abort(); }, { times: 1 });
+    await loses(tab, '**/api/dictations');
     await begins(tab, 'ZZPATIENTZZ Second');
     await told('answer-lost');
     await tab.evaluate(() => { window.mic.question = new Promise(answer => { window.mic.answered = answer; }); });
@@ -980,7 +995,7 @@ const SCENARIOS = {
     await ask({ ask: 'sign_in', by: 'idle', left: -60 });
     await tab.context().setOffline(false);
     await signedOut(tab, 'over');
-    await tab.route('**/discard', async route => { await route.fetch(); await route.abort(); }, { times: 1 });
+    await loses(tab, '**/discard');
     await signsIn(tab, seen, INPUT.username);
     await tab.bringToFront();
     await tab.waitForFunction(() => !/Sign in again|ZZPATIENTZZ/.test(document.querySelector('#main').innerText));

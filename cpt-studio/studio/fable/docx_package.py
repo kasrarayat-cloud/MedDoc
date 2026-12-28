@@ -7,8 +7,9 @@ service alike (E1). Its caller - the parent - makes a throwaway work folder, run
 child (studio.bounded.run_bounded: CONVERT_SECONDS of wall clock, CONVERT_MEMORY_BYTES of address-space growth) and
 removes the folder whatever happened. In the child, ``safe_package`` makes the upload a package that cannot reach
 outside itself (within PACKAGE_SECONDS, checked between parts); then the runner - ``soffice_convert`` unless a test
-gives another - converts it in that folder within SOFFICE_SECONDS, and tells the parent LibreOffice's process group
-before it waits on it, so the parent's finally kills that group as well as the child, timeout or not.
+gives another - converts it in that folder within SOFFICE_SECONDS, starting LibreOffice once more where it ended by
+itself without a PDF (soffice_file), and tells the parent LibreOffice's process group before it waits on it, so the
+parent's finally kills that group as well as the child, timeout or not.
 
 ``safe_package``:
 - Only a Word package is converted (an OpenDocument file or any other zip named .docx is refused, since LibreOffice
@@ -110,6 +111,7 @@ CONVERT_MEMORY_BYTES = 2 * 1024 ** 3  # address-space growth allowed to the chil
 MAX_PDF_BYTES = 23 * 1024 * 1024
 SOFFICE = 'soffice'
 WORK_PREFIX = 'cpt-convert-'  # the worker also removes leftover work folders at start (studio.jobs)
+AGAIN = 'again'  # in a work folder: LibreOffice's second start (soffice_file)
 # The throwaway profile's one setting, a second guard behind safe_package: LibreOffice's "block any links from
 # documents not among the trusted locations" (none is trusted), so a link it would still find is not fetched either.
 PROFILE_SETTINGS = ('<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -246,7 +248,7 @@ def convert_in_child(data: bytes, *, runner=None, seconds=CONVERT_SECONDS, memor
         except Exception as exc:  # noqa: BLE001 - the child's failure is logged by run_bounded
             raise ConversionFailed(type(exc).__name__) from None
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        end_work(work)
     if isinstance(answer, tuple) and len(answer) == 2 and answer[0] == 'busy':
         raise ConversionBusy(answer[1])
     if isinstance(answer, tuple) and len(answer) == 4 and answer[0] == 'refused':
@@ -261,6 +263,15 @@ def convert_in_child(data: bytes, *, runner=None, seconds=CONVERT_SECONDS, memor
     if not isinstance(pdf, bytes) or not pdf.startswith(b'%PDF-'):
         raise ConversionFailed('the conversion produced no PDF')
     return pdf
+
+
+def end_work(work) -> None:
+    """Removes a conversion's work folder, and says in the log where LibreOffice was started a second time in it
+    (soffice_file). The parent says it, once its child is gone: a child is forked while other threads run, and could
+    wait for ever for a lock of the log that one of them held."""
+    if (Path(work) / AGAIN).is_dir():
+        log.warning('LibreOffice ended without a PDF and was started once more')
+    shutil.rmtree(work, ignore_errors=True)
 
 
 def _convert_package(runner, data: bytes, work: str):
@@ -2060,43 +2071,71 @@ def soffice_file(data: bytes, work=None, *, name='document.docx', infilter=None)
     """soffice_convert's every step for the file ``data`` written as ``name`` in the work folder, with LibreOffice told
     its import filter when ``infilter`` names one - release 4.6 (R46-F): an old Word, RTF or OpenDocument text file
     (studio.fable.conversion), which LibreOffice then opens as that format or not at all. A Word package's command is
-    soffice_convert's, word for word: no filter is named for it."""
+    soffice_convert's, word for word: no filter is named for it.
+
+    Where LibreOffice ends by itself and leaves no PDF it is started once more, everything new but the file: now and
+    then it aborts on a file that it converts the next time (9 of 198 OpenDocument files and one of 4,148 Word files,
+    measured on 2026-12-28 with the images of two releases). Both starts share SOFFICE_SECONDS, and what the first one
+    left is removed before the second. Not tried again: a start that reaches that limit, one that was killed (the
+    container's memory limit does that) and a PDF over its limit."""
     own = work is None
     work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX)) if own else Path(work)
+    until = time.monotonic() + SOFFICE_SECONDS
     try:
-        home, profile, out, tmp = (work / part for part in ('home', 'profile', 'out', 'tmp'))
-        for folder in (home, profile, out, tmp, profile / 'user'):
-            folder.mkdir(mode=0o700)
-        (profile / 'user' / 'registrymodifications.xcu').write_text(PROFILE_SETTINGS, encoding='utf-8')
-        source = work / name
-        fd = os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, 'wb') as handle:
-            handle.write(data)
-        command = [SOFFICE, f'-env:UserInstallation={profile.as_uri()}', '--headless', '--invisible', '--norestore',
-                   '--nologo', '--nodefault', '--nolockcheck', *([f'--infilter={infilter}'] if infilter else []),
-                   '--convert-to', 'pdf', '--outdir', str(out), str(source)]
-        env = {'HOME': str(home), 'TMPDIR': str(tmp), 'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8'}
-        process = subprocess.Popen(command, env=env, cwd=str(work), stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-                                   close_fds=True)
-        bounded.report_group(process.pid)  # its own session: the group id is its pid
         try:
-            process.wait(timeout=SOFFICE_SECONDS)
-        finally:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)  # whatever it left running in its session
-            except (ProcessLookupError, PermissionError):
-                pass
-            bounded.group_ended(process.pid)  # before the wait: until it is reaped, its group id cannot be reused
-            process.wait()
-        if process.returncode != 0:
-            raise RuntimeError(f'soffice exited with {process.returncode}')
-        result = out / 'document.pdf'
-        with open(result, 'rb') as handle:
-            pdf = handle.read(MAX_PDF_BYTES + 1)
-        if len(pdf) > MAX_PDF_BYTES:
-            raise RuntimeError('the converted PDF is too large')
-        return pdf
+            return _soffice_once(data, work, name, infilter, SOFFICE_SECONDS)
+        except _NoPdf:
+            for left in work.iterdir():
+                if left.is_dir():
+                    shutil.rmtree(left, ignore_errors=True)
+                else:
+                    left.unlink(missing_ok=True)
+            again = work / AGAIN  # what tells the parent that there was a second start (end_work)
+            again.mkdir(mode=0o700)
+            return _soffice_once(data, again, name, infilter, until - time.monotonic())
     finally:
         if own:
-            shutil.rmtree(work, ignore_errors=True)
+            end_work(work)
+
+
+class _NoPdf(RuntimeError):
+    """LibreOffice ended by itself, killed by nobody, and left no PDF."""
+
+
+def _soffice_once(data: bytes, work: Path, name: str, infilter, seconds) -> bytes:
+    """One start of LibreOffice, of at most ``seconds``, in the empty folder ``work`` (soffice_file)."""
+    home, profile, out, tmp = (work / part for part in ('home', 'profile', 'out', 'tmp'))
+    for folder in (home, profile, out, tmp, profile / 'user'):
+        folder.mkdir(mode=0o700)
+    (profile / 'user' / 'registrymodifications.xcu').write_text(PROFILE_SETTINGS, encoding='utf-8')
+    source = work / name
+    fd = os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'wb') as handle:
+        handle.write(data)
+    command = [SOFFICE, f'-env:UserInstallation={profile.as_uri()}', '--headless', '--invisible', '--norestore',
+               '--nologo', '--nodefault', '--nolockcheck', *([f'--infilter={infilter}'] if infilter else []),
+               '--convert-to', 'pdf', '--outdir', str(out), str(source)]
+    env = {'HOME': str(home), 'TMPDIR': str(tmp), 'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8'}
+    process = subprocess.Popen(command, env=env, cwd=str(work), stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                               close_fds=True)
+    bounded.report_group(process.pid)  # its own session: the group id is its pid
+    try:
+        process.wait(timeout=seconds)
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)  # whatever it left running in its session
+        except (ProcessLookupError, PermissionError):
+            pass
+        bounded.group_ended(process.pid)  # before the wait: until it is reaped, its group id cannot be reused
+        process.wait()
+    code, result = process.returncode, out / 'document.pdf'
+    if code in (-signal.SIGKILL, 128 + signal.SIGKILL):
+        raise RuntimeError(f'soffice exited with {code}: killed')
+    if code != 0 or not result.is_file():
+        raise _NoPdf(f'soffice exited with {code}')
+    with open(result, 'rb') as handle:
+        pdf = handle.read(MAX_PDF_BYTES + 1)
+    if len(pdf) > MAX_PDF_BYTES:
+        raise RuntimeError('the converted PDF is too large')
+    return pdf

@@ -14,12 +14,12 @@
     "lines": [
      {
       "id": "N1",
-      "text": "The header of the note gives the date of service as January 14. This is incorrect.",
+      "text": "The header of the note gives the date of service as December 17. This is incorrect.",
       "para": false
      },
      {
       "id": "N2",
-      "text": "The patient was seen on January 13.",
+      "text": "The patient was seen on December 16.",
       "para": false
      },
      {
@@ -60,7 +60,7 @@
       {
        "op": "line",
        "id": "N2",
-       "text": "The patient was seen on January 13, 2027."
+       "text": "The patient was seen on December 16, 2026."
       }
      ],
      "caught_by": [

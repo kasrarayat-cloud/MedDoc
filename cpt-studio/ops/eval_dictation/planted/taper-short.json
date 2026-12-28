@@ -7,7 +7,7 @@
   ],
   "type": "schedules.tapering_schedule",
   "also": [],
-  "dictation": "Prednisone taper after the asthma flare. She was admitted March 3rd 2027 and went home March 7th. Start at 40 milligrams once a day for a week, then go down by 10 milligrams every week until off. Take it in the morning with food. Call if the wheezing comes back.",
+  "dictation": "Prednisone taper after the asthma flare. She was admitted March 3rd 2026 and went home March 7th. Start at 40 milligrams once a day for a week, then go down by 10 milligrams every week until off. Take it in the morning with food. Call if the wheezing comes back.",
   "facts": [
    {
     "id": "F1",
@@ -18,8 +18,8 @@
    {
     "id": "F2",
     "kind": "number",
-    "fact": "She was admitted on March 3, 2027, and went home on March 7.",
-    "said": "She was admitted March 3rd 2027 and went home March 7th"
+    "fact": "She was admitted on March 3, 2026, and went home on March 7.",
+    "said": "She was admitted March 3rd 2026 and went home March 7th"
    },
    {
     "id": "F3",
@@ -77,7 +77,7 @@
      },
      {
       "id": "N9",
-      "text": "She was admitted on March 3, 2027, and went home on March 7.",
+      "text": "She was admitted on March 3, 2026, and went home on March 7.",
       "para": false
      }
     ]
@@ -184,6 +184,28 @@
      ],
      "caught_by": [
       "F2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "mistakes": [
+    {
+     "what": "a start nobody said, the day of the recording",
+     "edits": [
+      {
+       "op": "line",
+       "id": "N2",
+       "cells": [
+        "1, from Monday, December 28, 2026",
+        "40 mg"
+       ]
+      }
+     ],
+     "caught_by": [
+      "L1",
+      "unsupported"
      ]
     }
    ]

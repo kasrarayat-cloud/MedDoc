@@ -44,6 +44,10 @@ D448, 2026-11-26 (the vendor and its newest model; the BAA comes before real pat
 3. **Where**: CPT Studio's live install from release 4.2, in each practice that its own ruled act has switched on
    (`--phase manage --command dictation-access`), every medical category CPT Studio codes (D562).
 
+Added 2026-12-28 (DA-25 of `2026-12-24-cpt-studio-dictation-by-agents.md`, decided by the session): a note send carries
+the day of the recording as well, its weekday and its date, because the year of a dated schedule is a guess without it.
+The header that the doctor types is still sent to nobody.
+
 ## Its bounds, each held by code already on main
 
 - **Synthetic only.** `settings.SYNTHETIC_ONLY` is `True`, and while it is false and `dictation.owed.OWED` is not

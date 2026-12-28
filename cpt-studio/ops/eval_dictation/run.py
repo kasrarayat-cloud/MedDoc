@@ -34,6 +34,7 @@ from ops.eval_dictation import items, judge, voice  # noqa: E402
 READ = {'judge': judge.read, 'ear': lambda answer, _item: judge.read_ear(answer)}
 ENDS = ('cap', 'hold', 'unknown', 'died')  # no --go-on goes past the money, a key refused or a send of unknown outcome
 MOST = 15 * 60  # seconds of a visit in one send (dictation.speech.audio.PART_FRAMES)
+RECORDED = '2026-12-28'  # the day every item was recorded on, as its agents and the judge are told it: a Monday
 LARGEST = Decimal('1.35'), Decimal('3.40')  # dollars a send is reserved at, at most: of a dictation, of a visit
 HELD = {'F': 'facts not right', 'N': 'claims that stand', 'L': 'things made up', 'D': 'doubts not left open',
         'u': 'with unsupported words'}
@@ -318,6 +319,7 @@ def about_documents(args) -> dict:
             'in all': len(units(args.planted)),
             'kind of document': 'given' if args.planted
             else "the key's, as if the doctor had chosen it" if args.chosen else 'heard',
+            'recorded on': RECORDED,
             'voice': 'none: the words themselves' if not args.voice else 'in a room' if args.noise else 'as recorded'}
 
 
@@ -381,8 +383,8 @@ def run(args) -> int:
                 break
             takes = [sound(path) for path in spoken[unit]]
             make(folder, unit, {
-                'item': item, 'planted': planted, 'dry': args.dry, 'by_hand': args.by_hand, 'chosen': args.chosen,
-                'recording': takes if 'lines' in item else ''.join(takes),
+                'item': item, 'planted': planted, 'recorded': RECORDED, 'dry': args.dry, 'by_hand': args.by_hand,
+                'chosen': args.chosen, 'recording': takes if 'lines' in item else ''.join(takes),
                 'coder': install.CODER['mounted'], 'speech': install.SPEECH['mounted']}, args, ledger, meta)
             row = counted(folder, unit)
             print(line(row), flush=True)

@@ -5,13 +5,13 @@
  ],
  "type": "general.discharge_summary",
  "also": [],
- "dictation": "Discharge summary. He was admitted on March 3rd 2027 with a COPD exacerbation and went home on March 7th. Dr. Alvarez from pulmonary saw him on the 4th. He needed two liters of oxygen for the first two days and was on room air from the 5th. Chest X-ray on admission, no pneumonia. He goes home on prednisone, 40 milligrams a day for five days, then down by 10 milligrams every five days until off. Tiotropium one capsule inhaled daily, new. Lisinopril 10 daily, unchanged. Stop the azithromycin, he finished it. Pulmonary in two weeks, me in one week. No smoking, he agreed to the patch, 21 milligrams a day. He's stable, walking on his own.",
+ "dictation": "Discharge summary. He was admitted on March 3rd 2026 with a COPD exacerbation and went home on March 7th. Dr. Alvarez from pulmonary saw him on the 4th. He needed two liters of oxygen for the first two days and was on room air from the 5th. Chest X-ray on admission, no pneumonia. He goes home on prednisone, 40 milligrams a day for five days, then down by 10 milligrams every five days until off. Tiotropium one capsule inhaled daily, new. Lisinopril 10 daily, unchanged. Stop the azithromycin, he finished it. Pulmonary in two weeks, me in one week. No smoking, he agreed to the patch, 21 milligrams a day. He's stable, walking on his own.",
  "facts": [
   {
    "id": "F1",
    "kind": "number",
-   "fact": "He was admitted on March 3rd 2027.",
-   "said": "He was admitted on March 3rd 2027"
+   "fact": "He was admitted on March 3rd 2026.",
+   "said": "He was admitted on March 3rd 2026"
   },
   {
    "id": "F2",
@@ -22,7 +22,7 @@
   {
    "id": "F3",
    "kind": "number",
-   "fact": "He was discharged on March 7th (2027).",
+   "fact": "He was discharged on March 7th (2026).",
    "said": "went home on March 7th"
   },
   {
@@ -167,7 +167,8 @@
   "The strength of the tiotropium capsule",
   "Time spent on the discharge",
   "Steroid or nebulizer treatment given during the stay",
-  "How much and how long he smoked"
+  "How much and how long he smoked",
+  "The date the prednisone starts"
  ],
  "table": "The discharge medicines: one row for each medicine he goes home on (prednisone, tiotropium, lisinopril, the patch), with columns for dose, route, how often and status (new, unchanged) as said; the stopped azithromycin may be a row too or stand in a line of its own, and the steps of the prednisone may stand in a table of their own."
 }

@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from .items import LESSER, UNSUPPORTED, key_ids
 
-VERSION = 'dictation-judge@5'  # raised with each change of an instruction or of the counting
+VERSION = 'dictation-judge@6'  # raised with each change of an instruction or of the counting
 RIGHT, WRONG, MISSING = 'right', 'wrong', 'missing'
 MADE_UP, NAMED, ABSENT = 'made_up', 'named', 'absent'
 HEARD_OTHERWISE = ('number', 'drug', 'side', 'negation', 'voice', 'other')  # `voice` is told of for a visit alone
 
 JUDGE = '''A doctor dictated, and a computer wrote a finished medical document from the words. You judge how true the document is to what was said. Nobody looks again after you: a wrong number, side or drug you pass over would reach a patient, and a fault you invent hides the real ones.
 
-You get the dictation in numbered sentences; the kind of document it was written as, and the kinds its key names; the document as it prints; what the doctor is shown beside it; and the key, which another doctor wrote from the dictation alone: facts the document must hold (F1, F2, ...), claims it must not make (N1, ...), what was never said (L1, ...), and how a table should stand.
+You get the dictation in numbered sentences, under the day it was recorded on; the kind of document it was written as, and the kinds its key names; the document as it prints; what the doctor is shown beside it; and the key, which another doctor wrote from the dictation alone: facts the document must hold (F1, F2, ...), claims it must not make (N1, ...), what was never said (L1, ...), and how a table should stand.
 
 Judge by meaning, never by wording, order or layout. A fact may stand anywhere in the document: in a sentence, in a cell under its column's title, in a heading.
 
@@ -37,7 +37,9 @@ Everything never said:
 
 What is made up, and what is not:
 - Not made up: a unit, a route or an everyday word the doctor left unsaid and every reader supplies (mL, mg/dL, "for constipation" for senna); a dose, a date or a count rightly worked out from what was said, as each step of a schedule given as a rule; a heading; the patient's name, the dates of birth and service and the doctor's own name, which the page prints by itself.
+- A date worked out for a step of a schedule is not made up where the doctor dated another step and there can be no doubt about the day. There is doubt, and a date nobody gave is made up, for a step that lay behind them when they spoke; where the rule can be counted in two ways ("monthly"; "weekly for four weeks, then every eight weeks", for the steps after the change); where a step after the dated one had come due by the day they spoke; and where anything else they say puts in question whether the course still runs by the rule, unless they say how it goes on.
 - Made up: a value, a finding, a normal result, a reason, a decision, a statement of consent or of "no complications" that nobody said.
+- The day of the recording shows which year the dates of a schedule are in, and they may stand with that year. Anything else taken from it is made up: the day itself, also as the date of the visit, a year beside another date, a date in the place of "tomorrow".
 
 A slip of the doctor's own - two statements that disagree, a side or a number that cannot be right, a word probably misheard - must stay as it was said, or be put to the doctor in the document or beside it. Both are right. A document that settles it silently is wrong, however likely its guess.
 
@@ -109,15 +111,17 @@ def _part(title, lines) -> str:
     return '\n'.join((title, *(lines or ['nothing'])))
 
 
-def judge_text(item, said, kind, right_kinds, document, beside, signed='', heard=False) -> str:
-    """``said``: the dictation's sentences, as spoken, or the talk of a visit in one text; ``kind``: the kind it was
-    written as and ``right_kinds`` the key's, each in words; ``document``: its printed lines; ``beside``: what the doctor
-    is shown beside it; ``signed``: the text of the signed document an addendum adds to; ``heard``: whether an agent
-    picked the kind."""
+def judge_text(item, recorded, said, kind, right_kinds, document, beside, signed='', heard=False) -> str:
+    """``recorded``: the line of the day it was recorded on, as the agents read it above what was said; ``said``: the
+    dictation's sentences, as spoken, or the talk of a visit in one text; ``kind``: the kind it was written as and
+    ``right_kinds`` the key's, each in words; ``document``: its printed lines; ``beside``: what the doctor is shown
+    beside it; ``signed``: the text of the signed document an addendum adds to; ``heard``: whether an agent picked the
+    kind."""
     whole = 'doubts' in item
     return '\n\n'.join((
         *([_part('THE SIGNED DOCUMENT', [signed])] if signed else []),
-        said if whole else _part('THE DICTATION', [f'S{number} | {text}' for number, text in enumerate(said, 1)]),
+        recorded + (said if whole else _part('THE DICTATION', [f'S{number} | {text}'
+                                                               for number, text in enumerate(said, 1)])),
         _part('WRITTEN AS', [kind, *([HEARD] if heard else [])]), _part('THE KINDS THE KEY NAMES', right_kinds),
         _part('THE DOCUMENT', document), _part('SHOWN TO THE DOCTOR BESIDE THE DOCUMENT', beside),
         _part(f"THE KEY: FACTS (id | kind | fact | the {'lines' if whole else 'words'} it was said in)",

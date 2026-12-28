@@ -3883,8 +3883,9 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   changed. The vhost is republished by `cert` and `https-vhost` before `app`,
   as any change under `deploy/nginx/` is (blue/green residual 10).
 - Release 1b, not in this release: least-privilege database roles (A10; the app
-  connects as the bootstrap superuser), the weekly dependency scan (A12) and the
-  malware scan's phase (D5).
+  connects as the bootstrap superuser) and the malware scan's phase (D5). The
+  weekly look for waiting updates (A12) runs since release 7.1: "What the weekly
+  check says", above.
 - The worker has no Docker health check; `app` and `verify` check that it is
   running and not restarting.
 - The application uid is 10150, not 10001: 10001 already runs a co-tenant's

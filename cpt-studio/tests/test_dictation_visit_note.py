@@ -6,11 +6,14 @@ it is checked again, changed and made anew as a dictation's note is. Synthetic d
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import sys
-from datetime import datetime, timezone
+import zoneinfo
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
@@ -20,9 +23,10 @@ from dictation import models as dm
 from dictation.agents import instructions, note, steps, visit_words
 from dictation.render import note_text
 from studio.fable import UNAVAILABLE, pricing
+from studio.fable import client as fable_client
 from tests import dictation_agent_support as a
 from tests import dictation_support as ds
-from tests.test_dictation_addendum import SAID, AddendumCase
+from tests.test_dictation_addendum import SAID, AddendumCase, before_since
 from tests.test_dictation_api import shape_problems
 from tests.test_dictation_review import ReviewCase
 
@@ -76,6 +80,38 @@ GOLDEN = {
     'broken': [(a.WRITE, 'af42b7c2234916ec'), (a.CHECK, 'c9e6b42b18b7b13e'), (a.FIX, 'a2cc219a7b50f104'),
                (a.CHECK, '021f34694a27f67d')],
 }
+# what the three agents after HEAR are told since dictation-agents@6, and the words it stands between, as
+# tests.test_dictation_addendum has a dictation's: which steps of a schedule have a date where the doctor dated one, and a
+# weekday that does not fit its date
+WRITTEN = [('write the rule alone.\n',
+            '- Where the doctor gave the date of one step of such a schedule, every other step still to come gets its date '
+            'too, reckoned from that one, wherever there can be no doubt about the day; such a date counts as said. A step '
+            'that lay behind them when they spoke has a date only if somebody gave it. There is doubt where the rule can be '
+            'counted in two ways ("monthly"; "weekly for four weeks, then every eight weeks", for the steps after the '
+            'change); where a step after the dated one had come due by the day of the visit; and where anything else in the '
+            'talk puts in question whether the course still runs by the rule (a step missed, moved, held or late; the '
+            'patient "still on the 40" when the 30 was due). There write only the dates somebody gave, and keep the rule, '
+            'unless the doctor says how it goes on (on schedule; the others stay; the later ones move with it; from a new '
+            'date): then reckon by what they say. The day the visit was recorded stands above the talk only to show which '
+            'year is meant and what is still to come. Take nothing else from it: do not write it down, add no year to any '
+            'other date, and leave "today", "tomorrow", "next Thursday" and "in two weeks" as they were said.\n',
+            '- A dose said without its unit')]
+SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
+    ('a step the rule gives was said.',
+     ' Where the doctor gave the date of one of the steps, every other step still to come has its date too, wherever there '
+     'can be no doubt about the day: reckon each from that one, and compare; a date reckoned so was said. Of any other step '
+     'a date is "added" unless somebody gave it: of one that lay behind them when they spoke; where the rule can be counted '
+     'in two ways ("monthly"; "weekly for four weeks, then every eight weeks", for the steps after the change); where a '
+     'step after the dated one had come due by the day of the visit; and where anything else in the talk puts in question '
+     'whether the course still runs by the rule (a step missed, moved, held or late; the patient "still on the 40" when the '
+     '30 was due). But where the doctor says how it goes on (on schedule; the others stay; the later ones move with it; '
+     'from a new date), reckon by what they say. The day the visit was recorded stands above the talk only to show which '
+     'year these dates are in and what is still to come; nothing else in the note can rest on it, no year beside another '
+     'date either.',
+     ' A dose that was said'),
+    ('a number that cannot be right;',
+     ' a weekday that does not fit its date (where other dates were reckoned from it, say that too);',
+     " an interpreter's words")]}
 
 
 class WordsTests(SimpleTestCase):
@@ -85,9 +121,9 @@ class WordsTests(SimpleTestCase):
     def test_every_word_is_the_one_that_was_tried(self):
         self.assertEqual({step: ds.sha(agent.visit) for step, agent in steps.AGENTS.items()}, {
             a.HEAR: 'd40c9416d1a37fb4035871a6632f3863c0676836c35bfb95219e87c742c6196c',
-            a.WRITE: 'a208a20f5262cdcd4fa1e7c3ce20d8ab0662c40680026ff2ade57d3c782ec14c',
-            a.CHECK: 'c3f86f0f573c17bf35c6f252cc6ee914235d057a63443d9f59664f563a6a4f52',
-            a.FIX: 'c3c8fc9bec9d62660f2de30c869d96d2eea06c8bfa24d730ee7759f62e7131db'})
+            a.WRITE: '6bcbf10f0fb8104e31a005c05fceb9c2ec5d3ec89c27a8dfc7fcce35c4fe098f',
+            a.CHECK: '1bad85f7cdcb644d8ac105550497a8afafba9d5cdbee02a6a7143c3c465d9868',
+            a.FIX: 'a7820149a1e7acebe206ef5a1b55058e522bb995f511e1a491b9206e33101b38'})
         self.assertEqual((ds.sha(visit_words.HEARD), ds.sha(visit_words.HEARD_CHECK)), (
             '62b7c10303e932456fd2711c7b2bb5e12a18e076a82442c8f33f0bc7cc7b2ac9',
             '212aa50d6c69be1a68a1fc983bf0948f58dab82ffc4b8411334386a9149d0e0d'))
@@ -161,7 +197,7 @@ class VisitCase(ReviewCase):
 class RequestsTests(VisitCase, AddendumCase):
     def test_the_requests_of_a_visit(self):
         """Every whole request, to the byte: of a visit whose kind the doctor chose, of one whose kind was heard, of one that
-        is no kind of the library's, and of one with breaks in it."""
+        is no kind of the library's, and of one with breaks in it - without the day and the sentences of SINCE."""
         other = a.heard('other', name='Fitness for duty statement', kind='letter')
         for name, hear, more in (('chosen', [], {}), ('heard', [a.heard(ds.VISIT_KIND.id)], {'kind': None}),
                                  ('no kind', [other], {'kind': None}),
@@ -171,7 +207,8 @@ class RequestsTests(VisitCase, AddendumCase):
                     {a.HEAR: hear, a.WRITE: [wrong_dose()], a.CHECK: [{'findings': [WRONG_DOSE, DOUBT]}, a.NOTHING_WRONG],
                      a.FIX: [answered()]}, a.talked(self.membership, **more))
                 self.assertEqual(made.state, Dictation.REVIEW)
-                self.assertEqual([(step, request.sha256[:16]) for step, request in sender.requests], GOLDEN[name])
+                self.assertEqual([(step, hashlib.sha256(fable_client.canonical(before_since(step, request, SINCE)))
+                                   .hexdigest()[:16]) for step, request in sender.requests], GOLDEN[name])
 
     def test_what_each_agent_is_told_and_given(self):
         """Its own instruction for a visit and never a dictation's; the talk, line by line; the second reader and the
@@ -195,18 +232,36 @@ class RequestsTests(VisitCase, AddendumCase):
                 for name, typed in ds.TYPED.items():
                     if (name, step) != ('insurance', a.HEAR):  # "commercial" is a word of the library's own
                         self.assertNotIn(typed, text, name)
-        self.assertEqual({run.adapter_version for run in made.runs.all()}, {'dictation-agents@5'})
+        self.assertEqual({run.adapter_version for run in made.runs.all()}, {'dictation-agents@6'})
         self.assertEqual({run.text_sha256 for run in made.runs.all()}, {made.transcripts.get().sha256})
+
+    def test_every_agent_but_the_one_that_hears_is_told_the_day_of_the_visit(self):
+        """As a dictation's are (tests.test_dictation_steps.TheRecordedDayTests), and none where the zone cannot be loaded."""
+        for loads, told in ((True, 'RECORDED ON Monday, December 28, 2026\n\n'), (False, '')):
+            made = a.talked(self.membership, kind=None)
+            Dictation.objects.filter(pk=made.pk).update(created_at=datetime(2026, 12, 29, 6, tzinfo=timezone.utc))
+            with mock.patch('dictation.printzone.zoneinfo.ZoneInfo', **(
+                    {'wraps': zoneinfo.ZoneInfo} if loads else {'side_effect': OSError('no such file')})):
+                made, sender, ran = self.runs(
+                    {a.HEAR: [a.heard(ds.VISIT_KIND.id)], a.WRITE: [wrong_dose()], a.FIX: [answered()],
+                     a.CHECK: [{'findings': [WRONG_DOSE]}, a.NOTHING_WRONG]}, Dictation.objects.get(pk=made.pk))
+            self.assertEqual((ran, made.state), ([(step, OK) for step in (a.HEAR, a.WRITE, a.CHECK, a.FIX, a.CHECK)],
+                                                 Dictation.REVIEW))
+            for step, text in sender.sent:
+                with self.subTest(step, loads=loads):
+                    line = '' if step == a.HEAR else told
+                    self.assertEqual((text.count('RECORDED ON'), text.count(f'\n\n{line}THE TALK (line | voice | words)\n')),
+                                     (int(bool(line)), 1))
 
     def test_an_addendum_to_a_visits_note_is_asked_for_as_any_addendum(self):
         """It is the doctor's own dictation: their words, beside the signed text."""
         first = ds.visit(self.membership, state=Dictation.SIGNED)
-        self.addendum(first)
+        self.addendum(first, begun=datetime(2026, 7, 5, 6, tzinfo=timezone.utc))
         signed = [note_text.without_header(first.signature.text)]
         [write, check] = self.sender.requests
         self.assertEqual((write[0], write[1].params['system'], write[1].params['messages'][0]['content'][0]['text']), (
             a.WRITE, instructions.WRITE + instructions.WRITE_ADDENDUM,
-            instructions.write_text(library.ADDENDUM, list(SAID), signed, False)))
+            instructions.write_text(library.ADDENDUM, list(SAID), signed, False, date(2026, 7, 4))))
         self.assertEqual((check[0], check[1].params['system']), (a.CHECK, instructions.CHECK + instructions.CHECK_ADDENDUM))
 
     def test_words_that_a_doctor_confirmed_are_nobodys_voice(self):
@@ -479,7 +534,7 @@ class WorkedOnTests(VisitCase):
                                               anew(made, kind))
                 self.assertEqual(ran, [(a.WRITE, OK), (a.CHECK, OK)])
                 self.assertEqual(sender.read_by(a.WRITE), [visit_words.write_text(
-                    kind, visit_words.with_breaks(visit.words_of(made)[1], []), False)])
+                    kind, visit_words.with_breaks(visit.words_of(made)[1], []), False, steps._day(made))])
                 self.assertIn(f"ALREADY WAITING FOR THE DOCTOR'S ANSWER\n- {DOUBT['note']}", sender.read_by(a.CHECK)[0])
                 shown = self.review(made)
                 self.assertEqual((shown['type']['id'], shown['note']['title'], shown['voices']),
