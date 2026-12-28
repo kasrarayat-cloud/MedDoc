@@ -39,7 +39,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 
 from studio import api as house_api
-from studio import audit, console, file_crypto, legal_hold, read_audit, request_meta
+from studio import audit, console, file_crypto, legal_hold, read_audit, request_meta, zones
 from studio import customer as house_customer
 from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
@@ -435,8 +435,9 @@ def start(request, membership):
         _refuse(409, problem)
     if not practice_name_prints(membership.workspace):
         _refuse(409, 'practice_name_not_printable')
+    zone = zones.name_of(membership.workspace)  # and the dictation keeps it, whatever the practice chooses later
     try:
-        printzone.zone()
+        printzone.zone(zone)
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
     if auto:
@@ -465,7 +466,7 @@ def start(request, membership):
                 attested_by=request.user, template_id=chosen[0], template_version=chosen[1], template_sha256=chosen[2],
                 choose_mode=Dictation.AUTO if auto else Dictation.DOCTOR, adds_to_id=adds_to, recorded_as=recorded_as,
                 agreed_at=now if whole else None, agreed_words=visit.AGREED if whole else '',
-                typed=typed, state=Dictation.RECORDING, mic_settings=mic, last_change_at=now)
+                time_zone=zone, typed=typed, state=Dictation.RECORDING, mic_settings=mic, last_change_at=now)
             audit.record(membership.workspace, 'dictation.started', actor=request.user, dictation=str(made.pk),
                          template=chosen[0], version=chosen[1], **({'auto': True} if auto else {}),
                          **({'adds_to': str(adds_to)} if adds_to is not None else {}),

@@ -49,7 +49,7 @@ CONVERTED = {'head': '%PDF-', 'bytes': 8123, 'sha256': 'e' * 64}
 # lane B's B2, A1 (the lead's D777; BUILD-PLAN 4.6): 0007, Dictation.choose_mode with a database default
 CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link',
          '0007_choose_mode', '0008_recording_key', '0009_signature_passkey', '0010_dictation_adds_to',
-         '0011_practice_details', '0012_visit']
+         '0011_practice_details', '0012_visit', '0013_dictation_time_zone']
 RUN_PYTHON = b'''from django.db import migrations
 
 
@@ -177,6 +177,9 @@ class ImageGateTests(TemporaryDirectoryTest):
             'dictation.recorded_as: NOT NULL with a database default (db_default)', 'dictation.agreed_at: nullable',
             'dictation.agreed_words: NOT NULL with a database default (db_default)',
             'audiosegment.gap: NOT NULL with a database default (db_default)']})
+        # nor the zone it was started in: the pair before prints every time in the site's, which '' says
+        self.assertEqual(judged['after_baseline']['0013_dictation_time_zone'], {'safe': True, 'why': [
+            'dictation.time_zone: NOT NULL with a database default (db_default)']})
 
     def test_an_archive_with_no_dictation_folder_passes_with_the_receipt_unchanged(self):
         code, record, built = self.image_phase(committed('studio'))
