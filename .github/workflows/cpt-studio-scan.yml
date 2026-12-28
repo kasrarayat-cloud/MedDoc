@@ -6,8 +6,9 @@ name: cpt-studio-scan
 # request that brings it. A red run's last lines name what waits, or say why it cannot be told. What waits on live is no
 # fault of a pull request: there it is named, and the run ends well.
 # And which wait of the two images that others make, as cpt-studio/ops/install.py pins them (INSTALL.md, "The database's
-# image and the helper's"): db-packages.txt and helper-packages.txt beside it, committed whenever a pin moves. A job for
-# each: what waits there may wait for its maker, and must not hide what waits of ours.
+# image and the helper's"): db-packages.txt and helper-packages.txt beside it, committed whenever a pin moves. What
+# waits there is red once there is something to take; until its maker has built it in it is named, and the run ends
+# well. A job for each, so that none hides what waits in another.
 # A workflow of its own, because the group of cpt-studio.yml cancels a run that is under way. Of a pull request, opened
 # and synchronize alone: any other activity type turns an API call into a run (AGENTS.md, "a third door").
 on:

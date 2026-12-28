@@ -1326,21 +1326,19 @@ update by itself.
 
 Two images on the host are made by others, and `ops/install.py` pins them: `POSTGRES_IMAGE`, PostgreSQL's own on Alpine,
 and `HELPER_IMAGE`, Python's own on Debian 13, in which the root helper runs. The weekly check asks about them too, each
-in a job of its own, by `docs/foundation/db-packages.txt` and `docs/foundation/helper-packages.txt`. Its answers mean
-what they mean for the image that serves (above).
+in a job of its own, by `docs/foundation/db-packages.txt` and `docs/foundation/helper-packages.txt`.
 
-- **What waits for the database.** A `postgresql` line: a newer minor version is out, with the day it came. An `apk`
-  line: Alpine's security database names a version of that package that mends something.
-- **Whether it can be taken.** Only once the image's maker has built it in. `docker buildx imagetools inspect
-  postgres:17.12-alpine` (the helper's: `python:3-slim`) names the digest of the newest build and pulls nothing;
-  `docker image inspect --format '{{.RepoDigests}}' <the pin>` names that of the pinned one. If they are the same there
-  is nothing to take yet, and the line stays until there is.
-- **To take it** a release moves the pin, and its list with it: a test holds the one to the other. The database's: the
-  new tag and digest go into `POSTGRES_IMAGE` and what stood there into `POSTGRES_IMAGE_BEFORE`; PostgreSQL's release
-  notes of every minor version between the two are read for work on the data and for what forbids the way back; and
-  `db-update` puts it in. The helper's: `HELPER_IMAGE` is the image's id. The list: `bash
-  scripts/ci/cpt-studio-packages.sh list <the pin>`, written into its file. The new image is pulled before `preflight`,
-  which asks for both.
+- **What the weekly check says.** What waits in these two can be taken only once their maker has built it in. So red
+  with "These wait" also means that there is something to take: a newer minor version of PostgreSQL is out (the
+  `postgresql` line, with the day it came), or the image was built anew under its tag since it was pinned. Until then
+  what waits is named and the run is green: "there is nothing to take yet". "Nothing waits" and "Cannot tell" mean what
+  they mean above.
+- **To take what waits** a release moves the pin, and its list with it: a test holds the one to the other. Pull the tag.
+  The database's goes with its digest into `POSTGRES_IMAGE`, and what stood there into `POSTGRES_IMAGE_BEFORE`; read
+  PostgreSQL's release notes of every minor version between the two for work on the data and for what forbids the way
+  back; `db-update` puts it in. The helper's goes into `HELPER_IMAGE` by its id. The list: `bash
+  scripts/ci/cpt-studio-packages.sh list <name>:<tag>@<digest>`, written into its file. The new image has to be on the
+  host before `preflight`, which asks for both.
 - **After `db-update --back`** commit the list of the image that serves again.
 - **What the check does not see.** Python itself in the helper's image, and `gosu` in the database's, a program that is
   no package of Alpine's: both come with a newer build. And the end of the Alpine or the Debian they stand on, which

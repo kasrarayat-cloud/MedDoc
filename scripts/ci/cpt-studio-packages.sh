@@ -7,10 +7,13 @@
 #   check <list>  asks Debian's security archive and PyPI about such a text. Exit 0: nothing waits. Exit 1: something
 #                 does, each named with what is installed and what mends it.
 #
-# Two images are made by others, and cpt-studio/ops/install.py pins them; the first line of their lists names the pin
-# and no revision. HELPER_IMAGE (docs/foundation/helper-packages.txt) is of Debian and Python too. POSTGRES_IMAGE
-# (docs/foundation/db-packages.txt) has "apk <package> <version> <its source package>" and "postgresql <version>",
-# about which Alpine's security database and PostgreSQL's list of its releases are asked.
+# Two images are made by others, and cpt-studio/ops/install.py pins them; <image> is then the tag and the digest that
+# are pinned (<name>:<tag>@sha256:...), and the first line has them and no revision. HELPER_IMAGE
+# (docs/foundation/helper-packages.txt) is of Debian and Python too. POSTGRES_IMAGE (docs/foundation/db-packages.txt)
+# has "apk <package> <version> <its source package>" and "postgresql <version>", about which Alpine's security database
+# and PostgreSQL's list of its releases are asked. What waits in these two can be taken only once their maker has built
+# it in. So exit 1 also needs something to take: a newer minor version of PostgreSQL, a major that is mended no more, or
+# a newer build under the tag. Without one what waits is named, and the exit is 0.
 #
 # Exit 2, in both: it cannot be told. .github/workflows/cpt-studio-scan.yml asks every week; cpt-studio/ops/INSTALL.md
 # ("The image's Debian packages and its Python", "The database's image and the helper's") says what to do then.
@@ -41,7 +44,7 @@ held() {  # <list>: how many packages it holds, in the words of a first line
 }
 
 formed() {  # <list> <its name in a message>: whole, and of the `system` that is asked about its image
-  local odd line pin='([^ ]+@)?sha256:[0-9a-f]{64}'
+  local odd line pin='[^ :@]+:[^ :@]+@sha256:[0-9a-f]{64}'
   line='deb [a-z0-9][a-z0-9.+-]+ [0-9][A-Za-z0-9.+~:-]*|py [A-Za-z0-9][A-Za-z0-9._-]*==[0-9][A-Za-z0-9.+!-]*'
   head -n 1 "$1" 2>"$said" | grep -qE \
     "^# ([^ ]+ revision [0-9a-f]{40}|$pin) sha256:[0-9a-f]{64} ([0-9]+ deb [0-9]+ py|[0-9]+ apk)\$" \
@@ -180,22 +183,42 @@ alpine_and_postgresql() {  # <list>
   asked="$(grep -c '^apk ' "$1") packages of Alpine $alpine and PostgreSQL $version"
 }
 
+build() {  # <image>: the digest of its build for the host's platform, by the registry
+  docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' 2>"$said" | jq -er '.manifests[]
+    | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest
+    | select(test("^sha256:[0-9a-f]{64}$"))' 2>>"$said"
+}
+
 check() {  # <list>
-  local section="The database's image and the helper's" asked
+  local section="The database's image and the helper's" asked pin tag pinned='' newest=''
   formed "$1" "$1"
   case $system in
     'Debian 12') section="The image's Debian packages and its Python" && debian_and_pypi "$1" ;;
     'Debian 13') debian_and_pypi "$1" ;;
     Alpine) alpine_and_postgresql "$1" ;;
   esac
+  # Another's image: was it built anew since it was pinned? Not by the digest of the whole, which changes too when the
+  # build for another platform comes some days after ours.
+  if [[ "$system" != 'Debian 12' && -s "$work/waiting" ]] && ! grep -q '^postgresql ' "$work/waiting"; then
+    read -r _ pin _ <"$1"
+    tag=${pin%@*}
+    pinned=$(build "$pin") && newest=$(build "$tag") \
+      || cannot "the registry does not say which build of $tag is pinned and which is the newest"
+  fi
   head -n 1 "$1"
   echo "Asked about $asked."
-  if [[ -s "$work/waiting" ]]; then
-    cat "$work/waiting"
-    echo "These wait. How a release takes them: cpt-studio/ops/INSTALL.md, $section."
-    exit 1
+  if [[ ! -s "$work/waiting" ]]; then
+    echo 'Nothing waits.'
+    return
   fi
-  echo 'Nothing waits.'
+  cat "$work/waiting"
+  if [[ -n "$newest" && "$newest" == "$pinned" ]]; then
+    echo "These wait for the image's maker: there is no newer build of $tag, so there is nothing to take yet."
+    return
+  fi
+  if [[ -n "$newest" ]]; then echo "There is a newer build of $tag."; fi
+  echo "These wait. How a release takes them: cpt-studio/ops/INSTALL.md, $section."
+  exit 1
 }
 
 case "$#:${1-}" in

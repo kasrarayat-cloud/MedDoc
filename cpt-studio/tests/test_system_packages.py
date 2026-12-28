@@ -31,7 +31,12 @@ made = json.loads((folder / 'made.json').read_text())
 with open(folder / 'calls', 'a') as calls:
     calls.write(json.dumps([name, *args]) + chr(10))
 system = next((arg for arg in args if re.fullmatch('debian:[a-z]+-slim|alpine:[0-9.]+', arg)), None)
-if name == 'docker' and system and made['container']:
+if name == 'docker' and args[:3] == ['buildx', 'imagetools', 'inspect']:
+    if made['registry'][args[3]] is None or args[4:] != ['--format', '{{json .Manifest}}']:
+        sys.exit('ERROR: made to fail')
+    print(made['registry'][args[3]] if isinstance(made['registry'][args[3]], str)
+          else json.dumps(made['registry'][args[3]]))
+elif name == 'docker' and system and made['container']:
     program = args[args.index(system) + 1:]
     os.execvp(program[0], program)  # the script's own program, with the two apts and the apk below
 elif name == 'docker':
@@ -92,9 +97,11 @@ MADE = {
                 'libc-bin': ['2.36-9+deb12u15 bookworm-security'], 'base-files': ['12.4+deb12u12 bookworm']},
     'pypi': {'django': [], 'pip': [], 'jinja2': [['PYSEC-2014-8', '2.7.2'], ['PYSEC-2026-1471', '3.1.6']]},
 }
-# The two images that others make, as the installer pins them, and nothing waits for either
-DATABASE, HELPER = f'postgres:17.12-alpine@sha256:{"c3" * 32}', f'sha256:{"d4" * 32}'
+# The two images that others make, by the tag and the digest that are pinned, and nothing waits for either
+DATABASE, HELPER = f'postgres:17.12-alpine@sha256:{"c3" * 32}', f'python:3-slim@sha256:{"d4" * 32}'
 OTHERS_WAIT = "These wait. How a release takes them: cpt-studio/ops/INSTALL.md, The database's image and the helper's."
+NOTHING_TO_TAKE = ("These wait for the image's maker: there is no newer build of {}, so there is nothing to take yet."
+                   .format)
 OF_DATABASE = ('apk alpine-release 3.25.1-r0 alpine-base', 'apk libcrypto3 3.5.10-r0 openssl',
                'apk libssl3 3.5.10-r0 openssl', 'apk musl 1.2.6-r7 musl', 'apk nss_wrapper 1.1.12-r1 nss_wrapper',
                'postgresql 17.12')
@@ -115,7 +122,16 @@ def released(major='17', minor='12', supported=True):
             'supported': supported}
 
 
+def builds(amd64, riscv64='e6'):
+    """The registry's answer about an image: its builds, one for each platform, the two digests given by their half."""
+    return {'mediaType': 'application/vnd.oci.image.index.v1+json', 'digest': f'sha256:{(amd64 + riscv64) * 16}',
+            'manifests': [{'digest': f'sha256:{digest * 32}', 'platform': {'os': system, 'architecture': platform}}
+                          for system, platform, digest in (('linux', 'riscv64', riscv64), ('linux', 'amd64', amd64),
+                                                           ('unknown', 'unknown', '0f'))]}
+
+
 MADE.update({
+    'registry': {image: builds('f1') for pin in (DATABASE, HELPER) for image in (pin, pin.partition('@')[0])},
     'cat': [''.join(f'C:Q1=\nP:{name}\nV:{version}\nA:x86_64\no:{source}\nF:usr/lib\nR:x\n\n'
                     for name, version, source in (line.split()[1:] for line in reversed(OF_DATABASE[:-1])))
             + 'C:Q1=\nP:.postgresql-rundeps\nV:20261216.022527\nA:noarch\nD:musl\n\n'],
@@ -344,10 +360,49 @@ class CheckTests(ScriptCase):
                 self.assertEqual(answer[-1], [])
         self.assert_cannot_tell(self.run_script('check', 'no-such-list'), 'the first line of no-such-list does not')
 
-    def of_others(self, pin, *packages, **how):
+    def of_others(self, pin, *packages, anew=True, **how):
+        """``check`` of a list of another's image, which was built ``anew`` since it was pinned."""
         kinds = [package.split()[0] for package in packages]
         count = (f'{kinds.count("apk")} apk' if 'apk' in kinds else f'{kinds.count("deb")} deb {kinds.count("py")} py')
-        return self.check(f'# {pin} sha256:{"b2" * 32} {count}', *packages, **how)
+        registry = {**MADE['registry'], pin.partition('@')[0]: builds('f2' if anew else 'f1')}
+        return self.check(f'# {pin} sha256:{"b2" * 32} {count}', *packages, **{'registry': registry, **how})
+
+    def test_what_waits_for_an_image_s_maker_is_named_and_red_only_once_it_was_built_anew(self):
+        database = {'web': {**MADE['web'], MAIN: mended('main', openssl=['3.5.11-r0'])}}, [
+            'apk libcrypto3 3.5.10-r0 -> 3.5.11-r0', 'apk libssl3 3.5.10-r0 -> 3.5.11-r0']
+        helper = {'archive': {**OF_TRIXIE, 'openssl': ['3.5.10-1~deb13u2 trixie-security']}}, [
+            'deb openssl 3.5.10-1~deb13u1 -> 3.5.10-1~deb13u2']
+        for pin, packages, (made, said) in ((DATABASE, OF_DATABASE, database), (HELPER, OF_HELPER, helper)):
+            tag = pin.partition('@')[0]
+            with self.subTest(tag=tag):
+                code, out, err, calls = self.of_others(pin, *packages, anew=False, **made)
+                self.assertEqual((code, out.splitlines()[2:]), (0, [*said, NOTHING_TO_TAKE(tag)]), err)
+                self.assertEqual([call[4] for call in calls if call[1] == 'buildx'], [pin, tag])
+                # the build for another platform came later: the whole has another digest, and there is nothing to take
+                later = {**MADE['registry'], tag: builds('f1', riscv64='e7')}
+                self.assertNotEqual(later[tag]['digest'], later[pin]['digest'])
+                code, out, err, _ = self.of_others(pin, *packages, registry=later, **made)
+                self.assertEqual((code, out.splitlines()[-1]), (0, NOTHING_TO_TAKE(tag)), err)
+                code, out, err, _ = self.of_others(pin, *packages, **made)
+                self.assertEqual((code, out.splitlines()[2:]), (
+                    1, [*said, f'There is a newer build of {tag}.', OTHERS_WAIT]), err)
+
+    def test_the_registry_is_asked_only_when_it_decides_and_must_name_both_builds(self):
+        web = {**MADE['web'], MAIN: mended('main', openssl=['3.5.11-r0'])}
+        archive = {**MADE['archive'], 'openssl': ['3.0.23-1~deb12u1 bookworm-security']}
+        for code, answer in ((0, self.of_others(DATABASE, *OF_DATABASE)),  # nothing waits, though it was built anew
+                             (1, self.of_others(DATABASE, *OF_DATABASE[:-1], 'postgresql 17.11', web=web)),
+                             (1, self.check(*whole(*CURRENT), archive=archive))):  # ours: we build it anew ourselves
+            self.assertEqual((answer[0], [call for call in answer[3] if call[1] == 'buildx']), (code, []), answer[2])
+        tag, no_digest = DATABASE.partition('@')[0], builds('f2')
+        del no_digest['manifests'][1]['digest']
+        for of in (tag, DATABASE):
+            for made in (None, '', '<html></html>', {}, {'manifests': []}, no_digest, builds('f'),
+                         {'manifests': builds('f2')['manifests'][:1]}):  # which is not of the host's platform
+                with self.subTest(of=of, made=made):
+                    self.assert_cannot_tell(
+                        self.of_others(DATABASE, *OF_DATABASE, web=web, registry={**MADE['registry'], of: made}),
+                        f'the registry does not say which build of {tag} is pinned and which is the newest')
 
     def test_the_database_s_image_is_asked_about_at_alpine_and_at_postgresql(self):
         code, out, err, calls = self.of_others(DATABASE, *OF_DATABASE)
@@ -366,11 +421,11 @@ class CheckTests(ScriptCase):
                     'postgresql 17.12 -> 17.13 (of 2026-11-12)',
                     'postgresql 17.12 -> a newer major: no more fixes since 2029-11-08'])):
             with self.subTest(version=version, releases=releases):
-                code, out, err, _ = self.of_others(DATABASE, *OF_DATABASE[:-1], f'postgresql {version}',
+                code, out, err, _ = self.of_others(DATABASE, *OF_DATABASE[:-1], f'postgresql {version}', anew=False,
                                                    web={**MADE['web'], RELEASES: releases, **waits})
-                self.assertEqual((code, out.splitlines()[2:]), (1, [
-                    *said, 'apk libcrypto3 3.5.10-r0 -> 3.5.11-r0', 'apk libssl3 3.5.10-r0 -> 3.5.11-r0', OTHERS_WAIT]),
-                    err)
+                self.assertEqual((code, out.splitlines()[2:]), (1 if said else 0, [
+                    *said, 'apk libcrypto3 3.5.10-r0 -> 3.5.11-r0', 'apk libssl3 3.5.10-r0 -> 3.5.11-r0',
+                    OTHERS_WAIT if said else NOTHING_TO_TAKE('postgres:17.12-alpine')]), err)
 
     def test_a_package_of_alpine_is_named_once_with_the_newest_version_that_mended_its_source(self):
         code, out, err, _ = self.of_others(DATABASE, *OF_DATABASE, web={
@@ -379,9 +434,9 @@ class CheckTests(ScriptCase):
                          musl=['1.2.6-r3', '1.2.5-r9'],  # mended in what is installed already
                          libcrypto3=['9.0-r0']),  # a source of that name is not where libcrypto3 comes from
             COMMUNITY: mended('community', nss_wrapper=['1.1.12:-r2', '1.0-r0'])})  # none that apk can read: named
-        self.assertEqual((code, out.splitlines()[2:]), (1, [
+        self.assertEqual((code, out.splitlines()[2:-2]), (1, [
             'apk libcrypto3 3.5.10-r0 -> 3.5.10-r10', 'apk libssl3 3.5.10-r0 -> 3.5.10-r10',
-            'apk nss_wrapper 1.1.12-r1 -> 1.1.12:-r2', OTHERS_WAIT]), err)
+            'apk nss_wrapper 1.1.12-r1 -> 1.1.12:-r2']), err)
         manual = (ROOT / 'cpt-studio' / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
         self.assertIn("\n## The database's image and the helper's\n", manual)  # where the last line sends
 
@@ -394,8 +449,8 @@ class CheckTests(ScriptCase):
         archive = {**OF_TRIXIE, 'base-files': ['13.8+deb13u7 trixie', '13.8+deb13u8 bookworm-security'],
                    'openssl': ['3.5.10-1~deb13u2 trixie-security']}
         code, out, err, _ = self.of_others(HELPER, *OF_HELPER, archive=archive)
-        self.assertEqual((code, out.splitlines()[2:]), (
-            1, ['deb openssl 3.5.10-1~deb13u1 -> 3.5.10-1~deb13u2', OTHERS_WAIT]), err)
+        self.assertEqual((code, out.splitlines()[2:-2]), (
+            1, ['deb openssl 3.5.10-1~deb13u1 -> 3.5.10-1~deb13u2']), err)
 
     def test_a_question_about_the_database_that_nobody_answered_is_never_nothing_waits(self):
         web, page = MADE['web'], '<html><title>Please wait</title></html>'
@@ -420,6 +475,7 @@ class CheckTests(ScriptCase):
         first = f'# {DATABASE} sha256:{"b2" * 32} 5 apk'
         for lines, why in (
                 ([f'# postgres:17.12-alpine sha256:{"b2" * 32} 5 apk', *OF_DATABASE], 'does not name an image'),
+                ([f'# sha256:{"d4" * 32} sha256:{"b2" * 32} 2 deb 1 py', *OF_HELPER], 'does not name an image'),
                 ([first.replace(' 5 apk', ' 6 apk'), *OF_DATABASE],
                  'is not whole: it holds 5 apk, and its first line says otherwise'),
                 ([first, *OF_DATABASE[:-1]], 'does not name one version of PostgreSQL'),
@@ -488,8 +544,8 @@ class WorkflowTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('install_system_packages', INSTALLER)
         install = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(install)
-        # after a db-update --back it is the image before that serves
-        for name, pins in (('db', (install.POSTGRES_IMAGE, install.POSTGRES_IMAGE_BEFORE)),
-                           ('helper', (install.HELPER_IMAGE,))):
+        # after a db-update --back it is the image before that serves; the helper is pinned by its id
+        for name, at, pins in (('db', 1, (install.POSTGRES_IMAGE, install.POSTGRES_IMAGE_BEFORE)),
+                               ('helper', 2, (install.HELPER_IMAGE,))):
             listed = (ROOT / 'docs' / 'foundation' / f'{name}-packages.txt').read_text(encoding='utf-8')
-            self.assertIn(listed.split()[1], pins, name)
+            self.assertIn(listed.split()[at], pins, name)
