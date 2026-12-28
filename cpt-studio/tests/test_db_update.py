@@ -2,6 +2,7 @@
 its SQL names tables, columns and states by hand, and the installer's own tests answer it with a stand-in."""
 import importlib.util
 import re
+import time
 import unittest
 import uuid
 from datetime import timedelta
@@ -12,6 +13,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from dictation import models as dm
+from dictation import worker
 from studio import jobs, models
 from tests import dictation_support as ds
 from tests.support import coding as f
@@ -98,12 +100,47 @@ class DatabaseUpdateReadsTests(TestCase):
         self.assertEqual(set(counted), set(connection.introspection.table_names()))
         # the practice was made in this very transaction, and the migrations wrote their rows before it
         self.assertEqual(counted['studio_workspace'], (models.Workspace.objects.count(), 0))
+        # the transaction that is the oldest still open at the first look writes its row after it: a new one as well
+        ((own,),) = self.ask('SELECT DISTINCT xmin::text FROM studio_workspace')
+        asks = re.findall(r"(?s)(SELECT format\(.*?) \\gexec", self.install.DB_FACTS % {'since': own})[0]
+        ((_, rows, old),) = self.ask(next(sql for (sql,) in self.ask(asks) if "'rows public.studio_workspace'" in sql))
+        self.assertEqual((rows, old), counted['studio_workspace'])
         self.assertGreater(counted['django_migrations'][0], 50)
         self.assertEqual(counted['django_migrations'][0], counted['django_migrations'][1])
-        touched, *others = re.findall(r"(?m)^(SELECT '.*);$", script)
-        self.assertEqual({name.removeprefix('touched public.') for name, _ in self.ask(touched)}, set(counted))
-        for sql in others:
+        for sql in re.findall(r"(?m)^(SELECT '.*);$", script):
             self.assertEqual(len(self.ask(sql)), 1, sql)
+        self.assertEqual({name.removeprefix('public.') for name, *_ in self.ask(self.install.DB_TOUCHED)}, set(counted))
+
+    def test_the_server_counts_what_was_changed_and_what_was_removed_and_no_row_that_was_added(self):
+        def committed(*statements):  # by somebody else, who is gone again: only then the server has counted it
+            somebody = connection.copy()
+            try:
+                with somebody.cursor() as cursor:
+                    for statement in statements:
+                        cursor.execute(statement)
+                    return cursor.fetchall() if cursor.description else None
+            finally:
+                somebody.close()
+        committed('DROP TABLE IF EXISTS db_update_counts', 'CREATE TABLE db_update_counts (id int)')
+        self.addCleanup(committed, 'DROP TABLE db_update_counts')
+        for act, made, counts in (('INSERT INTO db_update_counts VALUES (1), (2), (3)', (3, 0, 0), (0, 0)),
+                                  ('UPDATE db_update_counts SET id = 4 WHERE id = 1', (3, 1, 0), (1, 0)),
+                                  ('DELETE FROM db_update_counts WHERE id = 2', (3, 1, 1), (2, 1)),
+                                  ('BEGIN; DELETE FROM db_update_counts; ROLLBACK', (3, 1, 3), (4, 3))):  # never too few
+            with self.subTest(act):
+                committed(act)
+                for _ in range(100):
+                    seen = committed("SELECT n_tup_ins, n_tup_upd, n_tup_del FROM pg_stat_user_tables WHERE relname = "
+                                     "'db_update_counts'")
+                    if seen == [made]:
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(seen, [made])
+                self.assertEqual([tuple(rest) for name, *rest in committed(self.install.DB_TOUCHED)
+                                  if name == 'public.db_update_counts'], [counts])
+
+    def test_who_beats_is_who_the_installer_waits_for(self):
+        self.assertEqual(set(self.install.DB_BEATING), {jobs.WORKER_NAME, worker.LOOP_BEAT})
 
 
 if __name__ == '__main__':

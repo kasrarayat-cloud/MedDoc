@@ -7,8 +7,9 @@ name: cpt-studio
 # the AGENTS.md allowlist table test among them), so a change to the hook, to
 # what it calls or sources, or to AGENTS.md runs them too (the Excel lane's
 # refutation round 3, X3-3).
-# docs/foundation/** is left out on purpose: no test here reads it, and every
-# ledger change would run this job.
+# docs/foundation/** is left out on purpose, for every ledger change would run
+# this job - but for the two lists of packages that a test here holds to the
+# installer's pins (test_system_packages.py).
 on:
   pull_request:
     paths:
@@ -17,6 +18,8 @@ on:
       - 'scripts/ci/verify-cpt-studio.sh'
       - 'scripts/ci/cpt-studio-packages.sh'
       - '.github/workflows/cpt-studio-scan.yml'
+      - 'docs/foundation/db-packages.txt'
+      - 'docs/foundation/helper-packages.txt'
       - 'AGENTS.md'
       - 'scripts/hooks/**'
       - 'scripts/lib/inflight.sh'
@@ -30,6 +33,8 @@ on:
       - 'scripts/ci/verify-cpt-studio.sh'
       - 'scripts/ci/cpt-studio-packages.sh'
       - '.github/workflows/cpt-studio-scan.yml'
+      - 'docs/foundation/db-packages.txt'
+      - 'docs/foundation/helper-packages.txt'
       - 'AGENTS.md'
       - 'scripts/hooks/**'
       - 'scripts/lib/inflight.sh'

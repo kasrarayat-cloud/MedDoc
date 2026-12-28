@@ -839,6 +839,8 @@ release3_pins=(
   tests.test_db_update.DatabaseUpdateReadsTests.test_a_recording_counts_until_ten_minutes_after_it_was_last_heard_from
   tests.test_db_update.DatabaseUpdateReadsTests.test_the_worker_s_loops_that_beat_since_a_moment
   tests.test_db_update.DatabaseUpdateReadsTests.test_every_table_is_counted_and_what_was_there_before_a_moment_apart
+  tests.test_db_update.DatabaseUpdateReadsTests.test_the_server_counts_what_was_changed_and_what_was_removed_and_no_row_that_was_added
+  tests.test_db_update.DatabaseUpdateReadsTests.test_who_beats_is_who_the_installer_waits_for
   # which packages of an image wait for an update (cpt-studio-packages.sh): a list is whole or not printed, and read with
   # no network; what waits is named; a question that nobody answered is never "nothing waits"; the advisories set aside
   # are those of this script's own audit; and the workflow that asks every week cancels nothing and is red for what waits

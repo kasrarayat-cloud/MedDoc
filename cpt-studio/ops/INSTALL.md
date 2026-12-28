@@ -415,13 +415,16 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   starts it but for its image and its memory; its data stands on `cpt-studio-pg`
   where the new image looks for it (an image that found none there would make an
   empty database); no other container runs on that volume; the server is of the
-  same major and no newer; the web's `/health/` answers; and - read last, right
-  before the stop - nothing is under way that would lose its connection
+  same major and no newer; the web's `/health/` answers, and the worker's
+  process and Dictation's loop in it have written their beats within two minutes
+  (else nobody could tell afterwards whether they still do); and - read last,
+  right before the stop - nothing is under way that would lose its connection
   (`DB_UNDER_WAY`): no coding or Dictation job queued or running, no request out
   (its answer is paid for and could not be written down) and no recording heard
   from in the last ten minutes. Then it goes on as follows.
-  1. What stands is written down: the version, what marks this cluster and no
-     other, the number of rows of every table and the log's settings. No content.
+  1. What stands is written down, beside the receipts too: the version, what
+     marks this cluster and no other, the number of rows of every table and the
+     log's settings. No content.
      The container's log is kept, ids only: of a line of PostgreSQL's, what
      stands between its quotes is taken out.
   2. The old container is stopped (up to 60 s), renamed
@@ -432,15 +435,17 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
      answers; the container and its cgroup are as `db` asks; the version is the new
      one, the cluster and the settings are the same; every row that was there still
      is, but for as many as the server itself counts changed or removed since (the
-     site serves by then, and a sign-out removes a session); each loop of the
-     worker has written its beat on it, which takes up to a minute; and its log
-     holds no warning, no panic and no recovery.
+     site serves by then, and a sign-out removes a session), and no table holds
+     fewer in all but by as many as it counts removed; the worker's process and
+     Dictation's loop have written their beats on it, which takes up to a
+     minute; and its log holds no warning, no panic and no recovery.
   4. Only then the old container is removed. The volume never is.
   Whatever fails before that, an interrupt too, ends with the old image serving
   again on the same data and the phase failed; the receipt says what was seen, and
-  the end of the new server's log lies beside it (`*-new-database.log`). A run
-  killed outright: **Recovery notes**. Run again after a finished one it says
-  `present`.
+  the end of the new server's log lies beside it (`*-new-database.log`). An
+  interrupt during step 4 leaves the new one serving, and the receipt says so.
+  A run killed outright: **Recovery notes**. Run again after a finished one it
+  says `present`.
   `db-update --back` puts the image pinned before it in again
   (`POSTGRES_IMAGE_BEFORE`), by the same steps; this revision's `app` then refuses
   until `db-update` has run once more. A `switch-back` does not need it: the
@@ -1383,7 +1388,8 @@ in a job of its own, by `docs/foundation/db-packages.txt` and `docs/foundation/h
   with "These wait" also means that there is something to take: a newer minor version of PostgreSQL is out (the
   `postgresql` line, with the day it came), or the image was built anew under its tag since it was pinned. Until then
   what waits is named and the run is green: "there is nothing to take yet". "Nothing waits" and "Cannot tell" mean what
-  they mean above.
+  they mean above. A new minor version is named from the day it is out, and its image can take some days: until its tag
+  is there, that red waits for it too.
 - **To take what waits** a release moves the pin, and its list with it: a test holds the one to the other. Pull the tag.
   The database's goes with its digest into `POSTGRES_IMAGE`, and what stood there into `POSTGRES_IMAGE_BEFORE`; read
   PostgreSQL's release notes of every minor version between the two for work on the data and for what forbids the way
@@ -1392,7 +1398,7 @@ in a job of its own, by `docs/foundation/db-packages.txt` and `docs/foundation/h
   purpose, with the installer's tests on it. The list: `bash scripts/ci/cpt-studio-packages.sh list
   <name>:<tag>@<digest>`, written into its file. The new image has to be on the host before `preflight`, which asks for
   both. The old one stays there: the release before starts its own helper from it.
-- **After `db-update --back`** commit the list of the image that serves again.
+- **After `db-update --back`** the list stays: the test holds it to the pin, which the next `app` asks for again.
 - **What the check does not see.** Python itself in the helper's image, and `gosu` in the database's, a program that is
   no package of Alpine's: both come with a newer build. And the end of the Alpine or the Debian they stand on, which
   then answers like one with nothing new.
@@ -2589,20 +2595,27 @@ recomputes every state.
 ## Recovery notes
 
 - A `db-update` that was killed outright writes no receipt and puts nothing back.
-  Never run two containers on the database's volume: that destroys it. What
-  `docker ps -a --filter name=cpt-studio-db` shows says what to do:
-  - `cpt-studio-db` alone, stopped: `docker start cpt-studio-db`.
-  - `cpt-studio-db-previous` alone: `docker rename cpt-studio-db-previous
-    cpt-studio-db`, `docker update --restart unless-stopped cpt-studio-db`,
-    `docker start cpt-studio-db`.
-  - Both, and the site answers: the new one serves. Remove the old one (`docker rm
-    cpt-studio-db-previous`; the data is on the volume) and never start it; then
-    `verify`.
-  - Both, and the site does not answer: `docker stop cpt-studio-db` (the
-    container brings its own limit, a minute), `docker rm cpt-studio-db`, then as
-    with `cpt-studio-db-previous` alone.
-  Then run `db-update` again; it refuses while a `cpt-studio-db-previous` stands. A
-  receipt that says the old one could not be put back is followed the same way.
+  Go by this too where its receipt says that the old server could not be put
+  back. The site may be without a database: then
+  `https://cpt.quillmd.com/health/` answers 503, while its sign-in page answers
+  as ever. Never run two containers on the database's volume: that destroys it.
+  1. `docker ps -a --filter name=cpt-studio-db`. Where a
+     `cpt-studio-db-previous` stands, it is the one to serve again, whatever the
+     other one does: the new one was not proved to the end. If there is a
+     `cpt-studio-db` beside it, `docker stop cpt-studio-db` (the container brings
+     its own limit, a minute) and `docker rm cpt-studio-db`: what the site wrote
+     meanwhile is on the volume and stays. Then
+     `docker rename cpt-studio-db-previous cpt-studio-db`.
+  2. In every case `docker update --restart unless-stopped cpt-studio-db` and
+     `docker start cpt-studio-db`.
+  3. `docker inspect --format '{{json .NetworkSettings.Networks}}' cpt-studio-db`
+     has to name `cpt-studio-net`: a start that failed because its port was
+     taken loses it. Then `docker network connect cpt-studio-net cpt-studio-db`.
+  4. Once `/health/` answers 200, run `db-update` again. It proves the new one
+     from the start, and refuses while a `cpt-studio-db-previous` stands. What
+     the database held before the run that was killed lies beside the receipts
+     (`db-update-*-before.log`): no table has fewer `rows` in the next receipt's
+     `before` but where somebody removed some.
 - `/etc/cpt-studio/.files-kek.env.new` is what a `files-key` that was stopped
   leaves. Run `files-key` again: it says which of two it is. Stopped before its
   key had its name, there is no `files-kek.env`, and nothing was ever sealed with

@@ -544,8 +544,10 @@ class WorkflowTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('install_system_packages', INSTALLER)
         install = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(install)
-        # after a db-update --back it is the image before that serves; the helper is pinned by its id
-        for name, at, pins in (('db', 1, (install.POSTGRES_IMAGE, install.POSTGRES_IMAGE_BEFORE)),
-                               ('helper', 2, (install.HELPER_IMAGE,))):
+        for name, at, pin in (('db', 1, install.POSTGRES_IMAGE), ('helper', 2, install.HELPER_IMAGE)):  # by its id
             listed = (ROOT / 'docs' / 'foundation' / f'{name}-packages.txt').read_text(encoding='utf-8')
-            self.assertIn(listed.split()[at], pins, name)
+            self.assertEqual(listed.split()[at], pin, name)
+        # a pull request that brings nothing but such a list runs this test too
+        gate = (ROOT / '.github' / 'workflows' / 'cpt-studio.yml').read_text(encoding='utf-8')
+        for name in ('db', 'helper'):
+            self.assertEqual(gate.count(f"      - 'docs/foundation/{name}-packages.txt'\n"), 2, name)

@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -42,11 +43,13 @@ def tearDownModule():
 
 def answers(version, /, **other):
     """What a started server answers: DB_FACTS' values as psql prints them, each table's (rows, those that were there),
-    'touched' at one read after the other, and the rest the phase reads."""
+    'touched' - each table's rows ever changed or removed, and ever removed - at one read after the other, the beats
+    since its start and 'lately', in the last two minutes, and the rest the phase reads."""
     return {'version': version, 'cluster': '7724294174968012828|202406281', 'timeline': '1', 'checksums': '0',
             'rows': {'public.studio_user': (2, 2), 'public.studio_securityevent': (9, 9),
-                     'public.dictation_dictation': (4, 4)}, 'touched': [{'public.studio_securityevent': 7}],
-            'settings': dict(install.DB_LOG_SETTINGS), 'beats': ['dictation', 'worker'], 'under_way': [0] * 5,
+                     'public.dictation_dictation': (4, 4)}, 'touched': [{'public.studio_securityevent': (7, 0)}],
+            'settings': dict(install.DB_LOG_SETTINGS), 'beats': ['dictation', 'worker'],
+            'lately': ['dictation', 'worker'], 'under_way': [0] * 5,
             'cgroup': {'memory.max': str(install.DB_MEMORY_BYTES), 'memory.swap.max': '0'}, 'log': LOG, 'ready': True,
             'ends': None, 'web': 200, 'psql_says': '', **other}
 
@@ -61,10 +64,13 @@ class Killed(BaseException):
 
 class World:
     """Docker with the database and the web in it. ``old`` and ``new`` are what the server that stands and the one that
-    is started answer; ``trouble`` is asked at every docker call and may raise, or give the call's exit code."""
+    is started answer; ``trouble`` is asked at every docker call and may raise, or give the call's exit code. ``late``:
+    a container Docker still makes after its `docker run` was cut off - (at which call it stands, from which on its name
+    is taken, whether it runs then). ``taken``: how many starts find the database's port taken."""
 
     def __init__(self, tmp, *, runs=install.POSTGRES_IMAGE_BEFORE, old=None, new=None, web=True):
         self.tmp, self.calls, self.violations, self.kept, self.since, self.now = tmp, [], [], [], [], 0.0
+        self.late, self.taken, self.phase = None, 0, True
         self.images = {reference: {'Id': image, 'Config': {'Env': [
             'PG_MAJOR=17', f'PG_VERSION={reference.split(":")[1].split("-")[0]}', 'PGDATA=/var/lib/postgresql/data']}}
             for reference, image in IMAGES.items()}
@@ -88,6 +94,11 @@ class World:
             raise AssertionError(f'a test tried to run {argv[:3]}')
         args = tuple(argv[1:])
         self.calls.append(args)
+        if self.late and len(self.calls) >= self.late[0]:
+            running, self.late = self.late[2], None
+            if DB not in self.containers:  # nobody has got the name first
+                self.create(install.db_args(), 'new-1' * 13, self.new, running=running)
+                self.look()
         code = self.trouble(args)
         if code:
             return subprocess.CompletedProcess(argv, code, b'', b'made-up trouble')
@@ -109,20 +120,22 @@ class World:
             names = [name for name, each in self.on_the_volume().items() if on(each)]
             if len(names) > 1:
                 self.violations.append(f'{names} {what} on one volume after {self.calls[-1][:4]}')
+        if self.phase and DB in self.containers and self.containers[DB]['HostConfig']['RestartPolicy']['Name'] == 'no':
+            self.violations.append(f'{DB} would stay down with the host after {self.calls[-1][:4]}')
 
     @staticmethod
     def comes_again(container):
         return container['HostConfig']['RestartPolicy']['Name'] != 'no' and not container['by_hand']
 
-    def create(self, argv, container_id, server):
-        """A container as Docker makes it of db_args' arguments, running."""
+    def create(self, argv, container_id, server, *, running=True):
+        """A container as Docker makes it of db_args' arguments, running, or made and never started."""
         _, host_port, _ = flags(argv, '-p')[0].split(':')
         mount = dict(part.split('=') for part in flags(argv, '--mount')[0].split(','))
         image = argv[argv.index('/dev/stdin') + 1]
         name = flags(argv, '--name')[0]
         others = {key for key, each in self.on_the_volume().items()
-                  if each['State']['Running'] or each['HostConfig']['RestartPolicy']['Name'] != 'no'}
-        if others:
+                  if each['State']['Running'] or self.comes_again(each)}
+        if others and running:
             self.violations.append(f'{name} was started beside {others}')
         self.containers[name] = {
             'Id': container_id, 'Image': IMAGES.get(image, image), 'RestartCount': 0, 'by_hand': False,
@@ -137,8 +150,9 @@ class World:
                            'ShmSize': install.docker_bytes(flags(argv, '--shm-size')[0]),
                            'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}] if 'core=0' in argv else []},
             'Mounts': [{'Type': mount['type'], 'Name': mount['src'], 'Destination': mount['dst']}]}
-        if server['ends'] is not None:
-            self.containers[name]['State'].update(Running=False, ExitCode=server['ends'])
+        if server['ends'] is not None or not running:
+            self.containers[name]['State'].update(Running=False, ExitCode=server['ends'] or 0)
+        self.containers[name]['by_hand'] = not running  # one never started does not come up with the host either
 
     def do_image(self, args, _):
         found = self.images.get(args[2])
@@ -160,18 +174,18 @@ class World:
                               for line in lines)
 
     def do_stop(self, args, _):
-        assert args[1:3] == ('--time', '60'), args
-        found = self.find(args[3])
+        assert args[1:-1] in (('--time', '60'), ()), args  # without it the container's own limit, the same
+        found = self.find(args[-1])
         if found is None:
             return 1, '', 'Error: No such container'
         if found['State']['Running']:
             found['State'].update(Running=False, ExitCode=found['server'].get('stops_with', 0))
         found['by_hand'], self.now = True, self.now + 1
-        return 0, args[3], ''
+        return 0, args[-1], ''
 
     def do_rename(self, args, _):
         was = next(name for name, each in self.containers.items() if args[1] in (name, each['Id']))
-        if args[2] in self.containers:
+        if args[2] in self.containers or args[2] == DB and self.late and len(self.calls) >= self.late[1]:
             return 1, '', 'Error: Conflict. The container name is already in use'
         self.containers[args[2]] = self.containers.pop(was)
         return 0, '', ''
@@ -185,15 +199,29 @@ class World:
         assert args[1] == '-d' and given == f'POSTGRES_PASSWORD={SECRET}\n'.encode(), args
         if DB in self.containers:
             return 125, '', 'Error: Conflict. The container name is already in use'
-        self.create(args, 'new-1' * 13, self.new)
+        self.create(args, 'new-1' * 13, self.new, running=not self.taken)
         self.now += 0.5
+        if self.taken:
+            return 125, '', self.port_is_taken(self.containers[DB])
         return 0, 'new-1' * 13, ''
+
+    def port_is_taken(self, container):
+        self.taken -= 1
+        container['NetworkSettings']['Networks'] = {}  # as Docker 29.1.3 leaves it
+        return 'Error response from daemon: driver failed programming external connectivity: port is already allocated'
+
+    def do_network(self, args, _):
+        assert args[1:3] == ('connect', install.NETWORK), args
+        self.find(args[3])['NetworkSettings']['Networks'] = {install.NETWORK: {}}
+        return 0, '', ''
 
     def do_start(self, args, _):
         found = self.find(args[1])
         others = {name for name, each in self.on_the_volume().items() if each is not found}
         if others:
             self.violations.append(f'{args[1][:12]} was started beside {others}')
+        if self.taken and not found['State']['Running']:
+            return 1, '', self.port_is_taken(found)
         found['State'].update(Running=True, ExitCode=0)
         found['by_hand'], self.now = False, self.now + 0.25
         return 0, '', ''
@@ -204,6 +232,8 @@ class World:
         assert set(args[1:-1]) <= {'--force'}, args  # never -v: a volume is not this phase's to remove
         if found['State']['Running'] and '--force' not in args:
             return 1, '', 'Error: cannot remove a running container'
+        if found['State']['Running']:
+            self.violations.append(f'{name} was killed, not stopped')
         del self.containers[name]
         return 0, '', ''
 
@@ -214,36 +244,48 @@ class World:
             return 1, '', 'Error: container is not running'
         server = found['server']
         if args[1] == 'pg_isready':
-            return (0 if server['ready'] else 2), '', ''
+            return (0 if self.next_of(server, 'ready') else 2), '', ''
         if args[1] == 'sh':
             return 0, ''.join(f'{name}={value}\n' for name, value in server['cgroup'].items()), ''
         assert args[1] == 'psql' and install.DB_USER in args, args
-        return 0, ''.join(f'{line}\n' for line in self.psql(server, flags(args, '-c'), given)), server['psql_says']
+        lines = list(self.psql(server, flags(args, '-c'), given))
+        return server.get('psql_ends', 0), ''.join(f'{line}\n' for line in lines), server['psql_says']
+
+    @staticmethod
+    def next_of(server, name):
+        """``server``'s answer to this ask: of a list one after the other, the last of them from then on."""
+        if isinstance(server[name], list):
+            answer, *later = server[name]
+            server[name] = later or [answer]
+            return answer
+        return server[name]
 
     def psql(self, server, statements, script):
         if script:
             self.since.append(re.search(r"'(\d+)', nspname", script.decode()).group(1))
-            touched, *later = server['touched']
-            server['touched'] = later or [touched]
-            yield from (f'touched {table}|{count}' for table, count in touched.items())
             yield from (f'{name}|{server[name]}' for name in ('version', 'cluster', 'timeline', 'checksums'))
             yield from (f'rows {table}|{rows}|{old}' for table, (rows, old) in server['rows'].items())
         elif statements == ['SELECT pg_snapshot_xmin(pg_current_snapshot())']:
             yield 983 if server is self.old else 1024
+        elif statements == [install.DB_TOUCHED]:
+            yield from (f'{table}|{changed}|{removed}'
+                        for table, (changed, removed) in self.next_of(server, 'touched').items())
         elif statements == list(install.DB_UNDER_WAY.values()):
             yield from server['under_way']
         elif statements[0].startswith('SHOW '):
             yield from (server['settings'][statement[5:]] for statement in statements)
         else:
-            assert statements[0].startswith('SELECT name FROM studio_workerbeat'), statements
-            yield from server['beats']
+            yield from server[{install.DB_BEATS % "now() - interval '2 minutes'": 'lately',
+                               install.DB_BEATS % 'pg_postmaster_start_time()': 'beats'}[statements[0]]]
 
     # --- beside docker ---
 
     def probe(self, scheme, host, path, *, port, connect_ip, **_):
         assert (scheme, host, path, port, connect_ip) == ('http', install.DOMAIN, '/health/', 9150, '127.0.0.1')
         database = self.containers.get(DB)
-        serves = database is not None and database['State']['Running'] and database['server']['web'] == 200
+        serves = (database is not None and database['State']['Running']
+                  and install.NETWORK in database['NetworkSettings']['Networks']
+                  and self.next_of(database['server'], 'web') == 200)
         return {'status': 200 if serves else 503, 'error': None, 'json': {
             'status': 'ok' if serves else 'degraded', 'service': 'cpt-studio', 'data_mode': 'synthetic-only',
             'database': 'ok' if serves else 'unavailable', 'release': OLDER}}
@@ -257,8 +299,9 @@ class World:
 
     def update(self, back=None, **patches):
         """The real phase in this world: (its details, None), or (None, the InstallError)."""
-        ctx = install.Context(SimpleNamespace(phase='db-update', revision=REVISION, receipts=str(self.tmp), back=back),
-                              self.tmp)
+        receipts = Path(tempfile.mkdtemp(dir=self.tmp))
+        ctx = install.Context(SimpleNamespace(phase='db-update', revision=REVISION, receipts=str(receipts), back=back),
+                              receipts)
         given = {'read_protected_env': mock.Mock(return_value=f'POSTGRES_PASSWORD={SECRET}\n'.encode()),
                  'write_root_log': self.write_root_log, 'probe': self.probe, **patches}
         with mock.patch.object(subprocess, 'run', self.run), mock.patch.multiple(install, **given), \
@@ -351,23 +394,45 @@ class GoodWayTests(DbUpdateTest):
             'rows': {'public.studio_user': (2, 1),  # one of the two was changed
                      'public.studio_securityevent': (12, 9),  # three are new
                      'public.dictation_dictation': (3, 2)},  # two were removed, and one is new
-            # the server counts what a connection did only some seconds later
-            'touched': [{'public.studio_securityevent': 7},
-                        {'public.studio_securityevent': 7, 'public.dictation_dictation': 2},
-                        {'public.studio_securityevent': 7, 'public.dictation_dictation': 2, 'public.studio_user': 40}]})
+            # the server counts what a connection did up to 10 s later: here at the first ask, and at the sixth
+            'touched': [{}, *[{'public.dictation_dictation': (2, 2)}] * 5,
+                        {'public.dictation_dictation': (2, 2), 'public.studio_user': (40, 0)}]})
         details, error = world.update()
         self.assertIsNone(error, error)
         self.serves(world, 'new-1', NEW)
+        # its rows are those of the one look: somebody at work goes on changing others, which no later count is held to
         self.assertEqual((details['after']['rows'], len(world.since)), (
-            {'public.studio_user': 2, 'public.studio_securityevent': 12, 'public.dictation_dictation': 3}, 4))
+            {'public.studio_user': 2, 'public.studio_securityevent': 12, 'public.dictation_dictation': 3}, 2))
+        self.assertEqual(details['after']['touched']['public.studio_user'], [40, 0])
         _, error = World(self.tmp, new={'touched': [{}]}).update()  # a count that began anew, and no row missing
         self.assertIsNone(error, error)
 
     def test_a_host_with_the_database_alone_has_no_web_and_no_worker_to_wait_for(self):
-        world = World(self.tmp, web=False, old={'beats': []}, new={'beats': []})
+        world = World(self.tmp, web=False, old={'lately': []}, new={'beats': []})
         details, error = world.update()
         self.assertIsNone(error, error)
         self.serves(world, 'new-1', NEW)
+        self.assertEqual(details['beating'], [])
+        self.assertIn('3 tables as before, no web and no worker to ask; away for', details['summary'])
+
+    def test_a_web_that_answers_only_after_a_while_and_a_loop_that_beats_only_then_are_waited_for(self):
+        world, reads = World(self.tmp, new={'web': [503, 503, 503, 200]}), iter([['dictation'], []])
+        plain = world.psql
+        world.psql = lambda server, statements, script: (
+            next(reads, ['dictation', 'worker']) if statements and 'pg_postmaster_start_time' in statements[0]
+            else plain(server, statements, script))
+        details, error = world.update()
+        self.assertIsNone(error, error)
+        self.assertIn('the web answers and the worker beats', details['summary'])
+        self.assertIsNone(next(reads, None))
+
+    def test_what_the_database_held_is_kept_beside_the_receipts_before_anything_changes(self):
+        world, kept = World(self.tmp), []
+        world.trouble = lambda args: kept.extend(self.tmp.rglob('db-update-*-before.log')) if args[0] == 'stop' else None
+        details, error = world.update()
+        self.assertIsNone(error, error)
+        self.assertEqual([str(path) for path in kept], [details['before_kept']])
+        self.assertEqual(json.loads(kept[0].read_text())['rows'], details['before']['rows'])
 
 
 class RefusalTests(DbUpdateTest):
@@ -453,6 +518,16 @@ class RefusalTests(DbUpdateTest):
         world = World(self.tmp, old={'web': 503})
         self.refused(world, "does not answer now ({'status': 503")
 
+    def test_a_worker_that_is_silent_already(self):
+        # nobody could tell afterwards whether it works on the new server
+        for lately, silent in (([], 'dictation, worker'), (['worker'], 'dictation'), (['dictation'], 'worker')):
+            with self.subTest(silent):
+                self.refused(World(self.tmp, old={'lately': lately}),
+                             f'{install.SERVICES["worker"]} has written no beat of {silent} for two minutes')
+        world = World(self.tmp, old={'lately': []})
+        world.containers[install.SERVICES['worker']] = world.containers.pop(install.SERVICES['web'])  # a worker alone
+        self.refused(world, 'has written no beat of dictation, worker for two minutes')
+
     def test_each_thing_under_way_that_would_lose_its_connection(self):
         for index, name in enumerate(install.DB_UNDER_WAY):
             with self.subTest(name):
@@ -468,6 +543,7 @@ class RefusalTests(DbUpdateTest):
     def test_a_read_that_warns_a_log_that_cannot_be_kept_and_a_secrets_file_that_cannot_be_read(self):
         world = World(self.tmp, old={'psql_says': 'WARNING:  database "cptstudio" has a collation version mismatch'})
         self.refused(world, 'A read of the database failed or warned (psql exit 0)')
+        self.refused(World(self.tmp, old={'psql_ends': 3}), 'A read of the database failed or warned (psql exit 3)')
         world = World(self.tmp)
         self.refused(world, 'log copy did not read back', write_root_log=mock.Mock(return_value={'sha256': 'x'}))
         world = World(self.tmp)
@@ -546,7 +622,7 @@ class PutBackTests(DbUpdateTest):
         world = World(self.tmp, new={'ends': 1, 'log': why})
         error = self.put_back(world, f'{DB} ended by itself after its start.')
         self.assertLess(error.details['away_seconds'], 5)
-        kept, = self.tmp.glob('db-update-*-new-database.log')  # it is gone by now: this is what is left to go by
+        kept, = self.tmp.rglob('db-update-*-new-database.log')  # it is gone by now: this is what is left to go by
         self.assertIn('FATAL:  unrecognized configuration parameter "..."\n', kept.read_text())
         world = World(self.tmp, new={'ready': False})
         error = self.put_back(world, f'{DB} did not answer after its start')
@@ -554,10 +630,23 @@ class PutBackTests(DbUpdateTest):
 
     def test_a_web_that_does_not_come_back_and_a_loop_of_the_worker_that_does_not_beat(self):
         self.put_back(World(self.tmp, new={'web': 503}), 'does not answer on the new server')
-        world = World(self.tmp, new={'beats': ['worker']})
-        error = self.put_back(world, 'no beat of dictation in 120 reads, one a second')
-        self.assertGreater(world.now, 120)
-        self.assertLess(error.details['away_seconds'], 5)  # the site had a database while the new one was watched
+        for beats, silent in ((['worker'], 'dictation'), (['dictation'], 'worker'), ([], 'dictation, worker')):
+            with self.subTest(silent):
+                world = World(self.tmp, new={'beats': beats})
+                error = self.put_back(world, f'no beat of {silent} in 120 reads, one a second')
+                self.assertGreater(world.now, 120)
+                self.assertLess(error.details['away_seconds'], 5)  # it had a database while the new one was watched
+
+    def test_what_the_web_answers_on_the_old_one_is_said_as_it_is_and_the_old_one_is_waited_for(self):
+        world = World(self.tmp, old={'web': [200, 503]}, new={'web': 503})
+        _, error = world.update()
+        self.assertIn('PostgreSQL 17.11 serves again on the same data; away for ', str(error))
+        self.assertTrue(str(error).endswith('; the web does not answer yet.'), error)
+        self.assertIs(error.details['web_answers'], False)
+        world = World(self.tmp, old={'ready': [True, False, False, True]}, new={'web': 503})
+        self.put_back(world, 'does not answer on the new server')
+        started = world.calls.index(('start', 'old-1' * 13))
+        self.assertEqual(['pg_isready' in args for args in world.calls[started:]].count(True), 3)
 
     def test_each_fact_that_differs(self):
         rows, settings, cgroup = (answers('170012')[name] for name in ('rows', 'settings', 'cgroup'))
@@ -570,8 +659,13 @@ class PutBackTests(DbUpdateTest):
                 ({'settings': {**settings, 'log_error_verbosity': 'default'}}, 'its settings reads'),
                 ({'cgroup': {**cgroup, 'memory.swap.max': 'max'}}, 'its cgroup allows swap'),
                 ({'rows': {**rows, users: (1, 1)}}, f'{users} holds 1 of the 2 rows it held, and 0 were changed'),
+                # an old row was changed, which is no difference, and another one is gone: the server counts none removed
+                ({'rows': {**rows, users: (1, 1)}, 'touched': [{users: (1, 0)}]},
+                 f'{users} holds 1 rows and held 2, and 0 were removed since'),
+                ({'rows': {**rows, events: (7, 7)}, 'touched': [{events: (17, 1)}]},
+                 f'{events} holds 7 rows and held 9, and 1 were removed since'),
                 ({'rows': {**rows, users: (2, 1)}}, f'{users} holds 1 of the 2 rows it held, and 0 were changed'),
-                ({'rows': {**rows, events: (9, 6)}, 'touched': [{events: 9}]},
+                ({'rows': {**rows, events: (9, 6)}, 'touched': [{events: (9, 0)}]},
                  f'{events} holds 6 of the 9 rows it held, and 2 were changed or removed since'),
                 ({'rows': {**rows, events: (9, 8)}, 'touched': [{}]},  # a count that began anew tells nothing
                  f'{events} holds 8 of the 9 rows it held, and 0 were changed or removed since'),
@@ -611,30 +705,122 @@ class PutBackTests(DbUpdateTest):
     def test_the_end_of_the_new_one_s_log_is_kept_ids_only_and_a_log_that_cannot_be_keeps_nothing_down(self):
         log = LOG + '2026-12-28 10:18:03.000 UTC [9] ERROR:  about "a name"\n'
         self.put_back(World(self.tmp, new={'web': 503, 'log': log}), 'does not answer on the new server')
-        kept, = self.tmp.glob('db-update-*-new-database.log')
+        kept, = self.tmp.rglob('db-update-*-new-database.log')
         self.assertIn('ready to accept connections', kept.read_text())
         self.assertNotIn('a name', kept.read_text())
         world = World(self.tmp, new={'web': 503})
         with mock.patch.object(install, 'log_tail', side_effect=OSError('no space left')):
             self.put_back(world, 'does not answer on the new server')
 
+    def test_a_log_that_breaks_off_puts_the_old_one_back_and_none_of_its_lines_goes_with_the_failure(self):
+        world = World(self.tmp, new={'log': LOG + '2026-12-28 10:18:03.000 UTC [9] ERROR:  invalid input: "a name"\n'})
+        plain = world.do_logs
+
+        def logs(args, given):
+            code, out, err = plain(args, given)
+            return (code, out, err) if '--timestamps' in args else (1, out + err, 'Error grabbing logs')
+        world.do_logs = logs
+        error = self.put_back(world, f'The log of {DB} could not be read to its end (exit 1)')
+        self.assertIn(('logs', DB), world.calls)
+        self.assertNotIn('a name', str(error) + repr(error.output) + json.dumps(error.details))
+
     def test_an_old_one_is_never_started_while_the_new_one_stands(self):
         world = World(self.tmp, new={'web': 503})
         world.trouble = lambda args: 1 if args[:2] == ('rm', '--force') else None
         details, error = world.update()
         self.assertIn('does not answer on the new server', str(error))
-        self.assertIn('And PostgreSQL 17.11 could not be put back (docker rm new-1', str(error))
+        self.assertIn(f'And PostgreSQL 17.11 could not be put back ({DB} still is another container, new-1new-1ne, and '
+                      'could not be removed)', str(error))
         self.assertIn('Go by ops/INSTALL.md, Recovery notes, now.', str(error))
         self.assertEqual(([args for args in world.calls if args[0] == 'start'], world.violations), ([], []))
 
     def test_an_old_one_that_cannot_be_removed_after_the_proof_is_said_and_the_new_one_serves_on(self):
+        for stop, why in ((None, 'docker rm old-1'), (install.Interrupted('SIGTERM'), 'SIGTERM'),
+                          (KeyboardInterrupt(), 'KeyboardInterrupt')):
+            with self.subTest(why):
+                world = World(self.tmp)
+
+                def trouble(args):
+                    if args[0] == 'rm':
+                        if stop:
+                            raise stop
+                        return 1
+                world.trouble = trouble
+                details, error = world.update()
+                self.assertIn(f'PostgreSQL 17.12 serves and is proved, but {PARKED} could not be removed ({why}', str(error))
+                self.assertIn(f'(docker rm {PARKED}) and never start it', str(error))
+                self.assertEqual(error.details['to']['container'], 'new-1' * 13)
+                self.assertEqual((world.containers[DB]['Image'], world.containers[DB]['State']['Running']), (NEW, True))
+                self.assertEqual((world.containers[PARKED]['State']['Running'], world.violations), (False, []))
+
+    def test_a_container_that_docker_still_makes_after_its_start_was_cut_off_never_keeps_the_old_one_down(self):
+        """Docker goes on making the container of a `docker run` that was interrupted, or given up: its name is taken
+        first, then it is there, made or running already. At whatever call of the way back that is."""
+        for stop in (install.Interrupted('SIGTERM'), subprocess.TimeoutExpired('docker', 60)):
+            for running in (False, True):
+                for stands in range(1, 16):
+                    for named in range(1, stands + 1):
+                        with self.subTest(stop=type(stop).__name__, running=running, stands=stands, named=named):
+                            world = World(self.tmp)
+
+                            def trouble(args):
+                                if args[0] == 'run':
+                                    at = len(world.calls)
+                                    world.late = (at + stands, at + named, running)
+                                    raise stop
+                            world.trouble = trouble
+                            _, error = world.update()
+                            self.assertIn('PostgreSQL 17.11 serves again on the same data', str(error))
+                            for _ in range(20):  # what Docker still does after the phase has ended
+                                world.run([install.DOCKER, 'ps', '--filter', f'volume={install.DB_VOLUME}', '--format',
+                                           '{{.Names}}'])
+                            self.serves(world, 'old-1', OLD)
+
+    def test_a_port_that_somebody_took_meanwhile_and_the_network_a_failed_start_takes_away(self):
         world = World(self.tmp)
-        world.trouble = lambda args: 1 if args[0] == 'rm' else None
-        details, error = world.update()
-        self.assertIn(f'PostgreSQL 17.12 serves and is proved, but {PARKED} could not be removed', str(error))
-        self.assertIn(f'(docker rm {PARKED}) and never start it', str(error))
-        self.assertEqual((world.containers[DB]['Image'], world.containers[DB]['State']['Running']), (NEW, True))
-        self.assertEqual((world.containers[PARKED]['State']['Running'], world.violations), (False, []))
+        world.trouble = lambda args: setattr(world, 'taken', 6) if args[0] == 'run' else None
+        self.put_back(world, f'docker run {DB} failed with exit 125')
+        self.assertEqual(list(world.containers[DB]['NetworkSettings']['Networks']), [install.NETWORK])
+        for refused in ('start', 'network'):  # a start that failed otherwise, and a network not given back at once
+            with self.subTest(refused):
+                world, left = World(self.tmp), [1]
+
+                def trouble(args):
+                    if args[0] == 'run':
+                        world.taken = 2 if refused == 'network' else 1
+                    elif args[0] == refused and left:
+                        return left.pop()
+                world.trouble = trouble
+                self.put_back(world, f'docker run {DB} failed with exit 125')
+                self.assertEqual((list(world.containers[DB]['NetworkSettings']['Networks']), left), ([install.NETWORK], []))
+        world = World(self.tmp)  # and one that stays taken: said, with what is left as the Recovery notes name it
+        world.trouble = lambda args: setattr(world, 'taken', 1000) if args[0] == 'run' else None
+        _, error = world.update()
+        self.assertIn(f'could not be put back (docker start {DB} failed with exit 1, or left it without {install.NETWORK})',
+                      str(error))
+        self.assertEqual((list(world.on_the_volume()), world.containers[DB]['State']['Running'], world.violations),
+                         ([DB], False, []))
+
+    def test_a_signal_while_the_old_one_is_put_back_is_held_and_said_and_no_failure_of_it(self):
+        world = World(self.tmp, new={'web': 503})
+
+        def trouble(args):  # what main's handler does inside signals_deferred
+            if args[0] == 'start':
+                install.SIGNALS_HELD['pending'] = 'SIGTERM'
+        world.trouble = trouble
+        _, error = world.update()
+        self.assertRegex(str(error), r'does not answer on the new server .*; and SIGTERM, which came while PostgreSQL '
+                                     r'17\.11 was put back\. PostgreSQL 17\.11 serves again on the same data; away')
+        self.assertNotIn('could not be put back', str(error))
+        self.serves(world, 'old-1', OLD)
+
+    def test_a_command_given_while_a_signal_is_held_has_a_session_of_its_own(self):
+        # a signal to the installer's process group would else end docker's command line half way
+        asked = [sys.executable, '-c', 'import os; print(os.getsid(0) == os.getpid())']
+        self.assertEqual(install.run(asked).stdout, b'False\n')
+        with install.signals_deferred():
+            self.assertEqual(install.run(asked).stdout, b'True\n')
+        self.assertEqual(install.run(asked).stdout, b'False\n')
 
 
 class CutOffTests(DbUpdateTest):
@@ -662,6 +848,62 @@ class CutOffTests(DbUpdateTest):
                     self.assertIn(state.get(DB), (None, ('new', True, True)))
                 seen.add(tuple(sorted(state)) + (state.get(DB, (None, None))[1],))
         self.assertEqual(seen, {(DB, True), (DB, False), (PARKED, None), (DB, PARKED, True)})
+
+
+    def follow_the_notes(self, world):
+        """What ops/INSTALL.md, Recovery notes, says to do in the state that ``world`` was left in, to the letter."""
+        def docker(*args):
+            self.assertEqual(world.run([install.DOCKER, *args]).returncode, 0, args)
+        world.trouble, world.phase = lambda args: None, False
+        if PARKED in world.containers:
+            if DB in world.containers:
+                docker('stop', DB)
+                docker('rm', DB)
+            docker('rename', PARKED, DB)
+        docker('update', '--restart', 'unless-stopped', DB)
+        docker('start', DB)
+        if install.NETWORK not in world.containers[DB]['NetworkSettings']['Networks']:
+            docker('network', 'connect', install.NETWORK, DB)
+        self.assertEqual((list(world.on_the_volume()), world.violations), ([DB], []))
+        self.assertTrue(world.comes_again(world.containers[DB]))  # after a restart of the host too
+        self.assertEqual(world.probe('http', install.DOMAIN, '/health/', port=9150, connect_ip='127.0.0.1')['status'], 200)
+
+    def test_a_run_killed_at_any_moment_comes_back_by_the_recovery_notes_whether_it_went_well_or_was_putting_back(self):
+        for way in ({}, {'new': {'web': 503}}, {'new': {'ends': 1}}, {'old': {'stops_with': 137}}, {'taken': 4}):
+            taken = way.pop('taken', 0)
+
+            def made(trouble=None):
+                world = World(self.tmp, **{name: dict(answer) for name, answer in way.items()})
+
+                def first(args):  # the port is taken from the moment the new one is started
+                    if args[0] == 'run':
+                        world.taken = taken
+                    return trouble(world) if trouble else None
+                world.trouble = first
+                world.update()
+                return world
+            whole = made()
+            for at in range(len(whole.calls)):
+                def killed(world):
+                    if len(world.calls) > at:
+                        raise Killed
+                with self.subTest(way=way, taken=taken, at=at, call=whole.calls[at][:3]):
+                    world = made(killed)
+                    world.taken = 0  # by the time somebody goes by the notes the port is free again
+                    self.follow_the_notes(world)
+
+    def test_a_docker_that_refuses_once_while_the_old_one_is_put_back_leaves_what_the_notes_name(self):
+        for verb, why in (('update', 'docker update unless-stopped failed with exit 1'),
+                          ('rename', f'docker rename {DB} failed with exit 1'),
+                          ('start', f'docker start {DB} failed with exit 1')):
+            with self.subTest(verb):
+                world = World(self.tmp, new={'web': 503})
+                world.trouble = lambda args: 1 if args[0] == verb and args[-1] != PARKED and (
+                    ('run', '-d') in [call[:2] for call in world.calls]) else None
+                _, error = world.update()
+                self.assertIn(f'could not be put back ({why}', str(error))
+                self.assertIn('Go by ops/INSTALL.md, Recovery notes, now.', str(error))
+                self.follow_the_notes(world)
 
 
 class BackTests(DbUpdateTest):
@@ -720,6 +962,17 @@ class BesideTests(DbUpdateTest):
         # and before anything of the app phase that costs or changes
         self.assertLess(app.index('require_db(pinned=True)'), app.index('migrate_bounded('))
 
+    def test_phase_db_makes_and_starts_no_other_one_beside_a_container_left_from_a_run_that_was_cut_off(self):
+        for left in ((PARKED,), (DB, PARKED)):
+            with self.subTest(left):
+                world = World(self.tmp)
+                world.containers[PARKED] = {**world.containers[DB], 'State': {'Running': False}, 'by_hand': True}
+                if DB not in left:
+                    del world.containers[DB]
+                with self.assertRaisesRegex(install.InstallError, f'{PARKED} is left from a db-update that was cut off'):
+                    self.ask(world, lambda: install.phase_db(None))
+                self.assertEqual(world.changes(), [])
+
     def test_phase_db_goes_on_refusing_another_image(self):
         world = World(self.tmp)
         with mock.patch.multiple(install, ensure_network=mock.Mock(), ensure_volume=mock.Mock(),
@@ -746,13 +999,11 @@ class ConstantTests(unittest.TestCase):
 
     def test_the_facts_are_read_in_one_transaction_that_can_write_nothing(self):
         script = install.DB_FACTS % {'since': 3}
-        counted, script = script.split('\n', 1)
-        self.assertRegex(counted, r"^SELECT 'touched ' .* FROM pg_stat_user_tables;$")
         self.assertTrue(script.startswith('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n'))
         self.assertTrue(script.endswith('COMMIT;\n'))
         for statement in re.split(r'[;\n]\n?(?=[A-Z])', script):
             self.assertRegex(statement.strip(), r'^(BEGIN|SELECT|WHERE|FROM|COMMIT)')
-        for statement in (*install.DB_UNDER_WAY.values(), install.DB_BEATS):
+        for statement in (*install.DB_UNDER_WAY.values(), install.DB_BEATS, install.DB_TOUCHED):
             self.assertTrue(statement.startswith('SELECT '))
 
     def test_a_kept_line_of_its_log_loses_what_it_quotes_and_answers_nobody_s_statement(self):

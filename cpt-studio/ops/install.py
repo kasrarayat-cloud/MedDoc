@@ -707,10 +707,12 @@ def stamp() -> str:
 
 def run(argv, *, input=None, timeout=60, check=True, quiet=False, env=None):
     """Run a command with a fixed environment (``env``: variables the caller adds to COMMAND_ENV; the operator's own
-    environment never reaches it). ``quiet`` keeps its output out of errors."""
+    environment never reaches it). ``quiet`` keeps its output out of errors. Inside signals_deferred it has a session of
+    its own, which a signal to the installer's process group - the door's, or a Ctrl-C - does not reach."""
     try:
         proc = subprocess.run(argv, input=input, capture_output=True, timeout=timeout,
-                              env={**COMMAND_ENV, **(env or {})})
+                              env={**COMMAND_ENV, **(env or {})},
+                              **({'start_new_session': True} if SIGNALS_HELD['depth'] else {}))
     except subprocess.TimeoutExpired:
         raise InstallError(f'{command_label(argv)} did not finish within {timeout} s.') from None
     if check and proc.returncode != 0:
@@ -9111,6 +9113,9 @@ def phase_db(ctx) -> dict:
     postgres = inspect('image', POSTGRES_IMAGE)
     if postgres is None:
         raise InstallError('The pinned postgres image is not present locally.')
+    if inspect('container', DB_CONTAINER + '-previous') is not None:  # no other one is made or started beside it
+        raise InstallError(f'{DB_CONTAINER}-previous is left from a db-update that was cut off (ops/INSTALL.md, '
+                           'Recovery notes). Nothing was changed.')
     details = {'network': ensure_network(), 'db_volume': ensure_volume(DB_VOLUME, 'db-data'),
                'files_volume': ensure_volume(FILES_VOLUME, 'files')}
     files_volume_helper({})
@@ -9164,14 +9169,16 @@ DB_UNDER_WAY = {
         "SELECT count(*) FROM dictation_dictation d WHERE d.state = 'recording' AND greatest(d.created_at, (SELECT "
         'max(s.created_at) FROM dictation_audiosegment s WHERE s.dictation_id = d.id)) > now() - interval '
         f"'{DICTATION_RECENT_SECONDS} seconds'"}
-# The loops of the worker that have written their beat (studio.models.WorkerBeat) since a moment.
+# Who of the worker has written a beat (studio.models.WorkerBeat) since a moment, and who does: its process, and
+# Dictation's loop in it.
 DB_BEATS = 'SELECT name FROM studio_workerbeat WHERE beat_at > %s ORDER BY name'
-# What the database is and holds. First, by its own statistics, how many rows of every table were ever changed or
-# removed (read first, so that none of them still stands among the rows counted after it). Then, in one transaction that
-# can write nothing: its version, what marks this cluster and no other (pg_controldata's facts, by SQL), and of every
-# table the rows it has and how many of them are older than the transaction %(since)s.
-DB_FACTS = '''SELECT 'touched ' || schemaname || '.' || relname, n_tup_upd + n_tup_del FROM pg_stat_user_tables;
-BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+DB_BEATING = ('dictation', 'worker')
+# How many rows of every table were ever changed or removed, and how many of these removed, by the server's own count.
+DB_TOUCHED = ("SELECT schemaname || '.' || relname, n_tup_upd + n_tup_del, n_tup_del FROM pg_stat_user_tables")
+# What the database is and holds, in one transaction that can write nothing: its version, what marks this cluster and no
+# other (pg_controldata's facts, by SQL), and of every table the rows it has and how many of them are older than the
+# transaction %(since)s.
+DB_FACTS = '''BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT 'version', current_setting('server_version_num');
 SELECT 'cluster', system_identifier, catalog_version_no FROM pg_control_system();
 SELECT 'timeline', timeline_id FROM pg_control_checkpoint();
@@ -9201,19 +9208,22 @@ def db_psql(*statements, script=None) -> list:
     return [line.split('|') for line in done.stdout.decode('utf-8', 'replace').splitlines() if line]
 
 
+def db_touched() -> dict:
+    return {table: [int(count) for count in counts] for table, *counts in db_psql(DB_TOUCHED)}
+
+
 def db_facts(since=None) -> dict:
-    """DB_FACTS' answer: {'version': [17, 11], 'cluster', 'timeline', 'checksums', 'touched': {table: rows ever changed
-    or removed}, 'rows': {table: rows}, 'old': {table: those of them older than the transaction ``since``}}, with the
-    'settings' of DB_LOG_SETTINGS and 'since': the oldest transaction still open now, when none is given."""
+    """DB_FACTS' answer: {'version': [17, 11], 'cluster', 'timeline', 'checksums', 'rows': {table: rows}, 'old': {table:
+    those of them older than the transaction ``since``}}, with 'touched': {table: DB_TOUCHED's two counts}, read before
+    it, so that no row counted there still stands among those counted here; the 'settings' of DB_LOG_SETTINGS; and
+    'since': the oldest transaction still open now, when none is given."""
     if since is None:
         since = int(db_psql('SELECT pg_snapshot_xmin(pg_current_snapshot())')[0][0])
-    facts = {'since': since, 'touched': {}, 'rows': {}, 'old': {}, 'settings': db_settings_shown()}
+    facts = {'since': since, 'touched': db_touched(), 'rows': {}, 'old': {}, 'settings': db_settings_shown()}
     for name, *values in db_psql(script=(DB_FACTS % {'since': since % 2 ** 32}).encode()):
         kind, _, table = name.partition(' ')
         if kind == 'rows':
             facts['rows'][table], facts['old'][table] = int(values[0]), int(values[1])
-        elif kind == 'touched':
-            facts['touched'][table] = int(values[0])
         else:
             facts[name] = values
     number = int(facts['version'][0])
@@ -9223,18 +9233,22 @@ def db_facts(since=None) -> dict:
 
 def db_differences(before, after, version) -> list:
     """What ``after`` says that it must not: another version than ``version``, another cluster than ``before``, other
-    log settings, or rows gone. The web and the worker serve all the while: rows they added are no difference, and of
-    those that were there as many may be missing as the server itself counts changed or removed since (a sign-out
-    removes a session)."""
+    log settings, or rows gone. The web and the worker serve all the while: rows they added are no difference; of those
+    that were there as many may be missing as the server itself counts changed or removed since (a sign-out removes a
+    session); and a table may hold fewer in all only by as many as it counts removed."""
     problems = [f'its {name} reads {found}, not {expected}' for name, found, expected in (
         ('version', after['version'], version), ('settings', after['settings'], dict(DB_LOG_SETTINGS)),
         *((name, after[name], before[name]) for name in ('cluster', 'timeline', 'checksums'))) if found != expected]
     for table in sorted({*before['old'], *after['old']}):
         had, has = before['old'].get(table), after['old'].get(table)
-        touched = max(0, after['touched'].get(table, 0) - before['touched'].get(table, 0))
+        touched, removed = (max(0, now - then) for now, then in zip(
+            after['touched'].get(table, (0, 0)), before['touched'].get(table, (0, 0)), strict=True))
         if had is None or has is None or not 0 <= had - has <= touched:
             problems.append(f'{table} holds {has} of the {had} rows it held, and {touched} were changed or removed '
                             'since')
+        elif before['rows'][table] - after['rows'][table] > removed:
+            problems.append(f'{table} holds {after["rows"][table]} rows and held {before["rows"][table]}, and '
+                            f'{removed} were removed since')
     return problems
 
 
@@ -9281,18 +9295,19 @@ def db_web_answers() -> tuple:
 def db_prove(image_id, version, before, beating) -> dict:
     """The server just started, held to what stood before; an InstallError says what speaks against it. The web answers;
     the container is as db_args starts it, its own cgroup agreeing (as phase_db proves it); the facts are the same
-    (db_differences); each loop of the worker in ``beating`` has written its beat since this server started - one beat
-    fails on the lost connection, the next is awaited; and its log, read last, holds nothing against it."""
+    (db_differences); each of ``beating`` (DB_BEATING, or nobody) has written its beat since this server started - one
+    beat fails on the lost connection, the next is awaited; and its log, read last, holds nothing against it."""
     passed, observations = poll(db_web_answers, attempts=30, interval=1.0)
     if not passed:
         raise InstallError(f'{SERVICES["web"]} does not answer on the new server ({observations[-1]}).')
-    found = {'cgroup': db_cgroup()}
+    found = {'cgroup': db_cgroup(), 'after': db_facts(before['since'])}
 
     def same():
-        found['after'] = db_facts(before['since'])
+        # the server counts what a connection changed up to 10 s after it did: asked again and again, for the rows of
+        # the one look, since somebody at work goes on changing others
+        found['after']['touched'] = db_touched()
         differs = db_differences(before, found['after'], version)
         return not differs, {'differs': differs}
-    # asked again and again: the server counts what a connection changed up to 10 s after it did
     _, observations = poll(same, attempts=15, interval=2.0)
     problems = (db_container_problems(inspect('container', DB_CONTAINER) or {}, image_id, found['cgroup'])
                 + observations[-1]['differs'])
@@ -9309,7 +9324,10 @@ def db_prove(image_id, version, before, beating) -> dict:
         raise InstallError(f'{SERVICES["worker"]} does not work on the new server: no beat of '
                            f'{", ".join(observations[-1]["silent"])} in {len(observations)} reads, one a second.',
                            details=found)
-    log = docker('logs', DB_CONTAINER, timeout=60)
+    log = docker('logs', DB_CONTAINER, check=False, timeout=60)  # its lines can hold values: none is kept with a failure
+    if log.returncode:
+        raise InstallError(f'The log of {DB_CONTAINER} could not be read to its end (exit {log.returncode}).',
+                           details=found)
     trouble = DB_LOG_TROUBLE_RE.findall((log.stdout + log.stderr).decode('utf-8', 'replace'))
     if trouble:
         raise InstallError(f'The log of {DB_CONTAINER} holds {len(trouble)} line(s) that speak against it: a warning, '
@@ -9317,24 +9335,48 @@ def db_prove(image_id, version, before, beating) -> dict:
     return found
 
 
+def db_on_network() -> bool:
+    return NETWORK in (((inspect('container', DB_CONTAINER) or {}).get('NetworkSettings') or {}).get('Networks') or {})
+
+
 def db_put_back(ctx, old_id):
-    """The container ``old_id`` serves again. First whatever was started in its place is stopped and removed (the end of
-    its log kept, ids only), so that two servers never run on the volume; then a stop that was cut short is finished,
-    and the old one gets its name and its restart policy again and is started."""
-    current = inspect('container', DB_CONTAINER)
-    if current is not None and current['Id'] != old_id:
-        try:
-            log_tail(ctx, DB_CONTAINER, 'db', 'new-database')
-        except Exception:  # noqa: BLE001 - a log that cannot be kept never keeps the site without its database
-            pass
-        docker('stop', '--time', str(DB_STOP_SECONDS), current['Id'], check=False, timeout=DB_STOP_SECONDS + 60)
-        docker('rm', '--force', current['Id'], timeout=60)
+    """The container ``old_id`` serves again under the database's name, and two servers never run on the volume. A stop
+    of it that was cut short is finished. Then it has to get the name, asked for again and again, since a `docker run`
+    that was cut off or given up may still be making its container: whoever else bears it is stopped and removed (the
+    end of its log kept, ids only), and once the old one has it nobody else can. Its restart policy is given back right
+    before the name: never while another one stands, and whoever bears the name has it. Only then it is started. A start
+    that fails, because its port is taken, takes its network from it as well, and the next one would serve nobody: the
+    network is given back, and the start asked for again, some thirty times."""
     docker('stop', '--time', str(DB_STOP_SECONDS), old_id, timeout=DB_STOP_SECONDS + 60)
+    until, last, renamed = time.monotonic() + 2 * DB_STOP_SECONDS, None, None
+    while (current := (inspect('container', DB_CONTAINER) or {}).get('Id')) != old_id:
+        if time.monotonic() > until:
+            raise InstallError(f'{DB_CONTAINER} still is another container, {current[:12]}, and could not be removed'
+                               if current else f'docker rename {DB_CONTAINER} failed with exit {renamed.returncode}')
+        if current is not None:
+            if current != last:
+                last = current
+                try:
+                    log_tail(ctx, DB_CONTAINER, 'db', 'new-database')
+                except Exception:  # noqa: BLE001 - a log that cannot be kept never keeps the site without its database
+                    pass
+            docker('stop', '--time', str(DB_STOP_SECONDS), current, check=False, timeout=DB_STOP_SECONDS + 60)
+            docker('rm', '--force', current, check=False, timeout=60)
+        docker('update', '--restart', 'unless-stopped', old_id)
+        renamed = docker('rename', old_id, DB_CONTAINER, check=False)
+        if renamed.returncode:
+            time.sleep(0.2)
     db_volume_free()
-    if inspect('container', DB_CONTAINER) is None:
-        docker('rename', old_id, DB_CONTAINER)
-    docker('update', '--restart', 'unless-stopped', old_id)
-    docker('start', old_id)
+    for _ in range(30):
+        if not db_on_network():
+            docker('network', 'connect', NETWORK, old_id, check=False)
+        started = docker('start', old_id, check=False)
+        if started.returncode == 0 and db_on_network():
+            break
+        time.sleep(1)
+    else:
+        raise InstallError(f'docker start {DB_CONTAINER} failed with exit {started.returncode}, or left it without '
+                           f'{NETWORK}', output=started.stderr[-2048:])
     db_comes_up()
 
 
@@ -9388,11 +9430,15 @@ def phase_db_update(ctx) -> dict:
     if not passed:
         raise InstallError(f'{SERVICES["web"]} does not answer now ({seen}), so it could not be told whether it does '
                            'afterwards. Nothing was changed.')
-    beating = [name for (name,) in db_psql(DB_BEATS % "now() - interval '2 minutes'")]
+    beating = DB_BEATING if any(inspect('container', SERVICES[role]) for role in ('web', 'worker')) else ()
+    silent = sorted(set(beating) - {name for (name,) in db_psql(DB_BEATS % "now() - interval '2 minutes'")})
+    if silent:
+        raise InstallError(f'{SERVICES["worker"]} has written no beat of {", ".join(silent)} for two minutes, so it could '
+                           'not be told whether it works afterwards. Nothing was changed.')
     env = read_protected_env(DB_ENV, DB_ENV_KEYS)
     details = {'from': {'container': container['Id'], 'image': container['Image'], 'version': before['version']},
                'to': {'image': image['Id'], 'reference': reference, 'version': version}, 'before': before,
-               'beating': beating, 'log': keep_container_log(container, 'db')}
+               'beating': list(beating), 'log': keep_container_log(container, 'db')}
     # read last, so that as little as can be starts between this and the stop
     under_way = details['under_way'] = {name: int(value) for name, (value,) in zip(
         DB_UNDER_WAY, db_psql(*DB_UNDER_WAY.values()), strict=True)}
@@ -9400,6 +9446,7 @@ def phase_db_update(ctx) -> dict:
         raise InstallError('Something is under way that would lose its connection: '
                            + ', '.join(f'{count} {name}' for name, count in under_way.items() if count)
                            + '. Nothing was changed: run this again once it has ended.', details=details)
+    details['before_kept'] = ctx.log('before', json.dumps(before, sort_keys=True).encode())  # for a run killed outright
     since = time.monotonic()
     try:
         docker('stop', '--time', str(DB_STOP_SECONDS), DB_CONTAINER, timeout=DB_STOP_SECONDS + 60)
@@ -9429,20 +9476,24 @@ def phase_db_update(ctx) -> dict:
                 details['away_seconds'] = round(time.monotonic() - since, 1)
                 details['web_answers'] = poll(db_web_answers, attempts=30, interval=1.0)[0]
         except BaseException as second:
-            raise InstallError(f'{cause}. And {old} could not be put back ({str(second) or type(second).__name__}): '
-                               'the site may have no database. Go by ops/INSTALL.md, Recovery notes, now.',
-                               **told) from failure
+            why = (str(second) or type(second).__name__).rstrip('.')
+            if 'web_answers' not in details:
+                raise InstallError(f'{cause}. And {old} could not be put back ({why}): the site may have no database. Go '
+                                   'by ops/INSTALL.md, Recovery notes, now.', **told) from failure
+            cause += f'; and {why}, which came while {old} was put back'  # a signal, held until that was done
         raise InstallError(f'{cause}. {old} serves again on the same data; away for {details["away_seconds"]} s in '
                            f'all; the web {"answers" if details["web_answers"] else "does not answer yet"}.',
                            **told) from failure
     try:
         docker('rm', container['Id'], timeout=60)
-    except InstallError as error:
-        raise InstallError(f'{new} serves and is proved, but {parked} could not be removed ({error}): remove it by '
+    except BaseException as error:  # an interrupt too: which server serves is said whatever stopped it
+        raise InstallError(f'{new} serves and is proved, but {parked} could not be removed '
+                           f'({(str(error) or type(error).__name__).rstrip(".")}): if it is still there, remove it by '
                            f'hand (docker rm {parked}) and never start it.', details=details) from error
     return {**details, 'state': 'replaced',
-            'summary': f'{new} serves in place of {old} on the same data: {len(before["rows"])} tables as before, the '
-                       f'web and the worker answer; away for {details["away_seconds"]} s'}
+            'summary': f'{new} serves in place of {old} on the same data: {len(before["rows"])} tables as before, '
+                       f'{"the web answers and the worker beats" if beating else "no web and no worker to ask"}; away for '
+                       f'{details["away_seconds"]} s'}
 
 
 def pair_modes(mode, participants=None, interpreter=None, coding=None) -> str:
