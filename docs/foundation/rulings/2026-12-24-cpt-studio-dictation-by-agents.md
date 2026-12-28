@@ -214,5 +214,7 @@ stands as it was written).**
   not said, and the second reader, who is told not to repeat what already waits for the doctor, reported nothing. So the doctor would have
   read of it and could have signed without settling it. The second reader of a recorded visit has been told since DA-21 that of such a
   list the doctor is told, not asked, and that a doubt which stands only there is reported all the same; the second reader of a dictation
-  is told the same now, in the same words. Such a doubt is then a question that must be answered before the signature. Decided by the
-  session.
+  is told the same now, in the same words. Such a doubt is then a question that must be answered before the signature. What an addendum
+  leaves in doubt (it contradicts what stands without saying that this is a correction, corrects what stands nowhere, or leaves open which
+  place is meant) counts as such a doubt too, in so many words: a reader who took the sentence alone would have had to pass over it.
+  Decided by the session.

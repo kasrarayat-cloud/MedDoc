@@ -49,7 +49,8 @@ NO_KIND = [(a.HEAR, 'c0e47bd83301757f'), (a.WRITE, 'f708a0e6a59b80f9'), (a.CHECK
 ADDENDUM = [(a.WRITE, '98babe7251c24722'), (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, '6fc275114ad834f9'),
             (a.CHECK, 'a9728dc7fd7a2b88'), (a.FIX, 'c27c1bf82bab5efb'), (a.CHECK, 'e0f49c19f1b6e52d')]
 # what the three agents are told since (dictation-agents@5), and the words it stands between: of a dose or a measurement whose
-# unit nobody said, and that a doubt is asked of the doctor also where the writer has named it as not said
+# unit nobody said, and that a doubt is asked of the doctor also where the writer has named it as not said; of an addendum
+# the second reader is told as well that what it leaves in doubt is a doubt of that kind
 WRITTEN = [('write the rule alone.\n',
             '- A dose or a measurement said without its unit gets the unit it always comes in at such a number ("lisinopril 20" '
             'is 20 mg, "aortic root 3.6" is 3.6 cm). Where more than one is possible, leave it out and name it in "not_said".\n',
@@ -61,12 +62,14 @@ SINCE = {a.WRITE: WRITTEN, a.FIX: WRITTEN, a.CHECK: [
     ("or what already waits for the doctor's answer.",
      ' Of what is named as not said the doctor is told, not asked: a doubt of point 3 that stands only there is reported all the '
      'same.', ' The page itself prints')]}
+SINCE_OF_AN_ADDENDUM = ('- Also', ' a doubt of point 3, and so', ' "unclear": the dictation contradicts what stands')
 
 
 def before_since(step, request) -> dict:
     """What is sent, whole, without those words, which stand once and in their place: the request of the code before them."""
     params = copy.deepcopy(request.params)
-    for above, told, below in SINCE.get(step, ()):
+    of_an_addendum = [SINCE_OF_AN_ADDENDUM] if instructions.CHECK_ADDENDUM in params['system'] else []
+    for above, told, below in [*SINCE.get(step, ()), *of_an_addendum]:
         first, found, rest = params['system'].partition(above + told + below)
         params['system'] = first + above + below + rest if found and told not in first + rest else f'{step} is not told once'
     return params
@@ -226,8 +229,8 @@ class AgentsTests(AddendumCase):
     def test_every_other_documents_requests_are_what_they_were_before_there_were_addenda(self):
         """Each whole request of a flow through all four agents, taken from the code before (commit 8be616f38), but for the one
         line that says since whose word the name of the kind is, for what the doctor asked in writing, which the check reads
-        since also where the note stayed as it was, for what was not said, which the corrector is told of since, and for a
-        dose or a measurement whose unit nobody said."""
+        since also where the note stayed as it was, for what was not said, which the corrector is told of since, and for the
+        sentences of SINCE."""
         def before(step, request):
             params = before_since(step, request)
             [part] = params['messages'][0]['content']

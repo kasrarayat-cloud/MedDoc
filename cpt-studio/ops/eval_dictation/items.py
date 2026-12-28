@@ -18,8 +18,8 @@ what is right there. A visit without a fact holds nothing for a note, and a note
 A planted file (planted/<name>.json) is a finished document (dictation.agents.note's form) of an ``item``, one of the
 set by its id or a small one of its own, and ``cases``: the acts (note.edited) that plant each mistake, with the ids of
 the key a judge catches it by, or "unsupported" for a statement that no entry names. A visit's has ``voices`` too, who
-each was taken for, and what the doctor is ``asked`` beside it: a case may have either otherwise, as a mistake or for
-one, and that mistake may do without an act.
+each was taken for, and what the doctor is ``asked`` beside it, which a dictation's may have. A case may have these or
+what is ``not_said`` otherwise, as a mistake or for one, and that mistake may do without an act.
 
 Checks of form alone. Standard library only, no network."""
 from __future__ import annotations
@@ -153,10 +153,10 @@ def set_problems(item, name) -> list:
 def planted_problems(planted, name) -> list:
     small = isinstance(planted['item'], dict)
     item = planted['item'] if small else read(SET / f"{planted['item']}.json")
-    if set(planted) != {'id', 'item', 'type', 'document', 'not_said', 'cases'} | (
-            {'voices', 'asked'} if 'lines' in item else set()) or planted['id'] != name:
+    needed = {'id', 'item', 'type', 'document', 'not_said', 'cases'} | ({'voices', 'asked'} if 'lines' in item else set())
+    if needed - set(planted) or set(planted) - needed - {'asked'} or planted['id'] != name:
         return ['its fields, or an id that is not its file\'s']
-    found, beside = item_problems(item, SMALL) if small else [], {'voices', 'asked'} & set(planted)
+    found, beside = item_problems(item, SMALL) if small else [], {'voices', 'asked', 'not_said'} & set(planted)
     known = {one for part in key_ids(item) for one in part} | {one['id'] for one in item.get('doubts', ())} | {
         UNSUPPORTED}
     for case in planted['cases']:

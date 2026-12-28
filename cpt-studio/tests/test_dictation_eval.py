@@ -894,6 +894,7 @@ class WhatTheJudgeIsGivenTests(SimpleTestCase):
                     if mistake['edits']:
                         self.assertNotEqual(agents.printed(made), clean, f"{one['id']} {case['id']} {number}")
                     else:
-                        self.assertNotEqual(case['voices'], one['voices'], f"{one['id']} {case['id']} {number}")
+                        beside = [[of.get(part, one.get(part)) for part in ('voices', 'asked', 'not_said')] for of in (case, one)]
+                        self.assertNotEqual(*beside, f"{one['id']} {case['id']} {number}")
                     count += 1
-        self.assertEqual((len(planted), count), (11, 53))
+        self.assertEqual((len(planted), count), (11, 54))

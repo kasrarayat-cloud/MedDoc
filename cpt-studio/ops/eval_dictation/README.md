@@ -25,7 +25,7 @@ said anything false. What is missing is read and weighed by hand.
 | | |
 |---|---|
 | `set/` | the items with their keys. `python3 -I -B cpt-studio/ops/eval_dictation/items.py` checks their form |
-| `planted/` | eleven finished documents, two of addenda and two of visits, with 53 planted mistakes, for the judge |
+| `planted/` | eleven finished documents, two of addenda and two of visits, with 54 planted mistakes, for the judge |
 | `run.py` | starts one document after the other, keeps the money, writes the report |
 | `inside.py`, `agents.py` | one document, in a closed container of the serving image |
 | `judge.py` | what the judge is told, how its answer is read and counted |
@@ -43,7 +43,7 @@ run="python3 -B cpt-studio/ops/eval_dictation/run.py"
 # 1. Nothing is sent: scripted answers, on this host, with a Python that has the app's libraries
 $run run ~/eval/dry --dry
 
-# 2. The judge first, on the planted mistakes: it has to catch all 53 and find nothing wrong with a clean document
+# 2. The judge first, on the planted mistakes: it has to catch all 54 and find nothing wrong with a clean document
 $run run ~/eval/planted --planted --go-on --ledger ~/eval/LEDGER.jsonl --cap <dollars> --image cpt-studio:<12 digits>
 
 # 3. The set

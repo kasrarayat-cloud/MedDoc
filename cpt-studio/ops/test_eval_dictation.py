@@ -346,7 +346,7 @@ class ADryRunTests(Folder):
         (self.at / 'answers').write_text(json.dumps(dict.fromkeys(names, answer_of(item))))
         status, said = self.main('count', folder, '--answers', self.at / 'answers')
         self.assertEqual((status, 'planted mistakes caught: 0 of 4' in said), (1, True), said)
-        self.assertIn('2 of 28 documents: 1 not passed, 1 passed', said)
+        self.assertIn('2 of 29 documents: 1 not passed, 1 passed', said)
         status, said = self.main('run', self.at / 'added', '--dry', '--planted', '--items', 'addendum-side.A')
         self.assertEqual((status, 'planted mistakes caught: 4 of 4' in said), (0, True), said)
         self.assertTrue((self.at / 'added' / 'addendum-side.A.judge.txt').read_text().startswith(
