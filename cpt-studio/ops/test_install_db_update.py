@@ -229,7 +229,7 @@ class World:
             yield from (f'{name}|{server[name]}' for name in ('version', 'cluster', 'timeline', 'checksums'))
             yield from (f'rows {table}|{rows}|{old}' for table, (rows, old) in server['rows'].items())
         elif statements == ['SELECT pg_snapshot_xmin(pg_current_snapshot())']:
-            yield 983
+            yield 983 if server is self.old else 1024
         elif statements == list(install.DB_UNDER_WAY.values()):
             yield from server['under_way']
         elif statements[0].startswith('SHOW '):
@@ -360,6 +360,8 @@ class GoodWayTests(DbUpdateTest):
         self.serves(world, 'new-1', NEW)
         self.assertEqual((details['after']['rows'], len(world.since)), (
             {'public.studio_user': 2, 'public.studio_securityevent': 12, 'public.dictation_dictation': 3}, 4))
+        _, error = World(self.tmp, new={'touched': [{}]}).update()  # a count that began anew, and no row missing
+        self.assertIsNone(error, error)
 
     def test_a_host_with_the_database_alone_has_no_web_and_no_worker_to_wait_for(self):
         world = World(self.tmp, web=False, old={'beats': []}, new={'beats': []})
@@ -519,6 +521,25 @@ class PutBackTests(DbUpdateTest):
         world.do_ps = lambda args, given: (0, next(held) or plain(args, given)[1], '')
         self.put_back(world, f'somebody still runs on the volume {install.DB_VOLUME}: no server was started on it',
                       started=False)
+        # one that stays keeps the old one down as well: never two on one volume
+        world, held = World(self.tmp), iter([''])
+        plain = world.do_ps
+        world.do_ps = lambda args, given: (0, plain(args, given)[1] if next(held, None) == '' else 'somebody\n', '')
+        _, error = world.update()
+        self.assertIn('And PostgreSQL 17.11 could not be put back (somebody still runs on the volume', str(error))
+        self.assertEqual({'run', 'start'} & {args[0] for args in world.calls}, set())
+
+    def test_an_old_one_that_somebody_started_again_after_its_stop(self):
+        world, first = World(self.tmp), iter([True])
+        plain = world.do_stop
+
+        def stop(args, given):
+            answer = plain(args, given)
+            if next(first, False):
+                world.containers[DB]['State']['Running'] = True
+            return answer
+        world.do_stop = stop
+        self.put_back(world, f'{PARKED} still runs on the volume', started=False)
 
     def test_a_new_one_that_ends_by_itself_is_given_up_at_once_and_one_that_never_answers_after_a_minute(self):
         why = '2026-12-28 10:18:01.952 GMT [1] FATAL:  unrecognized configuration parameter "no_such_setting"\n'

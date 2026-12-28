@@ -9403,7 +9403,7 @@ def phase_db_update(ctx) -> dict:
     try:
         docker('stop', '--time', str(DB_STOP_SECONDS), DB_CONTAINER, timeout=DB_STOP_SECONDS + 60)
         ended = (inspect('container', DB_CONTAINER) or {}).get('State') or {}
-        if ended.get('Running') or ended.get('ExitCode') != 0 or ended.get('OOMKilled'):
+        if ended.get('ExitCode') != 0:
             raise InstallError(f'{DB_CONTAINER} did not stop cleanly (exit {ended.get("ExitCode")}; 137 is killed, '
                                f'after {DB_STOP_SECONDS} s), so the new image was not started on its data: read its '
                                f'log (docker logs {DB_CONTAINER}) for what held it, before this is run again.')
