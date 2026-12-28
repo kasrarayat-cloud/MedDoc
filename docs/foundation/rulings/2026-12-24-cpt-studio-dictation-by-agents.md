@@ -271,3 +271,8 @@ stands as it was written).**
   recording stands in none of the 76. Tried earlier that day, with the wording before this one: a line that a request in writing had taken
   out stayed out at the next; what is told of such a line has not moved since. The live agents have not written a document under these
   instructions yet.
+  *Corrected later the same day, after the merge.* Two sentences above say more than the code does: "as it was where the practice is" and
+  "where the practice's time zone cannot be loaded". No practice has a zone of its own here. The day is reckoned for every practice in the
+  one zone that the site is set to (`DICTATION_PRINT_TIME_ZONE`, Pacific time), the same in which the times on a signed document are
+  printed; where that zone cannot be loaded the agents are told no day. So a recording begun in New York between midnight and three in the
+  morning carries the day before. A zone for each practice is not built.

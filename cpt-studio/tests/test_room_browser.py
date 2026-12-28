@@ -41,9 +41,6 @@ import json
 import os
 import shutil
 import socket
-import subprocess
-import tempfile
-import time
 import uuid
 from datetime import date as dt_date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
@@ -54,6 +51,7 @@ from django.utils import timezone
 
 from studio import bulk, jobs, models
 from tests.support import bulk as b
+from tests.support import drivers
 from tests.support import rounds as r
 from tests.test_bulk_refute3 import busy
 
@@ -214,30 +212,14 @@ class RoomBrowserTests(r.CustomerCase, TestCase):
         fresh_wanted = len(TRANSLATE_PATHS) * 2 * 2 + len(midnight) + len(UNDO_WAYS) + len(RECORD_PATHS) + 1
         docs = self.documents(fresh_wanted, 1)
         docs['midnight'] = midnight
-        port = _port()
-        server = subprocess.Popen(['node', str(ROOT / 'ops' / 'dev_preview_server.cjs'), f'--port={port}'], cwd=ROOT,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as data:
-            json.dump(docs, data)
-        try:
-            for _ in range(100):
-                try:
-                    with socket.create_connection(('127.0.0.1', port), timeout=0.2):
-                        break
-                except OSError:
-                    time.sleep(0.1)
-            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}', data.name], cwd=ROOT,
-                                  capture_output=True, text=True, timeout=5400, check=False)
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
-            os.unlink(data.name)
-        lines = done.stdout.splitlines()
-        self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
+        # one driver for each group, the three longest at one minimum font each
+        results = drivers.side_by_side(self, DRIVER, docs, _port(), [
+            *({'D817_GROUPS': group, 'D817_FONTS': str(font)} for group in ('room', 'presses') for font in FONTS),
+            *({'D817_GROUPS': 'rounds', 'D817_FONTS': str(font)} for font in (0, 16)),
+            *({'D817_GROUPS': group} for group in ('undo', 'records', 'translate', 'midnight', 'acts'))])
         # the driver's run may outlast a member's idle limit (15 minutes) under load, as test_d820_browser's did: the
         # server's checks sign in again, as the person would - what they judge is the page's own sends, never the session
         self.client = self.client_for(self.reviewer)
-        results = [json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')]
         groups = {}
         for item in results:
             groups.setdefault(item['group'], []).append(item)
@@ -277,11 +259,13 @@ class RoomBrowserTests(r.CustomerCase, TestCase):
                 self.assertEqual(item['acts'], item['own'], f'a press aimed at what stood there acted on the card drawn anew: {item}')
                 self.assertEqual(item['box'], '', f'a press aimed at what stood there filled the card\'s box: {item}')
         self.assertGreaterEqual(len(groups['presses']), 30)
+        self.assertEqual({item['font'] for item in groups['presses']}, set(FONTS), 'the presses of a minimum font are missing')
         # D827 (D), R18-CARD-1: slow double taps whose second tap landed a finger's width off the first, each judged above
         moved = [item for item in groups['presses'] if ' px toward the nearest control ' in item['path']]
         self.assertGreaterEqual(len(moved), 48, 'the moved second taps did not all run')
 
         # (A) the room bounded: six rounds
+        self.assertEqual({item['font'] for item in groups['rounds']}, {0, 16}, 'the rounds of a minimum font are missing')
         for item in groups['rounds']:
             with self.subTest(group='rounds', path=item['path'], size=item['size'], font=item['font']):
                 self.assertEqual(item['errors'], [])

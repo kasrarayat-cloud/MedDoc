@@ -47,13 +47,8 @@ Playwright at'. Synthetic data only; nothing beyond 127.0.0.1."""
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
-import socket
-import subprocess
-import tempfile
-import time
 import uuid
 from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
@@ -64,6 +59,7 @@ from django.utils import timezone
 
 from studio import bulk, jobs, models
 from tests.support import bulk as b
+from tests.support import drivers
 from tests.support import rounds as r
 from tests.test_bulk_flow import NOT_FOUND
 from tests.test_bulk_refute3 import busy
@@ -188,32 +184,17 @@ class D820BrowserTests(r.CustomerCase, TestCase):
 
     def test_d820_the_void_press_translation_told_from_staleness_and_bring_it_back_in_real_chromium(self):
         docs = self.documents()
-        port = _port()
-        server = subprocess.Popen(['node', str(ROOT / 'ops' / 'dev_preview_server.cjs'), f'--port={port}'], cwd=ROOT,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as data:
-            json.dump(docs, data)
-        try:
-            for _ in range(100):
-                try:
-                    with socket.create_connection(('127.0.0.1', port), timeout=0.2):
-                        break
-                except OSError:
-                    time.sleep(0.1)
-            done = subprocess.run(['node', str(DRIVER), f'http://127.0.0.1:{port}', data.name], cwd=ROOT,
-                                  capture_output=True, text=True, timeout=5400, check=False)
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
-            os.unlink(data.name)
-        lines = done.stdout.splitlines()
-        self.assertIn('DONE', lines, done.stdout[-3000:] + done.stderr[-3000:])
+        # one driver for each group, the longest at one minimum font each
+        results = drivers.side_by_side(self, DRIVER, docs, _port(), [
+            *({'D820_GROUPS': 'placement', 'D820_FONTS': str(font)} for font in (0, 16, 18)),
+            *({'D820_GROUPS': group} for group in ('midpress1', 'midpress2', 'visible', 'boxfixed', 'causes', 'clip', 'locales',
+                                                   'cardacts', 'midpress3', 'lostmove', 'keys', 'tabs'))])
         # the driver's run can outlast a member's idle limit (SESSION_IDLE_MEMBER_SECONDS, 15 minutes: its groups took 14 to
         # 16 under load, and every check below was then answered 401 'idle') - so the server's checks sign in again, as the
         # person would; what they judge is the page's own sends, never the session
         self.client = self.client_for(self.reviewer)
         groups = {}
-        for item in (json.loads(line.split(' ', 1)[1]) for line in lines if line.startswith('RESULT ')):
+        for item in results:
             groups.setdefault(item['group'], []).append(item)
         self.assertEqual(sorted(groups), sorted(['midpress1', 'midpress2', 'visible', 'boxfixed', 'causes', 'clip', 'locales',
                                                  'cardacts', 'midpress3', 'lostmove', 'keys', 'tabs', 'placement']), 'a group of the driver\'s is missing')
