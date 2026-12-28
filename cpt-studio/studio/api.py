@@ -1,4 +1,4 @@
-"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-30). Session auth; CSRF enforced on every POST by
+"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-12-31). Session auth; CSRF enforced on every POST by
 the middleware; every response no-store (access.SecurityHeadersMiddleware).
 
 Every handler resolves the caller's ACTIVE membership first and scopes every row through it, so another workspace's
@@ -37,6 +37,8 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
     GET  /api/encounters/<id>/original[?view=1]     the download (a Word document's converted PDF; the Word file with
                                                     format=original), or the in-page view (inline)
     GET  /api/reports/<id>/download                 a stored export, exactly as stored
+    GET, POST /api/practice-time-zone               DA-27: the practice's time zone and the ones on offer, for an owner,
+                                                    who sets it: {time_zone: <name>}
 
 Release 1, C1: every read of a document is recorded before it is served (studio.read_audit; the 503 NOT_RECORDED
 answer when it cannot be), and a read of another practice's document or report is the same 404 with a refused row.
@@ -55,13 +57,13 @@ from django.http import Http404, HttpResponse, HttpResponseNotModified, JsonResp
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from dictation import access as dictation_access
-from dictation import handoff
+from dictation import handoff, printzone
 
 from . import audit, billing, bulk, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
-from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty
+from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions, specialty, zones
 from .access import active_membership, scoped_encounter
 from .fable.document import storage_text
 from .storage import OriginalCorrupted
@@ -446,7 +448,11 @@ def encounters(request):
         fallback_title = filename.rsplit('.', 1)[0][:160] or 'Uploaded document'
     else:
         data, filename = None, ''
-        fallback_title = f'Pasted note {timezone.now():%Y-%m-%d %H:%M}'
+        fallback_title = 'Pasted note'
+        try:  # and its moment, in the practice's time zone or not at all (DA-27)
+            fallback_title += f' {printzone.stamp(timezone.now(), zones.name_of(membership.workspace))}'
+        except printzone.ZoneUnavailable:
+            pass
     title = _clean_title(request.POST.get('title'), fallback_title)
     client_key = _client_key(request.POST.get('client_key'))
     pasted = '' if upload is not None else text
@@ -941,3 +947,36 @@ def _set_member_access(owner_membership, user_id, active, actor):
             return target
     except sessions.Refused:
         raise ApiError(409, NOT_SAVED)
+
+
+@require_http_methods(['GET', 'POST'])
+@api_view
+def practice_time_zone(request):
+    """GET api/practice-time-zone -> {time_zone, chosen, choices}, for an owner of the practice (DA-27): the name of the
+    zone in force, whether the practice chose it or has the site's, and the zones on offer. POST {time_zone: <name>}
+    sets it and answers the same."""
+    membership = _owner(request)
+    workspace = membership.workspace
+    if request.method == 'POST':
+        workspace = _set_time_zone(membership, _payload(request).get('time_zone'), request.user)
+    return JsonResponse({'time_zone': zones.name_of(workspace), 'chosen': workspace.time_zone is not None,
+                         'choices': [{'name': name, 'label': label} for name, label in zones.ZONES]})
+
+
+def _set_time_zone(owner_membership, name, actor):
+    """``owner_membership``'s practice, its time zone set to ``name`` (zones.change) under the practice's row lock. The
+    owner is judged again under it, as _set_member_access judges its own, and is a person: no automated account sets a
+    zone. A zone the practice has chosen already writes nothing."""
+    with transaction.atomic():
+        workspace = models.Workspace.objects.select_for_update(no_key=True).get(pk=owner_membership.workspace_id)
+        if not models.Membership.objects.filter(pk=owner_membership.pk, active=True, role=models.Membership.OWNER,
+                                                user__is_active=True, user__actor_kind=models.User.HUMAN).exists():
+            raise ApiError(403, OWNERS_ONLY)
+        chosen = workspace.time_zone
+        try:
+            before = zones.change(workspace, name)
+        except zones.ChangeRefused as refused:
+            raise ApiError(refused.status, refused.message) from None
+        if name != chosen:
+            audit.record(workspace, 'practice.time_zone', actor=actor, **{'from': before, 'to': name})
+    return workspace

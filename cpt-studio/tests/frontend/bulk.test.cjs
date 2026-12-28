@@ -37,7 +37,7 @@ function registry(answers, { canReview = true } = {}) {
     api: async (path, init = {}) => { calls.push({ path, ...init }); return answers(path, init); },
     session: () => ({ can_review: canReview, workspace: { id: WORKSPACE } }),
     onSession: () => {}, registerView: (name, spec) => { views.set(name, spec); return true; },
-    slot: () => null, toast: message => toasts.push(message),
+    slot: () => null, toast: message => toasts.push(message), stamp: app.formatTimestamp,
   };
 }
 
@@ -649,7 +649,7 @@ test('a batch is kept only for the person who started it, never under a second s
 });
 
 test('W1, restated for the owner\'s D636: the one-batch-at-a-time answer says the other batch is still read and coded, never that it is still being uploaded', () => {
-  const said = bulk.outcome({ status: 409, body: { error: 'Your batch started Dec 4, 2026 at 09:15 UTC in Synthetic practice (3 files) is still being read or coded, so a new batch cannot start yet. Upload the next batch once it has finished.',
+  const said = bulk.outcome({ status: 409, body: { error: 'Your batch started 4 Dec 2026, 1:15 AM PST in Synthetic practice (3 files) is still being read or coded, so a new batch cannot start yet. Upload the next batch once it has finished.',
     details: { bulk: 'batch_running', batch: 'b0000000-0000-4000-8000-000000000001', since: '2026-12-04T09:15:00Z', total: 3 } } });
   assert.deepEqual(said, { kind: 'stop', reason: 'batch_running', why: bulk.STOP_WHY.batch_running });
   assert.ok(!/still being uploaded/.test(said.why), said.why);
@@ -1572,7 +1572,7 @@ test('R6-PAGE-4: a Stop that fails is said as a Stop, in its own words - from th
       if (door !== 'going') await uploaded(doc, page, 1);
       page.onClick({ target: doc.slot.querySelector({ card: '[data-bulk="stopreads"]', file: '[data-bulk="stopfile"]', going: '[data-bulk="stopbatch"]' }[door]) });
       await pause();
-      const about = { card: 'This batch: ', file: '1.pdf: ', going: `The batch${bulk.goingName(goingItem(63, 3), WORKSPACE)}: ` }[door];
+      const about = { card: 'This batch: ', file: '1.pdf: ', going: `The batch${bulk.goingName(goingItem(63, 3), WORKSPACE, app.formatTimestamp)}: ` }[door];
       if (said(doc) !== `${about}${words}`) wrong.push(`${shape}, ${door}: ${JSON.stringify(said(doc))}`);
     }
   }
@@ -1617,7 +1617,7 @@ test('R6-PAGE-7: no act leaves a busy mark or another act\'s refusal behind - ea
   await pause();
   assert.ok(!said(doc).includes(bulk.NONE_CHOSEN), 'the upload\'s refusal is still shown after the Stop was answered');
   assert.equal(doc.slot.querySelector('[data-bulk="stopbatch"]').getAttribute('aria-busy'), null, 'a busy mark left on the Stop');
-  assert.equal(said(doc), `The batch${bulk.goingName(goingItem(64, 1), WORKSPACE)}: 1 stopped.`);
+  assert.equal(said(doc), `The batch${bulk.goingName(goingItem(64, 1), WORKSPACE, app.formatTimestamp)}: 1 stopped.`);
 });
 
 test('R6-MONEY-1 (page): a file refused because its batch was stopped stops the upload, said in its rows - nothing offered to try again, nothing kept', async () => {
@@ -1779,7 +1779,7 @@ test('D621 sixth principle (sweep): every act\'s outcome and failure is said in 
       page.onClick({ target: doc.slot.querySelector(kind === 'stop' ? '[data-bulk="stopbatch"]' : '[data-bulk="show"]') });
       await pause();
       if (shape === 'late') { timers.at(-1)(); await pause(); await pause(); }
-      const about = kind === 'stop' ? `The batch${bulk.goingName(goingItem(68, 1), WORKSPACE)}: ` : '';
+      const about = kind === 'stop' ? `The batch${bulk.goingName(goingItem(68, 1), WORKSPACE, app.formatTimestamp)}: ` : '';
       if (said(doc) !== `${about}${expected[k]}`) wrong.push(`${kind}, ${typeof shape === 'string' ? shape : shape.status}: ${JSON.stringify(said(doc))}`);
     }
   }
@@ -2116,7 +2116,39 @@ test('R7-PAGE-9 and R7-MONEY-2 (page), restated for the owner\'s D636: the going
   assert.ok(stops[0].getAttribute('aria-label').startsWith(`${stops[0].text} of `), stops[0].getAttribute('aria-label'));
   page.onClick({ target: stops[0] });
   await pause();
-  assert.ok(said(doc).startsWith(`The batch${bulk.goingName(bulk.readList({ documents: [], going: [items[0]] }).going[0], WORKSPACE)}: 1 stopped.`), said(doc));
+  assert.ok(said(doc).startsWith(`The batch${bulk.goingName(bulk.readList({ documents: [], going: [items[0]] }).going[0], WORKSPACE, app.formatTimestamp)}: 1 stopped.`), said(doc));
+});
+
+test('DA-27: a running batch\'s start is told in the practice\'s own time zone, as the page tells every moment - never by the computer\'s clock', async () => {
+  const kept = process.env.TZ;
+  const session = app.state.session;
+  process.env.TZ = 'Asia/Tokyo';
+  try {
+    for (const [zone, at] of [['America/New_York', '4 Dec 2026, 11:30 PM EST'], ['Pacific/Honolulu', '4 Dec 2026, 6:30 PM HST'], [undefined, '5 Dec 2026, 4:30 AM UTC']]) {
+      app.state.session = { workspace: { id: WORKSPACE, time_zone: zone } };
+      const { doc, page } = liveView(() => going([], [{ ...goingRow(5, 2), since: '2026-12-05T04:30:00Z' }]));
+      await page.renderView(doc.slot);
+      assert.equal(doc.slot.querySelector('li[data-going] span').text, `Your batch of ${at} (2 files)`);
+      assert.equal(doc.slot.querySelector('[data-bulk="stopbatch"]').getAttribute('aria-label'), `Stop this batch of ${at} (2 files)`);
+    }
+    // the view begun anew, the session moved to another practice: told as before
+    let practice = WORKSPACE;
+    const { doc, page } = liveView(() => ({ status: 200, body: { ...going([], [{ ...goingRow(5, 2), since: '2026-12-05T04:30:00Z' }]).body, workspace: practice } }),
+      { session: () => ({ can_review: true, workspace: { id: practice } }) });
+    await page.renderView(doc.slot);
+    practice = 'fa000000-0000-4000-8000-0000000000bb';
+    await page.renderView(doc.slot);
+    assert.equal(doc.slot.querySelector('li[data-going] span').text, 'Your batch of 5 Dec 2026, 4:30 AM UTC (2 files)');
+  } finally {
+    app.state.session = session;
+    if (kept === undefined) delete process.env.TZ; else process.env.TZ = kept;
+  }
+  assert.equal(bulk.goingName({ ...goingRow(5, 2), since: 'soon' }, WORKSPACE, app.formatTimestamp), ' (2 files)', 'a start the page cannot read is left out');
+  // without the page's words for a moment this script does nothing, as without any other of the registry's members
+  const { stamp, ...older } = registry(() => going([], []));
+  assert.equal(typeof stamp, 'function');
+  assert.equal(bulk.createBulk({ registry: older, location: { hash: '#bulk' }, random: RANDOM, setTimer: () => 1, clearTimer: () => {} }).start(null), false);
+  assert.equal(older.views.size, 0);
 });
 
 test('R7-READS-5: in another practice the page stops reading once nothing of the person\'s batches is read or coded', async () => {
@@ -2323,7 +2355,7 @@ test('R8-PAGE-4 (D629 (13), sweep): every control\'s accessible name begins with
     { name: 'b.pdf', size: 2048, status: 'uploaded', id: ID(2), insurance: 'medicaid', key: 'k2' },
     { name: 'c.pdf', size: 2048, status: 'refused', earlier: ID(9), why: bulk.EARLIER_WHY, insurance: 'unknown', key: 'k3' }];
   const going = [{ batch: BATCH(1), since: '2026-12-04T09:05:00Z', reading: 2, coding: 0, held: 0, total: 2, names: [], workspace: '', practice: '' }];
-  const base = changes => Object.assign(bulk.freshUi(), { canReview: true, practice: WORKSPACE, going, need: 3 }, changes);
+  const base = changes => Object.assign(bulk.freshUi(app.formatTimestamp), { canReview: true, practice: WORKSPACE, going, need: 3 }, changes);
   views.push(['the chooser', bulk.viewMarkup(base({ refused: [{ name: 'x.docx', why: bulk.PDF_ONLY }] }))]);
   views.push(['a batch kept', bulk.viewMarkup(base({ restored: { batch: ID(80), practice: WORKSPACE, files: new Map([['h', { status: 'pending' }]]) } }))]);
   views.push(['the settings, the same for all', bulk.viewMarkup(base({ entries }))]);
@@ -2467,7 +2499,7 @@ test('R8-READS-5: a going batch whose files a Stop reaches no more has its Stop 
   assert.equal(doc.slot.querySelector(`[data-going-words="${BATCH(9)}"]`).text, bulk.GOING_ENDED);
   assert.equal(doc.slot.querySelector(`[data-bulk="stopbatch"][data-batch="${BATCH(9)}"]`).disabled, true, 'its Stop stays in use beside words that say it reaches nothing');
   await page.stopBatch(BATCH(9));  // sent any way it can be: the batch named as it was drawn
-  assert.ok(said(doc).startsWith(`The batch${bulk.goingName(goingItem(9, 2), WORKSPACE)}: `), said(doc));
+  assert.ok(said(doc).startsWith(`The batch${bulk.goingName(goingItem(9, 2), WORKSPACE, app.formatTimestamp)}: `), said(doc));
 });
 
 test('D630: a file\'s own Stop is drawn with each file, in use only while a Stop reaches the file, named by the file - and sends the server\'s one Stop of its document', async () => {
@@ -2757,7 +2789,7 @@ test('D636: an upload refused because another batch of the person\'s runs stops 
   const { doc, reg, page } = liveView(path => {
     if (path === bulk.UPLOAD_URL) {  // another tab started a batch meanwhile
       running = { batch: BATCH(96), since: '2026-12-04T21:05:00Z', files: 2, reading: 2, coding: 0, held: 0, total: 2, workspace: WORKSPACE, practice: 'Synthetic practice' };
-      return { status: 409, body: { error: 'Your batch started Dec 4, 2026 at 21:05 UTC in Synthetic practice (2 files) is still being read or coded, so a new batch cannot start yet. Upload the next batch once it has finished.',
+      return { status: 409, body: { error: 'Your batch started 4 Dec 2026, 1:05 PM PST in Synthetic practice (2 files) is still being read or coded, so a new batch cannot start yet. Upload the next batch once it has finished.',
         details: { bulk: 'batch_running', batch: BATCH(96), since: '2026-12-04T21:05:00Z', workspace: WORKSPACE, practice: 'Synthetic practice', total: 2 } } };
     }
     return { status: 200, body: { ...listOf([]).body, running } };

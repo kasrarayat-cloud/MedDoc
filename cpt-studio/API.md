@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-12-30` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-12-31` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-30` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-31` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -126,7 +126,8 @@ reload by the client header (below) before any of these is read, so it never rea
 ```json
 {"user": {"id": "...", "label": "...", "initials": "AB", "actor_kind": "human|agent"},
  "workspace": {"id": "...", "name": "...",
-               "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery|Vascular surgery (vein)|Bariatrics (weight loss)|Ophthalmology (eyes)|Anesthesia"},
+               "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery|Vascular surgery (vein)|Bariatrics (weight loss)|Ophthalmology (eyes)|Anesthesia",
+               "time_zone": "America/Los_Angeles"},
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
  "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",
@@ -140,6 +141,10 @@ an agent's, as the CPT one), always present.
 
 `can_manage_team` is true for an owner with access (release 1, C4; owner decision D15): the page then offers the Team
 panel (`/api/members`).
+
+`workspace.time_zone` (DA-27) is the name of the practice's time zone, the site's where the practice has chosen none.
+The page tells every time in it, as the server prints one: `14 Jan 2027, 9:30 PM PST`. The times in these payloads
+stay UTC.
 
 `counts.queue` is the documents waiting on a member (questions to answer, codes to review or approve): the same rule
 as the Review queue's list, so the two agree. An agent's acknowledgement says it is an automated agent.
@@ -247,7 +252,8 @@ release 1's rule.
 ### `POST /api/encounters` (multipart; owner or reviewer)
 
 Fields: `file` (PDF, DOCX or TXT, at most 15 MiB) or `text` (a paste, at most 400,000 characters) - exactly one;
-`title`; `service_date` (`YYYY-MM-DD`, optional); `insurance` (optional, `unknown` when left out);
+`title` (left out: the file's name, or `Pasted note` and its moment in the practice's time zone, DA-27);
+`service_date` (`YYYY-MM-DD`, optional); `insurance` (optional, `unknown` when left out);
 `synthetic_attestation` (`yes`, required); `client_key` (a UUID per upload attempt: a repeat within 24 hours answers
 with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 is queued in the same transaction.
 
@@ -344,8 +350,9 @@ from another tab stopped only the files stored so far; REFUTE-7's R7-READS-1: a 
 recorded nothing), and one batch at a time a person until it finishes - any file of a batch (REFUTE-10's R10S-2), while
 another batch of theirs in any practice still has its own work running - a file being read (its date stage queued or
 running) or coded (its first round queued or running) - answers `409 {"error": <its sentence, naming that batch by its
-start, practice and files>, "details": {"bulk": "batch_running", "batch", "since", "workspace", "practice",
-"total"}}`, read under the person's account lock (two tabs' files of two batches at once: one is taken - REFUTE-2's
+start in its practice's time zone, its practice and its files>, "details": {"bulk": "batch_running", "batch", "since",
+"workspace", "practice", "total"}}`, read under the person's account lock (two tabs' files of two batches at once:
+one is taken - REFUTE-2's
 K1) after the batch's own answers: a repeat of an attempt already stored, and a file the batch already holds, answer
 their document, never refused (REFUTE-11's R11S-4). A file waiting for a person's date (held for a paused reading or
 not), stopped, left out, coded or failed does not count, nor does what a person asked of one document since - its
@@ -1206,6 +1213,20 @@ denylist forbids in every other payload; a reader of this one exempts it.
 `active` (400), a reviewer or viewer (403), someone of another practice (404), the owner's own access or the practice's
 last active owner (409). A person left with no active membership is signed out everywhere, and loses the practice at
 their next request. Each change is an audit row naming the owner (`member.access_off`, `member.access_on`).
+
+### `GET /api/practice-time-zone` and `POST /api/practice-time-zone` (owners only)
+
+DA-27: the practice's time zone, whether the practice chose it or has the site's, and the ones on offer
+(`studio/zones.py`):
+
+```json
+{"time_zone": "America/Los_Angeles", "chosen": false,
+ "choices": [{"name": "America/New_York", "label": "Eastern time"}]}
+```
+
+`POST {"time_zone": <the name of one on offer>}` sets it and answers the same. Refused: another name (400), anyone but a
+person who owns the practice (403), a closed practice (409), a zone this server cannot load (503). A change is an audit
+row naming the owner, the zone before and the one after (`practice.time_zone`); choosing the same again writes none.
 
 ### Release 4: billing (lane S0's contract; lane BS builds the views)
 

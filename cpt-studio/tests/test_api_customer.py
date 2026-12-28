@@ -1,4 +1,4 @@
-"""The customer API (BUILD-SPEC 6; client contract customer-2026-12-30): the contract's keys exactly (held to
+"""The customer API (BUILD-SPEC 6; client contract customer-2026-12-31): the contract's keys exactly (held to
 ops/verification/customer-contract.json by the shipped reader, ops/scan_customer.py, and to the spec's own key lists),
 the export pairs a request may name (exports.makes: a draft or approved PDF since the owner's direction of 2026-11-21, and
 the approved report's Excel file, D437; one sentence refusing any other; the contract's fmt still lists csv and txt for
@@ -19,6 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
+from dictation import printzone
 from studio import api, client_contract, customer, decisions, exports, jobs, models, pagecheck, state, storage
 from studio.fable import document as fable_document
 from tests.support import coding as f
@@ -244,7 +245,17 @@ class ContractTests(ApiCase):
             response = self.client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=earlier)
             self.assertEqual((response.status_code, response.json()), (409, client_contract.OUTDATED))
         self.assertEqual(Client().get('/api/session').status_code, 401)
-        self.assertEqual(client_contract.VERSION, 'customer-2026-12-30')
+        self.assertEqual(client_contract.VERSION, 'customer-2026-12-31')
+
+    def test_the_session_names_the_practices_time_zone(self):  # DA-27
+        def zone():
+            return self.get_json('/api/session')['workspace']['time_zone']
+        self.assertEqual(zone(), 'America/Los_Angeles')  # none chosen: the site's
+        models.Workspace.objects.filter(pk=self.ws.pk).update(time_zone='America/New_York')
+        with CaptureQueriesContext(connection) as seen:
+            self.assertEqual(zone(), 'America/New_York')
+        self.assertFalse([q['sql'] for q in seen.captured_queries if 'FROM "studio_workspace"' in q['sql']],
+                         'read with the membership\'s own row, no statement more')
 
 
 class TenancyAndRoleTests(ApiCase):
@@ -338,6 +349,19 @@ class UploadTests(ApiCase):
         self.assertEqual((wrong.status_code, wrong.json()['error']),
                          (400, 'The file is named .pdf but is not a PDF document.'))
         self.assertEqual(models.Encounter.objects.count(), 1)
+
+    def test_a_paste_without_a_title_is_named_by_its_moment_in_the_practices_time_zone(self):  # DA-27
+        for zone, letters in (('Pacific/Honolulu', 'HST'), (None, 'P[SD]T'), ('Nowhere/Synthetic_Zone', None)):
+            models.Workspace.objects.filter(pk=self.ws.pk).update(time_zone=zone)
+            with self.subTest(zone=zone):
+                began = timezone.now()
+                made = self.client.post('/api/encounters', {'text': f'{f.NOTE} {zone}', 'synthetic_attestation': 'yes'})
+                title = models.Encounter.objects.get(pk=made.json()['id']).title
+                if letters is None:  # a zone that cannot be loaded: no time, never another zone's
+                    self.assertEqual(title, 'Pasted note')
+                    continue
+                self.assertRegex(title, rf'^Pasted note \d{{1,2}} [A-Z][a-z]{{2}} \d{{4}}, \d{{1,2}}:\d{{2}} [AP]M {letters}$')
+                self.assertIn(title, {f'Pasted note {printzone.stamp(at, zone or "")}' for at in (began, timezone.now())})
 
 
 class AnswerTests(ApiCase):

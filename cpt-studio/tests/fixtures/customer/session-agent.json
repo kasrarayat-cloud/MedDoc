@@ -8,7 +8,8 @@
  "workspace": {
   "id": "fa000000-0000-4000-8000-000000000002",
   "name": "Gastroenterology",
-  "specialty": "Gastroenterology"
+  "specialty": "Gastroenterology",
+  "time_zone": "America/Los_Angeles"
  },
  "role": "reviewer",
  "can_review": true,

@@ -2815,9 +2815,9 @@ test('the evidence says per document pass or fail with the reasons of every fail
 });
 
 test('the walk names the current customer build and refuses to upload unless paid requests are accepted', () => {
-  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-30' });
+  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-31' });
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
-  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-30' };"));
+  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-31' };"));
   assert.ok(source.includes('chromium.launch(browserOptions(opts.out))'));  // headless, its downloads inside --out (X1-8)
   assert.equal(walk.browserOptions(scratch()).headless, true);
   const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.' };
@@ -4406,7 +4406,7 @@ function billingBlock(fields = {}) {
 }
 
 function billingSession(block = billingBlock()) {
-  return { workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Gastroenterology', specialty: 'Gastroenterology' },
+  return { workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Gastroenterology', specialty: 'Gastroenterology', time_zone: 'America/Los_Angeles' },
     billing: block };
 }
 
@@ -4798,7 +4798,7 @@ function standInServer({ billing = billingBlock({ balance_cents: 800, available_
       request: () => ({ method: () => method, postDataJSON: () => body }) };
   };
   const session = () => ({ user: { id: 'fb000000-0000-4000-8000-000000000003', label: 'Walk Member' }, can_review: true, role: 'reviewer',
-    acknowledgement: ACK, workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Walk practice', specialty: 'Gastroenterology' },
+    acknowledgement: ACK, workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Walk practice', specialty: 'Gastroenterology', time_zone: 'America/Los_Angeles' },
     ...(noBillingKey ? {} : { billing }) });
   const billed = billing && !noBillingKey;
   const get = async to => {

@@ -92,11 +92,14 @@ HEADER = 'X-CPT-Studio-Client'
 # The build of 2026-12-29 (release 6.5, a note coded again with its addenda; ruling DA-18): the page says which addenda
 # the codes it shows were made with, and offers to code the note again with those they were made without. A page of
 # release 6.4 left open across that install said nothing of the first, so it was told to reload.
-# customer-2026-12-30 (a visit recorded whole; ruling DA-21): Dictation's page records a visit, lists it and shows what was
-# said on it. A page of release 6.5 left open across this install would draw a visit begun in another window as a
-# dictation, to be held and spoken into, so it is told to reload; the sound it still holds of a dictation gets through all
-# the same (dictation/urls.py: a piece of a recording and Finish are outside this check).
-VERSION = 'customer-2026-12-30'
+# The build of 2026-12-30 (release 6.6, a visit recorded whole; ruling DA-21): Dictation's page records a visit, lists it
+# and shows what was said on it. A page of release 6.5 left open across that install would have drawn a visit begun in
+# another window as a dictation, to be held and spoken into, so it was told to reload; the sound it still held of a
+# dictation got through all the same (dictation/urls.py: a piece of a recording and Finish are outside this check).
+# customer-2026-12-31 (a practice's own time zone; ruling DA-27): the pages tell every time in the zone the session names.
+# A page of the build before left open across this install would go on telling each in UTC, beside papers that tell it in
+# the practice's zone, so it is told to reload.
+VERSION = 'customer-2026-12-31'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 

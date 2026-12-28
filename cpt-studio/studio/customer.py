@@ -1,4 +1,4 @@
-"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-30): every payload the customer page reads,
+"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-31): every payload the customer page reads,
 built from stored rows on each request.
 
 - session_json: GET /api/session.
@@ -102,7 +102,7 @@ from dictation import audio_store as dictation_store  # a signed note's own file
 from dictation import models as dictation_models
 from dictation import printzone
 
-from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state
+from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state, zones
 from .fable import CONVERT, DOCUMENT
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
@@ -379,14 +379,16 @@ def session_json(user, membership) -> dict:
     document, and those waiting on a member: questions to answer, codes to review or to approve). Release 4 (lane S0's
     hook): the practice's billing as the page shows it (lane BS's studio.billing_api.session_block), null while billing
     is off. Release 4 (lane SV; CONTRACT J7): the counts add the documents by the state each row shows (state_counts,
-    one statement more); the two counts before it are read as release 3 reads them."""
+    one statement more); the two counts before it are read as release 3 reads them. DA-27: the name of the practice's
+    time zone, in which the page tells every time."""
     from . import billing_api  # here, not at the top: studio.billing_api reads this module (lane BS's)
     workspace = membership.workspace
     encounters = live(workspace.encounters.all())
     queue = in_queue(encounters).count()
     return {'user': {'id': str(user.pk), 'label': user.label(), 'initials': initials(user),
                      'actor_kind': user.actor_kind},
-            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': specialty.label(workspace)},
+            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': specialty.label(workspace),
+                          'time_zone': zones.name_of(workspace)},
             'role': membership.role, 'can_review': bool(membership.can_review),
             # release 1, C4 (D15): an owner sees the team and turns a person's access to this practice off or on
             'can_manage_team': membership.role == models.Membership.OWNER and bool(membership.active),

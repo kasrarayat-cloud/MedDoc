@@ -17,7 +17,7 @@ uploaded stays being read (its date job queued) until a test says otherwise."""
 import json
 import threading
 import uuid
-from datetime import timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest import mock
 
 from django.conf import settings
@@ -122,7 +122,7 @@ class OneBatchTests(LimitCase):
                                            'workspace': str(self.ws.pk), 'practice': self.ws.name, 'total': 1})
         self.assertEqual(body['error'], bulk.running_text(bulk.running(self.reviewer)))
         self.assertIn(f'in {self.ws.name} (1 file) is still being read or coded', body['error'])
-        self.assertRegex(body['error'], r'^Your batch started [A-Z][a-z]{2} \d{1,2}, \d{4} at \d{2}:\d{2} UTC in ')
+        self.assertRegex(body['error'], r'^Your batch started \d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} [AP]M P[SD]T in ')
         self.assertEqual(self.stored(second), 0, 'a file of the refused batch was stored')
         # the running batch goes on; a single upload and another member's batch are not this person's batch
         self.assertEqual(self.file('FIRST 2', first).status_code, 201)
@@ -137,6 +137,21 @@ class OneBatchTests(LimitCase):
         refused = self.file('ELSEWHERE 1', uuid.uuid4(), workspace=self.other_ws.pk)
         details = refused.json().get('details') or {}
         self.assertEqual((refused.status_code, details.get('bulk'), details.get('practice')), (409, 'batch_running', self.ws.name))
+
+    def test_the_running_batch_s_start_is_told_in_the_time_zone_of_its_own_practice(self):  # DA-27
+        models.Membership.objects.create(user=self.reviewer, workspace=self.other_ws, role=models.Membership.REVIEWER)
+        models.Workspace.objects.filter(pk=self.other_ws.pk).update(time_zone='Pacific/Honolulu')  # the one uploaded to
+        enc = self.made('FIRST 1', uuid.uuid4())
+        Encounter.objects.filter(pk=enc.pk).update(created_at=datetime(2026, 12, 5, 4, 30, tzinfo=dt_timezone.utc))
+        for zone, started in (('America/New_York', ' started 4 Dec 2026, 11:30 PM EST'),
+                              (None, ' started 4 Dec 2026, 8:30 PM PST'),  # none chosen: the site's
+                              ('Nowhere/Synthetic_Zone', '')):  # not loaded: left out, never told in another zone
+            models.Workspace.objects.filter(pk=self.ws.pk).update(time_zone=zone)
+            with self.subTest(zone=zone):
+                refused = self.file('ELSEWHERE 1', uuid.uuid4(), workspace=self.other_ws.pk)
+                self.assertEqual(refused.status_code, 409)
+                self.assertTrue(refused.json()['error'].startswith(
+                    f'Your batch{started} in {self.ws.name} (1 file) is still being read or coded'), refused.json()['error'])
 
     def test_a_file_waiting_for_a_person_s_date_held_stopped_left_out_coded_or_failed_does_not_count(self):
         cases = [  # (the first batch's file: its state, its date reason, its date job's state, a coding job's state)

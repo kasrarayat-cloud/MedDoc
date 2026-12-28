@@ -80,7 +80,7 @@ def session_json() -> dict:
     return {'user': {'id': 'fa000000-0000-4000-8000-000000000001', 'label': 'Review agent', 'initials': 'RA',
                      'actor_kind': 'agent'},
             'workspace': {'id': 'fa000000-0000-4000-8000-000000000002', 'name': 'Gastroenterology',
-                          'specialty': 'Gastroenterology'},
+                          'specialty': 'Gastroenterology', 'time_zone': 'America/Los_Angeles'},
             'role': 'reviewer', 'can_review': True, 'can_manage_team': False,
             'acknowledgement': 'I read the whole source document. This synthetic review is not clinical approval.',
             'diagnosis_acknowledgement': ('I read the whole source document, and it supports this diagnosis. This '
