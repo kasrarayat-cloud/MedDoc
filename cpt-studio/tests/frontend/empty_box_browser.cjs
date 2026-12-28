@@ -52,6 +52,7 @@ const GESTURES = { desktop: ['double', 'held', 'later'], phone: ['taps', 'held',
 const FONTS = [0, 16, 18];
 const SEEN_MS = 900;  // the person has seen the control
 const TAP_MS = 250;  // a second tap of one gesture, within a phone's double-tap time
+const RETRY = { maxRetries: 3 };  // the server may close an idle connection just as a request takes it
 const PRESSED = 'a[href],button,input,select,textarea,summary,label,[role="button"],[data-action],[data-card]';
 const ROW = n => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const CODE = '[data-date-card] #needCode';
@@ -96,7 +97,7 @@ async function stage(ctx, [width, height], warn = null) {
   page.on('pageerror', error => s.errors.push(String(error)));
   if (warn) {
     await page.route(u => new URL(u).pathname === '/', async route => {
-      const html = await (await route.fetch()).text();
+      const html = await (await route.fetch(RETRY)).text();
       const attr = warn === 'cap' ? 'data-cap-seconds' : 'data-idle-seconds';
       const changed = html.replace(`${attr}=""`, `${attr}="122"`).replace('data-warning-seconds=""', 'data-warning-seconds="120"');
       if (changed === html) throw new Error('the shell has no empty session seconds to set');
@@ -125,7 +126,7 @@ async function stage(ctx, [width, height], warn = null) {
   });
   // the documents list: the preview's own, its rows the server's row of our document - 24 of them, each its own id
   await page.route(u => new URL(u).pathname === '/api/encounters' && new URL(u).searchParams.get('list') === 'documents', async route => {
-    const own = await (await route.fetch()).json();
+    const own = await (await route.fetch(RETRY)).json();
     const rows = Array.from({ length: 24 }, (_, n) => ({ ...DOCS.list.encounters.find(row => row.id === A), id: ROW(n + 1), title: `Synthetic note ${n + 1}` }));
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...own, encounters: rows, next: null, total: rows.length }) });
   });

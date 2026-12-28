@@ -76,7 +76,7 @@ async function stage(ctx, size = null) {
     return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.body) });
   });
   await page.route(u => new URL(u).pathname === '/api/encounters' && new URL(u).searchParams.get('list') === 'documents', async route => {
-    const own = await (await route.fetch()).json();
+    const own = await (await route.fetch({ maxRetries: 3 })).json();
     const row = (DOCS.list.encounters || []).find(item => item.id === A) || (DOCS.list.encounters || [])[0];
     const rows = Array.from({ length: 24 }, (_, n) => ({ ...row, id: ROW(n + 1), title: `Synthetic note ${n + 1}` }));
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...own, encounters: rows, next: null, total: rows.length }) });

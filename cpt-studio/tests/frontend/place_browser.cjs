@@ -24,7 +24,7 @@ async function open(browser, options) {
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
   await page.route(url => url.pathname === `/api/encounters/${DOC}`, async route => {
-    const doc = await (await route.fetch()).json();
+    const doc = await (await route.fetch({ maxRetries: 3 })).json();
     const code = { ...doc.codes[0], quotes: GIVEN.quotes,
       page_note: { kinds: ['picture'], pages: [2, 3], text: 'Made-up words of the server.', reads: GIVEN.reads, places: GIVEN.places } };
     await route.fulfill({ json: { ...doc, codes: [code], document: { ...doc.document, page_check: GIVEN.check } } });
