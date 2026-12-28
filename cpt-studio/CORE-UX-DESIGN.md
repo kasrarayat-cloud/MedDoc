@@ -10,7 +10,7 @@ so the numbering is kept; sections that described the removed pipeline say so in
 1. Synthetic data only: every upload carries the synthetic attestation; banners say so; exports say SYNTHETIC at both
    ends.
 2. Plain English for a physician's office.
-3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-30`) and
+3. One page build at a time: the page names its build on every API call (client contract `customer-2026-12-31`) and
    asks the member to reload when the server is newer.
 4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
    page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a
@@ -81,6 +81,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   asked for), never to an unexplained 404. That host serves no doctor app and no API, and accepts a form only from
   itself. cpt.quillmd.com/ops/ keeps answering
   operators while both addresses serve.
+- A practice's time zone (DA-27): every time on a page is told in it and names it, in the form the server prints
+  (14 Jan 2027, 9:30 PM PST; `formatTimestamp`). A browser that does not know the zone tells UTC and says so. Dates
+  of service and of birth are not times and never move, and the bill counts in UTC. An owner sets it on the Team page,
+  under the people: the zones by their plain names and Save, after which the page's times are drawn in it at once.
+  CPT Studio sets it on the practice's console page.
 - The operator console also runs CPT Studio (owner direction 2026-11-22, D395; `studio/console.py`): people and roles
   (add, reset a password shown once, change a role, access off and on; operator accounts and grants are never changed
   there), workspaces for an existing specialty, spending from the recorded usage, and the activity log. The doctor
@@ -882,7 +887,8 @@ list, a view without a tag is never kept, and a shell with an empty `data-sessio
 
 Release 4 (lane S0's contract, `/home/claude/cpt-r4-20261130/s0/CONTRACT.md` section D; lane CU draws them, lane CB
 fills them): every hook above is kept; the page adds the registry `window.CPTStudio` (`api`, `session`, `onSession`,
-`registerView`, `slot`, `toast`, `confirm`) and four places for the billing script, each an element the page draws
+`registerView`, `slot`, `toast`, `confirm`, and since DA-27 `stamp`, which tells a moment in the page's own words) and
+four places for the billing script, each an element the page draws
 empty - `#billingLine` (the sidebar's line), `#overviewBilling` (the Overview's notice), `#uploadPrice` (the upload
 dialog's price line and refusal) and the view `#billing` (its menu entry in every role's menu). The billing script
 draws money from the server's figures only.

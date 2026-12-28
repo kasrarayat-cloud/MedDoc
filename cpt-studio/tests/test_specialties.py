@@ -65,7 +65,8 @@ class PageNamesTheMembersSpecialtyTests(TestCase):
                 client = Client()
                 client.force_login(user)
                 session = client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).json()
-                self.assertEqual(session['workspace'], {'id': str(workspace.pk), 'name': name, 'specialty': name})
+                self.assertEqual(session['workspace'], {'id': str(workspace.pk), 'name': name, 'specialty': name,
+                                                        'time_zone': 'America/Los_Angeles'})
 
 
 class ReportNamesTheWorkspaceSpecialtyTests(r.CustomerCase, TestCase):
@@ -128,7 +129,8 @@ class NewSpecialtiesAreShownAsTheOthersTests(TestCase):
                 client = Client()
                 client.force_login(user)
                 session = client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).json()
-                self.assertEqual(session['workspace'], {'id': str(workspace.pk), 'name': name, 'specialty': name})
+                self.assertEqual(session['workspace'], {'id': str(workspace.pk), 'name': name, 'specialty': name,
+                                                        'time_zone': 'America/Los_Angeles'})
 
     def test_the_console_lists_each_new_specialty_and_creates_its_workspaces(self):
         from tests.support import operator as ops
@@ -264,7 +266,8 @@ class OphthalmologyIsShownAsTheOthersTests(TestCase):
         client = Client()
         client.force_login(user)
         session = client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).json()
-        self.assertEqual(session['workspace'], {'id': str(workspace.pk), 'name': name, 'specialty': name})
+        self.assertEqual(session['workspace'], {'id': str(workspace.pk), 'name': name, 'specialty': name,
+                                                'time_zone': 'America/Los_Angeles'})
 
     def test_the_console_lists_it_creates_its_workspaces_and_offers_it_to_another_practice(self):
         from tests.support import operator as ops

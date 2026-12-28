@@ -6,6 +6,7 @@ the spending figures against the console's own pricing, and the read-only activi
 import random
 import re
 import sys
+import time
 import types
 from datetime import timedelta
 from decimal import Decimal
@@ -20,7 +21,7 @@ from django.test import Client, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import ama, console, customer, jobs, models
+from studio import ama, console, customer, jobs, models, request_meta, zones
 from tests.support import operator as ops
 from tests.support import rounds as r
 
@@ -117,12 +118,14 @@ class GateTests(AdminCase):
         gets = ['/ops/people', '/ops/workspaces', f'/ops/workspaces/{self.ws.pk}', '/ops/spending', '/ops/activity',
                 '/ops/activity/sign-ins']
         posts = ['/ops/people/add', f'/ops/people/{self.viewer.pk}/role', f'/ops/people/{self.viewer.pk}/password',
-                 f'/ops/people/{self.viewer.pk}/access', '/ops/workspaces/new']
+                 f'/ops/people/{self.viewer.pk}/access', '/ops/workspaces/new',
+                 f'/ops/workspaces/{self.ws.pk}/practice-time-zone']
         callers = {'anonymous': Client(), 'reviewer': self.client_for(self.reviewer),
                    'owner': self.client_for(self.owner), 'viewer': self.client_for(self.viewer)}
         before = self.counts()
         body = {'workspace': str(self.ws.pk), 'username': 'intruder-made', 'role': 'owner', 'name': 'X',
-                'membership': str(self.membership(self.viewer).pk), 'access': 'off', 'category': str(self.neuro.pk)}
+                'membership': str(self.membership(self.viewer).pk), 'access': 'off', 'category': str(self.neuro.pk),
+                'time_zone': 'America/New_York', 'requested_by': REQUESTED_BY}
         for name, caller in callers.items():
             # what an unknown URL answers this same caller: release 1's session policy (studio.sessions) reads a
             # signed-in caller's session before every view, so its unknown-URL answer carries Vary: Cookie too
@@ -135,6 +138,7 @@ class GateTests(AdminCase):
                         self.assertEqual(response.get('Vary'), unknown.get('Vary'))
         self.assertEqual(self.counts(), before)
         self.assertFalse(User.objects.filter(username='intruder-made').exists())
+        self.assertFalse(Workspace.objects.filter(time_zone__isnull=False).exists())
 
     def test_no_slash_is_appended_and_a_revoked_operator_is_a_stranger_again(self):
         self.assertEqual(self.ops.get('/ops/people/').status_code, 404)
@@ -153,6 +157,7 @@ class GateTests(AdminCase):
         before = self.counts()
         for url, body in ((f'/ops/people/{self.viewer.pk}/access', {'access': 'off'}),
                           (f'/ops/people/{self.viewer.pk}/password', {}),
+                          (f'/ops/workspaces/{self.ws.pk}/practice-time-zone', {'time_zone': 'America/New_York'}),
                           ('/ops/workspaces/new', {'name': 'CSRF practice', 'category': str(self.neuro.pk)})):
             with self.subTest(url=url):
                 self.assertEqual(strict.post(url, body).status_code, 403)
@@ -162,6 +167,7 @@ class GateTests(AdminCase):
         self.assertEqual(self.ops.post('/ops/people', {}).status_code, 405)
         self.assertEqual(self.ops.get('/ops/people/add').status_code, 405)
         self.assertEqual(self.ops.get(f'/ops/people/{self.viewer.pk}/access').status_code, 405)
+        self.assertEqual(self.ops.get(f'/ops/workspaces/{self.ws.pk}/practice-time-zone').status_code, 405)
 
 
 class PeopleTests(AdminCase):
@@ -429,6 +435,106 @@ class WorkspaceTests(AdminCase):
         self.assertIn(self.reviewer.username, text)
         self.assertNotIn(self.outsider.username, text)
         self.assertEqual(self.ops.get(f'/ops/workspaces/{UUID}').status_code, 404)
+
+
+class TimeZoneTests(AdminCase):
+    """DA-27: a practice's time zone, chosen as the practice is made or set on its page, as its specialties are."""
+
+    def choose(self, name, **more):
+        return self.ops.post(f'/ops/workspaces/{self.ws.pk}/practice-time-zone', {'time_zone': name, **more})
+
+    def stored(self):
+        return Workspace.objects.get(pk=self.ws.pk).time_zone
+
+    def card(self):
+        text = page(self.ops.get(f'/ops/workspaces/{self.ws.pk}'))
+        return re.search(r'<section class="card" aria-labelledby="time-zone-title">.*?</section>', text, re.S).group(0)
+
+    def offered(self, text):
+        select = re.search(r'<select name="time_zone"[^>]*>(.*?)</select>', text, re.S).group(1)
+        return re.findall(r'<option value="([^"]*)">([^<]*)</option>', select)
+
+    def test_a_practice_is_made_with_the_zone_chosen_or_with_none(self):
+        others = [(name, label) for name, label in zones.ZONES if name != 'America/Los_Angeles']
+        self.assertEqual(self.offered(page(self.ops.get('/ops/workspaces'))), [('', 'Pacific time'), *others])
+        with override_settings(DICTATION_PRINT_TIME_ZONE='America/New_York'):  # the first entry is the site's
+            self.assertEqual(self.offered(page(self.ops.get('/ops/workspaces')))[0], ('', 'Eastern time'))
+        for name, chosen, stored in (('Eastern Spine', {'time_zone': 'America/New_York'}, 'America/New_York'),
+                                     ('Pacific Spine', {'time_zone': ''}, None), ('Plain Spine', {}, None)):
+            with self.subTest(name=name):
+                made = self.ops.post('/ops/workspaces/new', {'name': name, 'category': str(self.neuro.pk), **chosen})
+                self.assertEqual(made.status_code, 303)
+                workspace = Workspace.objects.get(name=name)
+                self.assertEqual(workspace.time_zone, stored)
+                [event] = models.AuditEvent.objects.filter(workspace=workspace)
+                self.assertEqual((event.event, event.data), ('operator.workspace_created', {
+                    'name': name, 'category': 'neurosurgery', 'requested_by': REQUESTED_BY,
+                    **({'time_zone': stored} if stored else {})}))
+                activity = page(self.ops.get(f'/ops/activity?workspace={workspace.pk}'))
+                self.assertEqual('time_zone Eastern time' in activity, stored is not None)
+                self.assertNotIn('America/', activity)
+        before = self.counts()
+        refused = self.ops.post('/ops/workspaces/new', {'name': 'Nowhere Spine', 'category': str(self.neuro.pk),
+                                                        'time_zone': 'Europe/Berlin'})
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn(zones.CHOOSE, page(refused))
+        self.assertEqual(self.counts(), before)  # the practice is not made
+
+    def test_its_page_shows_the_zone_and_sets_another(self):
+        self.assertIn('<p>Pacific time</p>', self.card())
+        self.assertEqual(self.offered(self.card()), [('', 'Choose a time zone'), *zones.ZONES])
+        with CaptureQueriesContext(connection) as seen:
+            answer = self.choose('America/New_York')
+        self.assertEqual((answer.status_code, answer['Location'], self.stored()),
+                         (303, f'/ops/workspaces/{self.ws.pk}?done=time-zone', 'America/New_York'))
+        locks = [item['sql'] for item in seen.captured_queries
+                 if 'pg_advisory_xact_lock' in item['sql'] or 'FOR NO KEY UPDATE' in item['sql']]
+        self.assertIn('pg_advisory_xact_lock', locks[0])  # provisioning's lock first, then the practice's row
+        self.assertIn('studio_workspace', locks[1])
+        self.assertIn('The time zone was set.', page(self.ops.get(answer['Location'])))
+        self.assertIn('<p>Eastern time</p>', self.card())
+        event = models.AuditEvent.objects.get(event='operator.workspace_time_zone')
+        self.assertEqual((event.workspace_id, event.actor, event.data), (self.ws.pk, self.operator_user, {
+            'from': 'America/Los_Angeles', 'to': 'America/New_York', 'requested_by': REQUESTED_BY}))
+        again = self.choose('America/New_York')
+        self.assertEqual(again['Location'], f'/ops/workspaces/{self.ws.pk}?done=same-time-zone')
+        self.assertIn('The time zone was already that one: nothing changed.', page(self.ops.get(again['Location'])))
+        self.assertEqual(models.AuditEvent.objects.filter(event='operator.workspace_time_zone').count(), 1)
+        activity = page(self.ops.get(f'/ops/activity?workspace={self.ws.pk}'))
+        self.assertIn('Time zone set', activity)
+        self.assertIn('from Pacific time \u00b7 to Eastern time', activity)
+        self.assertNotIn('America/', activity)
+
+    def test_a_refused_change_writes_nothing(self):
+        before = self.counts()
+        for body, said in (({'time_zone': 'UTC'}, zones.CHOOSE), ({'time_zone': ''}, zones.CHOOSE), ({}, zones.CHOOSE),
+                           ({'time_zone': 'America/New_York', 'requested_by': ''}, 'Requested by is required.')):
+            with self.subTest(body=body):
+                refused = self.ops.post(f'/ops/workspaces/{self.ws.pk}/practice-time-zone', body)
+                self.assertEqual(refused.status_code, 400)
+                self.assertIn(said, page(refused))
+        with mock.patch.object(zones, 'loads', return_value=False):
+            refused = self.choose('America/New_York')
+        self.assertEqual(refused.status_code, 503)
+        self.assertIn(zones.NOT_LOADED, page(refused))
+        self.assertEqual(self.ops.post(f'/ops/workspaces/{UUID}/practice-time-zone', {'time_zone': 'America/New_York'})
+                         .status_code, 404)
+        Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        refused = self.choose('America/New_York')
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn(zones.CLOSED, page(refused))
+        self.assertIn('This practice is closed, so its time zone does not change.', self.card())
+        self.assertNotIn('<form', self.card())
+        self.assertEqual((self.stored(), self.counts()), (None, before))
+
+    def test_the_act_needs_a_recent_second_factor(self):
+        session = self.ops.raw.session
+        session[request_meta.SESSION_SECOND_FACTOR_AT] = int(time.time()) - 24 * 3600
+        session.save()
+        answer = self.choose('America/New_York')
+        self.assertEqual(answer.status_code, 303)
+        self.assertTrue(answer['Location'].startswith('/login/second-factor?'), answer['Location'])
+        self.assertIsNone(self.stored())
 
 
 class SpendingTests(AdminCase):

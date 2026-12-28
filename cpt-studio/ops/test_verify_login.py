@@ -322,21 +322,22 @@ class SignInTests(Base):
         # safety features the build of 2026-12-25, and since its
         # passkeys the build of 2026-12-26, and since its addenda and the practice's
         # letterhead the build of 2026-12-27, since those addenda are seen where the person who bills looks the build of
-        # 2026-12-28, since a note is coded again with them the build of 2026-12-29, and since Dictation records a visit
-        # customer-2026-12-30; before those release 4.3's, the bulk upload with its Bring it back, the
+        # 2026-12-28, since a note is coded again with them the build of 2026-12-29, since Dictation records a visit
+        # the build of 2026-12-30, and since the pages tell their times in the practice's own time zone
+        # customer-2026-12-31; before those release 4.3's, the bulk upload with its Bring it back, the
         # build of 2026-12-10, the lead's D820; before it the bulk upload merged with release 4.2, the build of
         # 2026-12-04, REFUTE-9's R9S-2; before it the release after release 4, the Excel download's build of 2026-12-03,
         # D-X-20; before that release 4's, lane S0's build of 2026-11-30, and release 3's, D-X-43;
         # studio/client_contract.py VERSION, pinned equal by tests/test_cux_client_contract.py): a call naming another
         # build is answered 409 client_outdated
-        self.assertEqual((vl.CLIENT_HEADER, vl.CLIENT_VERSION), ('X-CPT-Studio-Client', 'customer-2026-12-30'))
+        self.assertEqual((vl.CLIENT_HEADER, vl.CLIENT_VERSION), ('X-CPT-Studio-Client', 'customer-2026-12-31'))
         stub = self.stub()
         code, out, err, evidence, _ = self.run_tool(stub.base)
         self.assertEqual(code, 0, out + err)
         self.assertEqual(len(stub.log), 5)
         for entry in stub.log:
             with self.subTest(request=f'{entry["method"]} {entry["path"]}'):
-                self.assertEqual(entry['headers'].get('X-CPT-Studio-Client'), 'customer-2026-12-30')
+                self.assertEqual(entry['headers'].get('X-CPT-Studio-Client'), 'customer-2026-12-31')
 
     def test_each_hard_check_fails_on_the_broken_server_shape_it_exists_for(self):
         cases = [
@@ -802,7 +803,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("            'role': membership.role, 'can_review': bool(membership.can_review),", customer)
         # D572 (the build specification's D11): the session names every specialty the practice codes - exactly its one
         # name for a practice of one, so the evidence this tool keeps reads as before
-        self.assertIn("            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': specialty.label(workspace)},",
+        self.assertIn("            'workspace': {'id': str(workspace.pk), 'name': workspace.name, 'specialty': specialty.label(workspace),",
                       customer)
         models = self.read('studio', 'models.py')
         self.assertIn("    HUMAN, AGENT = 'human', 'agent'", models)

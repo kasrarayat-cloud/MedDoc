@@ -816,7 +816,8 @@ byte-identical copies of the report's vendored fonts):
   Ŷ), digits, single spaces and a few marks, and compared with case, accents, modifier letters and punctuation aside
   (`console.name_reading`): it may read alike no other workspace and no other specialty. Names in other scripts are refused (provisioning can still make such a workspace), and
   letters a font draws alike (I, l and 1; O and 0) are compared as written. A workspace's page lists its people with
-  the same acts.
+  the same acts, and sets its time zone (DA-27; `studio/zones.py`, `operator.workspace_time_zone`), which may be chosen
+  as the workspace is made and which an owner of the practice sets on the Team page too (`practice.time_zone`).
 - Spending (`/ops/spending`): sent coding runs priced by `jobs.run_cost` (the console's own figures) by UTC day,
   workspace and document; an unpriced run is counted apart with its reserved worst case, never as zero.
 - Activity (`/ops/activity`): every audit event in plain words, newest first, filtered by workspace and kind; every
@@ -1504,9 +1505,10 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   member's sign-in in the same browser is an end there too.
 - *The page shell carries the session* (R2-17; `studio/views.py` `index`): `<body data-session-json>` holds, escaped,
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
-  document, so nothing is recorded, and the shell stays `no-store`.
+  document, so nothing is recorded, and the shell stays `no-store`. It names the practice's time zone (DA-27), in
+  which the page tells every time; the times in the payloads stay UTC.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-30` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-31` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

@@ -1570,7 +1570,7 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'billing', 'activity.csv', 'funds-request', 'method', 'export.csv', 'bonus', 'refund', 'payment',
                'credit-limit',
                # D572: a practice's specialties (the console's act) and a member's "Don't code it"
-               'specialties', 'not-coded',
+               'specialties', 'not-coded', 'practice-time-zone',
                # Dictation Studio (DS-14, D-DB-12): every fixed word of dictation/urls.py, which the test reads too
                'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript', 'words',
                'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard',

@@ -1,5 +1,5 @@
 """Frontend shell: templates render under the CSP, the approved stylesheet is intact, the customer page's synthetic
-fixtures carry the customer contract (client contract customer-2026-12-30, the build specification's section 6 with the
+fixtures carry the customer contract (client contract customer-2026-12-31, the build specification's section 6 with the
 fix passes' line identity, decision ids and download rounds, as ops/verification/customer-contract.json holds it), and
 the browser logic's own tests pass (node). Release 3.1 (R4-7): the footer under every view prints the AMA's line from its
 one constant (studio.ama.AMA_LINE), and the page names the CPT® code set with its mark wherever it names it. Release 4
@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
@@ -27,7 +28,8 @@ from django.core.management import call_command
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
-from studio import ama, customer, decisions, views
+from dictation import printzone
+from studio import ama, customer, decisions, views, zones
 from studio.access import SecurityHeadersMiddleware
 
 ROOT = Path(settings.BASE_DIR)
@@ -428,8 +430,25 @@ class StaticAssetTests(SimpleTestCase):
 
     def test_the_page_sends_the_client_version_of_this_contract(self):
         script = (STATIC / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-30';", script)
+        self.assertIn("const CLIENT_VERSION = 'customer-2026-12-31';", script)
         self.assertRegex(script, r'\[CLIENT_HEADER\]: CLIENT_VERSION')
+
+
+class ZoneTimesTests(SimpleTestCase):
+    """DA-27: a moment reads the same on a page and on a paper. tests/fixtures/zone-times.json holds moments and the
+    server's own words for each; tests/frontend/app.test.cjs holds the page's words to the same rows."""
+
+    def test_the_table_is_the_servers_words_in_every_zone_on_offer(self):
+        rows = json.loads((ROOT / 'tests' / 'fixtures' / 'zone-times.json').read_text(encoding='utf-8'))['times']
+        for at, zone, time, day in rows:
+            moment = datetime.fromisoformat(at)
+            with self.subTest(at=at, zone=zone):
+                self.assertEqual((printzone.stamp(moment, zone), printzone.day(moment, zone)), (time, day))
+        self.assertEqual({zone for _at, zone, _time, _day in rows}, {*zones.LABELS, 'UTC'})
+        for name in zones.LABELS:  # each in winter and in summer, at midnight and at noon
+            told = {time.rpartition(' ')[0] for _at, zone, time, _day in rows if zone == name}
+            self.assertLessEqual({f'15 {month} 2027, 12:00 {half}' for month in ('Jan', 'Jul') for half in ('AM', 'PM')},
+                                 told, name)
 
 
 class CustomerFixtureTests(SimpleTestCase):
