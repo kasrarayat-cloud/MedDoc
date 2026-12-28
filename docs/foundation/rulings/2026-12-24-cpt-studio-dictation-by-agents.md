@@ -322,7 +322,8 @@ stands as it was written).**
   printed or told to an agent of it, its signature, its files, the day of the recording, the day on which the recording is deleted, and
   the line of an addendum that names the document and when it was signed. So nothing that was signed can come to say another time than its
   paper, no document that is open changes under the doctor, and one agent cannot be told another day than the next. A new choice holds for
-  what is started from then on.
+  what is started from then on. The one exception is a release before this one, put back: it knows no zone of a document, prints the
+  site's on what is signed there, and this release then tells that moment in the document's own (ops/INSTALL.md).
   *The coding pages* show every time in the practice's zone as it is now, by its name, in the form that Dictation prints: 14 Jan 2027,
   9:30 PM PST. *A report* carries the zone it was made in. One that was made before stays as it was made and downloads as before: its
   times name their zone, and none of them is wrong. Asked for again, a PDF still current is given out as it is; an Excel file is made

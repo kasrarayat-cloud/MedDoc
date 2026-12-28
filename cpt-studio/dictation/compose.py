@@ -508,9 +508,12 @@ def _printed(section) -> dict:
             'items': [' '.join(line['text'] for line in group) for group in groups]}
 
 
-def composition(current, name) -> dict:
-    """What note_document.build prints (its contract): the lines above the note, then its sections."""
+def composition(current, name, adds_to=None) -> dict:
+    """What note_document.build prints (its contract): the lines above the note, then its sections. ``adds_to``: what an
+    addendum's line says that was printed already (said_to_add_to; '' where it has none), else it is said now."""
     fields = current.fields
+    if adds_to is None:
+        adds_to = named(current.adds_to) if current.adds_to is not None else ''
 
     def line(key, label=None, text=None):
         return {'key': key, 'label': label or LABELS[key], 'text': shown(key, fields[key]) if text is None else text}
@@ -518,10 +521,9 @@ def composition(current, name) -> dict:
     def if_said(key):
         return [line(key)] if fields[key].strip() else []
 
-    adds_to = [line('addendum_to', ADDS_TO, named(current.adds_to))] if current.adds_to is not None else []
     return {'title': current.note['title'], 'identity': [line('patient'), line('date_of_birth')],
             'header': [line('date_of_service'), *if_said('place_of_service'), line('clinician', CLINICIAN, name),
-                       *if_said('referring_clinician'), *adds_to],
+                       *if_said('referring_clinician'), *([line('addendum_to', ADDS_TO, adds_to)] if adds_to else [])],
             'sections': [_printed(section) for section in current.note['sections']]}
 
 

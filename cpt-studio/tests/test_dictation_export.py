@@ -10,6 +10,7 @@ import io
 import json
 import tempfile
 import zipfile
+import zoneinfo
 from pathlib import Path
 from unittest import mock
 
@@ -153,9 +154,18 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         dm.Dictation.objects.filter(pk=added.pk).update(adds_to=first)
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.sign(added).status_code, 200)
-        for zone in ('', ds.NEW_YORK):  # the second as if a release put back had signed it, which prints the site's always
+        load = zoneinfo.ZoneInfo
+
+        def loaded(name):
+            if name == 'Pacific/Honolulu':
+                raise OSError('no such file')
+            return load(name)
+        # the second as if a release put back had signed it, which prints the site's always; the third while the zone's data
+        # cannot be loaded: nothing is told anew
+        for number, zone in enumerate(('', ds.NEW_YORK, 'Pacific/Honolulu')):
             dm.Dictation.objects.filter(pk=first.pk).update(time_zone=zone)
-            folder, manifest, _ = self.export(name=f'export{len(zone)}')
+            with mock.patch('dictation.printzone.zoneinfo.ZoneInfo', side_effect=loaded):
+                folder, manifest, _ = self.export(name=f'export{number}')
             home = folder / manifest['dictations'][1]['folder']
             header = json.loads((home / 'record.json').read_text(encoding='utf-8'))['note']['header']
             [line] = [one for one in header if one['key'] == 'addendum_to']
