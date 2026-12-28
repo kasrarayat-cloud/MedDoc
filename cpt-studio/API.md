@@ -1232,8 +1232,10 @@ DA-27: the practice's time zone, whether the practice chose it or has the site's
  "choices": [{"name": "America/New_York", "label": "Eastern time"}]}
 ```
 
-`POST {"time_zone": <the name of one on offer>}` sets it and answers the same. Refused: another name (400), anyone but a
-person who owns the practice (403), a closed practice (409), a zone this server cannot load (503). A change is an audit
+`POST {"workspace": <the id of the practice the page shows>, "time_zone": <the name of one on offer>}` sets it and
+answers the same. Refused: another name (400), anyone but a person who owns the practice (403), another practice than the
+one the person is in now (409: a person in two is in one at a time, and an open page can show the other), a closed
+practice (409), a zone this server cannot load (503). A change is an audit
 row naming the owner, the zone before and the one after (`practice.time_zone`); choosing the same again writes none.
 
 ### Release 4: billing (lane S0's contract; lane BS builds the views)

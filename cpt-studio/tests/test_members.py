@@ -235,8 +235,9 @@ class TimeZoneTests(MembersCase):
     """DA-27: an owner of the practice sees its time zone and sets it; each change of what is stored writes one row."""
     URL = '/api/practice-time-zone'
 
-    def choose(self, client, name, **more):
-        return client.post(self.URL, data=json.dumps({'time_zone': name, **more}), content_type='application/json')
+    def choose(self, client, name, shown=None):
+        body = {'workspace': str((shown or self.ws).pk), 'time_zone': name}
+        return client.post(self.URL, data=json.dumps(body), content_type='application/json')
 
     def stored(self, workspace=None):
         return models.Workspace.objects.get(pk=(workspace or self.ws).pk).time_zone
@@ -279,12 +280,45 @@ class TimeZoneTests(MembersCase):
         answer = self.choose(signed_in(self.agent), 'America/New_York')
         self.assertEqual((answer.status_code, answer.json()['error']), (403, api.OWNERS_ONLY))
         self.assertEqual(Client(HTTP_HOST=CPT).get(self.URL).status_code, 401)
-        # the owner of another practice sets their own, whatever the request names - and none here as a reviewer
+        # the owner of another practice sets theirs, and never this one - as a reviewer here neither
         Membership.objects.filter(user=self.outsider).update(role=Membership.OWNER)
-        Membership.objects.create(user=self.outsider, workspace=self.ws, role=Membership.REVIEWER)
-        answer = self.choose(signed_in(self.outsider), 'America/Chicago', workspace=str(self.ws.pk))
+        for role in (None, Membership.REVIEWER):
+            if role:
+                Membership.objects.create(user=self.outsider, workspace=self.ws, role=role)
+            answer = self.choose(signed_in(self.outsider), 'America/Chicago')
+            with self.subTest(role=role):
+                self.assertEqual((answer.status_code, answer.json()['error']), (409, api.OTHER_PRACTICE))
+                self.assertEqual((self.stored(self.other_ws), self.stored(), self.rows()), (None, None, []))
+        answer = self.choose(signed_in(self.outsider), 'America/Chicago', self.other_ws)
         self.assertEqual((answer.status_code, self.stored(self.other_ws), self.stored()), (200, 'America/Chicago', None))
         self.assertEqual([row[0] for row in self.rows()], [self.other_ws.pk])
+
+    def test_an_open_page_never_sets_the_other_practice_of_a_person_who_owns_two(self):
+        """Such a person is in their older practice; while a page is open, access to it can end or come back."""
+        Membership.objects.create(user=self.owner, workspace=self.other_ws, role=Membership.OWNER)
+        client = signed_in(self.owner)
+        older = Membership.objects.filter(user=self.owner, workspace=self.ws)
+        for label, in_older, shown, there in (('the older one is shown, access to it ended', False, self.ws, self.other_ws),
+                                              ('the second one is shown, access to the older came back', True,
+                                               self.other_ws, self.ws)):
+            older.update(active=in_older)
+            before = self.rows()
+            with self.subTest(label):
+                answer = self.choose(client, 'America/New_York', shown)
+                self.assertEqual((answer.status_code, answer.json()['error']), (409, api.OTHER_PRACTICE))
+                self.assertEqual((self.stored(), self.stored(self.other_ws), self.rows()), (None, None, before))
+                # the page read again shows the practice the person is in, and that one is set
+                self.assertEqual(client.get('/api/session').json()['workspace']['id'], str(there.pk))
+                self.assertEqual(self.choose(client, 'America/New_York', there).status_code, 200)
+                self.assertEqual((self.stored(there), self.stored(shown)), ('America/New_York', None))
+                self.assertEqual([row[0] for row in self.rows()[len(before):]], [there.pk])
+            models.Workspace.objects.update(time_zone=None)
+        for body in ({}, {'workspace': None}, {'workspace': [str(self.ws.pk)]}, {'workspace': 'x'}):  # none named
+            with self.subTest(body=body):
+                answer = client.post(self.URL, data=json.dumps({**body, 'time_zone': 'America/New_York'}),
+                                     content_type='application/json')
+                self.assertEqual((answer.status_code, answer.json()['error']), (409, api.OTHER_PRACTICE))
+        self.assertEqual((self.stored(), self.stored(self.other_ws), len(self.rows())), (None, None, 2))
 
     def test_a_refused_choice_is_said_and_writes_nothing(self):
         client = signed_in(self.owner)

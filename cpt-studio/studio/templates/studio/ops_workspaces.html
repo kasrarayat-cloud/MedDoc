@@ -55,8 +55,8 @@
         </select>
       </label>
       <label>Time zone <span class="hint">Times on its pages, documents and reports are shown in it. An owner of the practice can change it.</span>
-        <select name="time_zone">
-          <option value="">{{ site_zone }}</option>
+        <select name="time_zone" required>
+          <option value="">Choose a time zone</option>
           {% for name, label in zones %}<option value="{{ name }}">{{ label }}</option>{% endfor %}
         </select>
       </label>

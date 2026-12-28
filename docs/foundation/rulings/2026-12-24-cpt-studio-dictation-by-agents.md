@@ -316,7 +316,8 @@ stands as it was written).**
   *The practice's zone.* An owner of the practice sets it on the Team page, and CPT Studio on the console, where a practice is made. On
   offer are the zones of the United States (Eastern, Central, Mountain, Arizona, Pacific, Alaska, Hawaii, Puerto Rico); never UTC. A
   practice that has chosen none has the site's, Pacific time. It is one nullable column of the practice, so a release before this one
-  goes on without it.
+  goes on without it. A person can own two practices and is in one of them at a time: the request names the practice its page shows, and
+  where that is no longer the one, nothing is set.
   *A document that was dictated keeps the zone in which it was started*, with the document itself: every time and day that is shown,
   printed or told to an agent of it, its signature, its files, the day of the recording, the day on which the recording is deleted, and
   the line of an addendum that names the document and when it was signed. So nothing that was signed can come to say another time than its

@@ -6396,7 +6396,8 @@ test('DA-27: the Team page shows an owner the practice\'s time zone in words, an
     click('[data-action]', { action: 'save-zone' });
     click('[data-action]', { action: 'save-zone' });  // a second press while the first is on its way sends nothing
     await settle(() => /EST/.test(element('#teamList').innerHTML));
-    assert.deepEqual(posted(calls), [{ url: '/api/practice-time-zone', body: { time_zone: 'America/New_York' } }]);
+    assert.deepEqual(posted(calls), [{ url: '/api/practice-time-zone', body: { workspace: fixture('session.json').workspace.id, time_zone: 'America/New_York' } }],
+      'with the practice the page shows');
     assert.match(element('#teamList').innerHTML, /15 Jan 2027, 12:30 AM EST/, 'the list is told in the new zone');
     assert.equal(app.state.session.workspace.time_zone, 'America/New_York', 'and so is every page drawn from now on');
     assert.equal(element('#toast').textContent, 'The time zone was saved.', 'said in the live region');
@@ -10081,10 +10082,12 @@ test('I1-3 (rollback-0): after a switch-back, release 1\'s HTML 404 to a search 
   // the search's later page meets it the same way; release 2's own JSON 404, and an HTML 404 anywhere else, are not found
   for (const [what, path, answer, said] of [['a later page of the search', app.SEARCH_URL, RELEASE_1_NOT_FOUND, app.OUTDATED_TEXT],
     ['release 2\'s own 404 to the search', app.SEARCH_URL, { status: 404, body: { error: 'Not found.' } }, 'Not found.'],
+    ['Save on the Team page after a switch-back past DA-27', '/api/practice-time-zone', RELEASE_1_NOT_FOUND, app.OUTDATED_TEXT],
+    ['this release\'s own 404 to it', '/api/practice-time-zone', { status: 404, body: { error: 'Not found.' } }, 'Not found.'],
     ['an HTML 404 to another address', '/api/encounters/x', RELEASE_1_NOT_FOUND, 'Not found, or not in your workspace.']]) {
     const outdated = said === app.OUTDATED_TEXT;
     await withPage({ elements: { updateNotice: fakeElement({ hidden: true }) }, answers: [{ match: () => true, ...answer }] }, async ({ element }) => {
-      const method = path === app.SEARCH_URL ? 'POST' : 'GET';
+      const method = path === '/api/encounters/x' ? 'GET' : 'POST';
       await assert.rejects(app.api(path, { method, json: method === 'POST' ? { text: 'x', before: 'c50' } : undefined }),
         { message: said }, what);
       assert.deepEqual([app.state.outdated, element('#updateNotice').hidden], [outdated, !outdated], what);

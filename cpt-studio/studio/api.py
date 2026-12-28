@@ -78,6 +78,8 @@ LAST_OWNER = 'The workspace must keep an owner with access, so this owner stays 
 ACTIVE_REQUIRED = 'Send active: true or false.'
 ROLE_REFUSED = 'Your role cannot do that.'
 NOT_SAVED = 'This change could not be saved. Reload the page and try again.'
+OTHER_PRACTICE = ('This page shows another practice than the one you are in now, so nothing was changed. Reload the page '
+                  'and try again.')
 # The coding pipeline's refusals a member may read as they are (studio.jobs: fixed sentences); any other is NOT_SAVED.
 # Release 1 adds Lane 4's (D1): a closed practice's and a destroyed document's sentences. They are read by name, so this
 # module imports on a tree where studio.jobs does not define them yet; a name it does not define adds nothing. D572 adds
@@ -953,12 +955,16 @@ def _set_member_access(owner_membership, user_id, active, actor):
 @api_view
 def practice_time_zone(request):
     """GET api/practice-time-zone -> {time_zone, chosen, choices}, for an owner of the practice (DA-27): the name of the
-    zone in force, whether the practice chose it or has the site's, and the zones on offer. POST {time_zone: <name>}
-    sets it and answers the same."""
+    zone in force, whether the practice chose it or has the site's, and the zones on offer. POST {workspace: <the
+    practice the page shows>, time_zone: <name>} sets it and answers the same: a person in two practices is in one at a
+    time, and an open page can show the other."""
     membership = _owner(request)
     workspace = membership.workspace
     if request.method == 'POST':
-        workspace = _set_time_zone(membership, _payload(request).get('time_zone'), request.user)
+        data = _payload(request)
+        if data.get('workspace') != str(workspace.pk):
+            raise ApiError(409, OTHER_PRACTICE)
+        workspace = _set_time_zone(membership, data.get('time_zone'), request.user)
     return JsonResponse({'time_zone': zones.name_of(workspace), 'chosen': workspace.time_zone is not None,
                          'choices': [{'name': name, 'label': label} for name, label in zones.ZONES]})
 

@@ -2442,9 +2442,9 @@ async function api(path, { method = 'GET', json, form, poll = false, whole = fal
     if (whole) return { status: 403, body: data };
     throw new ApiError('Choose a new password to continue.', 403, data);
   }
-  // a 404 that is no JSON, to the search or to coding with the addenda, is after a switch-back the web of a release without
-  // that address (I1-3)
-  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && (path === SEARCH_URL || path.endsWith('/addenda')))) {
+  // a 404 that is no JSON, to the search, the time zone or coding with the addenda, is after a switch-back the web of a
+  // release without that address (I1-3)
+  if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && (path === SEARCH_URL || path === ZONE_URL || path.endsWith('/addenda')))) {
     showUpdateNotice();
     if (whole) return { status: response.status, body: data };
     throw new ApiError(OUTDATED_TEXT, 409, data);
@@ -2748,7 +2748,7 @@ function saveZone() {
     hideError('zoneError');
     let answer;
     try {
-      answer = await api(ZONE_URL, { method: 'POST', json: { time_zone: $('#practiceZone').value } });
+      answer = await api(ZONE_URL, { method: 'POST', json: { workspace: state.session?.workspace?.id, time_zone: $('#practiceZone').value } });
     } catch (error) {
       if ($('#zoneError')) showError('zoneError', error.message);
       else toast(`The time zone was not saved. ${error.message}`);

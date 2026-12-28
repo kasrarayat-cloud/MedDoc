@@ -455,10 +455,11 @@ class TimeZoneTests(AdminCase):
         return re.findall(r'<option value="([^"]*)">([^<]*)</option>', select)
 
     def test_a_practice_is_made_with_the_zone_chosen_or_with_none(self):
-        others = [(name, label) for name, label in zones.ZONES if name != 'America/Los_Angeles']
-        self.assertEqual(self.offered(page(self.ops.get('/ops/workspaces'))), [('', 'Pacific time'), *others])
-        with override_settings(DICTATION_PRINT_TIME_ZONE='America/New_York'):  # the first entry is the site's
-            self.assertEqual(self.offered(page(self.ops.get('/ops/workspaces')))[0], ('', 'Eastern time'))
+        def form():  # asked for, as the specialty is: a form that comes back empty never stands at a zone nobody chose
+            text = page(self.ops.get('/ops/workspaces'))
+            self.assertIn('<select name="time_zone" required>', text)
+            return self.offered(text)
+        self.assertEqual(form(), [('', 'Choose a time zone'), *zones.ZONES])
         for name, chosen, stored in (('Eastern Spine', {'time_zone': 'America/New_York'}, 'America/New_York'),
                                      ('Pacific Spine', {'time_zone': ''}, None), ('Plain Spine', {}, None)):
             with self.subTest(name=name):

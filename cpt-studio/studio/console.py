@@ -777,10 +777,7 @@ def _workspaces_context(**extra) -> dict:
     return _context('workspaces', workspaces=[row for row in rows if row.closed_at is None],
                     closed=[row for row in rows if row.closed_at is not None],
                     categories=list(Category.objects.order_by('name', 'pk')),
-                    # DA-27: a new practice has the site's zone, the form's first, unless another is chosen
-                    site_zone=zone_label(settings.DICTATION_PRINT_TIME_ZONE),
-                    zones=[(name, label) for name, label in zones.ZONES if name != settings.DICTATION_PRINT_TIME_ZONE],
-                    **extra)
+                    zones=zones.ZONES, **extra)
 
 
 # Latin letters whose Unicode name gives no single base letter, read as the letters they stand for
@@ -920,7 +917,8 @@ def workspaces(request):
 @requires_recent_second_factor()
 def create_workspace(request):
     """A workspace for a specialty that exists (a Category row: what the page and the report show it as). Who asked for
-    it is required and recorded (release 1, C3). A time zone left alone is stored as none: the site's (DA-27)."""
+    it is required and recorded (release 1, C3). The form asks for the time zone (DA-27): a request without one stores
+    none, the site's."""
     try:
         requested_by = _requested_by(request)
         name = _field(request, 'name', required=True, label='The workspace name')
